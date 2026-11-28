@@ -22,6 +22,7 @@ OPERATIONS='{
   "/repos/{owner}/{repo}/actions/variables": ["get", "post"],
   "/repos/{owner}/{repo}/actions/variables/{name}": ["get", "patch", "delete"],
   "/repos/{owner}/{repo}/automated-security-fixes": ["get", "put", "delete"],
+  "/repos/{owner}/{repo}/code-scanning/default-setup": ["get", "patch"],
   "/repos/{owner}/{repo}/environments": ["get"],
   "/repos/{owner}/{repo}/environments/{environment_name}": ["get", "put", "delete"],
   "/repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": ["get", "post"],
