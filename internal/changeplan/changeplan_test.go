@@ -137,6 +137,34 @@ func TestSettingPlan_IsEnvironmentCreation(t *testing.T) {
 	}
 }
 
+// TestSettingPlan_IsDeletion は、削除を、存在しないことを宣言したリポジトリリソースの不一致とする定義を確かめる。
+//
+//trace:checks FR-007 INV-001
+func TestSettingPlan_IsDeletion(t *testing.T) {
+	ruleset := rulesetUnit(t, "protect")
+	absent := github.Observed(setting.Absent())
+	cases := []struct {
+		name string
+		plan SettingPlan
+		want bool
+	}{
+		{name: "mismatch of an existing ruleset declared absent is a deletion", plan: SettingPlan{Unit: ruleset, Observed: github.Observed(setting.RulesetValue(protectRuleset())), Desired: setting.Absent(), Result: Mismatch}, want: true},
+		{name: "creation of a ruleset is not a deletion", plan: SettingPlan{Unit: ruleset, Observed: absent, Desired: setting.RulesetValue(protectRuleset()), Result: Mismatch}},
+		{name: "absent ruleset declared absent is a match, not a deletion", plan: SettingPlan{Unit: ruleset, Observed: absent, Desired: setting.Absent(), Result: Match}},
+		{
+			name: "ruleset declared absent whose existence cannot be determined is not a deletion",
+			plan: SettingPlan{Unit: ruleset, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Absent(), Result: NotComparable},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.plan.IsDeletion(); got != tc.want {
+				t.Errorf("IsDeletion() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-007 INV-001
 func TestSettingPlan_IsEnvironmentDeletion(t *testing.T) {
 	environment := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}

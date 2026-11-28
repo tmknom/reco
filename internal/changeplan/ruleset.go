@@ -19,7 +19,7 @@ func rulesetChangeOf(s SettingPlan) LogicalChange {
 	}
 	kind, value := RulesetValueUpdate, s.Desired
 	switch {
-	case s.Desired.Equal(setting.Absent()):
+	case s.IsDeletion():
 		if observed, _ := s.Observed.Value(); observed.Equal(setting.Absent()) {
 			panic(fmt.Sprintf("changeplan: %s is absent and declared absent, nothing to change", s.Unit.String()))
 		}
