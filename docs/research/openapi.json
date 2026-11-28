@@ -1675,6 +1675,148 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/code-scanning/default-setup": {
+      "get": {
+        "summary": "Get a code scanning default setup configuration",
+        "description": "Gets a code scanning default setup configuration.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with private or public repositories, or the `public_repo` scope to use this endpoint with only public repositories.",
+        "tags": [
+          "code-scanning"
+        ],
+        "operationId": "code-scanning/get-default-setup",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code-scanning-default-setup"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/code-scanning-default-setup"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/code_scanning_forbidden_read"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "503": {
+            "$ref": "#/components/responses/service_unavailable"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "code-scanning",
+          "subcategory": "code-scanning"
+        }
+      },
+      "patch": {
+        "summary": "Update a code scanning default setup configuration",
+        "description": "Updates a code scanning default setup configuration.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with private or public repositories, or the `public_repo` scope to use this endpoint with only public repositories.",
+        "tags": [
+          "code-scanning"
+        ],
+        "operationId": "code-scanning/update-default-setup",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/code-scanning/code-scanning#update-a-code-scanning-default-setup-configuration"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/code-scanning-default-setup-update"
+              },
+              "examples": {
+                "default": {
+                  "$ref": "#/components/examples/code-scanning-default-setup-update"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/empty-object"
+                },
+                "examples": {
+                  "default": {
+                    "value": null
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code-scanning-default-setup-update-response"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/code-scanning-default-setup-update-response"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/code_scanning_forbidden_write"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/code_scanning_conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/code_scanning_invalid_state"
+          },
+          "503": {
+            "$ref": "#/components/responses/service_unavailable"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "code-scanning",
+          "subcategory": "code-scanning"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/environments": {
       "get": {
         "summary": "List environments",
@@ -3298,6 +3440,31 @@
           "access_level": "organization"
         }
       },
+      "code-scanning-default-setup": {
+        "value": {
+          "state": "configured",
+          "languages": [
+            "ruby",
+            "python"
+          ],
+          "query_suite": "default",
+          "threat_model": "remote",
+          "updated_at": "2023-01-19T11:21:34Z",
+          "schedule": "weekly"
+        }
+      },
+      "code-scanning-default-setup-update": {
+        "value": {
+          "state": "configured",
+          "threat_model": "remote_and_local"
+        }
+      },
+      "code-scanning-default-setup-update-response": {
+        "value": {
+          "run_id": 42,
+          "run_url": "https://api.github.com/repos/octoorg/octocat/actions/runs/42"
+        }
+      },
       "deployment-branch-policies-list": {
         "value": {
           "total_count": 2,
@@ -4752,6 +4919,46 @@
           }
         }
       },
+      "code_scanning_conflict": {
+        "description": "Response if there is already a validation run in progress with a different default setup configuration",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/basic-error"
+            }
+          }
+        }
+      },
+      "code_scanning_forbidden_read": {
+        "description": "Response if GitHub Advanced Security is not enabled for this repository",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/basic-error"
+            }
+          }
+        }
+      },
+      "code_scanning_forbidden_write": {
+        "description": "Response if the repository is archived or if GitHub Advanced Security is not enabled for this repository",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/basic-error"
+            }
+          }
+        }
+      },
+      "code_scanning_invalid_state": {
+        "description": "Response if the configuration change cannot be made because the repository is not in the required state",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/basic-error"
+            }
+          }
+        }
+      },
       "forbidden": {
         "description": "Forbidden",
         "content": {
@@ -4791,6 +4998,27 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/basic-error"
+            }
+          }
+        }
+      },
+      "service_unavailable": {
+        "description": "Service unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "documentation_url": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -5142,6 +5370,161 @@
           "name",
           "html_url"
         ]
+      },
+      "code-scanning-default-setup": {
+        "description": "Configuration for code scanning default setup.",
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "Code scanning default setup has been configured or not.",
+            "type": "string",
+            "enum": [
+              "configured",
+              "not-configured"
+            ]
+          },
+          "languages": {
+            "description": "Languages to be analyzed.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "actions",
+                "c-cpp",
+                "csharp",
+                "go",
+                "java-kotlin",
+                "javascript-typescript",
+                "python",
+                "ruby",
+                "swift"
+              ]
+            }
+          },
+          "runner_type": {
+            "description": "Runner type to be used.",
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "standard",
+              "labeled"
+            ]
+          },
+          "runner_label": {
+            "description": "Runner label to be used if the runner type is labeled.",
+            "nullable": true,
+            "type": "string",
+            "example": "code-scanning"
+          },
+          "query_suite": {
+            "description": "CodeQL query suite to be used.",
+            "type": "string",
+            "enum": [
+              "default",
+              "extended"
+            ]
+          },
+          "threat_model": {
+            "description": "Threat model to be used for code scanning analysis. Use `remote` to analyze only network sources and `remote_and_local` to include local sources like filesystem access, command-line arguments, database reads, environment variable and standard input.",
+            "type": "string",
+            "enum": [
+              "remote",
+              "remote_and_local"
+            ]
+          },
+          "updated_at": {
+            "description": "Timestamp of latest configuration update.",
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "example": "2023-12-06T14:20:20.000Z"
+          },
+          "schedule": {
+            "description": "The frequency of the periodic analysis.",
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "weekly"
+            ]
+          }
+        }
+      },
+      "code-scanning-default-setup-update": {
+        "description": "Configuration for code scanning default setup.",
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "The desired state of code scanning default setup.",
+            "type": "string",
+            "enum": [
+              "configured",
+              "not-configured"
+            ]
+          },
+          "runner_type": {
+            "description": "Runner type to be used.",
+            "type": "string",
+            "enum": [
+              "standard",
+              "labeled"
+            ]
+          },
+          "runner_label": {
+            "nullable": true,
+            "description": "Runner label to be used if the runner type is labeled.",
+            "type": "string",
+            "example": "code-scanning"
+          },
+          "query_suite": {
+            "description": "CodeQL query suite to be used.",
+            "type": "string",
+            "enum": [
+              "default",
+              "extended"
+            ]
+          },
+          "threat_model": {
+            "description": "Threat model to be used for code scanning analysis. Use `remote` to analyze only network sources and `remote_and_local` to include local sources like filesystem access, command-line arguments, database reads, environment variable and standard input.",
+            "type": "string",
+            "enum": [
+              "remote",
+              "remote_and_local"
+            ]
+          },
+          "languages": {
+            "description": "CodeQL languages to be analyzed.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "actions",
+                "c-cpp",
+                "csharp",
+                "go",
+                "java-kotlin",
+                "javascript-typescript",
+                "python",
+                "ruby",
+                "swift"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "code-scanning-default-setup-update-response": {
+        "description": "You can use `run_url` to track the status of the run. This includes a property status and conclusion.\nYou should not rely on this always being an actions workflow run object.",
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "description": "ID of the corresponding run.",
+            "type": "integer"
+          },
+          "run_url": {
+            "description": "URL of the corresponding run.",
+            "type": "string"
+          }
+        }
       },
       "deployment-branch-policy": {
         "title": "Deployment branch policy",
