@@ -77,7 +77,7 @@ func uninterpretedPartsLines(s changeplan.SettingPlan) string {
 	return b.String()
 }
 
-// repositoryStateText は、比較不能な設定予定の現在に示す、観測不能の理由から分かる状態を返す。
+// repositoryStateText は、比較不能な変更予定の現在に示す、観測不能の理由から分かる状態を返す。
 // 未定義の理由は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func repositoryStateText(reason github.UnavailableReason) string {
 	switch reason {
@@ -316,7 +316,7 @@ func desiredReviewersWithLogins(s changeplan.SettingPlan) setting.ReviewerSet {
 }
 
 // reviewerChangesText は、なくなる担当者と加わる担当者の行を返す。
-// 比較不能な設定予定には添えない。現在の担当者を確かめておらず、差を示せないため。
+// 比較不能な変更予定には添えない。現在の担当者を確かめておらず、差を示せないため。
 func reviewerChangesText(s changeplan.SettingPlan) string {
 	if s.Unit.Key != setting.EnvironmentReviewerSet {
 		return ""

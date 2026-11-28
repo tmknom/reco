@@ -170,7 +170,7 @@ func TestText(t *testing.T) {
 	}
 }
 
-// 確認済みの差分と比較不能な設定予定を区別せずに数えることを確かめる。数え方は表示仕様に従う。
+// 確認済みの差分と比較不能な変更予定を区別せずに数えることを確かめる。数え方は表示仕様に従う。
 //
 //trace:checks FR-005 FR-007 QR-002 INV-001
 func TestText_ActionsPermissions(t *testing.T) {

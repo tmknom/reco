@@ -26,7 +26,7 @@ func rulesetChangeText(s changeplan.SettingPlan) string {
 	case changeplan.Mismatch:
 		observed, _ := s.Observed.Value()
 		switch {
-		case s.Desired.Equal(setting.Absent()):
+		case s.IsDeletion():
 			fmt.Fprintf(&b, "  %s: present -> absent\n%s", s.Unit.String(), rulesetValueLines(observed.Ruleset()))
 		case s.IsConfirmedCreation():
 			fmt.Fprintf(&b, "  %s: absent -> present\n%s", s.Unit.String(), declaredRulesetValueLines(s.Desired.Ruleset()))

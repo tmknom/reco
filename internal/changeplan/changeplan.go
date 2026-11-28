@@ -154,10 +154,16 @@ func (s SettingPlan) IsEnvironmentCreation() bool {
 	return s.Unit.Key == setting.EnvironmentResource && s.IsConfirmedCreation()
 }
 
-// IsEnvironmentDeletion は、この変更予定が Environment の削除 (存在しないことを宣言し、存在を観測した Environment の不一致) かを返す。
+// IsDeletion は、この変更予定が削除 (存在しないことを宣言し、存在を観測したリポジトリリソースの不一致) かを返す。
+// 削除かどうかを読む処理ごとに条件を組み立てると、比較不能な変更予定を削除と取り違えるため、ここだけで判定する。
 // 期待値が存在しないことの不一致は、観測が存在することのときにだけ生じるため、観測値を読まない。
+func (s SettingPlan) IsDeletion() bool {
+	return s.Result == Mismatch && s.Desired.Equal(setting.Absent())
+}
+
+// IsEnvironmentDeletion は、この変更予定が Environment の削除かを返す。
 func (s SettingPlan) IsEnvironmentDeletion() bool {
-	return declaresEnvironmentAbsent(s.Unit, s.Desired) && s.Result == Mismatch
+	return s.Unit.Key == setting.EnvironmentResource && s.IsDeletion()
 }
 
 // IsPlannedChange は、この管理設定が変更予定 (不一致か比較不能の管理設定) かを返す。

@@ -28,7 +28,7 @@ Find the sections that match the task below, then pick documents within them by 
 
 ## Design
 
-- [Domain Model](docs/design/domain.md): Concepts and the distinctions between them that hold for every setting - Use when naming a domain type, deciding what a term such as management unit, applicability, logical change, related resource, or side effect means, or checking that code keeps these distinctions
+- [Domain Model](docs/design/domain.md): Concepts and the distinctions between them that hold for every setting - Use when naming a domain type, deciding what a term such as management unit, applicability, logical change, repository resource, or side effect means, or checking that code keeps these distinctions
 - [Architecture](docs/design/architecture.md): Components, package layout, the plan/apply flow, and principles every setting follows - Use when placing a responsibility in a package, changing the flow from observation to execution, or changing a shared safety principle such as repository ID checks or never resending updates
 - [GitHub Access Design](docs/design/github-access.md): Shared rules for GitHub requests and responses - Use when changing request order, response body limits, pagination and completeness checks, how an update response is classified as succeeded / rejected / unknown, or read retries
 - [Execution Design](docs/design/execution.md): Shared rules for running approved updates - Use when changing re-observation after an update, its backoff, or the waits between update requests
@@ -72,7 +72,7 @@ Written for reco users, not implementers. When behavior users rely on changes, c
 ## Contributing
 
 - [Documentation Policy](docs/contributing/docs-policy.md): Responsibility of each document, IDs and Relationships, `sdlc validate` and `sdlc trace`, and user guide writing rules - Use when creating, editing, or moving a document, deciding which document owns a statement, declaring `//trace:checks` on a test, or fixing an `sdlc validate` finding
-- [Configuration Policy](docs/contributing/configuration-policy.md): How configuration keys, values, and nesting are named, preferring GitHub REST API field names and endpoint paths, when a name may depart from the API, where each current non-API name comes from, when an item of a setting group or a ruleset may be omitted, and whether a sequence is read as a list of related resources or as a whole value - Use when adding, renaming, or reviewing a configuration key or value, such as a grouping key, a reco-specific key like `state` or `repositories[].name`, an enum that replaces an API `null` or a pair of API fields, an optional item in a setting group, or a new sequence
+- [Configuration Policy](docs/contributing/configuration-policy.md): How configuration keys, values, and nesting are named, preferring GitHub REST API field names and endpoint paths, when a name may depart from the API, where each current non-API name comes from, when an item of a setting group or a ruleset may be omitted, and whether a sequence is read as a list of repository resources or as a whole value - Use when adding, renaming, or reviewing a configuration key or value, such as a grouping key, a reco-specific key like `state` or `repositories[].name`, an enum that replaces an API `null` or a pair of API fields, an optional item in a setting group, or a new sequence
 - [Release Workflow](docs/contributing/release.md): Tag-triggered release to GitHub Releases and GHCR - Use when cutting a release, or changing `.github/workflows/release.yml`, `.goreleaser.yaml`, or `Dockerfile`
 
 ## Tooling
