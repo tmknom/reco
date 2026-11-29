@@ -499,7 +499,7 @@ Environment を消すには、要素を消すのではなく、`name` と `state
 
 ## セキュリティの設定
 
-`security` には、Dependabot、Secret scanning、Private vulnerability reporting の設定を書きます。
+`security` には、Dependabot、Secret scanning、Private vulnerability reporting、CodeQL の Default setup の設定を書きます。
 
 ```yaml
 repositories:
@@ -510,6 +510,8 @@ repositories:
       secret_scanning: true
       secret_scanning_push_protection: true
       private_vulnerability_reporting: true
+      code_scanning_default_setup:
+        state: configured
 ```
 
 | キー | 値 | 意味 |
@@ -519,6 +521,7 @@ repositories:
 | `secret_scanning` | `true` / `false` | リポジトリに push されたシークレットを Secret scanning で検出するか |
 | `secret_scanning_push_protection` | `true` / `false` | シークレットを含む push を、リポジトリの push protection で拒否するか。利用者が自分のアカウントに設定する push protection とは別の設定 |
 | `private_vulnerability_reporting` | `true` / `false` | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか |
+| `code_scanning_default_setup.state` | `configured` / `not-configured` | GitHub が構成を決める CodeQL の Code scanning（Default setup）を、構成済みにするか未構成にするか |
 
 どのキーも、一つだけを書いてもよいです。Dependabot の設定で気をつけることは次のとおりです。
 
@@ -543,6 +546,16 @@ Private vulnerability reporting の設定で気をつけることは次のとお
 
 - 非公開リポジトリには書けない。書くと `plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。公開リポジトリにだけ書く
 - 変えるには Admin ロールが要る（[Authentication](authentication.md)）
+
+CodeQL の Default setup の設定で気をつけることは次のとおりです。
+
+- 非公開リポジトリには書けない。書くと `plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。公開リポジトリにだけ書く
+- `code_scanning_default_setup` に書けるのは `state` だけ。解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）は書けず、書くと未知のキーとして拒否される。`configured` にすると、GitHub がリポジトリにあるすべての言語、`default`、`remote` を選ぶ
+- `not-configured` にすると、GitHub は解析する言語、Query suite、Threat model の保存値を捨てる。あとで `configured` に戻しても、以前の値には戻らない。`plan` は、捨てられる値を `Side effect:` の行で示す
+- `apply` の `updated` は、状態が変わったことまでを示す。構成したときに GitHub が走らせる構成の検証（Actions の `CodeQL Setup` の実行）と、その後の解析の完了は待たない
+- GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒には書かない
+- Default setup を構成すると、GitHub は Advanced setup（自分で用意したワークフローなど）からアップロードされる CodeQL の解析結果を処理しなくなる。reco は Advanced setup の有無を確かめず、`plan` にも示さない。Advanced setup で CodeQL を使っているリポジトリでは、構成する前に GitHub の設定画面で確かめる
+- Admin ロールを持つアカウントのトークンなら変えられる（[Authentication](authentication.md)）
 
 ## Ruleset
 
@@ -739,4 +752,5 @@ repositories:
 - [Enable vulnerability alerts](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-vulnerability-alerts)：`security.dependabot_alerts` に当たる操作。キーは機能名の「Dependabot alerts」から取っており、API の名前（`vulnerability-alerts`）とは違う
 - [Enable Dependabot security updates](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-dependabot-security-updates)：`security.dependabot_security_updates` に当たる操作
 - [Enable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository)：`security.private_vulnerability_reporting` に当たる操作
+- [Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)：`security.code_scanning_default_setup.state` に当たる操作
 - [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset)：`rulesets` の値の意味

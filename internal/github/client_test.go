@@ -42,21 +42,23 @@ func TestClientMethodPrefixes(t *testing.T) {
 
 const sendTestBody = `{"ok":true}`
 
-// TestSendNormalStatus は、要求ごとに渡した正常応答のステータスだけを成功とすることを確かめる。
+// TestSendWithBodyLimitNormalStatuses は、要求ごとに渡した正常応答のステータスのどれかだけを成功とすることを確かめる。
 //
 //trace:checks FR-013
-func TestSendNormalStatus(t *testing.T) {
+func TestSendWithBodyLimitNormalStatuses(t *testing.T) {
 	cases := []struct {
-		name         string
-		normalStatus int
-		status       int
-		wantData     string
-		wantErr      error
+		name           string
+		normalStatuses []int
+		status         int
+		wantData       string
+		wantErr        error
 	}{
-		{name: "200 for a 200 request returns the body", normalStatus: http.StatusOK, status: http.StatusOK, wantData: sendTestBody},
-		{name: "204 for a 200 request is unexpected response", normalStatus: http.StatusOK, status: http.StatusNoContent, wantErr: ErrUnexpectedResponse},
-		{name: "204 for a 204 request succeeds", normalStatus: http.StatusNoContent, status: http.StatusNoContent},
-		{name: "200 for a 204 request is unexpected response", normalStatus: http.StatusNoContent, status: http.StatusOK, wantErr: ErrUnexpectedResponse},
+		{name: "200 for a 200 request returns the body", normalStatuses: []int{http.StatusOK}, status: http.StatusOK, wantData: sendTestBody},
+		{name: "204 for a 200 request is unexpected response", normalStatuses: []int{http.StatusOK}, status: http.StatusNoContent, wantErr: ErrUnexpectedResponse},
+		{name: "204 for a 204 request succeeds", normalStatuses: []int{http.StatusNoContent}, status: http.StatusNoContent},
+		{name: "200 for a 204 request is unexpected response", normalStatuses: []int{http.StatusNoContent}, status: http.StatusOK, wantErr: ErrUnexpectedResponse},
+		{name: "202 for a 200 or 202 request returns the body", normalStatuses: []int{http.StatusOK, http.StatusAccepted}, status: http.StatusAccepted, wantData: sendTestBody},
+		{name: "201 for a 200 or 202 request is unexpected response", normalStatuses: []int{http.StatusOK, http.StatusAccepted}, status: http.StatusCreated, wantErr: ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,21 +68,21 @@ func TestSendNormalStatus(t *testing.T) {
 			})
 			u := c.repositoryURL(mustReference(t, "owner/repo"))
 
-			status, data, err := c.send(t.Context(), http.MethodGet, u, nil, tc.normalStatus)
+			status, data, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, u, nil, tc.normalStatuses, maxResponseBytes)
 			if status != tc.status {
-				t.Errorf("send() status = %d, want %d", status, tc.status)
+				t.Errorf("sendWithBodyLimit() status = %d, want %d", status, tc.status)
 			}
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
-					t.Errorf("send() error = %v, want %v", err, tc.wantErr)
+					t.Errorf("sendWithBodyLimit() error = %v, want %v", err, tc.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("send() error = %v", err)
+				t.Fatalf("sendWithBodyLimit() error = %v", err)
 			}
 			if string(data) != tc.wantData {
-				t.Errorf("send() data = %q, want %q", data, tc.wantData)
+				t.Errorf("sendWithBodyLimit() data = %q, want %q", data, tc.wantData)
 			}
 		})
 	}

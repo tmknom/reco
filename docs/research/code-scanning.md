@@ -40,7 +40,7 @@ Default setup の構成のドキュメントは、リポジトリが Default set
 > 次は、reco の開発者が実際の動作で確認した事項です。
 >
 > - GitHub Free の個人アカウントが所有する非公開リポジトリでは、取得も、`state: configured` を送る更新も `403`（`Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.`）だった。アーカイブ済みの公開リポジトリの取得と同じ文言で、本文からはどちらの理由かを区別できない
-> - GitHub Actions を無効にした公開リポジトリでも、取得は `200` で、Actions が有効なときと同じ形の本文（未構成の `state: not-configured` と、リポジトリにある言語、`default`、`remote`）を返した。構成の更新は送っていない
+> - GitHub Actions を無効にした公開リポジトリでも、取得は `200` で、Actions が有効なときと同じ形の本文（未構成の `state: not-configured` と、リポジトリにある言語、`default`、`remote`）を返した。未構成のまま `state: configured` だけを送る更新は `422`（`Code scanning default setup can only be enabled if Actions is enabled. GitHub Actions is disabled on this repository, please enable it.`）で、Actions は無効のまま、Default setup も未構成のままだった
 
 | Relationship | Target | Target Type |
 |---|---|---|

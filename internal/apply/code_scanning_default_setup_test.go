@@ -1,94 +1,174 @@
 package apply
 
 import (
-	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
-	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestDefaultSetupStateChangeError は、Default setup の状態を変える更新操作を持つ対象リポジトリと設定を、宣言の順にすべて挙げることを確かめる。
-// 状態を変えない計画では止めない (Security の設計の更新方式)。
-//
-//trace:checks INV-002
-func TestDefaultSetupStateChangeError(t *testing.T) {
-	stateChange := changeplan.LogicalChange{Operations: []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: setting.Unit{Key: setting.DefaultSetupState}}}}
-	otherChange := changeplan.LogicalChange{Operations: []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: setting.Unit{Key: setting.PrivateVulnerabilityReportingEnabled}}}}
+const (
+	// getCodeScanningDefaultSetup は、CodeQL Default setup の取得の要求。
+	getCodeScanningDefaultSetup = "GET /repos/owner/repo/code-scanning/default-setup"
+	// patchCodeScanningDefaultSetup は、CodeQL Default setup の更新の要求。
+	patchCodeScanningDefaultSetup = "PATCH /repos/owner/repo/code-scanning/default-setup"
+	// configuredLine と notConfiguredLine は、Default setup の状態を宣言する設定ファイルの行。
+	configuredLine    = "      code_scanning_default_setup:\n        state: configured\n"
+	notConfiguredLine = "      code_scanning_default_setup:\n        state: not-configured\n"
+)
 
-	t.Run("state changes of every repository are listed in the declared order", func(t *testing.T) {
-		repositories := []repositoryChanges{
-			{plan: changeplan.RepositoryPlan{Target: mustReference(t, "owner/zeta")}, changes: []changeplan.LogicalChange{otherChange, stateChange}},
-			{plan: changeplan.RepositoryPlan{Target: mustReference(t, "owner/beta")}, changes: []changeplan.LogicalChange{otherChange}},
-			{plan: changeplan.RepositoryPlan{Target: mustReference(t, "owner/alpha")}, changes: []changeplan.LogicalChange{stateChange}},
+var (
+	// defaultSetupReads は、Default setup の領域を読む公開リポジトリの観測の要求の並び。
+	defaultSetupReads = []string{getRepository, getCodeScanningDefaultSetup}
+	// notConfiguredSetup は、言語つきの応答を返す未構成の Default setup。未構成のときの言語は保存された値ではない。
+	notConfiguredSetup = githubtest.CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"go"}}
+	// configuringSetup は、構成の検証の実行の完了前で、言語をまだ返さない構成済みの Default setup。
+	configuringSetup = githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{}}
+	// extendedSetup は、構成済みで Query suite が extended の Default setup。
+	extendedSetup = githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{"go", "actions"}, QuerySuite: "extended"}
+)
+
+// TestRun_CodeScanningDefaultSetupState は、Default setup の状態の更新要求を送り、
+// 更新操作の成功のあと、更新後の観測で状態が一致してから完了にすることを確かめる (Security の設計の更新方式)。
+//
+//trace:checks FR-011 FR-012
+func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
+	t.Run("configuring sends state and is updated once the state is configured after 202", func(t *testing.T) {
+		accepted := response{status: http.StatusAccepted, body: `{"run_id":42,"run_url":"https://api.github.com/repos/owner/repo/actions/runs/42"}`}
+		out, shown, server, err := runSecurity(t, securityConfigPrefix+configuredLine, &delayRecorder{},
+			codeScanningDefaultSetupObservation(notConfiguredSetup),
+			codeScanningDefaultSetupObservation(notConfiguredSetup), []response{accepted},
+			codeScanningDefaultSetupObservation(configuringSetup))
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
 		}
-		want := "apply cannot change the CodeQL default setup state yet: " +
-			"owner/zeta: security.code_scanning_default_setup.state; owner/alpha: security.code_scanning_default_setup.state"
-		if err := defaultSetupStateChangeError(repositories); err == nil || err.Error() != want {
-			t.Errorf("defaultSetupStateChangeError() = %v, want %q", err, want)
+		if want := "  security.code_scanning_default_setup.state: not-configured -> configured\n"; !strings.Contains(shown, want) {
+			t.Errorf("Out at approval = %q, want it to contain %q", shown, want)
+		}
+		if strings.Contains(shown, "Side effect:") {
+			t.Errorf("Out at approval = %q, want no side effect for configuring", shown)
+		}
+		want := slices.Concat(defaultSetupReads, defaultSetupReads, []string{patchCodeScanningDefaultSetup}, defaultSetupReads)
+		if !slices.Equal(server.RequestLines(), want) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
+		}
+		// 構成すると言語が既定値に変わるが、比べない設定のため予期しない変化にしない
+		if !strings.Contains(out.String(), "owner/repo: updated") || strings.Contains(out.String(), "Other settings:") {
+			t.Errorf("Out = %q, want the repository updated without other settings", out.String())
 		}
 	})
 
-	t.Run("changes of other settings only return nil", func(t *testing.T) {
-		repositories := []repositoryChanges{{plan: changeplan.RepositoryPlan{Target: mustReference(t, "owner/repo")}, changes: []changeplan.LogicalChange{otherChange}}}
-		if err := defaultSetupStateChangeError(repositories); err != nil {
-			t.Errorf("defaultSetupStateChangeError() = %v, want nil", err)
+	t.Run("not configuring shows the discarded settings before approval and is updated after 200", func(t *testing.T) {
+		out, shown, server, err := runSecurity(t, securityConfigPrefix+notConfiguredLine, &delayRecorder{},
+			codeScanningDefaultSetupObservation(extendedSetup),
+			codeScanningDefaultSetupObservation(extendedSetup), []response{{status: http.StatusOK, body: "{}"}},
+			codeScanningDefaultSetupObservation(notConfiguredSetup))
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		for _, line := range []string{
+			"    Side effect: GitHub discards the current languages of the default setup ([\"go\", \"actions\"])\n",
+			"    Side effect: GitHub discards the current query_suite of the default setup (extended)\n",
+			"    Side effect: GitHub discards the current threat_model of the default setup (remote)\n",
+		} {
+			if !strings.Contains(shown, line) {
+				t.Errorf("Out at approval = %q, want it to contain %q", shown, line)
+			}
+		}
+		want := slices.Concat(defaultSetupReads, defaultSetupReads, []string{patchCodeScanningDefaultSetup}, defaultSetupReads)
+		if !slices.Equal(server.RequestLines(), want) || !strings.Contains(out.String(), "owner/repo: updated") {
+			t.Errorf("requests = %v, Out = %q, want %v and the repository updated", server.RequestLines(), out.String(), want)
+		}
+	})
+
+	t.Run("202 with the state never changing is failed after the last re-observation without a possible cause", func(t *testing.T) {
+		delays := &delayRecorder{}
+		observations := [][]response{
+			codeScanningDefaultSetupObservation(notConfiguredSetup),
+			codeScanningDefaultSetupObservation(notConfiguredSetup), {{status: http.StatusAccepted, body: `{"run_id":0,"run_url":""}`}},
+		}
+		for range 6 {
+			observations = append(observations, codeScanningDefaultSetupObservation(notConfiguredSetup))
+		}
+		out, _, _, err := runSecurity(t, securityConfigPrefix+configuredLine, delays, observations...)
+		if err == nil {
+			t.Fatal("Run() error = nil, want the failed change")
+		}
+		for _, want := range []string{"owner/repo: failed", "Update request: succeeded", "Desired state: does not match"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("Out = %q, want it to contain %q", out.String(), want)
+			}
+		}
+		if strings.Contains(out.String(), "Possible cause:") {
+			t.Errorf("Out = %q, want no possible cause", out.String())
+		}
+		if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}; !slices.Equal(delays.delays, want) {
+			t.Errorf("delays = %v, want %v", delays.delays, want)
+		}
+	})
+
+	t.Run("409 is failed without resending or observing after the update", func(t *testing.T) {
+		conflict := response{status: http.StatusConflict, body: `{"message":"Configuration update already in progress."}`}
+		out, _, server, err := runSecurity(t, securityConfigPrefix+configuredLine, &delayRecorder{},
+			codeScanningDefaultSetupObservation(notConfiguredSetup),
+			codeScanningDefaultSetupObservation(notConfiguredSetup), []response{conflict})
+		if err == nil {
+			t.Fatal("Run() error = nil, want the rejected update")
+		}
+		if want := slices.Concat(defaultSetupReads, defaultSetupReads, []string{patchCodeScanningDefaultSetup}); !slices.Equal(server.RequestLines(), want) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
+		}
+		if !strings.Contains(out.String(), "owner/repo: failed") || !strings.Contains(out.String(), "Update request: rejected") {
+			t.Errorf("Out = %q, want the failed change with the rejected update", out.String())
 		}
 	})
 }
 
-// TestRun_DefaultSetupStateChangeStopsBeforeApproval は、Default setup の状態の変更予定を含む変更計画で、変更計画を示したあと、
-// 承認を求めず、ほかの適用可能な変更も含めて更新要求を一つも送らずにエラーで終わることを確かめる。
+// TestRun_CodeScanningDefaultSetupStatePrecondition は、承認のあとに状態か、未構成にする変更で副作用として示した設定が変わっていたら、
+// 更新要求を送らないことを確かめる (Security の設計の適用可能性と副作用)。
 //
-//trace:checks INV-002 INV-003
-func TestRun_DefaultSetupStateChangeStopsBeforeApproval(t *testing.T) {
-	const getCodeScanningDefaultSetup = "GET /repos/owner/repo/code-scanning/default-setup"
-	observation := []response{
-		okRepository(1, false, false),
-		{status: http.StatusOK, body: githubtest.PrivateVulnerabilityReportingBody{}.JSON()},
-		{status: http.StatusOK, body: githubtest.CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"go"}}.JSON()},
+//trace:checks INV-004
+func TestRun_CodeScanningDefaultSetupStatePrecondition(t *testing.T) {
+	cases := []struct {
+		name          string
+		line          string
+		planned       githubtest.CodeScanningDefaultSetupBody
+		beforeUpdate  githubtest.CodeScanningDefaultSetupBody
+		wantCondition string
+	}{
+		{
+			name: "state configured after approval stops the update", line: configuredLine,
+			planned: notConfiguredSetup, beforeUpdate: configuringSetup,
+			wantCondition: "Precondition: security.code_scanning_default_setup.state changed since approval",
+		},
+		{
+			name: "languages returned after approval stop not configuring the setup planned while configuring", line: notConfiguredLine,
+			planned: configuringSetup, beforeUpdate: githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{"go"}},
+			wantCondition: "Precondition: security.code_scanning_default_setup.languages changed since approval",
+		},
 	}
-	source := securityConfigPrefix + "      private_vulnerability_reporting: true\n      code_scanning_default_setup:\n        state: configured\n"
-	out, shown, server, err := runSecurity(t, source, &delayRecorder{}, observation)
-	if err == nil || !strings.Contains(err.Error(), "security.code_scanning_default_setup.state") || !strings.HasSuffix(err.Error(), "; no changes made") {
-		t.Errorf("Run() error = %v, want an error naming the state and ending with ; no changes made", err)
-	}
-	if shown != "" {
-		t.Errorf("Run() asked for approval with %q, want no approval", shown)
-	}
-	if want := "  security.code_scanning_default_setup.state: not-configured -> configured\n"; !strings.Contains(out.String(), want) {
-		t.Errorf("Out = %q, want it to contain %q", out.String(), want)
-	}
-	if want := []string{getRepository, getPrivateVulnerabilityReporting, getCodeScanningDefaultSetup}; !slices.Equal(server.RequestLines(), want) {
-		t.Errorf("requests = %v, want only the observation %v", server.RequestLines(), want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _, server, err := runSecurity(t, securityConfigPrefix+tc.line, &delayRecorder{},
+				codeScanningDefaultSetupObservation(tc.planned),
+				codeScanningDefaultSetupObservation(tc.beforeUpdate))
+			if err == nil {
+				t.Fatal("Run() error = nil, want the precondition failure")
+			}
+			if want := slices.Concat(defaultSetupReads, defaultSetupReads); !slices.Equal(server.RequestLines(), want) {
+				t.Errorf("requests = %v, want %v without the PATCH", server.RequestLines(), want)
+			}
+			if !strings.Contains(out.String(), tc.wantCondition) {
+				t.Errorf("Out = %q, want it to contain %q", out.String(), tc.wantCondition)
+			}
+		})
 	}
 }
 
-//trace:checks INV-002
-func TestApplyPlan_DefaultSetupStateChangeWriteFailure(t *testing.T) {
-	stateMismatch := changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.DefaultSetupState},
-		Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
-		Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
-		Result:   changeplan.Mismatch, Applicability: changeplan.Applicable(),
-	}
-	approved := false
-	approve := func(context.Context) error {
-		approved = true
-		return nil
-	}
-	err := applyPlan(context.Background(), Config{Out: failingWriter{}, Approve: approve}, nil, newPlan(t, stateMismatch))
-
-	if !errors.Is(err, errWrite) {
-		t.Errorf("applyPlan() error = %v, want %v", err, errWrite)
-	}
-	if approved {
-		t.Error("applyPlan() asked for approval, want none")
-	}
+// codeScanningDefaultSetupObservation は、Default setup の領域を読む公開リポジトリの観測に、body を返す応答の並び。
+func codeScanningDefaultSetupObservation(body githubtest.CodeScanningDefaultSetupBody) []response {
+	return []response{okRepository(1, false, false), {status: http.StatusOK, body: body.JSON()}}
 }

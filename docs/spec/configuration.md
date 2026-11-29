@@ -56,6 +56,8 @@ repositories:
       secret_scanning: true
       secret_scanning_push_protection: true
       private_vulnerability_reporting: true
+      code_scanning_default_setup:
+        state: configured
     rulesets:
       - name: protect-default-branch
         target: branch

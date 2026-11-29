@@ -151,6 +151,16 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo",
 			wantBody:    map[string]any{"security_and_analysis": map[string]any{"secret_scanning_push_protection": map[string]any{"status": "disabled"}}},
 		},
+		{
+			name: "code scanning default setup configured sends only state", key: setting.DefaultSetupState,
+			value:       setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
+			wantRequest: "PATCH /repos/owner/repo/code-scanning/default-setup", wantBody: map[string]any{"state": "configured"},
+		},
+		{
+			name: "code scanning default setup not-configured sends only state", key: setting.DefaultSetupState,
+			value:       setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+			wantRequest: "PATCH /repos/owner/repo/code-scanning/default-setup", wantBody: map[string]any{"state": "not-configured"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,8 +227,8 @@ func TestClientUpdate(t *testing.T) {
 		})
 	}
 
-	// Default setup の状態は宛先だけを持ち、更新要求を送る経路を持たない。宣言を受け付けない3設定は更新要求そのものを持たない。
-	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
+	// Default setup の、宣言を受け付けない3設定は更新要求を持たない。
+	for _, key := range []setting.Key{setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
 			defer func() {
 				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
@@ -483,6 +493,64 @@ func TestClientUpdateEnablementOutcome(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestUpdateCodeScanningDefaultSetupStateOutcome は、Default setup の状態の更新が、200 と 202 のどちらも本文によらず成功とし、
+// ほかの 2xx を成功とせず、409 を失敗にして送り直さないことを確かめる (Security の設計の更新方式)。
+// ほかの 4xx、5xx、応答なしの分類は、どの更新にも共通の規則のため、ここでは確かめない。
+//
+//trace:checks FR-012 FR-013 INV-005
+func TestUpdateCodeScanningDefaultSetupStateOutcome(t *testing.T) {
+	cases := []struct {
+		name        string
+		status      int
+		body        string
+		wantOutcome UpdateOutcome
+		wantErr     error
+	}{
+		{name: "200 with an empty object is succeeded", status: http.StatusOK, body: "{}", wantOutcome: UpdateSucceeded},
+		{
+			name: "202 with a run is succeeded", status: http.StatusAccepted,
+			body:        `{"run_id":42,"run_url":"https://api.github.com/repos/owner/repo/actions/runs/42"}`,
+			wantOutcome: UpdateSucceeded,
+		},
+		{name: "202 with a body that is not JSON is succeeded", status: http.StatusAccepted, body: "accepted", wantOutcome: UpdateSucceeded},
+		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{
+			name: "409 is rejected as a conflict", status: http.StatusConflict, body: `{"message":"Configuration update already in progress."}`,
+			wantOutcome: UpdateRejected, wantErr: ErrConflict,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var received atomic.Int32
+			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				received.Add(1)
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), setting.DefaultSetupState, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+			if outcome != tc.wantOutcome {
+				t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+			}
+			if n := received.Load(); n != 1 {
+				t.Errorf("server received %d requests, want 1", n)
+			}
+			if tc.wantOutcome == UpdateSucceeded {
+				if err != nil {
+					t.Errorf("Update() error = %v, want none", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
+			}
+			if operation := "update code scanning default setup owner/repo: "; !strings.HasPrefix(err.Error(), operation) {
+				t.Errorf("error = %q, want it to name the operation %q", err, operation)
+			}
+		})
 	}
 }
 

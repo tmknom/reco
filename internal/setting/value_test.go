@@ -361,6 +361,23 @@ func TestValue_DependabotSecurityUpdatesOfBoolPanics(t *testing.T) {
 	BoolValue(true).DependabotSecurityUpdates()
 }
 
+func TestValue_CodeScanningDefaultSetupState(t *testing.T) {
+	for _, want := range []CodeScanningDefaultSetupState{CodeScanningDefaultSetupConfigured, CodeScanningDefaultSetupNotConfigured} {
+		if got := CodeScanningDefaultSetupStateValue(want).CodeScanningDefaultSetupState(); got != want {
+			t.Errorf("CodeScanningDefaultSetupStateValue(%q).CodeScanningDefaultSetupState() = %q, want %q", want, got, want)
+		}
+	}
+}
+
+func TestValue_CodeScanningDefaultSetupStateOfBoolPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("CodeScanningDefaultSetupState() did not panic for a boolean value")
+		}
+	}()
+	_ = BoolValue(true).CodeScanningDefaultSetupState()
+}
+
 func TestValue_VariableValue(t *testing.T) {
 	v := VariableValue("a\"b\n")
 	if got := v.VariableValue(); got != "a\"b\n" {
