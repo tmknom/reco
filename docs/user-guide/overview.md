@@ -84,6 +84,7 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | シークレットを含む push をリポジトリで拒否するか（公開リポジトリだけ） | 「Advanced Security」ページの「Secret Protection」の欄の「Push protection」の項目 | `security.secret_scanning_push_protection` |
 | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか（公開リポジトリだけ） | 「Advanced Security」ページの「Private vulnerability reporting」の項目 | `security.private_vulnerability_reporting` |
 | CodeQL の Code scanning を、GitHub が構成を決める Default setup で構成するか（公開リポジトリだけ） | 「Advanced Security」ページの「CodeQL analysis」の行 | `security.code_scanning_default_setup.state` |
+| Default setup が解析する言語、Query suite、Threat model（公開リポジトリだけ） | 「CodeQL analysis」の行の「View CodeQL configuration」で開く画面の「Languages」の欄と、「Scan settings」の欄の「Query suite」と「Threat model」の行 | `security.code_scanning_default_setup.languages`、`.query_suite`、`.threat_model` |
 | ブランチを保護する Ruleset の内容（対象のブランチ、強制するか、迂回できる主体、Pull Request を経ることを必須にするか、ブランチの削除を制限するか、成功を必須にするステータスチェック、Force push を制限するか）（公開リポジトリだけ） | 「Rulesets」ページ | `rulesets` |
 
 ## References

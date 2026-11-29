@@ -378,6 +378,61 @@ func TestValue_CodeScanningDefaultSetupStateOfBoolPanics(t *testing.T) {
 	_ = BoolValue(true).CodeScanningDefaultSetupState()
 }
 
+func TestValue_CodeScanningLanguages(t *testing.T) {
+	v := CodeScanningLanguagesValue([]string{"go", "actions"})
+	got := v.CodeScanningLanguages()
+	if want := []string{"go", "actions"}; !slices.Equal(got, want) {
+		t.Fatalf("CodeScanningLanguages() = %q, want %q", got, want)
+	}
+	got[0] = "python"
+	if again := v.CodeScanningLanguages(); again[0] != "go" {
+		t.Errorf("CodeScanningLanguages() after modifying the returned slice = %q, want the value unchanged", again)
+	}
+}
+
+func TestValue_CodeScanningLanguagesOfBoolPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("CodeScanningLanguages() did not panic for a boolean value")
+		}
+	}()
+	_ = BoolValue(true).CodeScanningLanguages()
+}
+
+func TestValue_CodeScanningQuerySuite(t *testing.T) {
+	for _, want := range []CodeScanningQuerySuite{CodeScanningQuerySuiteDefault, CodeScanningQuerySuiteExtended} {
+		if got := CodeScanningQuerySuiteValue(want).CodeScanningQuerySuite(); got != want {
+			t.Errorf("CodeScanningQuerySuiteValue(%q).CodeScanningQuerySuite() = %q, want %q", want, got, want)
+		}
+	}
+}
+
+func TestValue_CodeScanningQuerySuiteOfBoolPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("CodeScanningQuerySuite() did not panic for a boolean value")
+		}
+	}()
+	_ = BoolValue(true).CodeScanningQuerySuite()
+}
+
+func TestValue_CodeScanningThreatModel(t *testing.T) {
+	for _, want := range []CodeScanningThreatModel{CodeScanningThreatModelRemote, CodeScanningThreatModelRemoteAndLocal} {
+		if got := CodeScanningThreatModelValue(want).CodeScanningThreatModel(); got != want {
+			t.Errorf("CodeScanningThreatModelValue(%q).CodeScanningThreatModel() = %q, want %q", want, got, want)
+		}
+	}
+}
+
+func TestValue_CodeScanningThreatModelOfBoolPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("CodeScanningThreatModel() did not panic for a boolean value")
+		}
+	}()
+	_ = BoolValue(true).CodeScanningThreatModel()
+}
+
 func TestValue_VariableValue(t *testing.T) {
 	v := VariableValue("a\"b\n")
 	if got := v.VariableValue(); got != "a\"b\n" {

@@ -18,6 +18,8 @@ func TestJudgeApplicability(t *testing.T) {
 	generalMismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	enablesActions := SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	accessLevelPublic := notComparable(setting.ActionsAccessLevel, github.UnavailablePublicRepository)
+	notConfigured := github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
+	configuresDefaultSetup := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	creation := func(name setting.EnvironmentName) SettingPlan {
 		return SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: name}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
@@ -127,6 +129,31 @@ func TestJudgeApplicability(t *testing.T) {
 			name: "default setup state not comparable because the repository is private is not applicable",
 			in:   notComparable(setting.DefaultSetupState, github.UnavailablePrivateRepository),
 			want: NotApplicable(NotApplicablePrivateRepository),
+		},
+		{
+			name: "default setup query suite not comparable because the repository is private is not applicable",
+			in:   notComparable(setting.DefaultSetupQuerySuite, github.UnavailablePrivateRepository),
+			want: NotApplicable(NotApplicablePrivateRepository),
+		},
+		{
+			name: "default setup languages not comparable because default setup is not configured are not applicable without configuring it",
+			in:   notComparable(setting.DefaultSetupLanguages, github.UnavailableDefaultSetupNotConfigured),
+			want: NotApplicable(NotApplicableDefaultSetupNotConfigured),
+		},
+		{
+			name:     "default setup query suite not comparable because default setup is not configured is applicable when the plan configures it",
+			in:       notComparable(setting.DefaultSetupQuerySuite, github.UnavailableDefaultSetupNotConfigured),
+			settings: []SettingPlan{configuresDefaultSetup, notComparable(setting.DefaultSetupQuerySuite, github.UnavailableDefaultSetupNotConfigured)},
+			want:     Applicable(),
+		},
+		{
+			name: "default setup query suite mismatch is applicable",
+			in: SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Result: Mismatch,
+				Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault)),
+				Desired:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
+			},
+			want: Applicable(),
 		},
 		{
 			name: "default setup state mismatch to not configure is applicable",

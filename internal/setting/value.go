@@ -442,6 +442,31 @@ func (v Value) CodeScanningDefaultSetupState() CodeScanningDefaultSetupState {
 	return v.defaultSetupState
 }
 
+// CodeScanningLanguages は、CodeQL Default setup が解析する言語の値を、保った並びのまま返す。それ以外の値は不変条件の破れのため panic する。
+// 戻り値の書き換えが値に及ばないように、複製を返す。
+func (v Value) CodeScanningLanguages() []string {
+	if v.kind != kindCodeScanningLanguages {
+		panic("setting: value is not code scanning languages")
+	}
+	return slices.Clone(v.languages)
+}
+
+// CodeScanningQuerySuite は、CodeQL Default setup の Query suite の値を返す。それ以外の値は不変条件の破れのため panic する。
+func (v Value) CodeScanningQuerySuite() CodeScanningQuerySuite {
+	if v.kind != kindCodeScanningQuerySuite {
+		panic("setting: value is not a code scanning query suite")
+	}
+	return v.querySuite
+}
+
+// CodeScanningThreatModel は、CodeQL Default setup の Threat model の値を返す。それ以外の値は不変条件の破れのため panic する。
+func (v Value) CodeScanningThreatModel() CodeScanningThreatModel {
+	if v.kind != kindCodeScanningThreatModel {
+		panic("setting: value is not a code scanning threat model")
+	}
+	return v.threatModel
+}
+
 // VariableValue は、存在する Variable の値を返す。それ以外の値は不変条件の破れのため panic する。
 // 存在しない Variable で空文字列を返すと、空の値を送る更新要求に化けるため。
 func (v Value) VariableValue() string {

@@ -100,7 +100,7 @@ func repositoryStateText(reason github.UnavailableReason) string {
 	case github.UnavailableNotReturned:
 		return "(not returned)"
 	case github.UnavailableDefaultSetupNotConfigured:
-		// この理由を持つ設定は宣言を受け付けず、比較不能な変更予定にならない
+		return "(default setup not configured)"
 	}
 	panic(fmt.Sprintf("changeplandisplay: undefined unavailable reason %d", int(reason)))
 }
@@ -126,6 +126,10 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す
 		if key == setting.ForkPullRequestApproval {
 			return "the repository is private; remove " + removalKeyName(key) + ", which applies only to public repositories"
+		}
+		// 非公開リポジトリでは Default setup のどの設定も管理しないため、どの設定でもマッピングごと消させる
+		if key.Area() == setting.AreaCodeScanningDefaultSetup {
+			return "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
 		}
 		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableSecretScanningRemainsDisabled:
@@ -156,20 +160,26 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableNotReturned:
 		return "GitHub did not return the value; remove " + key.DeclaredKeyName() + " from the configuration"
+	case changeplan.NotApplicableDefaultSetupNotConfigured:
+		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
 	}
 	panic(fmt.Sprintf("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason())))
 }
 
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。
 // 唯一のキーだけを消すと値のないマッピングが残る設定では、そのマッピングのキーを返す。
+// Default setup の状態は、観測できなければ下位の設定も同じ理由で観測できず、マッピングの全体を管理できないため、マッピングのキーを返す。
+// 下位の設定は、ほかのキーと一緒に書けるため自分のキーを返し、ほかのキーが残らないときに値のないマッピングを残さないよう、マッピングごと消すことを添える。
 func removalKeyName(key setting.Key) string {
-	switch key {
-	case setting.ActionsAccessLevel:
+	switch {
+	case key == setting.ActionsAccessLevel:
 		return "access"
-	case setting.ForkPullRequestApproval:
+	case key == setting.ForkPullRequestApproval:
 		return "fork_pr_contributor_approval"
-	case setting.DefaultSetupState:
+	case key == setting.DefaultSetupState:
 		return "code_scanning_default_setup"
+	case slices.Contains(setting.DefaultSetupSettingsUnderState(), key):
+		return key.DeclaredKeyName() + " (or code_scanning_default_setup if no other key remains)"
 	default:
 		return key.DeclaredKeyName()
 	}

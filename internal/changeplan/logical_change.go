@@ -25,7 +25,7 @@ type LogicalChange struct {
 // 送る内容のフィールドは Kind ごとに決まり、その種類が送らないフィールドはゼロ値にする。
 type UpdateOperation struct {
 	Kind UpdateOperationKind
-	// Unit は、この更新操作が更新要求を送る先の管理の単位。MergeMethodsUpdate では、送る管理設定の先頭である。
+	// Unit は、この更新操作が更新要求を送る先の管理の単位。MergeMethodsUpdate と DefaultSetupUpdate では、送る管理設定の先頭である。
 	Unit setting.Unit
 	// Value は、SettingUpdate が送る設定の値と、Repository Variable と Environment Variable の作成と値の変更が送る変数の値と、Ruleset の作成と値の変更が送る Ruleset の値と、
 	// ReviewerSetUpdate が送る担当者の集合と、PreventSelfReviewUpdate と WaitTimerUpdate が送る値。
@@ -35,7 +35,7 @@ type UpdateOperation struct {
 	Mode setting.DeploymentBranchPolicyMode
 	// Pattern は、DeploymentPatternAddition と DeploymentPatternRemoval が加えるか取り除く個別パターン。
 	Pattern setting.DeploymentPattern
-	// Settings は、MergeMethodsUpdate が一つの更新要求で送る管理設定とその値を、計画の並びで持つ。
+	// Settings は、MergeMethodsUpdate と DefaultSetupUpdate が一つの更新要求で送る管理設定とその値を、計画の並びで持つ。
 	Settings []configuration.ManagedSetting
 	// PreconditionBases は、この更新操作の変更前提の基準。変わっていたことを報告するときに優先する順に並べる。
 	PreconditionBases []PreconditionBasis
@@ -87,6 +87,8 @@ const (
 	RulesetDeletion
 	// EnvironmentDeletion は、存在する Environment を、中の設定と属する変数と Secret ごと消す。値を送らない。
 	EnvironmentDeletion
+	// DefaultSetupUpdate は、CodeQL Default setup の設定の値を一つの更新要求でまとめて送る。
+	DefaultSetupUpdate
 )
 
 // PreconditionBasis は、変更前提の基準で、関係する現在値に当たる設定と、その承認時に予定した値の組。
@@ -127,6 +129,14 @@ func (c LogicalChange) ExcludedFromOutsideSettings() []setting.Unit {
 	return append(c.SettingsToChange(), c.SideEffectSettings...)
 }
 
+// ReflectsAfterProcessing は、この更新操作が、GitHub が受け付けたあとも処理を続け、その処理が終わるまで取得の結果に値を反映しない更新操作かを返す
+// (ドメインモデルの現在状態・観測結果・観測失敗)。当たるのは、Default setup の状態の下位の設定のどれかを送る更新操作である (Security の設計の更新方式)。
+func (o UpdateOperation) ReflectsAfterProcessing() bool {
+	return o.Kind == DefaultSetupUpdate && slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
+		return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key)
+	})
+}
+
 // CreatesEnvironment は、この更新操作が Environment の作成かを返す。
 func (o UpdateOperation) CreatesEnvironment() bool {
 	return o.Kind == EnvironmentCreation || o.Kind == EnvironmentCreationWithMode
@@ -138,7 +148,7 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 // 未定義の種類は宛先が決まらないため、不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	switch o.Kind {
-	case SettingUpdate, MergeMethodsUpdate:
+	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
 		return github.UpdateEndpointOf(o.Unit.Key), true
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
 		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
@@ -170,7 +180,7 @@ func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
 // 副作用を伴う変更予定の更新操作は、副作用として提示した設定のうち reco が観測するものを必ず基準に載せる (sideEffectBases)。載せずに受け付けると承認の前に示していない値を失わせ得るため。
 // 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
 // ポリシー、許可条件の順に二つの更新操作で実現する。
-// マージ方式の変更予定は、最初のマージ方式の位置で一つの論理的な設定変更にまとめる (mergeMethodsChange)。
+// マージ方式の変更予定は、最初のマージ方式の位置で一つの論理的な設定変更にまとめる (mergeMethodsChange)。CodeQL Default setup の変更予定も同じく、最初の位置でまとめる (defaultSetupChange)。
 // 対にならない形は、設定宣言の組み合わせの規則と観測の取得条件のどちらかが破れたときにしか生じないため、不変条件の破れとして panic する。
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため panic する。
@@ -188,7 +198,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 	}
 	criteria, paired := r.criteriaFollowingPolicy()
 	var changes []LogicalChange
-	mergeMethodsBundled := false
+	mergeMethodsBundled, defaultSetupBundled := false, false
 	for _, s := range r.executionOrder() {
 		switch {
 		case !s.IsPlannedChange():
@@ -197,6 +207,12 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 			if !mergeMethodsBundled {
 				changes = append(changes, mergeMethodsChange(r.Settings))
 				mergeMethodsBundled = true
+			}
+			continue
+		case s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup:
+			if !defaultSetupBundled {
+				changes = append(changes, defaultSetupChange(r.Settings))
+				defaultSetupBundled = true
 			}
 			continue
 		case s.Unit.Key == setting.SelectedActions && s.Result == NotComparable:
@@ -379,7 +395,7 @@ func targetsSelectedPolicy(s SettingPlan) bool {
 }
 
 // checkUpdateEndpoint は、operation の更新要求の宛先を承認の前に決められるかを確かめ、決められなければ panic する。どれも、承認のあと先行する変更を送ってから止まらないようにするため。
-// マージ方式は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、一つの設定の更新操作なら panic する。
+// マージ方式と Default setup の設定は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、一つの設定の更新操作なら panic する。
 // Ruleset の値の変更と削除は宛先が計画時に観測した ID で決まるため、AnticipatedRulesetID を引けることを確かめる。
 // Environment の削除は、作り直された Environment と承認の前に示していない値を持つ Environment を消さないよう、checkEnvironmentDeletionBasis で基準を確かめる。
 // Endpoint の戻り値を使わないのは、引けることの検査だけを目的とするため。最後に引くのは、マージ方式の破れを宛先の破れより具体的な理由で示すため。
@@ -391,6 +407,12 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 		return !slices.Contains(setting.MergeMethods(), s.Unit.Key)
 	})):
 		panic("changeplan: merge methods update of " + operation.Unit.String() + " does not send only merge methods")
+	case operation.Kind == SettingUpdate && operation.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup:
+		panic("changeplan: " + operation.Unit.String() + " is a default setup setting updated on its own")
+	case operation.Kind == DefaultSetupUpdate && (len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
+		return s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup
+	})):
+		panic("changeplan: default setup update of " + operation.Unit.String() + " does not send only default setup settings")
 	case operation.Kind == RulesetValueUpdate || operation.Kind == RulesetDeletion:
 		operation.AnticipatedRulesetID()
 	case operation.Kind == EnvironmentDeletion:

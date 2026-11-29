@@ -151,16 +151,6 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo",
 			wantBody:    map[string]any{"security_and_analysis": map[string]any{"secret_scanning_push_protection": map[string]any{"status": "disabled"}}},
 		},
-		{
-			name: "code scanning default setup configured sends only state", key: setting.DefaultSetupState,
-			value:       setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
-			wantRequest: "PATCH /repos/owner/repo/code-scanning/default-setup", wantBody: map[string]any{"state": "configured"},
-		},
-		{
-			name: "code scanning default setup not-configured sends only state", key: setting.DefaultSetupState,
-			value:       setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
-			wantRequest: "PATCH /repos/owner/repo/code-scanning/default-setup", wantBody: map[string]any{"state": "not-configured"},
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -227,8 +217,8 @@ func TestClientUpdate(t *testing.T) {
 		})
 	}
 
-	// Default setup の、宣言を受け付けない3設定は更新要求を持たない。
-	for _, key := range []setting.Key{setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
+	// Default setup の4設定は UpdateCodeScanningDefaultSetup がまとめて送るため、一つだけを送る経路を持たない。
+	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
 			defer func() {
 				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
@@ -324,6 +314,98 @@ func TestClientUpdateMergeMethods(t *testing.T) {
 				t.Error("UpdateMergeMethods() sent a request")
 			})
 			_, _ = c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), tc.allowed)
+		})
+	}
+}
+
+// TestClientUpdateCodeScanningDefaultSetup は、Default setup の設定を一つの PATCH で送り、渡した設定だけを本文に含めることを確かめる (Security の設計の更新方式)。
+//
+//trace:checks INV-001 FR-011
+func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
+	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
+	cases := []struct {
+		name     string
+		values   map[setting.Key]setting.Value
+		wantBody map[string]any
+	}{
+		{
+			name:     "configured state alone sends only state",
+			values:   map[setting.Key]setting.Value{setting.DefaultSetupState: configured},
+			wantBody: map[string]any{"state": "configured"},
+		},
+		{
+			name:     "languages alone send only languages in the declared order",
+			values:   map[setting.Key]setting.Value{setting.DefaultSetupLanguages: setting.CodeScanningLanguagesValue([]string{"go", "actions"})},
+			wantBody: map[string]any{"languages": []any{"go", "actions"}},
+		},
+		{
+			name:     "query suite alone sends only query_suite",
+			values:   map[setting.Key]setting.Value{setting.DefaultSetupQuerySuite: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)},
+			wantBody: map[string]any{"query_suite": "extended"},
+		},
+		{
+			name:     "threat model alone sends only threat_model",
+			values:   map[setting.Key]setting.Value{setting.DefaultSetupThreatModel: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal)},
+			wantBody: map[string]any{"threat_model": "remote_and_local"},
+		},
+		{
+			name: "state and the three settings are sent in one request",
+			values: map[setting.Key]setting.Value{
+				setting.DefaultSetupState:       configured,
+				setting.DefaultSetupLanguages:   setting.CodeScanningLanguagesValue([]string{"go"}),
+				setting.DefaultSetupQuerySuite:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault),
+				setting.DefaultSetupThreatModel: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote),
+			},
+			wantBody: map[string]any{"state": "configured", "languages": []any{"go"}, "query_suite": "default", "threat_model": "remote"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			var bodies []map[string]any
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				requests = append(requests, r.Method+" "+r.URL.Path)
+				data, _ := io.ReadAll(r.Body)
+				var body map[string]any
+				if err := json.Unmarshal(data, &body); err != nil {
+					t.Errorf("request body %q is not JSON: %v", data, err)
+				}
+				bodies = append(bodies, body)
+				w.WriteHeader(http.StatusAccepted)
+				_, _ = w.Write([]byte(`{"run_id":0,"run_url":""}`))
+			})
+
+			if outcome, err := c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), tc.values); err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("UpdateCodeScanningDefaultSetup() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			}
+
+			if want := []string{"PATCH /repos/owner/repo/code-scanning/default-setup"}; !slices.Equal(requests, want) {
+				t.Errorf("requests = %v, want %v", requests, want)
+			}
+			if want := []map[string]any{tc.wantBody}; !reflect.DeepEqual(bodies, want) {
+				t.Errorf("request bodies = %v, want %v", bodies, want)
+			}
+		})
+	}
+
+	panics := []struct {
+		name   string
+		values map[setting.Key]setting.Value
+	}{
+		{name: "no setting panics before sending a request", values: map[setting.Key]setting.Value{}},
+		{name: "a setting outside the default setup panics before sending a request", values: map[setting.Key]setting.Value{setting.DefaultSetupState: configured, setting.SecretScanningEnabled: setting.BoolValue(true)}},
+	}
+	for _, tc := range panics {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("UpdateCodeScanningDefaultSetup(%v) did not panic", tc.values)
+				}
+			}()
+			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+				t.Error("UpdateCodeScanningDefaultSetup() sent a request")
+			})
+			_, _ = c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), tc.values)
 		})
 	}
 }
@@ -496,12 +578,12 @@ func TestClientUpdateEnablementOutcome(t *testing.T) {
 	}
 }
 
-// TestUpdateCodeScanningDefaultSetupStateOutcome は、Default setup の状態の更新が、200 と 202 のどちらも本文によらず成功とし、
+// TestUpdateCodeScanningDefaultSetupOutcome は、Default setup の更新が、200 と 202 のどちらも本文によらず成功とし、
 // ほかの 2xx を成功とせず、409 を失敗にして送り直さないことを確かめる (Security の設計の更新方式)。
 // ほかの 4xx、5xx、応答なしの分類は、どの更新にも共通の規則のため、ここでは確かめない。
 //
 //trace:checks FR-012 FR-013 INV-005
-func TestUpdateCodeScanningDefaultSetupStateOutcome(t *testing.T) {
+func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      int
@@ -531,16 +613,17 @@ func TestUpdateCodeScanningDefaultSetupStateOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			})
 
-			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), setting.DefaultSetupState, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+			values := map[setting.Key]setting.Value{setting.DefaultSetupState: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}
+			outcome, err := c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), values)
 			if outcome != tc.wantOutcome {
-				t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+				t.Fatalf("UpdateCodeScanningDefaultSetup() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
 			}
 			if n := received.Load(); n != 1 {
 				t.Errorf("server received %d requests, want 1", n)
 			}
 			if tc.wantOutcome == UpdateSucceeded {
 				if err != nil {
-					t.Errorf("Update() error = %v, want none", err)
+					t.Errorf("UpdateCodeScanningDefaultSetup() error = %v, want none", err)
 				}
 				return
 			}

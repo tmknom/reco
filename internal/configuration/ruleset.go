@@ -142,7 +142,7 @@ func (d document) rulesetConditions(n *yaml.Node, path string) (setting.RulesetC
 // 空や前後の空白、重複の規則は patterns_allowed と同じで、パターンの形の誤りは空や前後の空白より後、重複より先に示す。
 // パターンは大文字小文字を区別して比べる。
 func (d document) refNamePatterns(n *yaml.Node, path string) ([]string, error) {
-	return d.uniquePatterns(n, path, func(item *yaml.Node, itemPath, pattern string) error {
+	return d.uniqueStrings(n, path, "pattern", func(item *yaml.Node, itemPath, pattern string) error {
 		if pattern != "~DEFAULT_BRANCH" && pattern != "~ALL" && !strings.HasPrefix(pattern, "refs/heads/") {
 			return invalid(item, itemPath, "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got %q", pattern)
 		}

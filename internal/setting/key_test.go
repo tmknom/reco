@@ -6,9 +6,17 @@ import (
 )
 
 func TestRepositorySettingUnits_FollowsConfigurationOrder(t *testing.T) {
-	want := []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState}
+	want := []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 	if got := RepositorySettingUnits(); !slices.Equal(got, want) {
 		t.Errorf("RepositorySettingUnits() = %v, want %v", got, want)
+	}
+}
+
+// TestDefaultSetupSettingsUnderState は、Default setup の状態の下位の設定が、状態を含まない3設定であることを確かめる。
+func TestDefaultSetupSettingsUnderState(t *testing.T) {
+	want := []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
+	if got := DefaultSetupSettingsUnderState(); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("DefaultSetupSettingsUnderState() = %v, want %v in any order", got, want)
 	}
 }
 

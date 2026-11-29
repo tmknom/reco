@@ -36,15 +36,20 @@ Default setup の構成のドキュメントは、リポジトリが Default set
 
 同じドキュメントは、リポジトリの設定画面で Default setup を構成する手順を、リポジトリの「Settings」を開き、サイドバーの「Security and quality」の「Advanced Security」を選び、「Code Security」の見出しの下の「CodeQL analysis」の行で「Set up」、「Default」の順に選んで「Enable CodeQL」を押す、と記載しています。
 
+構成を変えるドキュメントは、構成済みの Default setup の編集を、同じ「CodeQL analysis」の行のメニューから「View CodeQL configuration」を選び、「CodeQL default configuration」の画面で「Edit」を押す、と記載しています。解析する言語は「Languages」の欄で選び、Query suite と Threat model は「Scan settings」の欄の「Query suite」と「Threat model」の行で選びます。Threat model の「Remote and local sources」は public preview で、Java/Kotlin と C# だけに効くと記載しています。
+
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です。
 >
 > - GitHub Free の個人アカウントが所有する非公開リポジトリでは、取得も、`state: configured` を送る更新も `403`（`Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.`）だった。アーカイブ済みの公開リポジトリの取得と同じ文言で、本文からはどちらの理由かを区別できない
-> - GitHub Actions を無効にした公開リポジトリでも、取得は `200` で、Actions が有効なときと同じ形の本文（未構成の `state: not-configured` と、リポジトリにある言語、`default`、`remote`）を返した。未構成のまま `state: configured` だけを送る更新は `422`（`Code scanning default setup can only be enabled if Actions is enabled. GitHub Actions is disabled on this repository, please enable it.`）で、Actions は無効のまま、Default setup も未構成のままだった
+> - GitHub Actions を無効にした公開リポジトリでも、取得は `200` で、Actions が有効なときと同じ形の本文（未構成の `state: not-configured` と、リポジトリにある言語、`default`、`remote`）を返した。未構成のまま `state: configured` だけを送る更新は `422`（`Code scanning default setup can only be enabled if Actions is enabled. GitHub Actions is disabled on this repository, please enable it.`）で、Actions は無効のまま、Default setup も未構成のままだった。`state: configured` と `languages`、`query_suite`、`threat_model` を一つの要求で送っても、同じ文言の `422` で何も変わらなかった
+> - 構成済みのまま Actions を無効にしたとき：無効にした直後から数秒のうちに、取得は未構成のときと同じ形（`state: not-configured`、リポジトリにある言語、`default`、`remote`、`updated_at` は `null`）を返すようになった。このあいだの `query_suite` だけ、または言語を減らすだけの更新は `422`（`Repository is currently not configured for default setup.`）で、何も変わらなかった。Actions を有効に戻すと、数秒のうちに取得は以前の構成（`extended`、`remote_and_local` を含む）を返し、`updated_at` も以前の値のままだった
+> - Actions が無効で取得が未構成を返すあいだに `state: not-configured` を送ると `200` で、そのあと Actions を有効に戻しても未構成のままだった
 
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Configuring default setup for code scanning](https://docs.github.com/en/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning) | External Document |
+| `grounding` | [Editing your configuration of default setup](https://docs.github.com/en/code-security/code-scanning/managing-your-code-scanning-configuration/editing-your-configuration-of-default-setup) | External Document |
 
 ## 2. Default setup と Advanced setup の関係
 
@@ -115,10 +120,12 @@ OpenAPI 記述は、リクエストに上の6つ以外のフィールドを認�
 >
 > - 応答：`state: not-configured` を送ると `200` で、本文は `{}` だった。構成の検証の実行が走る更新は `202` で、`run_id` と `run_url` は Actions のワークフローの実行（名前は `CodeQL Setup`）を指していた。実行の走らない更新も `202` で、本文は `{"run_id":0,"run_url":""}` だった
 > - 省略したフィールド：`query_suite` だけ、`languages` だけ、`threat_model` だけを送ると、送らなかったフィールドは保持された。`state` を省略しても受け付けられ、`configured` のままだった
+> - 未構成のリポジトリに `state` を省略して `query_suite` だけを送ると `422`（`Repository is currently not configured for default setup.`）で、未構成のままだった
+> - 未構成から `state: configured`、`query_suite: extended`、`threat_model: remote_and_local` を一つの要求で送ると `202` で、送った値で構成された
 > - 構成するときの既定値：未構成から `state: configured` だけを送ると、`languages` はリポジトリにあるすべての言語（`["actions", "go"]`）、`query_suite` は `default`、`threat_model` は `remote` になった。以前の構成の値は引き継がなかった
 > - 言語：定義にない言語（`cobol`）は `422`（``Invalid property /languages/0: `cobol` is not a possible value. Must be one of the following: ...``）、リポジトリにない言語（`python`）は `422`（`One or more languages you selected are not present in the repository.`）だった。`languages: []` は `202` で受け付けられ、`state` が `configured` のまま、解析する言語のない構成になった
 > - すでに同じ構成のとき：構成済みのリポジトリに同じ `state: configured` を送ると、`202` で前回の `run_id`（完了済み）を返し、新しい実行は走らず、`updated_at` も変わらなかった
-> - 競合：構成の検証の実行中に、別の構成（`query_suite` を変える）を送ると `409`（`Configuration update already in progress.`）だった。同じ構成を送ると `202` で実行中の `run_id` を返した。`state: not-configured` を送ると `200` で受け付けられ、直後から未構成になった。走っていた実行はそのまま完了し、完了後も未構成のままだった
+> - 競合：構成の検証の実行中に、別の構成（`query_suite` を変える）を送ると `409`（`Configuration update already in progress.`）だった。`threat_model` を変える要求が始めた実行の途中に `query_suite` を変える要求を送った場合も `409` で、実行の完了後も `query_suite` は変わらなかった。同じ構成を送ると `202` で実行中の `run_id` を返した。`state: not-configured` を送ると `200` で受け付けられ、直後から未構成になった。走っていた実行はそのまま完了し、完了後も未構成のままだった
 
 | Relationship | Target | Target Type |
 |---|---|---|

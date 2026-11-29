@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -27,6 +28,7 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		{name: "public repository is not in effect", unit: setting.Unit{Key: setting.ActionsAccessLevel}, reason: github.UnavailablePublicRepository, want: "not in effect (the repository is public)"},
 		{name: "absent environment is not in effect", unit: variable, reason: github.UnavailableEnvironmentAbsent, want: "not in effect (the environment does not exist)"},
 		{name: "private repository is not in effect", unit: ruleset, reason: github.UnavailablePrivateRepository, want: "not in effect (the repository is private)"},
+		{name: "default setup not configured is not in effect", unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, reason: github.UnavailableDefaultSetupNotConfigured, want: "not in effect (default setup not configured)"},
 		// 判定できない名前と解釈しない部分は、宣言が効いていないのではなく reco が確かめられなかったことを表すため、not in effect と示さない
 		{name: "undetermined environment name is not confirmed as environment existence", unit: variable, reason: github.UnavailableNameUndetermined, want: "not confirmed (environment existence unknown)"},
 		{name: "undetermined ruleset name is not confirmed as ruleset existence", unit: ruleset, reason: github.UnavailableNameUndetermined, want: "not confirmed (ruleset existence unknown)"},
@@ -144,7 +146,16 @@ func TestPossibleCause(t *testing.T) {
 	const autoMerge = "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	const wiki = "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	const recreated = "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
+	const setupRun = "GitHub may not have finished the code scanning default setup run, after which it applies the change"
 	succeeded := []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}
+	// defaultSetupChange は、keys の Default setup の設定を一つの更新操作でまとめて送る論理的な設定変更。期待値は不一致の判定に使わないため、どれも状態の値にする。
+	defaultSetupChange := func(keys ...setting.Key) changeplan.LogicalChange {
+		var desired []configuration.ManagedSetting
+		for _, key := range keys {
+			desired = append(desired, configuration.ManagedSetting{Unit: setting.Unit{Key: key}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)})
+		}
+		return changeplan.LogicalChange{DesiredState: desired, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired}}}
+	}
 	enableWiki := singleUpdate(setting.HasWiki, setting.BoolValue(true), basesOf(setting.HasWiki, setting.BoolValue(false)))
 	deletion := environmentDeletionChange(t, "production", deletableEnvironment(7, "production"))
 	cases := []struct {
@@ -199,6 +210,23 @@ func TestPossibleCause(t *testing.T) {
 			name:   "environment deletion not confirmed after a successful update has no possible cause",
 			record: changeRecord{change: deletion, operations: succeeded, confirmation: desiredStateUnavailable},
 			want:   "",
+		},
+		{
+			name: "default setup mismatch of a setting under the state has the setup run cause",
+			record: changeRecord{
+				change: defaultSetupChange(setting.DefaultSetupState, setting.DefaultSetupQuerySuite), operations: succeeded, confirmation: desiredStateMismatch,
+				mismatchedSettings: []setting.Unit{{Key: setting.DefaultSetupQuerySuite}},
+			},
+			want: setupRun,
+		},
+		{
+			// 状態は構成の途中でも直後に反映されるため、状態だけの不一致は構成の検証の実行では説明できない
+			name: "default setup mismatch of the state alone has no possible cause",
+			record: changeRecord{
+				change: defaultSetupChange(setting.DefaultSetupState, setting.DefaultSetupQuerySuite), operations: succeeded, confirmation: desiredStateMismatch,
+				mismatchedSettings: []setting.Unit{{Key: setting.DefaultSetupState}},
+			},
+			want: "",
 		},
 		{
 			name:   "mismatch after an unknown outcome has no possible cause",
@@ -908,7 +936,7 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 
 	t.Run("undefined kind of an update operation panics", func(t *testing.T) {
 		change := deploymentPatternsChange(t, "production", selectedEnvironment(7, "production", []setting.DeploymentPattern{main}, 10), selectedPolicy(main, release, version))
-		change.Operations[0].Kind = changeplan.EnvironmentDeletion + 1
+		change.Operations[0].Kind = changeplan.DefaultSetupUpdate + 1
 		defer func() {
 			if recover() == nil {
 				t.Error("updateRequestLines() did not panic")

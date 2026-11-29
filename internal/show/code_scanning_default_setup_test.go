@@ -10,8 +10,7 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteCodeScanningDefaultSetup(t *testing.T) {
-	const configuredState = "      code_scanning_default_setup:\n        state: configured\n" +
-		"        # reco does not accept these CodeQL default setup settings in the configuration file yet\n"
+	const configuredState = "      code_scanning_default_setup:\n        state: configured\n"
 	configured := func(languages []string) github.CodeScanningDefaultSetup {
 		return github.CodeScanningDefaultSetup{
 			State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
@@ -30,34 +29,34 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "configured state is a value line followed by the notice and the other settings in comments with languages one per line",
+			name:  "configured state is followed by the other settings as value lines with languages one per line",
 			setup: configured([]string{"actions", "go"}),
 			want: configuredState +
-				"        # languages:\n" +
-				"        #   - \"actions\"\n" +
-				"        #   - \"go\"\n" +
-				"        # query_suite: extended\n" +
-				"        # threat_model: remote_and_local\n",
+				"        languages:\n" +
+				"          - \"actions\"\n" +
+				"          - \"go\"\n" +
+				"        query_suite: extended\n" +
+				"        threat_model: remote_and_local\n",
 		},
 		{
-			name:  "empty languages are shown as an empty list",
+			name:  "empty languages are shown as an empty list with a comment on the two cases they can mean",
 			setup: configured([]string{}),
 			want: configuredState +
-				"        # languages: []\n" +
-				"        # query_suite: extended\n" +
-				"        # threat_model: remote_and_local\n",
+				"        languages: [] # none until the default setup run finishes, or none configured\n" +
+				"        query_suite: extended\n" +
+				"        threat_model: remote_and_local\n",
 		},
 		{
 			name:  "language with a newline and a hash is escaped on one line",
 			setup: configured([]string{"a\n# b"}),
 			want: configuredState +
-				"        # languages:\n" +
-				"        #   - \"a\\n# b\"\n" +
-				"        # query_suite: extended\n" +
-				"        # threat_model: remote_and_local\n",
+				"        languages:\n" +
+				"          - \"a\\n# b\"\n" +
+				"        query_suite: extended\n" +
+				"        threat_model: remote_and_local\n",
 		},
 		{
-			name: "not configured state is a value line without the notice",
+			name: "not configured state is a value line without the other settings",
 			setup: github.CodeScanningDefaultSetup{
 				State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
 				Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
@@ -70,18 +69,18 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 			name:  "unknown query suite is shown as unavailable on its line",
 			setup: unknownQuerySuite,
 			want: configuredState +
-				"        # languages:\n" +
-				"        #   - \"go\"\n" +
+				"        languages:\n" +
+				"          - \"go\"\n" +
 				"        # query_suite: unavailable (GitHub returned a value that reco does not know)\n" +
-				"        # threat_model: remote_and_local\n",
+				"        threat_model: remote_and_local\n",
 		},
 		{
 			name:  "unknown threat model is shown as unavailable on its line",
 			setup: unknownThreatModel,
 			want: configuredState +
-				"        # languages:\n" +
-				"        #   - \"go\"\n" +
-				"        # query_suite: extended\n" +
+				"        languages:\n" +
+				"          - \"go\"\n" +
+				"        query_suite: extended\n" +
 				"        # threat_model: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 		{

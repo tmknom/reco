@@ -59,9 +59,8 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 		}
 	})
 
-	// 状態を変えると GitHub が言語、Query suite、Threat model を必ず変えるため、状態を変える更新の前後で3設定を比べない (Security の設計の更新方式)。
-	t.Run("default setup endpoint observes only the default setup state", func(t *testing.T) {
-		want := []setting.Key{setting.DefaultSetupState}
+	t.Run("default setup endpoint observes the four default setup settings", func(t *testing.T) {
+		want := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
 		if got := CodeScanningDefaultSetupEndpoint.ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}

@@ -912,21 +912,54 @@ func (d document) security(n *yaml.Node, path string, desired *DesiredState) err
 			return invalid(n, path, "%s false cannot be declared with %s true", dependency.Prerequisite.DeclaredKeyName(), dependency.Dependent.DeclaredKeyName())
 		}
 	}
+	if value, ok := entries["code_scanning_default_setup"]; ok && declaresSettingsUnderNotConfiguredState(desired.CodeScanningDefaultSetup) {
+		return invalid(value, path+".code_scanning_default_setup", "state not-configured cannot be declared with languages, query_suite, or threat_model")
+	}
 	return nil
 }
 
-// codeScanningDefaultSetup は、CodeQL Default setup を読む。キーは state だけのため必須として渡す。空のマッピングは mappingEntries が拒否する。
-// 解析する言語、Query suite、Threat model は宣言を受け付けないため、未知のキーとして拒否される。
+// codeScanningDefaultSetup は、CodeQL Default setup を読む。4つのキーはどれも省略できる。空のマッピングは mappingEntries が拒否する。
+// 組み合わせの規則は、security がほかの組み合わせの規則と並べて、すべての値の誤りのあとに確かめる。
 func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScanningDefaultSetup, error) {
-	entries, err := d.mappingEntries(n, path, []string{"state"}, nil)
+	entries, err := d.mappingEntries(n, path, nil, []string{"state", "languages", "query_suite", "threat_model"})
 	if err != nil {
 		return CodeScanningDefaultSetup{}, err
 	}
-	state, err := d.defaultSetupStateValue(entries["state"], path+".state")
-	if err != nil {
-		return CodeScanningDefaultSetup{}, err
+	var setup CodeScanningDefaultSetup
+	if value, ok := entries["state"]; ok {
+		state, err := d.defaultSetupStateValue(value, path+".state")
+		if err != nil {
+			return CodeScanningDefaultSetup{}, err
+		}
+		setup.State = &state
 	}
-	return CodeScanningDefaultSetup{State: &state}, nil
+	if value, ok := entries["languages"]; ok {
+		if setup.Languages, err = d.languagesValue(value, path+".languages"); err != nil {
+			return CodeScanningDefaultSetup{}, err
+		}
+	}
+	if value, ok := entries["query_suite"]; ok {
+		suite, err := d.querySuiteValue(value, path+".query_suite")
+		if err != nil {
+			return CodeScanningDefaultSetup{}, err
+		}
+		setup.QuerySuite = &suite
+	}
+	if value, ok := entries["threat_model"]; ok {
+		model, err := d.threatModelValue(value, path+".threat_model")
+		if err != nil {
+			return CodeScanningDefaultSetup{}, err
+		}
+		setup.ThreatModel = &model
+	}
+	return setup, nil
+}
+
+// declaresSettingsUnderNotConfiguredState は、state を not-configured とし、状態の下位の設定 (解析する言語、Query suite、Threat model) のどれかを宣言しているかを返す。
+// 未構成の Default setup は3設定を保存せず、宣言した値を実現できないため (YAML 設定仕様の Security) 拒否する。
+func declaresSettingsUnderNotConfiguredState(setup CodeScanningDefaultSetup) bool {
+	notConfigured := setup.State != nil && *setup.State == setting.CodeScanningDefaultSetupNotConfigured
+	return notConfigured && (setup.Languages != nil || setup.QuerySuite != nil || setup.ThreatModel != nil)
 }
 
 // disablesPrerequisiteOfEnabled は、設定の依存関係 d の前提の設定を false、依存する設定を有効と宣言しているかを返す。

@@ -1736,41 +1736,59 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	})
 }
 
-// TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup は、Default setup を未構成にする変更予定が、状態だけを送る一つの更新操作になり、
-// 副作用として示した3設定を、計画時の観測結果のままであることを確かめる変更前提の基準に含めることを確かめる。
+// TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup は、Default setup の変更予定が、ほかの領域の変更予定と分かれ、
+// 最初の変更予定の位置で一度だけ defaultSetupChange にまとまることを確かめる。まとめ方の規則は TestDefaultSetupChange が確かめる。
 //
-//trace:checks FR-011 INV-004
+//trace:checks FR-011
 func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
-	languages := github.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))
-	querySuite := github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))
-	threatModel := github.Unavailable[setting.Value](github.UnavailableUnknownValue)
-	s := SettingPlan{
-		Unit:     setting.Unit{Key: setting.DefaultSetupState},
-		Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
-		Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
-		Result:   Mismatch, Applicability: Applicable(),
-		SideEffects: []SideEffect{
-			{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: languages},
-			{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: querySuite},
-			{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: threatModel},
-		},
+	configure := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
+		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch, Applicability: Applicable(),
 	}
-	want := []LogicalChange{{
-		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-		Operations: []UpdateOperation{{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: []PreconditionBasis{
-			{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)},
-			{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, AnticipatedValue: AnticipateUnchanged(languages)},
-			{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, AnticipatedValue: AnticipateUnchanged(querySuite)},
-			{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, AnticipatedValue: AnticipateUnchanged(threatModel)},
-		}}},
-		SideEffectSettings: []setting.Unit{{Key: setting.DefaultSetupLanguages}, {Key: setting.DefaultSetupQuerySuite}, {Key: setting.DefaultSetupThreatModel}},
-	}}
-	got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{s}}.LogicalChanges()
+	languages := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Observed: github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured),
+		Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Result: NotComparable, Applicability: Applicable(),
+	}
+	autoMerge := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	settings := []SettingPlan{autoMerge, configure, languages}
+	want := []LogicalChange{
+		{DesiredState: []configuration.ManagedSetting{{Unit: autoMerge.Unit, Desired: autoMerge.Desired}}, Operations: []UpdateOperation{operationOf(autoMerge)}},
+		defaultSetupChange(settings),
+	}
+	got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}.LogicalChanges()
 	if err != nil {
 		t.Fatalf("LogicalChanges() error = %v", err)
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+	}
+}
+
+// TestUpdateOperation_ReflectsAfterProcessing は、Default setup の解析する言語、Query suite、Threat model のどれかを送る更新操作だけが、
+// GitHub が受け付けたあとの処理を終えるまで取得の結果に値を反映しない更新操作に当たることを確かめる (Security の設計の更新方式)。
+// 状態は構成の途中でも直後に反映されるため、状態だけを送る更新操作は当たらない。
+func TestUpdateOperation_ReflectsAfterProcessing(t *testing.T) {
+	state := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}
+	languages := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Desired: setting.CodeScanningLanguagesValue([]string{"go"})}
+	querySuite := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)}
+	threatModel := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, Desired: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote)}
+	cases := []struct {
+		name      string
+		operation UpdateOperation
+		want      bool
+	}{
+		{name: "the state alone is reflected at once", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: state.Unit, Settings: []configuration.ManagedSetting{state}}, want: false},
+		{name: "the state with languages awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: state.Unit, Settings: []configuration.ManagedSetting{state, languages}}, want: true},
+		{name: "the query suite alone awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: querySuite.Unit, Settings: []configuration.ManagedSetting{querySuite}}, want: true},
+		{name: "the threat model alone awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: threatModel.Unit, Settings: []configuration.ManagedSetting{threatModel}}, want: true},
+		{name: "a setting update is reflected at once", operation: UpdateOperation{Kind: SettingUpdate, Unit: setting.Unit{Key: setting.AllowAutoMerge}, Value: setting.BoolValue(true)}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.operation.ReflectsAfterProcessing(); got != tc.want {
+				t.Errorf("ReflectsAfterProcessing() = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1818,6 +1836,8 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 	squash := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.AllowSquashMerge}, Desired: setting.BoolValue(true)}
 	rebase := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.AllowRebaseMerge}, Desired: setting.BoolValue(false)}
 	autoMerge := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Desired: setting.BoolValue(true)}
+	defaultSetupState := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}
+	defaultSetupLanguages := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Desired: setting.CodeScanningLanguagesValue([]string{"go"})}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
 	loss := &EnvironmentLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}}
 	// environmentDeletion は、production の削除の更新操作で、基準を bases にしたもの。
@@ -1837,6 +1857,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		},
 		{name: "setting update with an update endpoint passes", operation: UpdateOperation{Kind: SettingUpdate, Unit: autoMerge.Unit, Value: autoMerge.Desired}},
 		{name: "merge methods update sending only merge methods passes", operation: UpdateOperation{Kind: MergeMethodsUpdate, Unit: squash.Unit, Settings: []configuration.ManagedSetting{squash, rebase}}},
+		{name: "default setup update sending only default setup settings passes", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: defaultSetupState.Unit, Settings: []configuration.ManagedSetting{defaultSetupState, defaultSetupLanguages}}},
 		{name: "environment creation passes without an endpoint of a setting", operation: UpdateOperation{Kind: EnvironmentCreation, Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}}},
 		{
 			name: "ruleset deletion based on an observed ID passes without looking up an endpoint",
@@ -1892,6 +1913,9 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		{name: "merge method updated on its own panics", operation: UpdateOperation{Kind: SettingUpdate, Unit: squash.Unit, Value: squash.Desired}},
 		{name: "merge methods update without a setting to send panics", operation: UpdateOperation{Kind: MergeMethodsUpdate, Unit: squash.Unit}},
 		{name: "merge methods update with a setting other than a merge method panics", operation: UpdateOperation{Kind: MergeMethodsUpdate, Unit: squash.Unit, Settings: []configuration.ManagedSetting{squash, autoMerge}}},
+		{name: "default setup setting updated on its own panics", operation: UpdateOperation{Kind: SettingUpdate, Unit: defaultSetupState.Unit, Value: defaultSetupState.Desired}},
+		{name: "default setup update without a setting to send panics", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: defaultSetupState.Unit}},
+		{name: "default setup update with a setting outside the default setup panics", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: defaultSetupState.Unit, Settings: []configuration.ManagedSetting{defaultSetupState, autoMerge}}},
 	}
 	for _, tc := range panicking {
 		t.Run(tc.name, func(t *testing.T) {

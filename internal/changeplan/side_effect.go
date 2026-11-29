@@ -161,7 +161,7 @@ func environmentLossSideEffects(loss EnvironmentLoss) []SideEffect {
 }
 
 // defaultSetupSideEffects は、Default setup の状態の不一致 s が構成済みを未構成にするとき、GitHub が捨てる解析する言語、Query suite、Threat model の保存値を、
-// 計画時の観測結果つきで、この順に副作用として返す。3設定は宣言を受け付けないため、宣言した変化として数えることはない。
+// 計画時の観測結果つきで、この順に副作用として返す。3設定は state: not-configured と同時に宣言できないため、宣言した変化として数えることはない。
 // 構成する向きは何も返さない (Security の設計の適用可能性と副作用)。
 // 知らない値のために観測できない設定も、値を観測できないことは失われないことを意味しないため、観測不能の観測結果つきの副作用にする。
 func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) []SideEffect {

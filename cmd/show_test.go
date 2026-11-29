@@ -165,9 +165,9 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
 				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
 				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{}.JSON()),
-				// 改行に続けてキーを模した言語も、コメントの中のエスケープした1行になり、設定宣言の構造を変えない
+				// 構成済みの Default setup は、3設定も期待値として読み戻せる。改行に続けてキーを模した言語も、エスケープした1行の値になり、設定宣言の構造を変えない
 				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{
-					State: "configured", Languages: []string{"go", "x\n    general:\n      delete_branch_on_merge: false"},
+					State: "configured", Languages: []string{"go", "x\n    general:\n      delete_branch_on_merge: false"}, QuerySuite: "extended", ThreatModel: "remote_and_local",
 				}.JSON()),
 				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 10, Name: `protect "main" #1: x`}, {ID: 11, Name: "empty"}}.JSON()),
 				// 名前とパターンの引用符、#、: も、エスケープした値として読み戻せる。並びは GitHub が返した順のまま

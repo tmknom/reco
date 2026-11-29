@@ -1271,6 +1271,24 @@ func TestDocumentSecurity(t *testing.T) {
 			wantPath:   "P.code_scanning_default_setup.state",
 			wantReason: "must be configured or not-configured",
 		},
+		{
+			name:       "not-configured default setup state with query_suite is rejected at the default setup",
+			src:        "code_scanning_default_setup:\n  state: not-configured\n  query_suite: default\n",
+			wantPath:   "P.code_scanning_default_setup",
+			wantReason: "state not-configured cannot be declared with languages, query_suite, or threat_model",
+		},
+		{
+			name:       "invalid query_suite is rejected before the default setup combination",
+			src:        "code_scanning_default_setup:\n  state: not-configured\n  query_suite: Extended\n",
+			wantPath:   "P.code_scanning_default_setup.query_suite",
+			wantReason: `must be default or extended; got "Extended"`,
+		},
+		{
+			name:       "the dependabot combination is rejected before the default setup combination",
+			src:        "dependabot_alerts: false\ndependabot_security_updates: true\ncode_scanning_default_setup:\n  state: not-configured\n  languages: [go]\n",
+			wantPath:   "P",
+			wantReason: "dependabot_alerts false cannot be declared with dependabot_security_updates true",
+		},
 		{name: "secret_scanning true alone is read, leaving the push protection omitted", src: "secret_scanning: true\n", wantSecretScanning: SecretScanning{Enabled: new(true)}},
 		{name: "secret_scanning false alone is read, leaving the push protection omitted", src: "secret_scanning: false\n", wantSecretScanning: SecretScanning{Enabled: new(false)}},
 		{name: "push protection true alone is read, leaving secret_scanning omitted", src: "secret_scanning_push_protection: true\n", wantSecretScanning: SecretScanning{PushProtection: new(true)}},
@@ -1371,8 +1389,7 @@ func TestDocumentSecurity(t *testing.T) {
 	}
 }
 
-// TestDocumentCodeScanningDefaultSetup は、code_scanning_default_setup が state だけを必須のキーとして受け付けることを確かめる。
-// 解析する言語、Query suite、Threat model は宣言を受け付けない設定のため、未知のキーとして拒否する (YAML 設定仕様の Security)。
+// TestDocumentCodeScanningDefaultSetup は、code_scanning_default_setup が4つのキーをどれも省略できるキーとして受け付けることを確かめる (YAML 設定仕様の Security)。
 //
 //trace:checks FR-001
 func TestDocumentCodeScanningDefaultSetup(t *testing.T) {
@@ -1380,10 +1397,21 @@ func TestDocumentCodeScanningDefaultSetup(t *testing.T) {
 		name       string
 		src        string
 		want       CodeScanningDefaultSetup
+		wantPath   string
 		wantReason string
 	}{
 		{name: "state alone is read", src: "state: configured\n", want: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)}},
-		{name: "languages with state is rejected as an unknown key", src: "state: configured\nlanguages: [go]\n", wantReason: `unknown key "languages"; expected state`},
+		{name: "languages alone are read in the declared order", src: "languages: [go, actions]\n", want: CodeScanningDefaultSetup{Languages: []string{"go", "actions"}}},
+		{name: "query_suite alone is read", src: "query_suite: extended\n", want: CodeScanningDefaultSetup{QuerySuite: new(setting.CodeScanningQuerySuiteExtended)}},
+		{name: "threat_model alone is read", src: "threat_model: remote_and_local\n", want: CodeScanningDefaultSetup{ThreatModel: new(setting.CodeScanningThreatModelRemoteAndLocal)}},
+		{
+			name: "configured state with the three settings is read",
+			src:  "state: configured\nlanguages: [go]\nquery_suite: default\nthreat_model: remote\n",
+			want: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured), Languages: []string{"go"}, QuerySuite: new(setting.CodeScanningQuerySuiteDefault), ThreatModel: new(setting.CodeScanningThreatModelRemote)},
+		},
+		{name: "empty languages are rejected", src: "state: configured\nlanguages: []\n", wantPath: "P.languages", wantReason: "must not be empty"},
+		{name: "invalid threat_model is rejected at its key", src: "threat_model: local\n", wantPath: "P.threat_model", wantReason: `must be remote or remote_and_local; got "local"`},
+		{name: "unknown key is rejected listing the four keys", src: "runner_type: standard\n", wantReason: `unknown key "runner_type"; expected state, languages, query_suite, threat_model`},
 		{name: "empty mapping is rejected", src: "{}\n", wantReason: "must not be empty"},
 	}
 	for _, tc := range cases {
@@ -1394,6 +1422,9 @@ func TestDocumentCodeScanningDefaultSetup(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
 					t.Errorf("codeScanningDefaultSetup() error = %v, want it to contain %q", err, tc.wantReason)
 				}
+				if tc.wantPath != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.wantPath+" (")) {
+					t.Errorf("codeScanningDefaultSetup() error = %v, want it to start with %q", err, tc.wantPath+" (")
+				}
 				return
 			}
 			if err != nil {
@@ -1401,6 +1432,31 @@ func TestDocumentCodeScanningDefaultSetup(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("codeScanningDefaultSetup() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDeclaresSettingsUnderNotConfiguredState は、state: not-configured と3設定のどれかの組だけを拒否の対象とする規則を確かめる。
+// 拒否されないケースは、拒否される宣言の条件を 1 つだけ変えて作る。
+func TestDeclaresSettingsUnderNotConfiguredState(t *testing.T) {
+	notConfigured, configured := setting.CodeScanningDefaultSetupNotConfigured, setting.CodeScanningDefaultSetupConfigured
+	cases := []struct {
+		name  string
+		setup CodeScanningDefaultSetup
+		want  bool
+	}{
+		{name: "not-configured with languages is rejected", setup: CodeScanningDefaultSetup{State: &notConfigured, Languages: []string{"go"}}, want: true},
+		{name: "not-configured with query_suite is rejected", setup: CodeScanningDefaultSetup{State: &notConfigured, QuerySuite: new(setting.CodeScanningQuerySuiteDefault)}, want: true},
+		{name: "not-configured with threat_model is rejected", setup: CodeScanningDefaultSetup{State: &notConfigured, ThreatModel: new(setting.CodeScanningThreatModelRemote)}, want: true},
+		{name: "not-configured alone is accepted", setup: CodeScanningDefaultSetup{State: &notConfigured}, want: false},
+		{name: "configured with the three settings is accepted", setup: CodeScanningDefaultSetup{State: &configured, Languages: []string{"go"}, QuerySuite: new(setting.CodeScanningQuerySuiteDefault), ThreatModel: new(setting.CodeScanningThreatModelRemote)}, want: false},
+		{name: "the three settings without state are accepted", setup: CodeScanningDefaultSetup{Languages: []string{"go"}}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := declaresSettingsUnderNotConfiguredState(tc.setup); got != tc.want {
+				t.Errorf("declaresSettingsUnderNotConfiguredState(%+v) = %t, want %t", tc.setup, got, tc.want)
 			}
 		})
 	}

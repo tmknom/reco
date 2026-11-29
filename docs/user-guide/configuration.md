@@ -512,6 +512,9 @@ repositories:
       private_vulnerability_reporting: true
       code_scanning_default_setup:
         state: configured
+        languages: ["actions", "go"]
+        query_suite: extended
+        threat_model: remote
 ```
 
 | キー | 値 | 意味 |
@@ -522,6 +525,9 @@ repositories:
 | `secret_scanning_push_protection` | `true` / `false` | シークレットを含む push を、リポジトリの push protection で拒否するか。利用者が自分のアカウントに設定する push protection とは別の設定 |
 | `private_vulnerability_reporting` | `true` / `false` | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか |
 | `code_scanning_default_setup.state` | `configured` / `not-configured` | GitHub が構成を決める CodeQL の Code scanning（Default setup）を、構成済みにするか未構成にするか |
+| `code_scanning_default_setup.languages` | 言語の名前のリスト（1件以上） | 構成済みの Default setup が解析する言語の一覧の全体 |
+| `code_scanning_default_setup.query_suite` | `default` / `extended` | 構成済みの Default setup が使う CodeQL のクエリのまとまり（Query suite） |
+| `code_scanning_default_setup.threat_model` | `remote` / `remote_and_local` | 構成済みの Default setup が解析の対象にする入力の元（Threat model）。`remote_and_local` はローカルの入力（ファイル、コマンドライン引数、環境変数など）も含める |
 
 どのキーも、一つだけを書いてもよいです。Dependabot の設定で気をつけることは次のとおりです。
 
@@ -550,10 +556,15 @@ Private vulnerability reporting の設定で気をつけることは次のとお
 CodeQL の Default setup の設定で気をつけることは次のとおりです。
 
 - 非公開リポジトリには書けない。書くと `plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。公開リポジトリにだけ書く
-- `code_scanning_default_setup` に書けるのは `state` だけ。解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）は書けず、書くと未知のキーとして拒否される。`configured` にすると、GitHub がリポジトリにあるすべての言語、`default`、`remote` を選ぶ
+- 4つのキーは、どれも省略できる。書かなかったキーの値は変えない。`state: configured` だけを書くと、GitHub がリポジトリにあるすべての言語、`default`、`remote` を選ぶ
+- `languages` は、書いた一覧がそのまま解析する言語の全体になる。書かなかった言語は解析しなくなる。順序は問わない。`[]` は書けない。言語の名前は `actions`、`c-cpp`、`csharp`、`go`、`java-kotlin`、`javascript-typescript`、`python`、`ruby`、`swift` のように GitHub の綴りで書く（[Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)）。reco は名前を確かめないため、綴りの誤りと、リポジトリにない言語は、`apply` で GitHub に拒否される（`failed`）
+- `state: not-configured` と、`languages`、`query_suite`、`threat_model` は一緒に書けない。未構成の Default setup は、これらの値を持たないため
+- 未構成のリポジトリで `state` を書かずに `languages`、`query_suite`、`threat_model` だけを書くと、`plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。reco は書かれていない構成をしない。`state: configured` も書く
 - `not-configured` にすると、GitHub は解析する言語、Query suite、Threat model の保存値を捨てる。あとで `configured` に戻しても、以前の値には戻らない。`plan` は、捨てられる値を `Side effect:` の行で示す
-- `apply` の `updated` は、状態が変わったことまでを示す。構成したときに GitHub が走らせる構成の検証（Actions の `CodeQL Setup` の実行）と、その後の解析の完了は待たない
+- `query_suite` か `threat_model` を変えるか、言語を足す `apply` と、未構成から `languages` を書いて構成する `apply` は、GitHub が構成の検証（Actions の `CodeQL Setup` の実行）を終えるまで値が変わらないため、1〜2分ほどかかる。reco は最大で約4分待ち、それでも変わらなければ `failed` と `Possible cause:` の行を示す（[Troubleshooting](troubleshooting.md)）
+- `apply` の `updated` は、書いた値が GitHub の設定に反映されたことまでを示す。構成の検証の結果と、その後の解析の完了は確かめない
 - GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒には書かない
+- 構成済みのまま Actions を無効にすると、GitHub は Default setup を未構成として扱い、`show` と `plan` も未構成と示す。Actions を有効に戻すと、GitHub は以前の構成を戻す。reco は、Actions を無効にする `plan` で、Default setup が未構成として扱われるようになることを示さない
 - Default setup を構成すると、GitHub は Advanced setup（自分で用意したワークフローなど）からアップロードされる CodeQL の解析結果を処理しなくなる。reco は Advanced setup の有無を確かめず、`plan` にも示さない。Advanced setup で CodeQL を使っているリポジトリでは、構成する前に GitHub の設定画面で確かめる
 - Admin ロールを持つアカウントのトークンなら変えられる（[Authentication](authentication.md)）
 
@@ -688,7 +699,7 @@ repositories:
 | 一覧 | 一覧から要素を消したとき |
 |---|---|
 | `environments`、`actions.variables`、`environments[].variables`、`rulesets` | 消した要素の Environment、変数、Ruleset は GitHub 上に残る。消すには、要素を消すのではなく `state: absent` を書く |
-| `selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
+| `selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、`code_scanning_default_setup.languages`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
 
 ## 複数のリポジトリを並べる
 
@@ -752,5 +763,5 @@ repositories:
 - [Enable vulnerability alerts](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-vulnerability-alerts)：`security.dependabot_alerts` に当たる操作。キーは機能名の「Dependabot alerts」から取っており、API の名前（`vulnerability-alerts`）とは違う
 - [Enable Dependabot security updates](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-dependabot-security-updates)：`security.dependabot_security_updates` に当たる操作
 - [Enable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository)：`security.private_vulnerability_reporting` に当たる操作
-- [Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)：`security.code_scanning_default_setup.state` に当たる操作
+- [Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)：`security.code_scanning_default_setup` の4つのキーに当たる操作と、`languages` に書ける言語の名前
 - [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset)：`rulesets` の値の意味
