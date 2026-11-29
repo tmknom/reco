@@ -94,9 +94,10 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 			routes: map[string]githubtest.Response{
 				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{
 					ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true,
-					// 宣言を受け付けない設定の文字列が、改行のあとに設定宣言の行を模しても、コメントの外に出ないこと
-					Description: "a \"b\" #c\n    general:\n      delete_branch_on_merge: false",
-					Homepage:    "https://example.com/\x00\tx",
+					// 文字列が改行のあとに設定宣言の行を模しても、値の行やコメントの外に出ないこと。
+					// GitHub は制御文字を含む説明を保存しないが、Homepage には保存する
+					Description: "a \"b\" #c: d",
+					Homepage:    "https://example.com/\x00\t\n    general:\n      delete_branch_on_merge: false",
 					Topics:      []string{"cli", "x\n      delete_branch_on_merge: false"},
 					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
 				}.JSON()),

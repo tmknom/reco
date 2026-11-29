@@ -56,7 +56,7 @@ func TestDecodeRepository(t *testing.T) {
 		Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
 		IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
 	}
-	// generalBodyGeneral は general の本文の観測値で、宣言を受け付けない6設定を publicGeneral と違う値にし、フィールドの取り違えを検出する。
+	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定を publicGeneral と違う値にし、フィールドの取り違えを検出する。
 	generalBodyGeneral := publicGeneral
 	generalBodyGeneral.Description = ""
 	generalBodyGeneral.Homepage = "https://example.com/"

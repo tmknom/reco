@@ -419,9 +419,17 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "repository endpoint also reports a change of a setting the configuration does not accept",
 			change:   allowAutoMergeChange(),
 			endpoint: github.RepositoryEndpoint,
-			before:   github.ObservationResult{General: observedGeneral(github.General{Description: "a"}), SecretScanning: publicSecretScanning(true, true)},
-			after:    github.ObservationResult{General: observedGeneral(github.General{Description: "b"}), SecretScanning: publicSecretScanning(true, true)},
-			want:     []unexpectedOutsideChange{{Setting: "general.description", Before: `"a"`, After: `"b"`}},
+			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: withIsTemplate(observedGeneral(github.General{}), true), SecretScanning: publicSecretScanning(true, true)},
+			want:     []unexpectedOutsideChange{{Setting: "general.is_template", Before: "false", After: "true"}},
+		},
+		{
+			name:     "description change does not report its own setting but reports a different homepage",
+			change:   singleUpdate(setting.Description, setting.FreeFormValue("b"), basesOf(setting.Description, setting.FreeFormValue("a"))),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{Description: "a", Homepage: ""}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: observedGeneral(github.General{Description: "b", Homepage: "x"}), SecretScanning: publicSecretScanning(true, true)},
+			want:     []unexpectedOutsideChange{{Setting: string(setting.Homepage), Before: `""`, After: `"x"`}},
 		},
 		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
@@ -872,9 +880,15 @@ func observedGeneral(g github.General) github.General {
 	return g
 }
 
+// withIsTemplate は、g のテンプレートリポジトリの観測値を isTemplate にした観測を返す。
+func withIsTemplate(g github.General, isTemplate bool) github.General {
+	g.IsTemplate = github.Observed(isTemplate)
+	return g
+}
+
 //trace:checks INV-001 FR-012
 func TestUndeclarableGeneralChanges(t *testing.T) {
-	base := observedGeneral(github.General{Description: "a", Homepage: "https://example.com/"})
+	base := observedGeneral(github.General{})
 	base.IsTemplate = github.Observed(false)
 	base.HasPullRequests = github.Observed(true)
 	base.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
@@ -892,14 +906,10 @@ func TestUndeclarableGeneralChanges(t *testing.T) {
 			want:   nil,
 		},
 		{
-			name:   "description change is reported with quoted values",
-			change: func(g *github.General) { g.Description = "a\nb" },
-			want:   []unexpectedOutsideChange{{Setting: "general.description", Before: `"a"`, After: `"a\nb"`}},
-		},
-		{
-			name:   "homepage change to unset is reported as an empty string",
-			change: func(g *github.General) { g.Homepage = "" },
-			want:   []unexpectedOutsideChange{{Setting: "general.homepage", Before: `"https://example.com/"`, After: `""`}},
+			// 説明と Homepage は管理の単位で、変更対象外の設定かどうかは Key ごとの比較が決める
+			name:   "description and homepage changes are not compared here",
+			change: func(g *github.General) { g.Description, g.Homepage = "b", "x" },
+			want:   nil,
 		},
 		{
 			name:   "is_template change is reported",

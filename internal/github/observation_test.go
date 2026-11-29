@@ -440,6 +440,25 @@ func TestObservationResult_SettingOfWebCommitSignoffRequired(t *testing.T) {
 }
 
 //trace:checks FR-004
+func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
+	observed := ObservationResult{General: General{Description: "reco", Homepage: ""}}
+	cases := []struct {
+		key  setting.Key
+		want SettingObservation[setting.Value]
+	}{
+		{key: setting.Description, want: Observed(setting.FreeFormValue("reco"))},
+		{key: setting.Homepage, want: Observed(setting.FreeFormValue(""))},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.key)+" returns its observed free-form value", func(t *testing.T) {
+			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Setting() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004
 func TestObservationResult_SettingOfMergeMessages(t *testing.T) {
 	squash := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
 	merge := setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}

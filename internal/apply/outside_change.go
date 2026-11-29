@@ -81,15 +81,8 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 // undeclarableGeneralChanges は、リポジトリの更新エンドポイントで reco が観測する General の設定のうち、宣言を受け付けない設定について、
 // 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で返す。
 // 管理の単位に当たらず論理的な設定変更が変えることはないため、変更対象外の設定から除くものを確かめずに比べる。
-// 文字列は GitHub が返した reco の検証していない値のため、引用して一行で示す。
 func undeclarableGeneralChanges(before, after github.General) []unexpectedOutsideChange {
 	var changes []unexpectedOutsideChange
-	if before.Description != after.Description {
-		changes = append(changes, unexpectedOutsideChange{Setting: "general.description", Before: strconv.Quote(before.Description), After: strconv.Quote(after.Description)})
-	}
-	if before.Homepage != after.Homepage {
-		changes = append(changes, unexpectedOutsideChange{Setting: "general.homepage", Before: strconv.Quote(before.Homepage), After: strconv.Quote(after.Homepage)})
-	}
 	if b, a, changed := observationChange(before.IsTemplate, after.IsTemplate, equal[bool], strconv.FormatBool); changed {
 		changes = append(changes, unexpectedOutsideChange{Setting: "general.is_template", Before: b, After: a})
 	}

@@ -92,6 +92,9 @@ type General struct {
 	HasProjects              *bool
 	HasWiki                  *bool
 	WebCommitSignoffRequired *bool
+	// Description と Homepage の空文字列は、値がないこと (未設定) の宣言で、省略 (nil) とは別である。
+	Description *string
+	Homepage    *string
 }
 
 // ActionsPermissions は Actions の実行許可の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
@@ -255,6 +258,10 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 		return optionalBoolValue(d.General.HasWiki)
 	case setting.WebCommitSignoffRequired:
 		return optionalBoolValue(d.General.WebCommitSignoffRequired)
+	case setting.Description:
+		return optionalFreeFormValue(d.General.Description)
+	case setting.Homepage:
+		return optionalFreeFormValue(d.General.Homepage)
 	case setting.ActionsEnabled:
 		return optionalBoolValue(d.ActionsPermissions.Enabled)
 	case setting.AllowedActions:
@@ -345,4 +352,11 @@ func optionalBoolValue(b *bool) (setting.Value, bool) {
 		return setting.Value{}, false
 	}
 	return setting.BoolValue(*b), true
+}
+
+func optionalFreeFormValue(s *string) (setting.Value, bool) {
+	if s == nil {
+		return setting.Value{}, false
+	}
+	return setting.FreeFormValue(*s), true
 }

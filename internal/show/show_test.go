@@ -66,8 +66,9 @@ func TestWriteObservationResult(t *testing.T) {
 			"      squash_merge_commit:\n        title: COMMIT_OR_PR_TITLE\n        message: COMMIT_MESSAGES\n" +
 			"      merge_commit:\n        title: MERGE_MESSAGE\n        message: PR_TITLE\n" +
 			"      has_issues: false\n      has_projects: false\n      has_wiki: false\n      web_commit_signoff_required: false\n" +
+			"      description: \"\"\n      homepage: \"\"\n" +
 			"      # reco does not accept these general settings in the configuration file yet\n" +
-			"      # description: \"\"\n      # homepage: \"\"\n      # topics: []\n" +
+			"      # topics: []\n" +
 			"      # is_template: false\n      # has_pull_requests: true\n      # pull_request_creation_policy: all\n"
 		allPermissions                      = "    actions:\n      permissions:\n        enabled: true\n        allowed_actions: all\n        sha_pinning_required: true\n"
 		readOnlyWorkflow                    = "      workflow_permissions:\n        default_workflow_permissions: read\n        can_approve_pull_request_reviews: false\n"

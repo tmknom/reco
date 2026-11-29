@@ -108,6 +108,10 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return Observed(setting.BoolValue(o.General.HasWiki))
 	case setting.WebCommitSignoffRequired:
 		return valueObservation(o.General.WebCommitSignoffRequired, setting.BoolValue)
+	case setting.Description:
+		return Observed(setting.FreeFormValue(o.General.Description))
+	case setting.Homepage:
+		return Observed(setting.FreeFormValue(o.General.Homepage))
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:

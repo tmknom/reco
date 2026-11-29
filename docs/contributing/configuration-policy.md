@@ -95,6 +95,8 @@ API が、利用者が YAML に書く値でない形で状態を表すときは�
 
 reco はどの位置でも `null` を受け付けません（YAML 設定仕様 14.1節）。このため、API が `null` で表す状態には名前のある値を与えます。名前は、公式ドキュメントがその状態を説明する語から取ります。
 
+値が自由な文字列の設定は例外で、API が `null` で表す「値がない」状態を空文字列で書きます。どの文字列も実際の値になり得るため、名前のある値を与えると、その文字列を値にする宣言と区別できなくなるためです。空文字列で書けるのは、GitHub が空文字列と `null` を同じ状態として扱うことを GitHub API 仕様で確かめた設定に限ります。`general.description` と `general.homepage` がこれに当たります（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）。
+
 API が複数のフィールドの組で一つの状態を表し、組の中に GitHub が受け付けない組み合わせがあるときは、一つの列挙値にまとめてよいことにします。受け付けない組み合わせを、宣言の形の上で書けなくするためです。まとめた列挙のキーは reco が名付け（4章）、値は API のフィールド名から取ります。API のフィールド名が2.2節の1つ目の条件に当たるときは、設定画面の選択肢の名前から取ります。
 
 まとめるときも、設定のキーは API の名前のままにします（`deployment_branch_policy`）。5.1節と同じく、キーが表す設定は変わらず、値の形だけが変わるためです。まとめたフィールドの名前（`protected_branches`、`custom_branch_policies`）は、子のキーとして残しません。もし `protected_branches` を真偽値のキーとして残したまま列挙と並べれば、API と同じ名前のキーが API と違う規則で読まれ、公式ドキュメントで調べた利用者が意味を取り違えます。
@@ -140,6 +142,7 @@ GitHub が要素ごとに作成と削除のエンドポイントを持つかは�
 | `mode` の値 `all` | `deployment_branch_policy: null` | 公式ドキュメントが `null` を「すべてのブランチを許可する」と説明する語（5.2節） |
 | `mode` の値 `protected_branches` | `protected_branches: true` | フィールド名（5.2節） |
 | `mode` の値 `selected` | `custom_branch_policies: true` | 公式ドキュメントの選択肢は「No restriction」「Protected branches only」「Selected branches and tags」で、`custom_branch_policies` は選択肢に現れず、API の名前から選択肢を特定しにくい（2.2節）。`selected` は選択肢「Selected branches and tags」の語 |
+| `general.description` と `general.homepage` の値 `""` | `null`（`homepage` は `""` も） | 自由な文字列の設定の「値がない」状態は、名前のある値を与えず空文字列で書く（5.2節） |
 | `environments[].deployment_branch_policy.patterns` | 一覧の応答の `branch_policies`（エンドポイント `deployment-branch-policies`） | `branch_policies` は設定画面と機能の説明文書に現れず、機能の説明文書は要素を「名前のパターン」と呼び、REST API のドキュメントも要素を「name pattern」と説明する（2.2節）。`patterns` はその語から取った |
 | `repositories`、`repositories[].name` | 対応するキーはない。`name` の値の `OWNER/REPO` は、リポジトリの取得の応答の `full_name` に当たる | 宣言の対象を表す reco 固有の概念のキー（4章）。`name` は、ほかの一覧の要素を指す `name` と同じ語にそろえた（4章） |
 

@@ -166,6 +166,8 @@ Environment、Variable、Ruleset のように、一つのリポジトリに名�
 | `general.has_projects` | 真偽値 | `true` / `false` | リポジトリの Projects を有効にする設定 | 独立 |
 | `general.has_wiki` | 真偽値 | `true` / `false` | リポジトリの Wiki を有効にする設定 | 独立 |
 | `general.web_commit_signoff_required` | 真偽値 | `true` / `false` | GitHub の Web 画面からのコミットに、作成者のサインオフを求める設定 | 独立 |
+| `general.description` | 文字列 | 制御文字を含まない文字列。空白類だけの値は不可。`""` は未設定 | リポジトリの短い説明 | 独立 |
+| `general.homepage` | 文字列 | UTF-8 で4バイトになる文字を含まない文字列。`""` は未設定 | リポジトリについての情報がある URL として GitHub が示す文字列 | 独立 |
 
 これらはリポジトリ単位の設定であり、変更しても個々の Pull Request のマージ、ブランチの更新、ブランチの直接削除は行いません。`allow_update_branch` は更新を提案するボタンを表示する設定で、reco も GitHub もブランチを自動では更新しません。
 
@@ -195,6 +197,15 @@ GitHub が更新で受け付けるタイトルと本文の組み合わせは、�
 マージメッセージは、対応するマージ方式（`squash_merge_commit` には `allow_squash_merge`、`merge_commit` には `allow_merge_commit`）の宣言によらず宣言でき、`allow_squash_merge: false` と `squash_merge_commit` も同時に宣言できます。
 
 `has_issues`、`has_projects`、`has_wiki`、`web_commit_signoff_required` は、一部だけを宣言でき、マージ方式の組み合わせの規則にもマージメッセージにも関わりません。`web_commit_signoff_required` は、コミットの署名を求める設定とは別の設定です。`has_issues`、`has_projects`、`has_wiki` の `false` は機能を無効にする宣言で、reco は Issue、Project、Wiki のページを作成も削除もしません。
+
+`description` と `homepage` は、それぞれ独立した管理の単位で、片方だけを宣言できます。値は YAML のエスケープ表現を解釈した後の文字列として扱い、トリミング、改行の正規化、Unicode の正規化をしません。GitHub 上の値とは文字列の完全一致で比べ、前後の空白だけが違う値も異なる値とします。GitHub は前後の空白も分解形の文字もそのまま保存するためです（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）。
+
+- **値がないこと（未設定）は空文字列で宣言する**：`description: ""` と `homepage: ""` が、説明や Homepage を持たないことの宣言である。`null` と値なしは、14.1節のとおり拒否し、`""` を直し方として添える。GitHub は未設定の値を `null` で返すことも空文字列で返すこともあるが、どちらも `""` の宣言と一致する。GitHub のリポジトリのページでは、二つに違いがないためである（同 4章）
+- **引用符のない数値、真偽値、日付は拒否する**：変数の `value` と同じく（10.2節）、引用符で囲んだ表記を直し方として添える
+- **`description` は、制御文字を含む値と、空でなく空白類だけからなる値を拒否する**：制御文字は Unicode の一般カテゴリ Cc の文字（U+0000〜U+001F、U+007F〜U+009F）で、タブと改行を含む。空白類は Unicode の White_Space の性質を持つ文字である。GitHub は、ほかの文字と一緒に制御文字を含む説明の更新を拒否し、空白類だけの説明（タブや改行だけのものを含む）を未設定として保存する（同 4章）。空白類だけの説明を受け付けると、宣言と保存される値が食い違い、`apply` のたびに同じ変更予定が残る。GitHub の扱いを確かめたのは一部の文字だけだが（同 4章）、reco は Cc と White_Space の全体を拒否する。余分に拒否するのは説明に書く見込みのない文字で、受け付けた値を GitHub が拒否か正規化をすれば、承認のあとに失敗するか、`apply` のたびに失敗が残るためである。制御文字の誤りを、空白類だけの誤りより先に示す
+- **`homepage` は、UTF-8 で4バイトになる文字（U+10000 以上。絵文字など）を含む値を拒否する**：GitHub がその更新を拒否するためである（同 4章）。URL の形は検証せず、空白と制御文字も受け付ける。GitHub はどれも送った値のまま保存するためである
+
+値の長さは入力検証で確かめません。GitHub が351文字以上の説明と256文字以上の Homepage を拒否することは確かめていますが（同 4章）、公式資料が記載していない長さや件数の上限は確かめないという、変数の名前と値（10.1節、10.2節）や Ruleset の名前（13.1節）と同じ規則に従います。GitHub の上限は変わり得て、確かめた上限で拒否すると、上限が緩んだあとも GitHub が受け付ける値を reco が拒否し続けるためです。上限を超えた値は、`apply` の更新操作の失敗になり、GitHub 上の値は変わりません。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -939,7 +950,7 @@ rulesets:
 | 真偽値 | タグを明示しない、引用符のない小文字の `true` / `false` だけを受理。引用符付き、`True` / `FALSE`、`yes` / `no`、数値などは拒否 |
 | 整数 | タグを明示しない、引用符のない10進の表記（`0`、または `0` 以外の数字で始まる数字の列）だけを受理。引用符付き、小数、16進・8進、先頭の `0`、符号付き、`_` を含む表記は拒否 |
 | 文字列の列挙値 | 定義された文字列に完全一致する場合だけ受理。引用符の有無は意味を変えない |
-| 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。変数の `value` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える |
+| 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。変数の `value`、`general.description`、`general.homepage` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える |
 | `null` と値なし | どの位置でも拒否 |
 | 同一マッピング内の重複キー | 拒否。`name` と `"name"` のように表記が違っても同じキーとみなし、後勝ちで上書きしない |
 | 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []` は例外として有効 |
@@ -965,6 +976,12 @@ rulesets:
 | `squash_merge_commit: {title: PR_TITLE}` | エラー（`message` が必要） |
 | `squash_merge_commit: {title: COMMIT_OR_PR_TITLE, message: PR_BODY}` | エラー（GitHub が受け付けない組み合わせ） |
 | `squash_merge_commit: {title: pr_title, message: PR_BODY}` | エラー（定義された文字列に完全一致しない） |
+| `description: ""` | 有効（説明を持たないことの宣言） |
+| `description: ~` | エラー（`null`。`""` を直し方として示す） |
+| `description: " "` | エラー（空白類だけ） |
+| `description: "a\nb"` | エラー（制御文字） |
+| `homepage: "not a url"` | 有効（URL の形は検証しない） |
+| `homepage: 2026` | エラー（文字列ではない。`"2026"` を直し方として示す） |
 | `allowed_actions: "selected"` | 値の形式は有効。ただし `selected_actions` の3項目も必要 |
 | `access_level: organization` | エラー（宣言で受け付ける値ではない） |
 | `approval_policy: FIRST_TIME_CONTRIBUTORS` | エラー（定義された文字列に完全一致しない） |
