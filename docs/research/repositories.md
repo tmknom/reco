@@ -1,6 +1,6 @@
 # GitHub リポジトリ API 仕様
 
-本ドキュメントは、GitHub REST API の「REST API endpoints for repositories」のうち、reco が利用するリポジトリの取得・更新エンドポイントの外部契約を整理します。対象は、リポジトリの名前と ID、必要な権限、HTTP 応答、リポジトリの一般設定のフィールドと、同じページにあるセキュリティ設定（`security_and_analysis`、Dependabot alerts、Dependabot security updates、Private vulnerability reporting）の取得・更新です。すべてのエンドポイントに共通する仕様は [GitHub REST API 共通仕様](rest-api.md) が扱います。記述の前提（根拠とする API バージョン、注釈の意味）は [Research](README.md) に従います。
+本ドキュメントは、GitHub REST API の「REST API endpoints for repositories」のうち、reco が利用するリポジトリの取得・更新エンドポイントの外部契約を整理します。対象は、リポジトリの名前と ID、必要な権限、HTTP 応答、リポジトリの一般設定のフィールド、Topics の取得・置き換えと、同じページにあるセキュリティ設定（`security_and_analysis`、Dependabot alerts、Dependabot security updates、Private vulnerability reporting）の取得・更新です。すべてのエンドポイントに共通する仕様は [GitHub REST API 共通仕様](rest-api.md) が扱います。記述の前提（根拠とする API バージョン、注釈の意味）は [Research](README.md) に従います。
 
 ## 1. 必要な権限と HTTP 応答
 
@@ -8,6 +8,8 @@
 |---|---|---|---|
 | `GET /repos/{owner}/{repo}` | リポジトリと一般設定の取得 | 記載なし | Metadata: read（マージ関連設定には追加の権限が必要。1.1 を参照） |
 | `PATCH /repos/{owner}/{repo}` | 一般設定とセキュリティ設定（`security_and_analysis`）の更新 | 記載なし | Administration: write |
+| `GET /repos/{owner}/{repo}/topics` | Topics の取得 | 記載なし | Metadata: read |
+| `PUT /repos/{owner}/{repo}/topics` | Topics の全件の置き換え | 記載なし | Administration: write |
 | `GET /repos/{owner}/{repo}/vulnerability-alerts` | Dependabot alerts の状態の取得 | 記載なし | Administration: read |
 | `PUT` / `DELETE /repos/{owner}/{repo}/vulnerability-alerts` | Dependabot alerts の有効化・無効化 | 記載なし | Administration: write |
 | `GET /repos/{owner}/{repo}/automated-security-fixes` | Dependabot security updates の状態の取得 | 記載なし | Administration: read |
@@ -19,6 +21,8 @@
 |---|---|---|
 | `GET /repos/{owner}/{repo}` | `200` | `301` Moved permanently、`403` Forbidden、`404` Resource not found |
 | `PATCH /repos/{owner}/{repo}` | `200` | `307` Temporary Redirect、`403` Forbidden、`404` Resource not found、`422` Validation failed, or the endpoint has been spammed |
+| `GET .../topics` | `200` | `404` Resource not found |
+| `PUT .../topics` | `200` | `404` Resource not found、`422` Validation failed, or the endpoint has been spammed |
 | `GET .../vulnerability-alerts` | `204`（有効） | `404`（無効） |
 | `PUT` / `DELETE .../vulnerability-alerts` | `204` | なし |
 | `GET .../automated-security-fixes` | `200`（有効） | `404`（無効） |
@@ -39,6 +43,8 @@
 |---|---|---|
 | `grounding` | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-a-repository) | External Document |
 | `grounding` | [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository) | External Document |
+| `grounding` | [Get all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-all-repository-topics) | External Document |
+| `grounding` | [Replace all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#replace-all-repository-topics) | External Document |
 | `grounding` | [Permissions required for fine-grained personal access tokens: Repository permissions for Metadata](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens?apiVersion=2026-03-10#repository-permissions-for-metadata) | External Document |
 | `grounding` | [Permissions required for fine-grained personal access tokens: Repository permissions for Administration](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens?apiVersion=2026-03-10#repository-permissions-for-administration) | External Document |
 | `grounding` | [Check if vulnerability alerts are enabled for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#check-if-vulnerability-alerts-are-enabled-for-a-repository) | External Document |
@@ -56,6 +62,7 @@
 > - トークン所有者が Write 以上のロールを持たない第三者の公開リポジトリ（応答の `permissions` は `pull` だけが `true`）では、`allow_auto_merge`、`delete_branch_on_merge`、`allow_merge_commit`、`allow_rebase_merge`、`allow_squash_merge`、`allow_update_branch`、`merge_commit_message`、`merge_commit_title`、`squash_merge_commit_message`、`squash_merge_commit_title` の各フィールドが応答から欠け、`false` などの値では返らない。応答は `200` で、`id` は返る
 > - Admin ロールのリポジトリでは、マージメッセージの4フィールドも値とともに返る（公開・非公開）
 > - `has_issues`、`has_projects`、`has_wiki`、`web_commit_signoff_required` は、マージ関連設定に当たらず、Admin ロールの公開・非公開リポジトリでも、上の第三者の公開リポジトリでも値とともに返る
+> - `description`、`homepage`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy` も、Admin ロールの公開・非公開リポジトリと、第三者の公開リポジトリ（`cli/cli`）で値とともに返る
 > - Write・Maintain ロールでの応答は確認していない
 
 | Relationship | Target | Target Type |
@@ -85,7 +92,7 @@
 ## 3. `GET /repos/{owner}/{repo}`
 
 - 用途：リポジトリの情報と一般設定の取得
-- 主な応答フィールド：`id`（整数、必須）、`name`（文字列、必須）、`full_name`（文字列、必須）、`owner`（必須）、`updated_at`（日時の文字列、必須）、`delete_branch_on_merge`（boolean、必須ではない）、`allow_auto_merge`（boolean、必須ではない）、`allow_squash_merge`、`allow_merge_commit`、`allow_rebase_merge`、`allow_update_branch`（いずれも boolean、必須ではない）、`squash_merge_commit_title`、`squash_merge_commit_message`、`merge_commit_title`、`merge_commit_message`（いずれも列挙値の文字列、必須ではない。値は4章）、`has_issues`、`has_projects`、`has_wiki`（いずれも boolean、必須）、`web_commit_signoff_required`（boolean、必須ではない）、`private`（boolean、必須）、`visibility`（文字列、必須ではない）、`permissions`（オブジェクト、必須ではない。中の `admin`、`push`、`pull` は boolean で必須）
+- 主な応答フィールド：`id`（整数、必須）、`name`（文字列、必須）、`full_name`（文字列、必須）、`owner`（必須）、`updated_at`（日時の文字列、必須）、`delete_branch_on_merge`（boolean、必須ではない）、`allow_auto_merge`（boolean、必須ではない）、`allow_squash_merge`、`allow_merge_commit`、`allow_rebase_merge`、`allow_update_branch`（いずれも boolean、必須ではない）、`squash_merge_commit_title`、`squash_merge_commit_message`、`merge_commit_title`、`merge_commit_message`（いずれも列挙値の文字列、必須ではない。値は4章）、`has_issues`、`has_projects`、`has_wiki`（いずれも boolean、必須）、`web_commit_signoff_required`（boolean、必須ではない）、`description`、`homepage`（いずれも文字列で `null` を許す、必須。`homepage` は `format: uri`）、`topics`（文字列の配列、必須ではない）、`is_template`、`has_pull_requests`（いずれも boolean、必須ではない）、`pull_request_creation_policy`（`all` か `collaborators_only` の文字列、必須ではない）、`private`（boolean、必須）、`visibility`（文字列、必須ではない）、`permissions`（オブジェクト、必須ではない。中の `admin`、`push`、`pull` は boolean で必須）
 
 `permissions` の各値が、認証したユーザーのリポジトリでのロールを表すのか、トークンに与えた権限を表すのかは、スキーマに記載がありません。
 
@@ -96,7 +103,7 @@
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です。
 >
-> - `updated_at` と一般設定の変更：`PATCH /repos/{owner}/{repo}` で `allow_auto_merge` や `delete_branch_on_merge` を変更しても `updated_at` は変わらず、名前を変更すると変わった
+> - `updated_at` と一般設定の変更：`PATCH /repos/{owner}/{repo}` で `allow_auto_merge` や `delete_branch_on_merge` を変更しても `updated_at` は変わらず、名前を変更すると変わった。`description`、`homepage`、`is_template`、`has_issues`、`has_wiki` の変更と、Topics の置き換え（9章）でも変わった。マージ方式、マージメッセージ、`allow_update_branch`、`has_projects`、`web_commit_signoff_required`、`has_pull_requests`、`pull_request_creation_policy`、`security_and_analysis` の変更では変わらなかった
 > - `private` と `visibility`：トークン所有者が Admin ロールを持つ個人アカウント所有の非公開リポジトリでは `private: true` と `visibility: "private"`、公開リポジトリでは `private: false` と `visibility: "public"` が返った。トークン所有者が Write 以上のロールを持たない第三者の公開リポジトリ（1.1節でマージ関連のフィールドが欠けたもの）でも、`private: false` は欠けずに返った
 > - `permissions.admin`：トークン所有者が Admin ロールを持つ公開・非公開のリポジトリでは `true`、第三者の公開リポジトリでは `false` が返った
 > - internal のリポジトリの応答は確認していない
@@ -126,6 +133,11 @@
 | `has_projects` | boolean | 任意 | `true` |
 | `has_wiki` | boolean | 任意 | `true` |
 | `web_commit_signoff_required` | boolean | 任意 | `false` |
+| `description` | string | 任意 | 記載なし |
+| `homepage` | string | 任意 | 記載なし |
+| `is_template` | boolean | 任意 | `false` |
+| `has_pull_requests` | boolean | 任意 | `true` |
+| `pull_request_creation_policy` | string（`all`、`collaborators_only`） | 任意 | 記載なし |
 
 `delete_branch_on_merge` は Pull Request のマージ時に head ブランチを自動で削除するか、`allow_auto_merge` は Pull Request の自動マージを許可するかの設定です。リポジトリ設定のドキュメントは、同じ二つの機能を、設定画面の「General」ページの「Pull Requests」の欄にある「Automatically delete head branches」と「Allow auto-merge」という項目で設定できると記載しています。たとえば、`allow_auto_merge` だけを指定するリクエスト本文は次のとおりです。
 
@@ -144,6 +156,12 @@ Pull Request の自動マージは、GitHub Free と GitHub Free for organizatio
 `has_issues`、`has_projects`、`has_wiki` は、リポジトリの Issues、Projects、Wiki を有効にするかの設定です。設定画面では「Features」の欄の「Issues」「Projects」「Wikis」で設定します。ドキュメントは、Issues を無効にしたあと再び有効にすると以前の Issue を利用できること、Wiki を無効にすると内容は隠れるが消えず、再び有効にすると以前のページが戻ることを記載しています。Projects を無効にしたときの扱いは記載がありません。Wiki は、GitHub Free と GitHub Free for organizations では公開リポジトリだけで、GitHub Pro・GitHub Team・GitHub Enterprise Cloud・GitHub Enterprise Server では公開・非公開の両方のリポジトリで利用できると記載されています。利用できないリポジトリで `has_wiki: true` を送ったときの応答は記載がありません。
 
 `web_commit_signoff_required` は、GitHub の Web 画面からのコミットに、作成者のサインオフを自動で付けることを求めるかの設定です。設定画面では「Commits」の欄の「Require contributors to sign off on web-based commits」で設定します。ドキュメントは、この設定が Web 画面からのコミットだけに適用され、コミットのサインオフはコミットの署名とは別のものだと記載しています。
+
+`description` はリポジトリの短い説明、`homepage` はリポジトリについての情報がある URL です。取得の応答ではどちらも `null` を許しますが（3章）、更新で `null` を送れるか、空文字列と `null` が区別して保存されるか、長さと使える文字の制限は記載がありません。`homepage` が URL であることを検証するかも記載がありません。
+
+`is_template` は、リポジトリをテンプレートリポジトリとして利用できるようにするかの設定です。テンプレートリポジトリの作成のページは、テンプレートにすると、リポジトリにアクセスできる人は誰でも、デフォルトブランチと同じディレクトリ構成とファイルを持つ新しいリポジトリを生成できると記載しています。同じページは、テンプレートリポジトリは Git LFS に格納したファイルを含められないと記載していますが、そうしたファイルがあるリポジトリに `is_template: true` を送ったときの応答は記載がありません。
+
+`has_pull_requests` は Pull Request を有効にするか、`pull_request_creation_policy` は Pull Request を作成できる人を全員（`all`）にするか共同作業者だけ（`collaborators_only`）にするかの設定です。設定画面では、「Features」の欄の「Pull requests」を外すと無効になり、「Pull requests」の下で「Collaborators only」を選ぶと作成を共同作業者に限ります。共同作業者は、個人アカウント所有のリポジトリでは招待された人、Organization 所有のリポジトリでは write、maintain、admin のロールを持つ人と記載されています。Changelog は、無効のあいだは Pull Request のタブが表示されず、既存の Pull Request を見ることも新しく作ることもできなくなると記載し、手順のページは、有効に戻すと以前の Pull Request を利用できると記載しています。同じ Changelog は、二つの設定がすべての公開・非公開リポジトリで利用できると記載しています。Pull Request が無効のあいだに作成制限を更新できるかと、二つを一つの要求で送ったときの扱いは記載がありません。Issues の作成を共同作業者に限る設定画面の選択肢も Changelog に記載がありますが、`PATCH /repos/{owner}/{repo}` の本文にも OpenAPI 記述にも対応するフィールドはありません。
 
 本文フィールドは、マージメッセージのタイトルの条件を除いて任意ですが、省略したフィールドの既存値が保持されるかは記載がありません。上の表の既定値が省略時に適用される値なのかも記載がありません。`200` の応答はリポジトリの表現を返しますが、それが更新後の状態を反映しているかは記載がありません。条件付きリクエストに対応する旨の記載もありません。
 
@@ -199,6 +217,21 @@ Pull Request の自動マージは、GitHub Free と GitHub Free for organizatio
 > - 有効にしたあとの更新：squash merge が無効のあいだに `allow_squash_merge: true` を送り、続く別の要求でタイトルと本文の2フィールドを送ると、どちらも `200` で反映された（公開）。`allow_merge_commit: true` と merge commit のタイトルと本文でも同じだった（非公開）
 > - 続けて送る要求：変える設定の異なる要求を約1秒の間隔で5つから7つ続けて送っても（General の単独の設定、マージ方式、マージメッセージ、リポジトリの機能、`web_commit_signoff_required` を含む）、どの要求の直後の `GET` も送った値を返し、後の `GET` が先の要求の前の値に戻ることはなかった（公開・非公開）
 
+> [!NOTE]
+> 次は、reco の開発者が、トークン所有者が Admin ロールを持つ個人アカウント所有のリポジトリ（GitHub Free）で、`description`、`homepage`、`is_template`、`has_pull_requests`、`pull_request_creation_policy` を送り、実際の動作で確認した事項です。特に断らないものは公開リポジトリで確かめました。
+>
+> - 空の値：`description` は、`""` を送っても `null` を送っても `null` で保存され、応答本文と直後の `GET` は `null` を返した。`homepage` は、`""` を送ると `""`、`null` を送ると `null` で保存され、二つを区別した（公開・非公開）。`homepage` が `""` のときと `null` のときで、ログインせずに見たリポジトリのページ（キャッシュを避けて取得したもの）は同じ内容で、Website の行はなかった。設定画面で欄を空にしたときにどちらが保存されるかは確かめていない
+> - `description` の文字：前後の空白はそのまま保存された。空白類だけの値（`" "`、`"\t"` を含む `" \t "`、`"\n"`、U+00A0、U+3000）は `null` で保存された。タブ、改行、CR、U+0000、U+0001、U+007F、U+0085 を空白類以外の文字と一緒に含む値は `422`（`description control characters are not allowed`）で、値は変わらなかった。U+200B と絵文字（4バイトの UTF-8）は受け付けた。上限は350文字（コードポイントの数。日本語の文字と絵文字も1文字）で、351文字は `422`（`description cannot be more than 350 characters`）だった
+> - `homepage` の文字：URL でない文字列（`not a url`、`example.com`、空白を含む URL、`ftp:`、`javascript:` の URL）、前後の空白、空白だけの値、タブ、改行、U+0000、U+0001、U+007F を含む値を、どれも `200` で受け付け、送った値のまま保存した。4バイトの UTF-8 の文字（絵文字）を含む値は `422`（`homepage doesn't accept 4-byte Unicode`）だった。上限は255文字（コードポイントの数。日本語の文字も1文字）で、256文字は `422`（`homepage is too long (maximum is 255 characters)`）だった
+> - Unicode の正規化：`description` と `homepage` に分解形の文字（`e` と U+0301）を送ると、分解形のまま保存された
+> - `is_template`：`true` と `false` のどちらも `200` で、直後の `GET` は送った値を返した（公開・非公開）。Git LFS のファイルがあるリポジトリは確かめていない
+> - `pull_request_creation_policy`：`all` と `collaborators_only` のどちらも `200` で、直後の `GET` は送った値を返した（公開・非公開）。定義にない値は `422`（`Invalid value for pull_request_creation_policy`。`errors` はない）で、値は変わらなかった
+> - `has_pull_requests` の無効化：`false` を送ると `200` で反映された。無効のあいだ、`GET /repos/{owner}/{repo}/pulls`、`GET .../pulls/{pull_number}`、`POST .../pulls` はどれも `404`（`Not Found`）で、Pull Request の番号への `GET .../issues/{issue_number}` は `410`（`Pull requests are disabled for this repo`）だった。`true` に戻すと、無効にする前に開いていた Pull Request 7件が同じ状態で一覧に返り、`POST .../pulls` は `201` で作成できた。無効のあいだも、取得の応答は `pull_request_creation_policy` を返した
+> - Pull Request が無効のあいだの作成制限：無効のあいだに `pull_request_creation_policy` だけを送ると、`200` で反映された。無効にして有効に戻しても、作成制限の値は変わらなかった。無効のあいだに変えた値も、有効に戻したあとに残った。`has_pull_requests` と `pull_request_creation_policy` を一つの要求で送ると、無効にする向きでも有効にする向きでも `200` で、二つとも反映された
+> - ほかの設定の保持：上の5フィールドのどれか一つだけを送る要求は、ほかの4つ、Topics（9章）、マージ関連の10フィールド、リポジトリの機能と `web_commit_signoff_required`、`security_and_analysis` を変えなかった（`has_pull_requests` 以外は公開・非公開）。逆に、`has_pull_requests` を除く4フィールドと Topics を既定と異なる値にした状態で、マージ方式、`allow_update_branch`、`allow_auto_merge`、`delete_branch_on_merge`、squash merge のタイトルと本文、リポジトリの機能、`web_commit_signoff_required`、`security_and_analysis` の `secret_scanning_push_protection` のそれぞれ一つだけを送る要求は、5フィールドと Topics を変えなかった
+> - `200` の応答本文：上のどの `200` の本文も5フィールドと `topics` を含み、値は直後の `GET` と一致した
+> - 本文の `topics`：`PATCH /repos/{owner}/{repo}` の本文に `topics` を入れると、`200` が返るが Topics は変わらなかった
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository) | External Document |
@@ -213,6 +246,10 @@ Pull Request の自動マージは、GitHub Free と GitHub Free for organizatio
 | `grounding` | [About wikis](https://docs.github.com/en/communities/documenting-your-project-with-wikis/about-wikis) | External Document |
 | `grounding` | [Disabling wikis](https://docs.github.com/en/communities/documenting-your-project-with-wikis/disabling-wikis) | External Document |
 | `grounding` | [Managing the commit signoff policy for your repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-the-commit-signoff-policy-for-your-repository) | External Document |
+| `grounding` | [Creating a template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository) | External Document |
+| `grounding` | [Disabling pull requests](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/disabling-pull-requests) | External Document |
+| `grounding` | [New repository settings for configuring pull request access](https://github.blog/changelog/2026-02-13-new-repository-settings-for-configuring-pull-request-access/) | External Document |
+| `grounding` | [Restrict issue creation to collaborators only](https://github.blog/changelog/2026-06-29-restrict-issue-creation-to-collaborators-only/) | External Document |
 
 ## 5. `security_and_analysis`
 
@@ -344,3 +381,26 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 | `grounding` | [Enable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository) | External Document |
 | `grounding` | [Disable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#disable-private-vulnerability-reporting-for-a-repository) | External Document |
 | `grounding` | [Configuring private vulnerability reporting for a repository](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) | External Document |
+
+## 9. Topics
+
+`GET /repos/{owner}/{repo}/topics` は、リポジトリの Topics を `names`（文字列の配列、必須）で返します。クエリパラメータの `page`（既定値 `1`）と `per_page`（既定値 `30`、上限 `100`）が記載されていますが、名前の並び順は記載がありません。`GET /repos/{owner}/{repo}` の応答の `topics`（3章）との関係も記載がありません。
+
+`PUT /repos/{owner}/{repo}/topics` は、本文の `names`（文字列の配列、必須）で、既存の Topics の集合を置き換えます。ドキュメントは、空の配列（`[]`）を送るとすべての Topics を外すこと、名前が小文字で保存されることを記載しています。Topics のページは、名前には小文字、数字、ハイフンを使い、50文字以下にし、20件より多く付けないよう記載していますが、これを満たさない値を送ったときに拒否するか正規化するかは記載がありません。重複した名前の扱いも記載がありません。同じページは、非公開リポジトリで作った Topic の名前も常に公開されること、Topic の検索結果には、アクセスできる非公開リポジトリだけが表示されることを記載しています。
+
+> [!NOTE]
+> 次は、reco の開発者が、トークン所有者が Admin ロールを持つ個人アカウント所有のリポジトリ（GitHub Free）で、実際の動作を確認した事項です。特に断らないものは公開リポジトリで確かめました。
+>
+> - 置き換え：`names` に2件を送ったあと別の1件を送ると、取得は後の1件だけを返した。`[]` を送ると、`GET .../topics` の `names` も `GET /repos/{owner}/{repo}` の `topics` も `[]` になった（公開・非公開）
+> - 正規化：大文字を含む名前は小文字にして保存された。同じ名前の重複と、大文字小文字だけが違う名前の重複は、1件にまとめて保存された。どれも `200` だった
+> - 拒否する値：51文字の名前、空白・`_`・`.`・日本語の文字を含む名前、先頭がハイフンの名前、空文字列、前後に空白のある名前は `422` で、`errors` は `["must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens."]` だった。21件は `422`（`["A repository cannot have more than 20 topics."]`）で、重複を含めて21件の場合も同じだった（件数は重複をまとめる前に数えられる）。不正な名前を1件でも含む要求は、全体が拒否され、Topics は変わらなかった
+> - 受け付ける値：50文字の名前、20件、末尾がハイフンの名前、ハイフンが続く名前、数字だけの名前は `200` で、送った値のまま保存された
+> - 並び順：検証用のリポジトリでは、送った順によらず、`PUT` の応答、`GET .../topics`、`GET /repos/{owner}/{repo}` の `topics` がどれもアルファベット順だった。同じ集合を別の順で送っても、応答は同じ並びだった。第三者の公開リポジトリ6つ（`cli/cli` など）では、`GET /repos/{owner}/{repo}` の `topics` はどれもアルファベット順で、`GET .../topics` の `names` はどれもアルファベット順ではなかった。二つの集合はどのリポジトリでも一致した
+> - ほかの設定への影響：`PUT .../topics` は、`GET /repos/{owner}/{repo}` の一般設定、`description`、`homepage`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`security_and_analysis` を変えず、`updated_at` を変えた。`PATCH /repos/{owner}/{repo}` は Topics を変えなかった（4章）
+> - 反映：`PUT` の `200` のあと、待たずに送った `GET .../topics` と `GET /repos/{owner}/{repo}` は、どの回も更新後の Topics を返した（公開14回、非公開3回）
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Get all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-all-repository-topics) | External Document |
+| `grounding` | [Replace all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#replace-all-repository-topics) | External Document |
+| `grounding` | [Classifying your repository with topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) | External Document |
