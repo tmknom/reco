@@ -36,7 +36,7 @@ func (c *Client) listAll(ctx context.Context, u *url.URL, paging listPaging) ([]
 	var items []json.RawMessage
 	var firstTotal int
 	for page := 1; page <= paging.maxPages; page++ {
-		_, body, err := c.sendWithBodyLimit(ctx, http.MethodGet, listPageURL(u, paging.perPage, page), nil, http.StatusOK, paging.maxPageBytes)
+		_, body, err := c.sendWithBodyLimit(ctx, http.MethodGet, listPageURL(u, paging.perPage, page), nil, []int{http.StatusOK}, paging.maxPageBytes)
 		if err != nil {
 			return nil, err
 		}

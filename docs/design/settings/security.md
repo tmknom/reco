@@ -160,6 +160,8 @@ push protection を有効にする変更の変更前提には、Secret scanning 
 
 非公開リポジトリのために比較不能になった Default setup の状態は、常に適用不能で、理由はリポジトリが非公開であることです。公開範囲は管理設定ではないため、ほかの宣言では解消しません。GitHub Code Security を有効にした非公開リポジトリは Default setup を使えますが、reco は公開範囲を取得条件にしているため（観測）、そのリポジトリでも適用不能にします。誤って適用不能にする側に倒れ、構成を変えないためです。公開リポジトリでは、どちらの向きも、ほかの宣言と観測によらず適用可能です。
 
+GitHub は、Actions が無効のあいだ、Default setup を構成する更新を `422` で拒否し、Actions も Default setup も変えません（GitHub Code scanning API 仕様 1.1）。これは、ある設定の更新を別の設定が有効なあいだに限って受け付ける関係ですが、[ドメインモデル](../domain.md) の照合結果と適用可能性の一般の規則を当てず、構成する変更予定は Actions の有効状態によらず適用可能とします。規則を当てるには、Default setup だけを宣言したリポジトリでも Actions の領域を読み、同じ計画が Actions を無効にするときは構成を先に実行する必要があります。構成済みのまま Actions を無効にしたときに GitHub が Default setup をどう扱うかは確かめておらず、その順に実行してよいと根拠づけられないためです。同じ `apply` で先に実行した Actions の変更が Actions を無効にしたときも、構成の更新は拒否されます。
+
 構成する変更予定は、Advanced setup の解析があるリポジトリでも適用可能とし、Advanced setup について何も添えません。GitHub は、Advanced setup の解析があるリポジトリへの構成を受け付け、構成のあとは Advanced setup からの CodeQL の解析を処理しません（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 2章）。ただし Default setup の取得は Advanced setup の有無を示さず、CodeQL のワークフローファイルがあるリポジトリで GitHub がどう扱うかも確かめていません。確かめていない対応に頼って Advanced setup の有無を示すと、誤った事実を承認の材料にするため、その観測も適用不能の条件も持ちません。
 
 Default setup の状態の変更予定に添える副作用と、変更前提に含める設定は、次のとおりです。
@@ -170,6 +172,8 @@ Default setup の状態の変更予定に添える副作用と、変更前提に
 | 未構成にする（構成済みから未構成） | 解析する言語、Query suite、Threat model が、計画時の観測値から失われる。知らない値の設定は、値を示さず失われることを示す | 計画時の観測結果 |
 
 未構成にする変更で3設定を副作用として示すのは、GitHub が3設定の保存値を捨て、構成し直しても以前の値を引き継がず、解析する言語をすべての言語に、Query suite を `default` に、Threat model を `remote` にするためです（GitHub Code scanning API 仕様 4章）。3設定は宣言を受け付けない未管理設定で、利用者が `extended` の Query suite を選んでいたことを示さないまま捨てると、構成し直したときに気づかないまま解析が狭くなります。構成する変更に副作用を添えないのは、未構成のときの3設定が保存された値ではなく（観測）、失われる値がないためです。構成するときに GitHub が既定値を選ぶこと（同 4章）は、宣言した変更の結果です。
+
+未構成にする変更では、3設定の計画時の観測結果が、状態とともに変更前提に入ります。構成の検証の実行中に計画すると、解析する言語は `[]` と観測されます（同 4.1）。その実行が承認のあとに完了して言語が返るようになると、変更前提が成り立たず、更新しません。示した値と違う値を、承認なしに捨てないためです。
 
 未構成にしても、それまでの解析結果とアラートは残り、Default setup の更新はほかの管理設定を変えません（GitHub Code scanning API 仕様 4.2）。reco は Advanced setup や外部のツールによる解析を観測しないため、未構成にする変更予定で、それらの解析が止まるとも続くとも示しません。
 
@@ -212,7 +216,11 @@ Dependabot alerts（`/repos/{owner}/{repo}/vulnerability-alerts`）、Dependabot
 - Dependabot alerts の `PUT` と、Dependabot security updates の `PUT` と `DELETE` は、もう一方の設定を変えなかった（同 6・7章）。Dependabot alerts の `DELETE` の影響は、変更に伴う副作用として扱う
 - Private vulnerability reporting の `PUT` と `DELETE` は、公開リポジトリで、reco が観測するほかの設定を変えなかった（同 8章）
 
-Default setup の状態の更新要求は、送る経路を持ちません。そのため `apply` は、状態の変更予定を含む変更計画を承認の前に止めます（[CLI 仕様](../../spec/cli.md) 4章）。`plan` で状態の差分を確かめられるようにしつつ、更新後の確認を定めていない更新を送らないためです。
+Default setup の状態は、`PATCH /repos/{owner}/{repo}/code-scanning/default-setup` に `state` だけを送って変えます。ほかのフィールドを送らないのは、構成するときは GitHub が既定値を選び、未構成にするときは3設定の保存値が捨てられるため（GitHub Code scanning API 仕様 4章）、送る値がないからです。正常応答は `200` と `202` の二つで、どちらも成功とします。未構成にする更新は `200` と空のオブジェクト、構成する更新は `202` と構成の検証の実行の `run_id`・`run_url`、実行の走らない更新は `202` と `run_id` が `0` の本文を返すことを確かめています（同 4章）。どの本文もリソースの表現を返さない正常応答に当たります（[GitHub API 通信の設計](../github-access.md) 3.2節）。
+
+`202` は構成の検証の実行の完了を意味しないため、更新後の期待状態の確認で判断するのは状態の値までで、構成の検証の実行の完了は確かめません。状態は、どちらの向きも正常応答の直後（数秒以内）の取得に反映されることを確かめており（同 4.1）、既存の観測し直し（[変更の実行の設計](../execution.md)）の範囲に収まります。状態の不一致には原因の候補を添えません。状態は構成の途中でも直後に変わるため、構成が進行中であることは不一致の原因になりにくいからです。
+
+GitHub は、構成の検証の実行中に別の構成を送る要求を `409` で拒否し、同じ構成を送る要求は `202` で受け付けます（同 4章）。外部主体が構成している途中に reco が `state` だけを送ったときにどちらになるかは、外部主体の構成によるため確かめていません。
 
 Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scanning/default-setup`）で、更新の前後に比べる設定は状態だけです。解析する言語、Query suite、Threat model は比べません。状態を変えると GitHub が3設定を必ず変え（未構成から構成すると既定値になり、構成済みから未構成にすると保存値を捨てる。GitHub Code scanning API 仕様 4章・4.1）、比べると状態の変更のたびに変更対象外の設定の予期しない変化を報告するためです。未構成にする向きでは、3設定は変更に伴う副作用として承認の前に示します。
 
@@ -220,8 +228,11 @@ Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scann
 |---|---|---|
 | `alignment` | `FR-006` | Functional Requirement |
 | `alignment` | `FR-011` | Functional Requirement |
+| `alignment` | `FR-012` | Functional Requirement |
 | `alignment` | `INV-001` | Invariant |
+| `alignment` | `INV-005` | Invariant |
 | `grounding` | [GitHub リポジトリ API 仕様](../../research/repositories.md) | Repository File |
+| `grounding` | [GitHub Code scanning API 仕様](../../research/code-scanning.md) | Repository File |
 
 ## シナリオと反例
 
@@ -246,6 +257,10 @@ Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scann
 | 非公開リポジトリで `code_scanning_default_setup.state` を宣言した | 比較不能で適用不能。理由はリポジトリが非公開であること。読み取り要求は送らない | 取得を送り、`403` を未構成と読んで照合する |
 | 構成済みで Query suite が `extended` のリポジトリで、`state: not-configured` と宣言した | Mismatch で適用可能。解析する言語、Query suite、Threat model が失われることを、計画時の値とともに変更に伴う副作用として示す | 3設定は宣言を受け付けないので、変更予定に何も添えない |
 | 未構成のリポジトリで `state: configured` と宣言した | Mismatch で適用可能。副作用はない。応答にある言語や `default` は失われる値ではない | 応答の3設定が既定値に置き換わるので副作用として示す |
+| Actions が無効の公開リポジトリで、未構成の Default setup に `state: configured` を宣言した | 適用可能。`apply` では GitHub が `422` で拒否し、更新操作の失敗になる。Actions も Default setup も変わらない | Actions が無効なので適用不能。または、構成するために Actions を有効にする |
+| 構成する更新に `202` が返り、直後の取得で状態が `configured` だった | 期待状態の確認結果は一致で、変更結果は完了。構成の検証の実行の完了は待たない | 構成の検証の実行と解析が終わるまで完了にしない |
+| 構成する更新の前後で、解析する言語が、未構成を理由とする観測不能から `[]`（構成の検証の実行の完了後は言語の一覧）に変わった | 比べない設定の変化で、予期しない変化ではない | 変更対象外の設定の予期しない変化で、変更結果は失敗 |
+| 構成の検証の実行中に未構成にする変更を計画し、承認のあと実行が完了して、更新直前の解析する言語が `[]` でなくなっていた | 関係する現在値の変化で、変更前提は不成立。変更結果は未実行 | 未構成にすれば言語は捨てられるので、変更前提は成立する |
 
 ## References
 

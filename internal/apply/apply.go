@@ -63,12 +63,6 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 	if err != nil {
 		return err
 	}
-	if stateChange := defaultSetupStateChangeError(repositories); stateChange != nil {
-		if _, err := io.WriteString(cfg.Out, text); err != nil {
-			return err
-		}
-		return fmt.Errorf("%w; no changes made", stateChange)
-	}
 	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
 		_, err := io.WriteString(cfg.Out, text)
 		return err

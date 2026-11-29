@@ -434,6 +434,14 @@ func (v Value) DependabotSecurityUpdates() DependabotSecurityUpdatesState {
 	return v.securityUpdates
 }
 
+// CodeScanningDefaultSetupState は、CodeQL Default setup の状態の値を返す。それ以外の値は不変条件の破れのため panic する。
+func (v Value) CodeScanningDefaultSetupState() CodeScanningDefaultSetupState {
+	if v.kind != kindCodeScanningDefaultSetupState {
+		panic("setting: value is not a code scanning default setup state")
+	}
+	return v.defaultSetupState
+}
+
 // VariableValue は、存在する Variable の値を返す。それ以外の値は不変条件の破れのため panic する。
 // 存在しない Variable で空文字列を返すと、空の値を送る更新要求に化けるため。
 func (v Value) VariableValue() string {
