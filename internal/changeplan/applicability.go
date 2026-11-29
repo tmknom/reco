@@ -55,6 +55,8 @@ const (
 	// NotApplicableSecretScanningUnknown は、Secret scanning の有効状態が reco の知らない値で、同じリポジトリの期待状態が Secret scanning の有効を含まず、有効と確かめられないこと。
 	// 無効であるとは確かめていないため、NotApplicableSecretScanningRemainsDisabled と分ける。
 	NotApplicableSecretScanningUnknown
+	// NotApplicableDefaultSetupNotConfigured は、CodeQL Default setup が未構成で、同じリポジトリの期待状態が構成済みを含まないこと。
+	NotApplicableDefaultSetupNotConfigured
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -181,9 +183,15 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 	case (s.Unit.Key == setting.ActionsAccessLevel || s.Unit.Key == setting.PrivateForkPullRequestWorkflows) && reason == github.UnavailablePublicRepository:
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePublicRepository)
+	case slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key) && reason == github.UnavailableDefaultSetupNotConfigured:
+		// reco は宣言なしに Default setup を構成しない。GitHub も未構成のリポジトリへの3設定だけの更新を拒否する
+		if expectsDefaultSetupConfigured(settings) {
+			return Applicable()
+		}
+		return NotApplicable(NotApplicableDefaultSetupNotConfigured)
 	case reason == github.UnavailablePrivateRepository &&
 		(s.Unit.Key.Area() == setting.AreaSecretScanning || s.Unit.Key == setting.PrivateVulnerabilityReportingEnabled || s.Unit.Key == setting.RulesetResource ||
-			s.Unit.Key == setting.ForkPullRequestApproval || s.Unit.Key == setting.DefaultSetupState):
+			s.Unit.Key == setting.ForkPullRequestApproval || s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup):
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePrivateRepository)
 	}
@@ -210,6 +218,13 @@ func unshowableDeletedValue(s SettingPlan) (NotApplicableReason, bool) {
 func expectsActionsEnabled(settings []SettingPlan) bool {
 	return slices.ContainsFunc(settings, func(s SettingPlan) bool {
 		return s.Unit.Key == setting.AllowedActions || (s.Unit.Key == setting.ActionsEnabled && s.Desired.Bool())
+	})
+}
+
+// expectsDefaultSetupConfigured は、管理設定の計画 settings の期待状態が、CodeQL Default setup が構成済みであることを含むかを返す。
+func expectsDefaultSetupConfigured(settings []SettingPlan) bool {
+	return slices.ContainsFunc(settings, func(s SettingPlan) bool {
+		return s.Unit.Key == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupConfigured
 	})
 }
 

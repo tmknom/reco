@@ -450,6 +450,115 @@ func TestDocumentDefaultSetupStateValue(t *testing.T) {
 }
 
 //trace:checks FR-001
+func TestDocumentQuerySuiteValue(t *testing.T) {
+	const wantReason = `must be default or extended; got `
+	cases := []struct {
+		name    string
+		src     string
+		want    setting.CodeScanningQuerySuite
+		wantErr string
+	}{
+		{name: "default is accepted", src: "default\n", want: setting.CodeScanningQuerySuiteDefault},
+		{name: "extended is accepted", src: "extended\n", want: setting.CodeScanningQuerySuiteExtended},
+		{name: "a different case is rejected listing the defined values", src: "Extended\n", wantErr: wantReason + `"Extended"`},
+		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.querySuiteValue(doc.root, "v")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("querySuiteValue() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("querySuiteValue() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("querySuiteValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-001
+func TestDocumentThreatModelValue(t *testing.T) {
+	const wantReason = `must be remote or remote_and_local; got `
+	cases := []struct {
+		name    string
+		src     string
+		want    setting.CodeScanningThreatModel
+		wantErr string
+	}{
+		{name: "remote is accepted", src: "remote\n", want: setting.CodeScanningThreatModelRemote},
+		{name: "remote_and_local is accepted", src: "remote_and_local\n", want: setting.CodeScanningThreatModelRemoteAndLocal},
+		{name: "a hyphenated spelling is rejected listing the defined values", src: "remote-and-local\n", wantErr: wantReason + `"remote-and-local"`},
+		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.threatModelValue(doc.root, "v")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("threatModelValue() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("threatModelValue() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("threatModelValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDocumentLanguagesValue は、解析する言語の要素の規則を確かめる。要素の規則は patterns_allowed と同じで、空の一覧と重複を拒否し、言語の名前は検証しない (YAML 設定仕様の Security)。
+//
+//trace:checks FR-001
+func TestDocumentLanguagesValue(t *testing.T) {
+	cases := []struct {
+		name     string
+		src      string
+		want     []string
+		wantPath string
+		wantErr  string
+	}{
+		{name: "languages are read in the declared order", src: "[go, actions]\n", want: []string{"go", "actions"}},
+		{name: "a language outside GitHub's list is accepted", src: "[rust]\n", want: []string{"rust"}},
+		{name: "an empty sequence is rejected", src: "[]\n", wantPath: "v", wantErr: "must not be empty"},
+		{name: "a scalar is rejected as not a sequence", src: "go\n", wantPath: "v", wantErr: "must be a sequence"},
+		{name: "a non-string element is rejected", src: "[1]\n", wantPath: "v[0]", wantErr: "must be a string"},
+		{name: "a null element is rejected", src: "[null]\n", wantPath: "v[0]", wantErr: "must not be null"},
+		{name: "an empty string is rejected", src: "[\"\"]\n", wantPath: "v[0]", wantErr: "must not be empty or have leading or trailing whitespace"},
+		{name: "leading whitespace is rejected", src: "[\" go\"]\n", wantPath: "v[0]", wantErr: "must not be empty or have leading or trailing whitespace"},
+		{name: "a duplicate language is rejected pointing at the first one", src: "[go, actions, go]\n", wantPath: "v[2]", wantErr: `duplicate language "go"; same as v[0]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.languagesValue(doc.root, "v")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.HasPrefix(err.Error(), tc.wantPath+" (") {
+					t.Errorf("languagesValue() error = %v, want it to start with %q and contain %q", err, tc.wantPath+" (", tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("languagesValue() error = %v", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("languagesValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-001
 func TestDocumentForkPullRequestApprovalPolicyValue(t *testing.T) {
 	const wantReason = `must be first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors; got `
 	cases := []struct {

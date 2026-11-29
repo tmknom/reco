@@ -50,11 +50,9 @@ const (
 	RepositoryPushProtection             Key = "security.secret_scanning_push_protection"
 	PrivateVulnerabilityReportingEnabled Key = "security.private_vulnerability_reporting"
 	DefaultSetupState                    Key = "security.code_scanning_default_setup.state"
-	// DefaultSetupLanguages、DefaultSetupQuerySuite、DefaultSetupThreatModel は、宣言を受け付けない設定の識別で、管理の単位 (RepositorySettingUnits) に含めない。
-	// Default setup の状態の変更に伴う副作用が及ぶ設定として指すために持つ。値は、宣言を受け付けたときのキーのパスである。
-	DefaultSetupLanguages   Key = "security.code_scanning_default_setup.languages"
-	DefaultSetupQuerySuite  Key = "security.code_scanning_default_setup.query_suite"
-	DefaultSetupThreatModel Key = "security.code_scanning_default_setup.threat_model"
+	DefaultSetupLanguages                Key = "security.code_scanning_default_setup.languages"
+	DefaultSetupQuerySuite               Key = "security.code_scanning_default_setup.query_suite"
+	DefaultSetupThreatModel              Key = "security.code_scanning_default_setup.threat_model"
 	// EnvironmentResource は、Environment そのもの (期待値は存在すること) の形。
 	EnvironmentResource Key = "environments"
 	// EnvironmentDeploymentBranchPolicy は、Environment の中のデプロイ元制限の形。
@@ -75,13 +73,19 @@ const (
 // 設定グループは一つの Key で表す。リポジトリリソースに関わる管理の単位は、宣言の名前ごとに決まるため含めない。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func RepositorySettingUnits() []Key {
-	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState}
+	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 }
 
 // MergeMethods は、GitHub がすべてを無効にすることを受け付けないマージ方式の管理の単位を、YAML 設定仕様の表の並びで返す。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func MergeMethods() []Key {
 	return []Key{AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge}
+}
+
+// DefaultSetupSettingsUnderState は、CodeQL Default setup の状態を上位の設定とする、解析する言語、Query suite、Threat model を返す。
+// 未構成の Default setup はこの3設定を保存せず、GitHub は構成の検証の実行が終わるまでこれらの変更を取得に反映しない (Security の設計)。
+func DefaultSetupSettingsUnderState() []Key {
+	return []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 }
 
 // CorrespondingMergeMethod は、k がマージメッセージのとき、対応するマージ方式と真を返す。

@@ -61,8 +61,7 @@ func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 	case PrivateVulnerabilityReportingEndpoint:
 		return []setting.Key{setting.PrivateVulnerabilityReportingEnabled}
 	case CodeScanningDefaultSetupEndpoint:
-		// 状態を変えると GitHub が3設定を必ず変えるため、3設定は更新の前後で比べる設定に含めない (Security の設計の更新方式)
-		return []setting.Key{setting.DefaultSetupState}
+		return []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
 	}
 	panic(fmt.Sprintf("github: unknown update endpoint %d", e))
 }

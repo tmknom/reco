@@ -2117,6 +2117,33 @@ func TestExecuteRepositories(t *testing.T) {
 	})
 }
 
+// TestReobservationDelaysAfterUpdate は、受け付けたあとの処理が終わるまで反映しない更新操作を含む論理的な設定変更だけ、
+// 更新後の観測し直しの待ち時間を延ばした並びにすることを確かめる (変更の実行の設計)。
+//
+//trace:checks FR-012
+func TestReobservationDelaysAfterUpdate(t *testing.T) {
+	stateOnly := []configuration.ManagedSetting{{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}}
+	withQuerySuite := append(slices.Clone(stateOnly), configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)})
+	defaultSetupChange := func(settings []configuration.ManagedSetting) changeplan.LogicalChange {
+		return changeplan.LogicalChange{DesiredState: settings, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: settings[0].Unit, Settings: settings}}}
+	}
+	cases := []struct {
+		name   string
+		change changeplan.LogicalChange
+		want   []time.Duration
+	}{
+		{name: "a change awaiting the processing waits up to 128 seconds", change: defaultSetupChange(withQuerySuite), want: extendedReobservationDelays[:]},
+		{name: "the default setup state alone keeps the usual delays", change: defaultSetupChange(stateOnly), want: reobservationDelays[:]},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := reobservationDelaysAfterUpdate(tc.change); !slices.Equal(got, tc.want) {
+				t.Errorf("reobservationDelaysAfterUpdate() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestSendUpdate は、更新操作ごとに送る更新要求の宛先と本文を確かめる。
 // Environment には、作成は宣言の綴りへ、存在する Environment には更新直前の観測の綴りへ、deployment_branch_policy だけを送る。
 // Environment Variable は、属する Environment の更新直前の観測の綴りへ送り、Repository Variables の更新エンドポイントへは送らない。
@@ -2150,6 +2177,17 @@ func TestSendUpdate(t *testing.T) {
 			response:  okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true}),
 			want: githubtest.Request{Method: http.MethodPatch, Path: "/repos/owner/repo", Body: map[string]any{
 				"allow_squash_merge": true, "allow_merge_commit": false,
+			}},
+		},
+		{
+			name: "default setup settings are sent together in one request",
+			operation: changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate, Unit: setting.Unit{Key: setting.DefaultSetupState}, Settings: []configuration.ManagedSetting{
+				{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)},
+				{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, Desired: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal)},
+			}},
+			response: response{status: http.StatusAccepted, body: `{"run_id":0,"run_url":""}`},
+			want: githubtest.Request{Method: http.MethodPatch, Path: "/repos/owner/repo/code-scanning/default-setup", Body: map[string]any{
+				"state": "configured", "threat_model": "remote_and_local",
 			}},
 		},
 		{
@@ -2353,7 +2391,7 @@ func TestSendUpdate(t *testing.T) {
 			name: "undefined kind of an update operation panics",
 			operation: func() changeplan.UpdateOperation {
 				o := toSelectedPatterns.Operations[1]
-				o.Kind = changeplan.EnvironmentDeletion + 1
+				o.Kind = changeplan.DefaultSetupUpdate + 1
 				return o
 			}(),
 			observed: github.ObservationResult{Environments: environments(selectedEnvironment(7, "Staging", nil))},

@@ -143,19 +143,19 @@ func (d document) sequenceContent(n *yaml.Node, path string) ([]*yaml.Node, erro
 
 // patternsAllowedValue は、許可パターンの並びを宣言の順のまま返す。
 func (d document) patternsAllowedValue(n *yaml.Node, path string) ([]string, error) {
-	return d.uniquePatterns(n, path, func(*yaml.Node, string, string) error { return nil })
+	return d.uniqueStrings(n, path, "pattern", func(*yaml.Node, string, string) error { return nil })
 }
 
-// uniquePatterns は、パターンの並びを宣言の順のまま返す。
-// 空のシーケンスは「パターンなし」の期待値で、省略 (nil) と区別するため、空でも nil にしない。
+// uniqueStrings は、要素が文字列のシーケンスを宣言の順のまま返す。noun は重複の誤りで要素を呼ぶ名前である。
+// 空のシーケンスは「要素なし」の期待値で、省略 (nil) と区別するため、空でも nil にしない。
 // yaml.Node.Value はエスケープを解釈した後の文字列のため、重複はそのまま比べる。
 // 誤りは要素ごとに、文字列であること、空や前後の空白、accept が示す個別の規則、重複の順に示す。
-func (d document) uniquePatterns(n *yaml.Node, path string, accept func(item *yaml.Node, itemPath, pattern string) error) ([]string, error) {
+func (d document) uniqueStrings(n *yaml.Node, path, noun string, accept func(item *yaml.Node, itemPath, value string) error) ([]string, error) {
 	items, err := d.sequenceContent(n, path)
 	if err != nil {
 		return nil, err
 	}
-	patterns := make([]string, 0, len(items))
+	values := make([]string, 0, len(items))
 	seen := make(map[string]int, len(items))
 	for i, item := range items {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
@@ -170,12 +170,12 @@ func (d document) uniquePatterns(n *yaml.Node, path string, accept func(item *ya
 			return nil, err
 		}
 		if j, ok := seen[s]; ok {
-			return nil, invalid(item, itemPath, "duplicate pattern %q; same as %s[%d]", s, path, j)
+			return nil, invalid(item, itemPath, "duplicate %s %q; same as %s[%d]", noun, s, path, j)
 		}
 		seen[s] = i
-		patterns = append(patterns, s)
+		values = append(values, s)
 	}
-	return patterns, nil
+	return values, nil
 }
 
 // boolValue は、タグを明示しない引用符なし小文字の true / false だけを受理する。
@@ -334,6 +334,47 @@ func (d document) defaultSetupStateValue(n *yaml.Node, path string) (setting.Cod
 		return "", invalid(n, path, "must be configured or not-configured; got %q", s)
 	}
 	return state, nil
+}
+
+// querySuiteValue は、CodeQL Default setup の Query suite の値を、GitHub REST API の表記のまま受理する。
+func (d document) querySuiteValue(n *yaml.Node, path string) (setting.CodeScanningQuerySuite, error) {
+	s, err := d.stringValue(n, path)
+	if err != nil {
+		return "", err
+	}
+	suite, ok := setting.ParseCodeScanningQuerySuite(s)
+	if !ok {
+		return "", invalid(n, path, "must be default or extended; got %q", s)
+	}
+	return suite, nil
+}
+
+// threatModelValue は、CodeQL Default setup の Threat model の値を、GitHub REST API の表記のまま受理する。
+func (d document) threatModelValue(n *yaml.Node, path string) (setting.CodeScanningThreatModel, error) {
+	s, err := d.stringValue(n, path)
+	if err != nil {
+		return "", err
+	}
+	model, ok := setting.ParseCodeScanningThreatModel(s)
+	if !ok {
+		return "", invalid(n, path, "must be remote or remote_and_local; got %q", s)
+	}
+	return model, nil
+}
+
+// languagesValue は、CodeQL Default setup が解析する言語を宣言の順のまま返す。要素の規則は patterns_allowed と同じである。
+// 言語の名前は検証せず、GitHub が受け付けない名前は GitHub の拒否に委ねる。
+// 空の一覧は、構成の検証の実行中に GitHub が返す空の一覧と区別できず完了を確かめられないため拒否する (YAML 設定仕様の Security)。
+// 空の一覧は要素の誤りを持たないため、要素の誤りのあとに確かめても示す誤りは変わらない。
+func (d document) languagesValue(n *yaml.Node, path string) ([]string, error) {
+	languages, err := d.uniqueStrings(n, path, "language", func(*yaml.Node, string, string) error { return nil })
+	if err != nil {
+		return nil, err
+	}
+	if len(languages) == 0 {
+		return nil, invalid(n, path, "must not be empty")
+	}
+	return languages, nil
 }
 
 func (d document) stringValue(n *yaml.Node, path string) (string, error) {

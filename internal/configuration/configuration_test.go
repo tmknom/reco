@@ -224,6 +224,12 @@ func TestDesiredState_value(t *testing.T) {
 		{name: "omitted private_vulnerability_reporting is outside the management scope", desired: DesiredState{SecretScanning: SecretScanning{Enabled: new(true)}}, key: setting.PrivateVulnerabilityReportingEnabled, wantOK: false},
 		{name: "declared default setup state returns its desired value", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)}}, key: setting.DefaultSetupState, want: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), wantOK: true},
 		{name: "omitted default setup state is outside the management scope", desired: DesiredState{PrivateVulnerabilityReporting: PrivateVulnerabilityReporting{Enabled: new(true)}}, key: setting.DefaultSetupState, wantOK: false},
+		{name: "declared default setup languages return their desired value", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{Languages: []string{"go", "actions"}}}, key: setting.DefaultSetupLanguages, want: setting.CodeScanningLanguagesValue([]string{"go", "actions"}), wantOK: true},
+		{name: "omitted default setup languages are outside the management scope", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)}}, key: setting.DefaultSetupLanguages, wantOK: false},
+		{name: "declared default setup query suite returns its desired value", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{QuerySuite: new(setting.CodeScanningQuerySuiteExtended)}}, key: setting.DefaultSetupQuerySuite, want: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended), wantOK: true},
+		{name: "omitted default setup query suite is outside the management scope", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{ThreatModel: new(setting.CodeScanningThreatModelRemote)}}, key: setting.DefaultSetupQuerySuite, wantOK: false},
+		{name: "declared default setup threat model returns its desired value", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{ThreatModel: new(setting.CodeScanningThreatModelRemoteAndLocal)}}, key: setting.DefaultSetupThreatModel, want: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal), wantOK: true},
+		{name: "omitted default setup threat model is outside the management scope", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{QuerySuite: new(setting.CodeScanningQuerySuiteDefault)}}, key: setting.DefaultSetupThreatModel, wantOK: false},
 		{name: "omitted can_approve_pull_request_reviews is outside the management scope", desired: DesiredState{WorkflowPermissions: WorkflowPermissions{DefaultWorkflowPermissions: new(setting.PermissionRead)}}, key: setting.CanApprovePullRequestReviews, wantOK: false},
 	}
 	for _, tc := range cases {
@@ -277,21 +283,7 @@ func TestDesiredState_valueOfUnknownSettingPanics(t *testing.T) {
 	_, _ = DesiredState{}.value("general.unknown")
 }
 
-// 解析する言語、Query suite、Threat model は宣言を受け付けない設定のため、期待値を持たない。
-func TestDesiredState_valueOfUndeclarableDefaultSetupSettingPanics(t *testing.T) {
-	for _, key := range []setting.Key{setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
-		t.Run(string(key), func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("value(%q) did not panic", key)
-				}
-			}()
-			_, _ = DesiredState{}.value(key)
-		})
-	}
-}
-
-// fillDesiredValues は、v の中の期待値 (ポインタのフィールド) をすべてゼロ値への参照で埋め、その数を返す。
+// fillDesiredValues は、v の中の期待値 (ポインタと一覧のフィールド) をすべて埋め、その数を返す。
 // 列挙値のゼロ値は定義外の値だが、ここでは期待値の有無だけを数える。
 // リポジトリリソースの宣言 (RepositoryVariables、Environments、Rulesets) は value で引かない期待値のため、数えない。
 func fillDesiredValues(v reflect.Value) int {
@@ -303,6 +295,10 @@ func fillDesiredValues(v reflect.Value) int {
 		switch field.Kind() {
 		case reflect.Pointer:
 			field.Set(reflect.New(field.Type().Elem()))
+			n++
+		case reflect.Slice:
+			// 省略を nil で表す一覧の期待値。宣言は空の一覧を受け付けないため、要素を一つ持たせる。
+			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
 			n++
 		case reflect.Struct:
 			n += fillDesiredValues(field)

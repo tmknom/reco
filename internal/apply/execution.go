@@ -105,7 +105,7 @@ func executeChange(ctx context.Context, client *github.Client, r changeplan.Repo
 	// それ以外は完了を確認できないことが決まっており、観測し直しても判断を変えないため、一度だけ観測する。
 	var retryDelays []time.Duration
 	if record.updatesSucceeded() {
-		retryDelays = reobservationDelays[:]
+		retryDelays = reobservationDelaysAfterUpdate(change)
 	}
 	observed, confirmation, unavailable, err := observeAfterUpdate(ctx, client, r, change, areas, retryDelays, after)
 	record.confirmation = confirmation
@@ -162,6 +162,12 @@ func sendUpdate(ctx context.Context, client *github.Client, target repository.Re
 			allowed[s.Unit.Key] = s.Desired.Bool()
 		}
 		return client.UpdateMergeMethods(ctx, target, allowed)
+	case changeplan.DefaultSetupUpdate:
+		values := make(map[setting.Key]setting.Value, len(operation.Settings))
+		for _, s := range operation.Settings {
+			values[s.Unit.Key] = s.Desired
+		}
+		return client.UpdateCodeScanningDefaultSetup(ctx, target, values)
 	case changeplan.EnvironmentCreation:
 		return client.CreateEnvironment(ctx, target, environmentDestination(operation.Unit.Environment, observed))
 	case changeplan.EnvironmentCreationWithMode:
@@ -226,6 +232,19 @@ func deploymentPatternIDOf(name setting.EnvironmentName, pattern setting.Deploym
 
 // reobservationDelays は、GitHub の反映の遅れを待って観測し直す前に待つ時間を、観測し直す順に並べたもの。
 var reobservationDelays = [...]time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+
+// extendedReobservationDelays は、受け付けたあとの GitHub の処理が終わるまで取得の結果に値を反映しない更新操作を含む論理的な設定変更で、
+// 更新後に観測し直す前に待つ時間を並べたもの (変更の実行の設計)。
+var extendedReobservationDelays = [...]time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 32 * time.Second, 64 * time.Second, 128 * time.Second}
+
+// reobservationDelaysAfterUpdate は、change の更新後の観測し直しで待つ時間の並びを返す。
+// 後続の更新操作の直前の観測し直しは、延ばさずに reobservationDelays を使う。
+func reobservationDelaysAfterUpdate(change changeplan.LogicalChange) []time.Duration {
+	if slices.ContainsFunc(change.Operations, changeplan.UpdateOperation.ReflectsAfterProcessing) {
+		return extendedReobservationDelays[:]
+	}
+	return reobservationDelays[:]
+}
 
 // observationAreas は、change の更新直前と更新後の観測で読む設定の領域を返す。
 // 変更前提で比べる設定、期待値と比べる設定、比べる変更対象外の設定の領域を読まないと、観測結果にその値がないため、

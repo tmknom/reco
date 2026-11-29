@@ -335,6 +335,55 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove code_scanning_default_setup from the configuration)\n",
 		},
 		{
+			name: "default setup languages mismatch is shown with the quoted languages",
+			s: changeplan.SettingPlan{
+				Unit:     setting.Unit{Key: setting.DefaultSetupLanguages},
+				Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go"})),
+				Desired:  setting.CodeScanningLanguagesValue([]string{"actions", "go"}),
+				Result:   changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: "  security.code_scanning_default_setup.languages: [\"go\"] -> [\"actions\", \"go\"]\n",
+		},
+		{
+			name: "default setup query suite while not configured is applicable when configuring",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Observed: github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured),
+				Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
+				Result:  changeplan.NotComparable, Applicability: changeplan.Applicable(),
+			},
+			want: "  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended\n",
+		},
+		{
+			name: "default setup threat model while not configured without configuring shows how to configure it",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, Observed: github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured),
+				Desired: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupNotConfigured),
+			},
+			want: "  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local\n" +
+				"    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove threat_model (or code_scanning_default_setup if no other key remains))\n",
+		},
+		{
+			name: "default setup languages of a private repository name the mapping to remove",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
+				Desired: setting.CodeScanningLanguagesValue([]string{"go"}),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicablePrivateRepository),
+			},
+			want: "  security.code_scanning_default_setup.languages: (private repository) -> [\"go\"]\n" +
+				"    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)\n",
+		},
+		{
+			name: "default setup query suite of an unknown value names its own key and the mapping when no other key remains",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue),
+				Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableUnknownValue),
+			},
+			want: "  security.code_scanning_default_setup.query_suite: (unknown value) -> default\n" +
+				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove query_suite (or code_scanning_default_setup if no other key remains) from the configuration)\n",
+		},
+		{
 			name: "not configuring the default setup shows the discarded settings with their current values or that the value is unknown",
 			s: changeplan.SettingPlan{
 				Unit:     setting.Unit{Key: setting.DefaultSetupState},

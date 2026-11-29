@@ -158,9 +158,12 @@ type PrivateVulnerabilityReporting struct {
 }
 
 // CodeScanningDefaultSetup は、CodeQL Default setup の領域の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
-// 解析する言語、Query suite、Threat model は宣言を受け付けないため持たない。
 type CodeScanningDefaultSetup struct {
 	State *setting.CodeScanningDefaultSetupState
+	// Languages は宣言の順のまま持つ。宣言は空の一覧を受け付けないため、空のスライスにはならない。
+	Languages   []string
+	QuerySuite  *setting.CodeScanningQuerySuite
+	ThreatModel *setting.CodeScanningThreatModel
 }
 
 // ManagedSetting は、管理設定 (期待値を明示した管理の単位) と、その期待値。
@@ -316,8 +319,21 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 			return setting.CodeScanningDefaultSetupStateValue(*state), true
 		}
 		return setting.Value{}, false
-	case setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
-		// 宣言を受け付けない設定で、期待値を持たない。
+	case setting.DefaultSetupLanguages:
+		if languages := d.CodeScanningDefaultSetup.Languages; languages != nil {
+			return setting.CodeScanningLanguagesValue(languages), true
+		}
+		return setting.Value{}, false
+	case setting.DefaultSetupQuerySuite:
+		if suite := d.CodeScanningDefaultSetup.QuerySuite; suite != nil {
+			return setting.CodeScanningQuerySuiteValue(*suite), true
+		}
+		return setting.Value{}, false
+	case setting.DefaultSetupThreatModel:
+		if model := d.CodeScanningDefaultSetup.ThreatModel; model != nil {
+			return setting.CodeScanningThreatModelValue(*model), true
+		}
+		return setting.Value{}, false
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースに関わる管理の単位は名前との組で識別するため、この関数では引けない。
 	}

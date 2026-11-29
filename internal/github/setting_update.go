@@ -15,7 +15,7 @@ type updateRequestFunc func(c *Client, ctx context.Context, reference repository
 
 // Update は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
-// マージ方式は一つずつ送る経路を持たないため (UpdateMergeMethods)、渡されたら不変条件の破れとして要求を送る前に panic する。
+// マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら不変条件の破れとして要求を送る前に panic する。
 func (c *Client) Update(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
 	request := updateRequestOf(key)
 	if request.send == nil {
@@ -36,6 +36,32 @@ func (c *Client) UpdateMergeMethods(ctx context.Context, reference repository.Re
 		fields[mergeMethodField(key)] = allow
 	}
 	return c.updateRepository(ctx, reference, mustMarshalJSON(fields))
+}
+
+// UpdateCodeScanningDefaultSetup は、reference のリポジトリの CodeQL Default setup の設定を values の値にする更新要求を、一つの PATCH で一度だけ送る。再送はしない。
+// values にない設定は送らず、省略したフィールドの保持に依拠する。送る項目と、正常応答の 200 と 202 の本文を解釈しないことは、Security の設計の更新方式に従う。
+// 空の values と、Default setup でない設定を含む values は、不変条件の破れとして要求を送る前に panic する。
+func (c *Client) UpdateCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, values map[setting.Key]setting.Value) (UpdateOutcome, error) {
+	if len(values) == 0 {
+		panic("github: no code scanning default setup setting to update")
+	}
+	fields := make(map[string]any, len(values))
+	for key, value := range values {
+		switch key {
+		case setting.DefaultSetupState:
+			fields["state"] = string(value.CodeScanningDefaultSetupState())
+		case setting.DefaultSetupLanguages:
+			fields["languages"] = value.CodeScanningLanguages()
+		case setting.DefaultSetupQuerySuite:
+			fields["query_suite"] = string(value.CodeScanningQuerySuite())
+		case setting.DefaultSetupThreatModel:
+			fields["threat_model"] = string(value.CodeScanningThreatModel())
+		default:
+			panic("github: " + string(key) + " is not a code scanning default setup setting")
+		}
+	}
+	status, _, err := c.sendWithBodyLimit(ctx, http.MethodPatch, c.codeScanningDefaultSetupURL(reference), mustMarshalJSON(fields), []int{http.StatusOK, http.StatusAccepted}, maxResponseBytes)
+	return describeUpdateOutcome("update code scanning default setup", reference, status, err)
 }
 
 // updateAllowAutoMerge は reference のリポジトリの allow_auto_merge を allow に更新する。
@@ -245,14 +271,6 @@ func (c *Client) updatePrivateVulnerabilityReporting(ctx context.Context, refere
 	return describeUpdateOutcome("update private vulnerability reporting", reference, status, err)
 }
 
-// updateCodeScanningDefaultSetupState は reference のリポジトリの CodeQL Default setup の状態を state に更新する。
-// 送る項目と、正常応答の 200 と 202 の本文を解釈しないことは、Security の設計の更新方式に従う。
-func (c *Client) updateCodeScanningDefaultSetupState(ctx context.Context, reference repository.Reference, state setting.CodeScanningDefaultSetupState) (UpdateOutcome, error) {
-	body := mustMarshalJSON(map[string]string{"state": string(state)})
-	status, _, err := c.sendWithBodyLimit(ctx, http.MethodPatch, c.codeScanningDefaultSetupURL(reference), body, []int{http.StatusOK, http.StatusAccepted}, maxResponseBytes)
-	return describeUpdateOutcome("update code scanning default setup", reference, status, err)
-}
-
 // enablementMethod は、有効にする要求と無効にする要求の HTTP メソッドを返す。
 // この更新エンドポイントは、設定の値を本文ではなくメソッドで受ける。
 func enablementMethod(enabled bool) string {
@@ -264,7 +282,7 @@ func enablementMethod(enabled bool) string {
 
 // updateRequest は、一つの設定を変える更新要求の、送り先の更新エンドポイントと送り方の組。
 // 送る更新要求と比べる設定の範囲を別々の場所で足し忘れないよう、同じ switch から返す。
-// 一つずつ送る経路を持たない設定 (マージ方式) では send が nil である。
+// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
 type updateRequest struct {
 	endpoint UpdateEndpoint
 	send     updateRequestFunc
@@ -351,12 +369,8 @@ func updateRequestOf(key setting.Key) updateRequest {
 		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateRepositoryPushProtection)}
 	case setting.PrivateVulnerabilityReportingEnabled:
 		return updateRequest{PrivateVulnerabilityReportingEndpoint, boolUpdate((*Client).updatePrivateVulnerabilityReporting)}
-	case setting.DefaultSetupState:
-		return updateRequest{CodeScanningDefaultSetupEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateCodeScanningDefaultSetupState(ctx, reference, value.CodeScanningDefaultSetupState())
-		}}
-	case setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
-		// 宣言を受け付けない設定で、更新要求を持たない
+	case setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
+		return updateRequest{endpoint: CodeScanningDefaultSetupEndpoint}
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースの更新要求は宛先に名前か ID が要るため、設定の識別だけで引くこの関数では扱えない。
 	}

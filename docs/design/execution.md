@@ -14,10 +14,13 @@
 | `alignment` | `INV-005` | Invariant |
 | `grounding` | [GitHub REST API 共通仕様](../research/rest-api.md) | Repository File |
 | `grounding` | [GitHub Actions 権限 API 仕様](../research/actions-permissions.md) | Repository File |
+| `grounding` | [GitHub Code scanning API 仕様](../research/code-scanning.md) | Repository File |
 
 ## 2. 更新後の観測し直し
 
 GitHub は、更新要求に正常応答を返したあと、すぐには取得の結果に更新を反映しないことがあります（[GitHub Actions 権限 API 仕様](../research/actions-permissions.md) 5.2）。どの設定と条件で反映が遅れるかは公式ドキュメントに記載がないため、Change Execution はすべての更新操作について、反映が遅れ得るものとして扱います。更新操作が成功または成否不明に終わったら、待たずに更新後の観測を行います。更新操作が成功し、観測値が期待状態と一致しないとき、または期待値と比べる設定が観測不能のときに限り、1秒、2秒、4秒、8秒、16秒と間隔を倍にして待ちながら観測し直します。反映がすぐに済む場合に待ち時間を足さず、遅れた場合も読み取り要求を続けて送らないためです。期待状態との一致を確認できた時点でやめ、6回目の観測でも一致を確認できなければ、その観測が与える確認結果（不一致または確認失敗。[ドメインモデル](domain.md) の期待状態の確認結果）とします。観測不能のときも観測し直すのは、Actions が無効の状態から有効にする更新では、更新前の値を返す取得が、外部主体が Actions を無効にした場合と同じ応答になるためです。
+
+GitHub が更新要求を受け付けたあとも処理を続け、その処理が終わるまで取得の結果に値を反映しない更新操作（[ドメインモデル](domain.md) の現在状態・観測結果・観測失敗）を含む論理的な設定変更では、16秒のあとも 32秒、64秒、128秒と間隔を倍にして観測し直し、9回目の観測でも一致を確認できなければ、その観測が与える確認結果とします。最初の観測から最後の観測まで、およそ4分です。どの更新操作が当たるかは、[設定ごとの設計](settings/README.md) の各文書の「更新方式」が定めます。処理の長さが上の6回の範囲（合計31秒）を超えることを確かめているためで、上限まで待っても、更新要求を再送せず、観測し直す条件と止める条件は変えません。上限を延ばすのは更新後の観測だけで、3章の後続の更新操作の直前の観測し直しは6回のままです。
 
 観測操作の失敗とリポジトリ ID の不一致では、その時点で期待状態の確認失敗とします。前者は読み取りの失敗で、読み取りの再試行の規則（[GitHub API 通信の設計](github-access.md) 5章）が扱います。後者は反映の遅れでは説明できないためです。待っているあいだに中断を受けたら、観測せずに期待状態の確認失敗とします。
 
@@ -50,3 +53,4 @@ GitHub は、セカンダリのレート制限を避けるため、大量の更�
 - [GitHub API 通信の設計](github-access.md)
 - [GitHub REST API 共通仕様](../research/rest-api.md)
 - [GitHub Actions 権限 API 仕様](../research/actions-permissions.md)
+- [GitHub Code scanning API 仕様](../research/code-scanning.md)

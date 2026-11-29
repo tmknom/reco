@@ -58,6 +58,9 @@ repositories:
       private_vulnerability_reporting: true
       code_scanning_default_setup:
         state: configured
+        languages: ["actions", "go"]
+        query_suite: extended
+        threat_model: remote
     rulesets:
       - name: protect-default-branch
         target: branch
@@ -676,10 +679,13 @@ environments:
 | `security.secret_scanning_push_protection` | 真偽値 | `true` / `false` | シークレットを含む push を、リポジトリの push protection で拒否するか。利用者が自分のアカウントに設定する push protection とは別の設定 | 独立 |
 | `security.private_vulnerability_reporting` | 真偽値 | `true` / `false` | 見つけた脆弱性を、公開せずにメンテナーへ報告できる Private vulnerability reporting を有効にするか | 独立 |
 | `security.code_scanning_default_setup.state` | 文字列 | `configured` / `not-configured` | GitHub が構成を決める CodeQL の Code scanning（Default setup）を、構成済みにするか未構成にするか | 独立 |
+| `security.code_scanning_default_setup.languages` | シーケンス | 文字列の要素を1件以上 | 構成済みの Default setup が解析する言語 | 独立 |
+| `security.code_scanning_default_setup.query_suite` | 文字列 | `default` / `extended` | 構成済みの Default setup が使う CodeQL のクエリのまとまり（Query suite） | 独立 |
+| `security.code_scanning_default_setup.threat_model` | 文字列 | `remote` / `remote_and_local` | 構成済みの Default setup が解析の対象にする入力の元（Threat model） | 独立 |
 
-6つの設定は独立した管理の単位で、どれか一つだけを宣言できます。6つとも省略した `security` は、空のマッピングとして拒否します（14.1節）。Dependabot の2設定のどちらの期待値も、もう一方の設定の状態を含みません。Secret scanning の2設定についても同じです。
+9つの設定は独立した管理の単位で、どれか一つだけを宣言できます。9つとも省略した `security` は、空のマッピングとして拒否します（14.1節）。Dependabot の2設定のどちらの期待値も、もう一方の設定の状態を含みません。Secret scanning の2設定についても同じです。
 
-6つの設定のいずれかの値の誤り（真偽値の設定の値が真偽値でないことと、`state` の値が許容値でないこと）は、次に挙げる組み合わせの誤りより先に示します。Dependabot の2設定の組み合わせの誤りと、Secret scanning の2設定の組み合わせの誤りが両方あるときは、Dependabot の誤りを示します。
+9つの設定のいずれかの値の誤り（真偽値の設定の値が真偽値でないこと、文字列の設定の値が許容値でないこと、`languages` の要素の誤り）は、次に挙げる組み合わせの誤りより先に示します。Dependabot の2設定の組み合わせの誤り、Secret scanning の2設定の組み合わせの誤り、CodeQL Default setup の組み合わせの誤りが複数あるときは、この順に最初の誤りを示します。
 
 ### 12.1 Dependabot
 
@@ -717,9 +723,20 @@ GitHub が Dependabot security updates を一時停止していても、設定�
 
 ### 12.4 CodeQL Default setup
 
-`code_scanning_default_setup` が受け付けるキーは `state` だけで、`state` は必須です。GitHub の Default setup の構成が持つ解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）は宣言できず、書けば未知のキーとして拒否します。`state` の許容値は GitHub REST API の表記のままで、`not_configured` のような別の表記を読み替えません。
+`code_scanning_default_setup` は、`state`、`languages`、`query_suite`、`threat_model` の4つのキーを受け付けます。どのキーも省略でき、省略したキーは管理範囲外です（2章）。4つとも省略した `code_scanning_default_setup` は、空のマッピングとして拒否します（14.1節）。`state`、`query_suite`、`threat_model` の許容値は GitHub REST API の表記のままで、`not_configured` のような別の表記を読み替えません。
 
-`state` は、ほかの設定との組み合わせの規則を持ちません。reco が公開リポジトリでだけ管理する設定です。
+`languages` は値の一覧（2.1節）で、宣言した一覧が適用後の解析する言語になります。要素の順序に意味はなく、順序だけが違う宣言は同じ期待値です。要素は、4.2節の `patterns_allowed` と同じく、空文字列、空白だけの文字列、前後に空白を含む文字列、`null`、文字列以外の要素、同一文字列の重複を受け付けません。`patterns_allowed` と違い、空の一覧（`[]`）も受け付けません。構成の検証が終わるまでのあいだも GitHub は空の一覧を返し、言語のない構成と区別できないため、`[]` を期待値にすると適用の完了を確かめられないためです。言語の名前は検証せず、GitHub が受け付けない名前は `apply` で GitHub が拒否します。
+
+`state: not-configured` と、`languages`、`query_suite`、`threat_model` のどれかは同時に宣言できません。未構成の Default setup は3つの値を保存せず（[GitHub Code scanning API 仕様](../research/code-scanning.md) 3章）、宣言した値を実現できないためです。値の誤りを先に示し、組み合わせの誤りはそのあとに示します。
+
+| `state` | `languages`、`query_suite`、`threat_model` | 判定 |
+|---|---|---|
+| `configured` | 省略、宣言 | 有効 |
+| `not-configured` | 省略 | 有効 |
+| `not-configured` | どれかを宣言 | エラー |
+| 省略 | 宣言 | 有効 |
+
+4つの設定は、reco が公開リポジトリでだけ管理する設定です。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -728,6 +745,7 @@ GitHub が Dependabot security updates を一時停止していても、設定�
 | `alignment` | `FR-006` | Functional Requirement |
 | `alignment` | `INV-001` | Invariant |
 | `grounding` | [GitHub リポジトリ API 仕様](../research/repositories.md) | Repository File |
+| `grounding` | [GitHub Code scanning API 仕様](../research/code-scanning.md) | Repository File |
 
 ## 13. Rulesets
 
@@ -924,7 +942,7 @@ rulesets:
 | 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。変数の `value` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える |
 | `null` と値なし | どの位置でも拒否 |
 | 同一マッピング内の重複キー | 拒否。`name` と `"name"` のように表記が違っても同じキーとみなし、後勝ちで上書きしない |
-| 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` も拒否する。`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []` は例外として有効 |
+| 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []` は例外として有効 |
 | 関連する設定の欠落・矛盾 | 拒否。必要な設定の組み合わせを示す |
 | YAML 文書数 | 1ファイルに1文書だけを許可。文書がない場合（空のファイル、コメントだけのファイル）と複数文書を拒否 |
 | YAML のアンカー（anchor）、エイリアス（alias）、マージキー（merge key） | 拒否。宣言の共有・継承を認めない |

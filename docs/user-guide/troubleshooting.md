@@ -178,6 +178,18 @@ Applying changes...
 
 GitHub Free のアカウントが所有する非公開リポジトリでは、Wiki を使えません。GitHub は更新を受け付けても、値を変えないことがあります。そのようなリポジトリには、`has_wiki: true` を書かないようにします。
 
+### CodeQL の Default setup の言語や Query suite が反映されない
+
+```text
+Applying changes...
+  example/project-a: failed
+    Update request: succeeded
+    Desired state: does not match
+    Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change
+```
+
+`code_scanning_default_setup` の `languages`、`query_suite`、`threat_model` を変えた `apply` が、約4分かかってからこの結果になったときです。GitHub は、構成の検証（Actions の `CodeQL Setup` の実行）を終えるまで、これらの値を変えません。大きなリポジトリや、ビルドを伴う言語では、検証が4分より長くかかることがあります。GitHub は変更を受け付けているため、検証が終わると反映されることがあります。Actions の `CodeQL Setup` の実行が終わるのを待ってから `plan` で確かめ、差分が残っていれば、実行が失敗していないかを確かめてから `apply` し直します。
+
 ### OIDC トークンの subject の `use_immutable_subject` が `false` にならない
 
 ```text
@@ -231,11 +243,11 @@ GitHub は削除を受け付けたが、そのあとの確認で、同じ名前�
 | `communication failed`、`unexpected response (HTTP 5xx)` | 通信の失敗か、GitHub 側の障害。時間をおいて実行し直す |
 | `redirect not followed`（下の `HTTP 303` の行を除く） | リポジトリの名前が変わったか、移転した可能性がある。設定ファイルの `name` と `--repo` に、今の名前を書く |
 | `redirect not followed (HTTP 303): GitHub returns this when the pattern already exists` | Environment に加えようとしたパターンが、GitHub 上にすでにあった可能性が高い。`plan` で今のパターンを確かめてから、`apply` し直す |
-| `Precondition: ... changed since approval` | 承認したあとに、その設定の値、Environment そのもの、変数、Ruleset そのもの、Ruleset の内容のどれかが変わった。Environment そのものの変化は、作成する予定の名前の Environment が作られた、変える予定の Environment がなくなった、作り直されたなどの場合に当たる。`actions.variables.<名前>` では、作る予定の名前の変数が作られた、値を変えるか削除する予定の変数の値が変わった、その変数がなくなった場合に当たる。`environments.<Environment の名前>.variables.<名前>` も同じで、同じ `apply` で作った Environment がそのあとでなくなった場合にも当たる。`rulesets.<名前>` では、作る予定の名前（大文字と小文字だけが違う名前を含む）の Ruleset が作られた場合と、内容を置き換える予定の Ruleset の内容が変わった（変える予定のない部分だけが変わった場合や、ルールや迂回できる主体が足されただけの場合を含む）、なくなった、別の名前に変えられた、作り直された場合に当たる。削除する予定の Ruleset も同じで、内容が変わった、なくなった、別の名前に変えられた、作り直された場合に当たる。`security.code_scanning_default_setup.state` では、承認したあとに CodeQL の Default setup が構成されたか未構成にされた場合に当たる。未構成にする変更では、`plan` が `Side effect:` に示した解析する言語、Query suite、Threat model が変わった場合も、その設定の名前で示す。構成の検証が進んでいる最中にとった `plan` は言語を `[]` と示すため、検証が終わると言語が変わってこの行が出る。削除する予定の Environment は `environments.<名前>` と示し、[Environment の削除が完了しなかった](#environment-の削除が完了しなかった) に当たる場合がある。`plan` で今の値を確かめてから、`apply` し直す |
+| `Precondition: ... changed since approval` | 承認したあとに、その設定の値、Environment そのもの、変数、Ruleset そのもの、Ruleset の内容のどれかが変わった。Environment そのものの変化は、作成する予定の名前の Environment が作られた、変える予定の Environment がなくなった、作り直されたなどの場合に当たる。`actions.variables.<名前>` では、作る予定の名前の変数が作られた、値を変えるか削除する予定の変数の値が変わった、その変数がなくなった場合に当たる。`environments.<Environment の名前>.variables.<名前>` も同じで、同じ `apply` で作った Environment がそのあとでなくなった場合にも当たる。`rulesets.<名前>` では、作る予定の名前（大文字と小文字だけが違う名前を含む）の Ruleset が作られた場合と、内容を置き換える予定の Ruleset の内容が変わった（変える予定のない部分だけが変わった場合や、ルールや迂回できる主体が足されただけの場合を含む）、なくなった、別の名前に変えられた、作り直された場合に当たる。削除する予定の Ruleset も同じで、内容が変わった、なくなった、別の名前に変えられた、作り直された場合に当たる。`security.code_scanning_default_setup.state` では、承認したあとに CodeQL の Default setup が構成されたか未構成にされた場合に当たる。`languages`、`query_suite`、`threat_model` を変える変更では、承認したあとにその値が変わった場合と、Default setup が未構成にされた（Actions が無効にされた場合を含む）場合に当たる。未構成にする変更では、`plan` が `Side effect:` に示した解析する言語、Query suite、Threat model が変わった場合も、その設定の名前で示す。構成の検証が進んでいる最中にとった `plan` は言語を `[]` と示すため、検証が終わると言語が変わってこの行が出る。削除する予定の Environment は `environments.<名前>` と示し、[Environment の削除が完了しなかった](#environment-の削除が完了しなかった) に当たる場合がある。`plan` で今の値を確かめてから、`apply` し直す |
 | そのほかの `Precondition:` | 更新を始める前の確認ができなかったか、一つ前の更新のあとの値が予定した値と違った。エラーの行があれば原因を取り除き、`plan` で確かめてから `apply` し直す |
 | `request conflicts with the current state (HTTP 409)`（`create repository variable` か `create environment variable` のエラー） | 作ろうとした名前（大文字と小文字だけが違う名前を含む）の変数が、GitHub 上にすでにある。更新の直前の確認のあとに作られた可能性がある。`plan` で今の値を確かめてから、`apply` し直す |
-| `request not processable (HTTP 422)`（`update code scanning default setup` のエラー） | GitHub が、リポジトリが CodeQL の Default setup を構成できる状態にないと応答した。GitHub Actions が無効のリポジトリで構成しようとした可能性がある（同じ `apply` で `enabled: false` を先に適用した場合も含む）。拒否された更新は Default setup も Actions も変えない。GitHub の設定画面で Actions が有効かを確かめ、無効なら有効にしてから（`enabled: false` を書いていれば直してから）、`plan` で確かめて `apply` し直す |
-| `request conflicts with the current state (HTTP 409)`（`update code scanning default setup` のエラー） | CodeQL の Default setup で、別の構成の検証が進んでいる可能性がある。GitHub の設定画面か Actions の `CodeQL Setup` の実行で終わったことを確かめ、`plan` で今の状態を確かめてから、`apply` し直す |
+| `request not processable (HTTP 422)`（`update code scanning default setup` のエラー） | GitHub が CodeQL の Default setup の更新を受け付けなかった。拒否された更新は Default setup も Actions も変えない。原因は次のどれかの可能性がある。`languages` に、GitHub の綴りでない言語の名前か、リポジトリにない言語を書いた。GitHub Actions が無効のリポジトリで構成しようとした（同じ `apply` で `enabled: false` を先に適用した場合も含む）。更新の直前の確認のあとに、Default setup が未構成にされた。`languages` の綴りとリポジトリの言語、GitHub の設定画面で Actions が有効かを確かめ、直してから、`plan` で確かめて `apply` し直す |
+| `request conflicts with the current state (HTTP 409)`（`update code scanning default setup` のエラー） | CodeQL の Default setup で、別の構成の検証が進んでいる可能性がある。誰かが設定画面で構成を変えた直後か、少し前の `apply` の検証が終わっていない場合に起きる。GitHub の設定画面か Actions の `CodeQL Setup` の実行で終わったことを確かめ、`plan` で今の状態を確かめてから、`apply` し直す |
 | `not found or not accessible (HTTP 404)`（`delete repository variable` か `delete environment variable` のエラー） | 消そうとした変数が、GitHub 上になかった可能性がある。更新の直前の確認のあとに消されたときに出る。`plan` で今の状態を確かめる。変数がなければ、その変数の行は変更計画に出ない |
 | `request not processable (HTTP 422)`（`create repository variable`、`update repository variable`、`create environment variable`、`update environment variable` のエラー） | GitHub が変数の作成か値の変更を受け付けなかった。値が上限（48,000 バイト）を超えたか、作成では変数の数が上限（リポジトリに500件、一つの Environment に100件）に達していた可能性がある。値が長すぎれば短くし、変数が多すぎれば GitHub 上の不要な変数を減らしてから `apply` し直す |
 | `request not processable (HTTP 422)`（`create ruleset` のエラー） | GitHub が Ruleset の作成を受け付けなかった。`plan` で今の状態を確かめる。その Ruleset の行が作成（`absent -> present`）でなくなっていれば、作ろうとした名前（大文字と小文字だけが違う名前を含む）の Ruleset が、更新の直前の確認のあとに作られた可能性がある。まだ作成として出れば、書いた値（`Integration` の `actor_id` や、リポジトリにインストールされていない App の `integration_id` など）を GitHub が受け付けなかった可能性がある。値を直してから `apply` し直す |
@@ -257,5 +269,5 @@ GitHub は削除を受け付けたが、そのあとの確認で、同じ名前�
 - [GitHub Actions 変数 API 仕様](../research/actions-variables.md)：変数の値の大きさと件数の上限、変数の作成、更新、削除の応答
 - [GitHub Rules API 仕様](../research/rules.md)：同じ名前（大文字と小文字だけが違う名前を含む）の Ruleset の作成の拒否、Bypass の主体など書いた値の作成と内容の置き換えの拒否、消された Ruleset の内容の置き換えと削除の `404`
 - [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md)：担当者にできない ID を送ったときの `422` と、黙って除かれる場合、権限を持たない利用者だけのときに残る担当者のいない承認の設定、非公開リポジトリで担当者と待機時間を設定できる料金プランと、設定できないときの `422`、担当者のいない Environment で「Prevent self-review」を変えたときの `422`、存在しない Environment を参照するワークフローを実行すると GitHub が Environment を作ること（1.1）、消された Environment の削除の `404`（5.1）
-- [GitHub Code scanning API 仕様](../research/code-scanning.md)：Actions が無効のリポジトリへの構成の `422`（1.1）、構成の検証の実行中の Default setup の更新の `409`（4章）、構成の検証の実行中に解析する言語が `[]` になること（4.1）
+- [GitHub Code scanning API 仕様](../research/code-scanning.md)：Actions が無効のリポジトリへの構成の `422` と、Actions が無効のあいだ未構成に見えること（1.1）、定義にない言語とリポジトリにない言語の `422`、構成の検証の実行中の Default setup の更新の `409`（4章）、構成の検証の実行中に解析する言語が `[]` になることと、3項目の変更が検証の完了まで反映されないこと（4.1）
 - [Environments の設計](../design/settings/environments.md)：Environment の削除が適用できない場合、削除の直前に確かめること、削除のあとの `Possible cause:` の候補
