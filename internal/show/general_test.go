@@ -1,8 +1,11 @@
 package show
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/setting"
@@ -10,6 +13,21 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteGeneral(t *testing.T) {
+	// withUndeclarable は、宣言を受け付けない6設定を観測値にする。6設定の行の書き方は TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
+	withUndeclarable := func(g github.General) github.General {
+		g.Topics = github.Observed([]string{})
+		g.IsTemplate = github.Observed(false)
+		g.HasPullRequests = github.Observed(true)
+		g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
+		return g
+	}
+	const undeclarableLines = "      # reco does not accept these general settings in the configuration file yet\n" +
+		"      # description: \"\"\n" +
+		"      # homepage: \"\"\n" +
+		"      # topics: []\n" +
+		"      # is_template: false\n" +
+		"      # has_pull_requests: true\n" +
+		"      # pull_request_creation_policy: all\n"
 	cases := []struct {
 		name    string
 		general github.General
@@ -120,9 +138,9 @@ func TestWriteGeneral(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeGeneral(&b, tc.general)
-			if got := b.String(); got != tc.want {
-				t.Errorf("writeGeneral() =\n%s\nwant\n%s", got, tc.want)
+			writeGeneral(&b, withUndeclarable(tc.general))
+			if got, want := b.String(), tc.want+undeclarableLines; got != want {
+				t.Errorf("writeGeneral() =\n%s\nwant\n%s", got, want)
 			}
 		})
 	}
@@ -133,11 +151,11 @@ func TestWriteGeneral(t *testing.T) {
 				t.Error("writeGeneral() did not panic for a merge message unavailable because the repository is private")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, github.General{
+		writeGeneral(&strings.Builder{}, withUndeclarable(github.General{
 			SquashMergeCommitDefault: github.Unavailable[setting.SquashMergeCommitDefault](github.UnavailablePrivateRepository),
 			MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
 			WebCommitSignoffRequired: github.Observed(false),
-		})
+		}))
 	})
 
 	t.Run("signoff unavailable for a reason other than not returned panics", func(t *testing.T) {
@@ -146,10 +164,190 @@ func TestWriteGeneral(t *testing.T) {
 				t.Error("writeGeneral() did not panic for the signoff unavailable because of an unknown value")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, github.General{
+		writeGeneral(&strings.Builder{}, withUndeclarable(github.General{
 			SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
 			MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
 			WebCommitSignoffRequired: github.Unavailable[bool](github.UnavailableUnknownValue),
-		})
+		}))
 	})
+}
+
+//trace:checks FR-004 QR-002
+func TestWriteUndeclarableGeneral(t *testing.T) {
+	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
+	observed := github.General{
+		Description: "Repository Configurator", Homepage: "https://example.com/", Topics: github.Observed([]string{"github", "cli"}),
+		IsTemplate: github.Observed(true), HasPullRequests: github.Observed(false),
+		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
+	}
+	cases := []struct {
+		name string
+		// makeCase は、observed のうちケースの対象の設定だけを書き換える。
+		makeCase func(*github.General)
+		want     string
+	}{
+		{
+			name:     "every setting is a comment after the guide line, with topics in the returned order",
+			makeCase: func(*github.General) {},
+			want: guide +
+				"      # description: \"Repository Configurator\"\n" +
+				"      # homepage: \"https://example.com/\"\n" +
+				"      # topics:\n" +
+				"      #   - \"github\"\n" +
+				"      #   - \"cli\"\n" +
+				"      # is_template: true\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: collaborators_only\n",
+		},
+		{
+			name: "unset description and homepage are shown as empty strings and empty topics as an empty sequence",
+			makeCase: func(g *github.General) {
+				g.Description, g.Homepage, g.Topics = "", "", github.Observed([]string{})
+			},
+			want: guide +
+				"      # description: \"\"\n" +
+				"      # homepage: \"\"\n" +
+				"      # topics: []\n" +
+				"      # is_template: true\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: collaborators_only\n",
+		},
+		{
+			name:     "topics not returned is unavailable on its own line",
+			makeCase: func(g *github.General) { g.Topics = github.Unavailable[[]string](github.UnavailableNotReturned) },
+			want: guide +
+				"      # description: \"Repository Configurator\"\n" +
+				"      # homepage: \"https://example.com/\"\n" +
+				"      # topics: unavailable (GitHub did not return the value)\n" +
+				"      # is_template: true\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: collaborators_only\n",
+		},
+		{
+			name:     "is_template not returned is unavailable on its own line",
+			makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableNotReturned) },
+			want: guide +
+				"      # description: \"Repository Configurator\"\n" +
+				"      # homepage: \"https://example.com/\"\n" +
+				"      # topics:\n" +
+				"      #   - \"github\"\n" +
+				"      #   - \"cli\"\n" +
+				"      # is_template: unavailable (GitHub did not return the value)\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: collaborators_only\n",
+		},
+		{
+			name: "pull_request_creation_policy not returned is unavailable as not returned",
+			makeCase: func(g *github.General) {
+				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned)
+			},
+			want: guide +
+				"      # description: \"Repository Configurator\"\n" +
+				"      # homepage: \"https://example.com/\"\n" +
+				"      # topics:\n" +
+				"      #   - \"github\"\n" +
+				"      #   - \"cli\"\n" +
+				"      # is_template: true\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
+		},
+		{
+			name: "unknown pull_request_creation_policy is unavailable as an unknown value",
+			makeCase: func(g *github.General) {
+				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue)
+			},
+			want: guide +
+				"      # description: \"Repository Configurator\"\n" +
+				"      # homepage: \"https://example.com/\"\n" +
+				"      # topics:\n" +
+				"      #   - \"github\"\n" +
+				"      #   - \"cli\"\n" +
+				"      # is_template: true\n" +
+				"      # has_pull_requests: false\n" +
+				"      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := observed
+			tc.makeCase(&g)
+			var b strings.Builder
+			writeUndeclarableGeneral(&b, g)
+			if got := b.String(); got != tc.want {
+				t.Errorf("writeUndeclarableGeneral() =\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+
+	// 観測が作らない理由を、別の理由の文言で黙って示さない
+	panics := []struct {
+		name     string
+		makeCase func(*github.General)
+	}{
+		{name: "topics unavailable as an unknown value panics", makeCase: func(g *github.General) { g.Topics = github.Unavailable[[]string](github.UnavailableUnknownValue) }},
+		{name: "is_template unavailable as an unknown value panics", makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableUnknownValue) }},
+		{
+			name: "pull_request_creation_policy unavailable because the repository is private panics",
+			makeCase: func(g *github.General) {
+				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailablePrivateRepository)
+			},
+		},
+	}
+	for _, tc := range panics {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("writeUndeclarableGeneral() did not panic")
+				}
+			}()
+			g := observed
+			tc.makeCase(&g)
+			writeUndeclarableGeneral(&strings.Builder{}, g)
+		})
+	}
+}
+
+// uncomment は、宣言を受け付けない設定の行から案内の行を除き、各行の "# " を外して YAML の文書にする。
+func uncomment(text string) string {
+	var lines []string
+	for line := range strings.Lines(text) {
+		if strings.Contains(line, "reco does not accept") {
+			continue
+		}
+		lines = append(lines, strings.Replace(line, "# ", "", 1))
+	}
+	return strings.Join(lines, "")
+}
+
+// 文字列の値は、"# " を外せば設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えない。
+//
+//trace:checks FR-004
+func TestWriteUndeclarableGeneral_TextReadsBack(t *testing.T) {
+	g := github.General{
+		// 先頭の空白、引用符、#、:、改行。改行のあとにキーを模した行を続ける
+		Description: " a \"b\" #c: d\nis_template: false",
+		// GitHub が Homepage にそのまま保存する U+0000、タブ、改行
+		Homepage:                  "h\x00\t\nx",
+		Topics:                    github.Observed([]string{"a\n      # is_template: false"}),
+		IsTemplate:                github.Observed(true),
+		HasPullRequests:           github.Observed(true),
+		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyAll),
+	}
+	var b strings.Builder
+	writeUndeclarableGeneral(&b, g)
+	if lines := strings.Count(b.String(), "\n"); lines != 8 {
+		t.Errorf("writeUndeclarableGeneral() wrote %d lines, want 8:\n%s", lines, b.String())
+	}
+	var got struct {
+		Description string   `yaml:"description"`
+		Homepage    string   `yaml:"homepage"`
+		Topics      []string `yaml:"topics"`
+		IsTemplate  bool     `yaml:"is_template"`
+	}
+	if err := yaml.Unmarshal([]byte(uncomment(b.String())), &got); err != nil {
+		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, uncomment(b.String()))
+	}
+	if got.Description != g.Description || got.Homepage != g.Homepage || !reflect.DeepEqual(got.Topics, []string{"a\n      # is_template: false"}) || !got.IsTemplate {
+		t.Errorf("read back = %+v, want description %q, homepage %q, topics %q, and is_template true", got, g.Description, g.Homepage, []string{"a\n      # is_template: false"})
+	}
 }

@@ -22,6 +22,7 @@ func TestBodies(t *testing.T) {
 				"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
 				"merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
 				"has_issues": false, "has_projects": false, "has_wiki": false, "web_commit_signoff_required": false,
+				"description": nil, "homepage": nil, "topics": []any{}, "is_template": false, "has_pull_requests": false, "pull_request_creation_policy": "all",
 				"permissions": map[string]any{"admin": true},
 			},
 		},
@@ -34,6 +35,7 @@ func TestBodies(t *testing.T) {
 				"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
 				"merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
 				"has_issues": false, "has_projects": false, "has_wiki": false, "web_commit_signoff_required": false,
+				"description": nil, "homepage": nil, "topics": []any{}, "is_template": false, "has_pull_requests": false, "pull_request_creation_policy": "all",
 				"permissions": map[string]any{"admin": false},
 			},
 		},
@@ -46,6 +48,7 @@ func TestBodies(t *testing.T) {
 				"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
 				"merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
 				"has_issues": false, "has_projects": false, "has_wiki": false, "web_commit_signoff_required": false,
+				"description": nil, "homepage": nil, "topics": []any{}, "is_template": false, "has_pull_requests": false, "pull_request_creation_policy": "all",
 				"permissions": map[string]any{"admin": true},
 				"security_and_analysis": map[string]any{
 					"secret_scanning":                 map[string]any{"status": "enabled"},
@@ -54,11 +57,13 @@ func TestBodies(t *testing.T) {
 			},
 		},
 		{
-			name: "repository body writes the given merge messages and repository features",
+			name: "repository body writes the given merge messages, repository features, and the settings reco does not accept in the configuration yet",
 			body: RepositoryBody{
 				ID: 7, AllowSquashMerge: true,
 				SquashMergeCommitTitle: "PR_TITLE", SquashMergeCommitMessage: "BLANK", MergeCommitTitle: "PR_TITLE", MergeCommitMessage: "PR_BODY",
 				HasIssues: true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: true,
+				Description: "a \"b\"\x00\n", Homepage: "https://example.com/", Topics: []string{"b", "a"},
+				IsTemplate: true, HasPullRequests: true, PullRequestCreationPolicy: "collaborators_only",
 			}.JSON(),
 			want: map[string]any{
 				"id": float64(7), "allow_auto_merge": false, "delete_branch_on_merge": false,
@@ -66,6 +71,8 @@ func TestBodies(t *testing.T) {
 				"squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "BLANK",
 				"merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY",
 				"has_issues": true, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": true,
+				"description": "a \"b\"\x00\n", "homepage": "https://example.com/", "topics": []any{"b", "a"},
+				"is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "collaborators_only",
 				"permissions": map[string]any{"admin": false},
 			},
 		},

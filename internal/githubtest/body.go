@@ -9,13 +9,15 @@ import (
 // 応答本文は、各取得エンドポイントの応答のうち reco が読む項目だけを持つ。
 // 値の組み合わせはテストごとに違うため、項目名だけをここに閉じ、値は各テストが構造体で書く。
 // 文字列の値は %q で埋め込む。Go の引用は ASCII の印字可能な文字では JSON の文字列と同じ形になり、テストはその範囲の値だけを使う。
-// 変数の名前と値だけは、制御文字や ASCII 以外の文字を含む値をテストに使うため、encoding/json で書く。
+// 変数の名前と値、リポジトリの説明、Homepage、Topics は、制御文字や ASCII 以外の文字を含む値をテストに使うため、encoding/json で書く。
 
 // RepositoryBody は、リポジトリの取得の応答本文である。
 // Private のゼロ値は公開のリポジトリを、Admin のゼロ値は admin のアクセスを持たないトークンの所有者を表す。
 // 3つのマージ方式のゼロ値はどれも無効で、GitHub が取り得ない組み合わせである。マージ方式の値を読む判定や表示を確かめるテストは、値を明示する。
 // マージメッセージの4項目は、空文字列のとき、検証用リポジトリで観測した組（squash merge は COMMIT_OR_PR_TITLE と COMMIT_MESSAGES、merge commit は MERGE_MESSAGE と PR_TITLE）を書く。空文字列は reco が解釈しない値で、マージメッセージを読まないテストにまで値の準備を求めないためである。
 // SecretScanning と SecretScanningPushProtection は、GitHub と同じく公開で admin のアクセスを持つときだけ security_and_analysis に含め、ゼロ値は disabled を表す。
+// Description と Homepage は、空文字列のとき null を書く。GitHub は未設定の説明を null で返すためである。Topics は nil のとき空の配列を書く。
+// PullRequestCreationPolicy は、空文字列のとき all を書く。空文字列は reco が解釈しない値のためである。HasPullRequests のゼロ値は、Pull Request が無効の状態を表す。
 type RepositoryBody struct {
 	ID                           int64
 	AllowAutoMerge               bool
@@ -32,6 +34,12 @@ type RepositoryBody struct {
 	HasProjects                  bool
 	HasWiki                      bool
 	WebCommitSignoffRequired     bool
+	Description                  string
+	Homepage                     string
+	Topics                       []string
+	IsTemplate                   bool
+	HasPullRequests              bool
+	PullRequestCreationPolicy    string
 	Private                      bool
 	Admin                        bool
 	SecretScanning               bool
@@ -229,11 +237,14 @@ func (b RepositoryBody) JSON() string {
 		`"allow_squash_merge": %t, "allow_merge_commit": %t, "allow_rebase_merge": %t, "allow_update_branch": %t, `+
 		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, `+
 		`"has_issues": %t, "has_projects": %t, "has_wiki": %t, "web_commit_signoff_required": %t, `+
+		`"description": %s, "homepage": %s, "topics": %s, "is_template": %t, "has_pull_requests": %t, "pull_request_creation_policy": %q, `+
 		`"private": %t, "permissions": {"admin": %t}%s}`,
 		b.ID, b.AllowAutoMerge, b.DeleteBranchOnMerge, b.AllowSquashMerge, b.AllowMergeCommit, b.AllowRebaseMerge, b.AllowUpdateBranch,
 		orDefault(b.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"), orDefault(b.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
 		orDefault(b.MergeCommitTitle, "MERGE_MESSAGE"), orDefault(b.MergeCommitMessage, "PR_TITLE"),
 		b.HasIssues, b.HasProjects, b.HasWiki, b.WebCommitSignoffRequired,
+		nullableJSONString(b.Description), nullableJSONString(b.Homepage), jsonStrings(b.Topics), b.IsTemplate, b.HasPullRequests,
+		orDefault(b.PullRequestCreationPolicy, "all"),
 		b.Private, b.Admin, securityAndAnalysis)
 }
 
@@ -410,6 +421,14 @@ func jsonStrings(ss []string) string {
 		quoted[i] = jsonString(s)
 	}
 	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// nullableJSONString は、空文字列を null に、それ以外を JSON の文字列にして返す。
+func nullableJSONString(s string) string {
+	if s == "" {
+		return "null"
+	}
+	return jsonString(s)
 }
 
 // jsonString は s を JSON の文字列として返す。

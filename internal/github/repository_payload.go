@@ -25,9 +25,15 @@ type repositoryPayload struct {
 	HasIssues                *bool   `json:"has_issues"`
 	HasProjects              *bool   `json:"has_projects"`
 	HasWiki                  *bool   `json:"has_wiki"`
-	// WebCommitSignoffRequired は、省略を許される欠落と、許されない null を区別するため、未解釈のまま受ける。
-	WebCommitSignoffRequired json.RawMessage `json:"web_commit_signoff_required"`
-	Private                  *bool           `json:"private"`
+	// 省略を許されるフィールドと、null を許す必須のフィールドは、欠落と null を区別するため、未解釈のまま受ける。
+	WebCommitSignoffRequired  json.RawMessage `json:"web_commit_signoff_required"`
+	Description               json.RawMessage `json:"description"`
+	Homepage                  json.RawMessage `json:"homepage"`
+	Topics                    json.RawMessage `json:"topics"`
+	IsTemplate                json.RawMessage `json:"is_template"`
+	HasPullRequests           json.RawMessage `json:"has_pull_requests"`
+	PullRequestCreationPolicy json.RawMessage `json:"pull_request_creation_policy"`
+	Private                   *bool           `json:"private"`
 	// Permissions は Dependabot の領域を読まない観測では使わないため、取得契約に含めず、欠落と null を許す。
 	Permissions *repositoryPermissionsPayload `json:"permissions"`
 	// SecurityAndAnalysis は Secret scanning の領域を読む観測だけが解釈する。ほかの設定の領域の観測が、この領域の応答の形で失敗しないよう、型を合わせず未解釈のまま受ける。
@@ -95,53 +101,79 @@ func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, err
 	if p.HasWiki == nil {
 		missing = append(missing, "has_wiki")
 	}
+	if p.Description == nil {
+		missing = append(missing, "description")
+	}
+	if p.Homepage == nil {
+		missing = append(missing, "homepage")
+	}
 	if p.Private == nil {
 		missing = append(missing, "private")
 	}
 	if len(missing) > 0 {
 		return ObservationResult{}, repositoryAttributes{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
-	webCommitSignoffRequired, err := decodeWebCommitSignoffRequired(p.WebCommitSignoffRequired)
+	general, err := decodeGeneral(p)
 	if err != nil {
 		return ObservationResult{}, repositoryAttributes{}, err
 	}
-	return ObservationResult{
-		RepositoryID: repository.ID(*p.ID),
-		General: General{
-			AllowAutoMerge:           *p.AllowAutoMerge,
-			DeleteBranchOnMerge:      *p.DeleteBranchOnMerge,
-			AllowSquashMerge:         *p.AllowSquashMerge,
-			AllowMergeCommit:         *p.AllowMergeCommit,
-			AllowRebaseMerge:         *p.AllowRebaseMerge,
-			AllowUpdateBranch:        *p.AllowUpdateBranch,
-			SquashMergeCommitDefault: observeSquashMergeCommitDefault(*p.SquashMergeCommitTitle, *p.SquashMergeCommitMessage),
-			MergeCommitDefault:       observeMergeCommitDefault(*p.MergeCommitTitle, *p.MergeCommitMessage),
-			HasIssues:                *p.HasIssues,
-			HasProjects:              *p.HasProjects,
-			HasWiki:                  *p.HasWiki,
-			WebCommitSignoffRequired: webCommitSignoffRequired,
-		},
-	}, repositoryAttributes{
+	return ObservationResult{RepositoryID: repository.ID(*p.ID), General: general}, repositoryAttributes{
 		private:             *p.Private,
 		admin:               p.Permissions != nil && p.Permissions.Admin != nil && *p.Permissions.Admin,
 		securityAndAnalysis: p.SecurityAndAnalysis,
 	}, nil
 }
 
-// decodeWebCommitSignoffRequired は、Web コミットのサインオフ必須の未解釈の値を観測結果にする。
-// 欠落は公式の仕様の範囲のため観測不能にし、null と型の合わない値は取得契約に適合しない応答にする。
-func decodeWebCommitSignoffRequired(raw json.RawMessage) (SettingObservation[bool], error) {
-	if raw == nil {
-		return Unavailable[bool](UnavailableNotReturned), nil
+// decodeGeneral は、必須のフィールドがそろった応答 p から General の観測値を組み立てる。
+func decodeGeneral(p repositoryPayload) (General, error) {
+	webCommitSignoffRequired, err := optionalBoolObservation("web_commit_signoff_required", p.WebCommitSignoffRequired)
+	if err != nil {
+		return General{}, err
 	}
-	var required *bool
-	if err := json.Unmarshal(raw, &required); err != nil {
-		return SettingObservation[bool]{}, fmt.Errorf("%w: web_commit_signoff_required: %w", ErrUnexpectedResponse, err)
+	description, err := decodeNullableText("description", p.Description)
+	if err != nil {
+		return General{}, err
 	}
-	if required == nil {
-		return SettingObservation[bool]{}, fmt.Errorf("%w: missing fields: web_commit_signoff_required", ErrUnexpectedResponse)
+	homepage, err := decodeNullableText("homepage", p.Homepage)
+	if err != nil {
+		return General{}, err
 	}
-	return Observed(*required), nil
+	topics, err := decodeTopics(p.Topics)
+	if err != nil {
+		return General{}, err
+	}
+	isTemplate, err := optionalBoolObservation("is_template", p.IsTemplate)
+	if err != nil {
+		return General{}, err
+	}
+	hasPullRequests, err := optionalBoolObservation("has_pull_requests", p.HasPullRequests)
+	if err != nil {
+		return General{}, err
+	}
+	pullRequestCreationPolicy, err := decodePullRequestCreationPolicy(p.PullRequestCreationPolicy)
+	if err != nil {
+		return General{}, err
+	}
+	return General{
+		AllowAutoMerge:            *p.AllowAutoMerge,
+		DeleteBranchOnMerge:       *p.DeleteBranchOnMerge,
+		AllowSquashMerge:          *p.AllowSquashMerge,
+		AllowMergeCommit:          *p.AllowMergeCommit,
+		AllowRebaseMerge:          *p.AllowRebaseMerge,
+		AllowUpdateBranch:         *p.AllowUpdateBranch,
+		SquashMergeCommitDefault:  observeSquashMergeCommitDefault(*p.SquashMergeCommitTitle, *p.SquashMergeCommitMessage),
+		MergeCommitDefault:        observeMergeCommitDefault(*p.MergeCommitTitle, *p.MergeCommitMessage),
+		HasIssues:                 *p.HasIssues,
+		HasProjects:               *p.HasProjects,
+		HasWiki:                   *p.HasWiki,
+		WebCommitSignoffRequired:  webCommitSignoffRequired,
+		Description:               description,
+		Homepage:                  homepage,
+		Topics:                    topics,
+		IsTemplate:                isTemplate,
+		HasPullRequests:           hasPullRequests,
+		PullRequestCreationPolicy: pullRequestCreationPolicy,
+	}, nil
 }
 
 // observeSquashMergeCommitDefault は、squash merge のタイトルと本文の組を観測結果にする。
@@ -163,4 +195,76 @@ func observeMergeCommitDefault(title, message string) SettingObservation[setting
 		return Unavailable[setting.MergeCommitDefault](UnavailableUnknownValue)
 	}
 	return Observed(setting.MergeCommitDefault{Title: t, Message: m})
+}
+
+// decodeNullableText は、公式の仕様で必須で null を許す文字列 raw を読み、null を空文字列にする。欠落は呼び出し側が先に確かめる。
+func decodeNullableText(field string, raw json.RawMessage) (string, error) {
+	var text *string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, field, err)
+	}
+	if text == nil {
+		return "", nil
+	}
+	return *text, nil
+}
+
+// optionalBoolObservation は、公式の仕様が省略を許す真偽値 raw を観測結果にする。
+func optionalBoolObservation(field string, raw json.RawMessage) (SettingObservation[bool], error) {
+	value, returned, err := optionalValue[bool](field, raw)
+	if err != nil {
+		return SettingObservation[bool]{}, err
+	}
+	if !returned {
+		return Unavailable[bool](UnavailableNotReturned), nil
+	}
+	return Observed(value), nil
+}
+
+// decodePullRequestCreationPolicy は、Pull Request の作成制限の未解釈の値 raw を観測結果にする。
+func decodePullRequestCreationPolicy(raw json.RawMessage) (SettingObservation[setting.PullRequestCreationPolicy], error) {
+	value, returned, err := optionalValue[string]("pull_request_creation_policy", raw)
+	if err != nil {
+		return SettingObservation[setting.PullRequestCreationPolicy]{}, err
+	}
+	if !returned {
+		return Unavailable[setting.PullRequestCreationPolicy](UnavailableNotReturned), nil
+	}
+	return enumObservation(value, setting.ParsePullRequestCreationPolicy), nil
+}
+
+// decodeTopics は、Topics の未解釈の値 raw を観測結果にする。
+// 要素を *string で受けるのは、null の要素を空文字列の Topic と読まないためである。
+func decodeTopics(raw json.RawMessage) (SettingObservation[[]string], error) {
+	elements, returned, err := optionalValue[[]*string]("topics", raw)
+	if err != nil {
+		return SettingObservation[[]string]{}, err
+	}
+	if !returned {
+		return Unavailable[[]string](UnavailableNotReturned), nil
+	}
+	topics := make([]string, 0, len(elements))
+	for _, element := range elements {
+		if element == nil {
+			return SettingObservation[[]string]{}, fmt.Errorf("%w: null element in topics", ErrUnexpectedResponse)
+		}
+		topics = append(topics, *element)
+	}
+	return Observed(topics), nil
+}
+
+// optionalValue は、公式の仕様が省略を許すフィールドの未解釈の値 raw を T として読む。欠落なら returned が偽になる。
+// 欠落は観測不能にするが、null と T に合わない値は省略ではないため、取得契約に適合しない応答にする。
+func optionalValue[T any](field string, raw json.RawMessage) (value T, returned bool, err error) {
+	if raw == nil {
+		return value, false, nil
+	}
+	var p *T
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return value, false, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, field, err)
+	}
+	if p == nil {
+		return value, false, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, field)
+	}
+	return *p, true, nil
 }

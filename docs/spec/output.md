@@ -291,6 +291,14 @@ repositories:
       delete_branch_on_merge: true
       allow_auto_merge: false
       # web_commit_signoff_required: unavailable (GitHub did not return the value)
+      # reco does not accept these general settings in the configuration file yet
+      # description: "Repository Configurator"
+      # homepage: ""
+      # topics:
+      #   - "cli"
+      # is_template: false
+      # has_pull_requests: true
+      # pull_request_creation_policy: all
     actions:
       permissions:
         enabled: true

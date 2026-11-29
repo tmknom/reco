@@ -92,7 +92,14 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 		{
 			name: "private repository with selected policy and environments reads back with escaped strings",
 			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo":                     githubtest.OK(githubtest.RepositoryBody{ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true}.JSON()),
+				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{
+					ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true,
+					// 宣言を受け付けない設定の文字列が、改行のあとに設定宣言の行を模しても、コメントの外に出ないこと
+					Description: "a \"b\" #c\n    general:\n      delete_branch_on_merge: false",
+					Homepage:    "https://example.com/\x00\tx",
+					Topics:      []string{"cli", "x\n      delete_branch_on_merge: false"},
+					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
+				}.JSON()),
 				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON()),
 				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{
 					GitHubOwnedAllowed: true, PatternsAllowed: []string{`a"b\c`, "é/*", "#x: y", "\u200b"},

@@ -366,7 +366,7 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if observed != (ObservationResult{}) {
+			if !reflect.DeepEqual(observed, ObservationResult{}) {
 				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
 			}
 			wantRequests := append([]string{repositoryPath + "?"}, tc.wantRequests...)

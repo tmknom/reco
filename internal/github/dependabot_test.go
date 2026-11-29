@@ -193,7 +193,7 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), tc.wantFetch) {
 				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, tc.wantFetch)
 			}
-			if observed != (ObservationResult{}) {
+			if !reflect.DeepEqual(observed, ObservationResult{}) {
 				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
 			}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, tc.wantLines) {

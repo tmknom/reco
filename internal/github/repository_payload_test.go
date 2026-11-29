@@ -33,6 +33,12 @@ const privateRepositoryBody = `{
 	"has_projects": false,
 	"has_wiki": true,
 	"web_commit_signoff_required": false,
+	"description": "Repository Configurator",
+	"homepage": "",
+	"topics": ["cli", "github"],
+	"is_template": false,
+	"has_pull_requests": true,
+	"pull_request_creation_policy": "all",
 	"permissions": {"admin": true, "push": true, "pull": true}
 }`
 
@@ -40,25 +46,45 @@ const privateRepositoryBody = `{
 func TestDecodeRepository(t *testing.T) {
 	const general = `"id": 1296269, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, ` +
 		`"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", ` +
-		`"has_issues": true, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": false, "private": false`
+		`"has_issues": true, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": false, ` +
+		`"description": null, "homepage": "https://example.com/", "topics": [], "is_template": true, "has_pull_requests": false, "pull_request_creation_policy": "collaborators_only", "private": false`
+	publicGeneral := General{
+		AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
+		SquashMergeCommitDefault: Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
+		MergeCommitDefault:       Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+		HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
+		Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
+		IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
+	}
+	// generalBodyGeneral は general の本文の観測値で、宣言を受け付けない6設定を publicGeneral と違う値にし、フィールドの取り違えを検出する。
+	generalBodyGeneral := publicGeneral
+	generalBodyGeneral.Description = ""
+	generalBodyGeneral.Homepage = "https://example.com/"
+	generalBodyGeneral.Topics = Observed([]string{})
+	generalBodyGeneral.IsTemplate = Observed(true)
+	generalBodyGeneral.HasPullRequests = Observed(false)
+	generalBodyGeneral.PullRequestCreationPolicy = Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)
 	successes := []struct {
-		name string
-		body string
-		want repositoryAttributes
+		name        string
+		body        string
+		wantGeneral General
+		want        repositoryAttributes
 	}{
 		{
-			name: "public repository is read with all fields",
-			body: repositoryBody,
-			want: repositoryAttributes{admin: true, securityAndAnalysis: json.RawMessage(repositorySecurityAndAnalysis)},
+			name:        "public repository is read with all fields",
+			body:        repositoryBody,
+			wantGeneral: publicGeneral,
+			want:        repositoryAttributes{admin: true, securityAndAnalysis: json.RawMessage(repositorySecurityAndAnalysis)},
 		},
-		{name: "private repository is read with all fields", body: privateRepositoryBody, want: repositoryAttributes{private: true, admin: true}},
-		{name: "false permissions.admin is no admin access", body: `{` + general + `, "permissions": {"admin": false, "pull": true}}`, want: repositoryAttributes{}},
-		{name: "missing permissions is no admin access", body: `{` + general + `}`, want: repositoryAttributes{}},
-		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, want: repositoryAttributes{}},
+		{name: "private repository is read with all fields", body: privateRepositoryBody, wantGeneral: publicGeneral, want: repositoryAttributes{private: true, admin: true}},
+		{name: "false permissions.admin is no admin access", body: `{` + general + `, "permissions": {"admin": false, "pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
+		{name: "missing permissions is no admin access", body: `{` + general + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
+		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
 		{
-			name: "non-object security_and_analysis is carried uninterpreted",
-			body: `{` + general + `, "security_and_analysis": "text"}`,
-			want: repositoryAttributes{securityAndAnalysis: json.RawMessage(`"text"`)},
+			name:        "non-object security_and_analysis is carried uninterpreted",
+			body:        `{` + general + `, "security_and_analysis": "text"}`,
+			wantGeneral: generalBodyGeneral,
+			want:        repositoryAttributes{securityAndAnalysis: json.RawMessage(`"text"`)},
 		},
 	}
 	for _, tc := range successes {
@@ -67,12 +93,7 @@ func TestDecodeRepository(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decodeRepository() error = %v", err)
 			}
-			want := ObservationResult{RepositoryID: 1296269, General: General{
-				AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
-				SquashMergeCommitDefault: Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
-				MergeCommitDefault:       Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
-			}}
+			want := ObservationResult{RepositoryID: 1296269, General: tc.wantGeneral}
 			if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(attributes, tc.want) {
 				t.Errorf("decodeRepository() = (%+v, %+v), want (%+v, %+v)", got, attributes, want, tc.want)
 			}
@@ -83,7 +104,8 @@ func TestDecodeRepository(t *testing.T) {
 	const accepted = `"id": 1, "full_name": "o/r", "allow_auto_merge": true, "delete_branch_on_merge": true, ` +
 		`"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_update_branch": true, ` +
 		`"squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY", "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY", ` +
-		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, "private": false`
+		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, ` +
+		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "private": false`
 	without := func(field string) string {
 		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": `, field), fmt.Sprintf(`"unrelated_%s": `, field), 1) + `}`
 	}
@@ -109,6 +131,19 @@ func TestDecodeRepository(t *testing.T) {
 		{name: "missing has_issues is unexpected response", body: without("has_issues"), errContains: "missing fields: has_issues"},
 		{name: "missing has_projects is unexpected response", body: without("has_projects"), errContains: "missing fields: has_projects"},
 		{name: "missing has_wiki is unexpected response", body: without("has_wiki"), errContains: "missing fields: has_wiki"},
+		// description と homepage は null を許すが、公式の仕様で必須のため、欠落を未設定と読まない
+		{name: "missing description is unexpected response", body: without("description"), errContains: "missing fields: description"},
+		{name: "missing homepage is unexpected response", body: without("homepage"), errContains: "missing fields: homepage"},
+		{name: "non-string description is unexpected response", body: `{` + strings.Replace(accepted, `"description": "d"`, `"description": 1`, 1) + `}`, errContains: "description"},
+		{name: "non-string homepage is unexpected response", body: `{` + strings.Replace(accepted, `"homepage": "h"`, `"homepage": 1`, 1) + `}`, errContains: "homepage"},
+		{name: "null is_template is unexpected response", body: withNull("is_template"), errContains: "is_template"},
+		{name: "null has_pull_requests is unexpected response", body: withNull("has_pull_requests"), errContains: "has_pull_requests"},
+		{
+			name:        "null pull_request_creation_policy is unexpected response",
+			body:        `{` + strings.Replace(accepted, `"pull_request_creation_policy": "all"`, `"pull_request_creation_policy": null`, 1) + `}`,
+			errContains: "pull_request_creation_policy",
+		},
+		{name: "topics with a null element is unexpected response", body: `{` + strings.Replace(accepted, `"topics": ["a"]`, `"topics": ["a", null]`, 1) + `}`, errContains: "topics"},
 		{name: "null allow_auto_merge is unexpected response", body: withNull("allow_auto_merge"), errContains: "allow_auto_merge"},
 		// 省略を許されるのは欠落だけで、null は省略ではない
 		{name: "null web_commit_signoff_required is unexpected response", body: withNull("web_commit_signoff_required"), errContains: "web_commit_signoff_required"},
@@ -142,33 +177,65 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 	const accepted = `"id": 1, "allow_auto_merge": false, "delete_branch_on_merge": false, ` +
 		`"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_update_branch": false, ` +
 		`"squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", ` +
-		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, "private": false`
+		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, ` +
+		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "private": false`
 	// GitHub が将来足し得る値に見立てる。既知の値とどの位置でも一致しない文字列にする
 	withUnknown := func(field, value string) string {
 		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": %q`, field, value), fmt.Sprintf(`"%s": "PR_BODY_AND_COMMITS"`, field), 1) + `}`
 	}
-	squash := Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody})
-	merge := Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})
-	unknownSquash := Unavailable[setting.SquashMergeCommitDefault](UnavailableUnknownValue)
-	unknownMerge := Unavailable[setting.MergeCommitDefault](UnavailableUnknownValue)
-	signoff := Observed(true)
+	without := func(field string) string {
+		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": `, field), fmt.Sprintf(`"unrelated_%s": `, field), 1) + `}`
+	}
+	observed := General{
+		AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
+		SquashMergeCommitDefault: Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
+		MergeCommitDefault:       Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+		HasIssues:                true, HasProjects: true, HasWiki: true, WebCommitSignoffRequired: Observed(true),
+		Description: "d", Homepage: "h", Topics: Observed([]string{"a"}),
+		IsTemplate: Observed(true), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
+	}
+	unknownSquash := func(g *General) {
+		g.SquashMergeCommitDefault = Unavailable[setting.SquashMergeCommitDefault](UnavailableUnknownValue)
+	}
+	unknownMerge := func(g *General) {
+		g.MergeCommitDefault = Unavailable[setting.MergeCommitDefault](UnavailableUnknownValue)
+	}
 	cases := []struct {
-		name        string
-		body        string
-		wantSquash  SettingObservation[setting.SquashMergeCommitDefault]
-		wantMerge   SettingObservation[setting.MergeCommitDefault]
-		wantSignoff SettingObservation[bool]
+		name string
+		body string
+		// makeUnavailable は、observed のうち観測不能になる設定だけを書き換える。
+		makeUnavailable func(*General)
 	}{
-		{name: "unknown squash merge title makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_title", "PR_TITLE"), wantSquash: unknownSquash, wantMerge: merge, wantSignoff: signoff},
-		{name: "unknown squash merge message makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_message", "PR_BODY"), wantSquash: unknownSquash, wantMerge: merge, wantSignoff: signoff},
-		{name: "unknown merge commit title makes only the merge commit message unavailable", body: withUnknown("merge_commit_title", "MERGE_MESSAGE"), wantSquash: squash, wantMerge: unknownMerge, wantSignoff: signoff},
-		{name: "unknown merge commit message makes only the merge commit message unavailable", body: withUnknown("merge_commit_message", "PR_TITLE"), wantSquash: squash, wantMerge: unknownMerge, wantSignoff: signoff},
+		{name: "unknown squash merge title makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_title", "PR_TITLE"), makeUnavailable: unknownSquash},
+		{name: "unknown squash merge message makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_message", "PR_BODY"), makeUnavailable: unknownSquash},
+		{name: "unknown merge commit title makes only the merge commit message unavailable", body: withUnknown("merge_commit_title", "MERGE_MESSAGE"), makeUnavailable: unknownMerge},
+		{name: "unknown merge commit message makes only the merge commit message unavailable", body: withUnknown("merge_commit_message", "PR_TITLE"), makeUnavailable: unknownMerge},
 		{
-			name:        "missing web_commit_signoff_required makes only it unavailable as not returned",
-			body:        `{` + strings.Replace(accepted, `"web_commit_signoff_required": `, `"unrelated_web_commit_signoff_required": `, 1) + `}`,
-			wantSquash:  squash,
-			wantMerge:   merge,
-			wantSignoff: Unavailable[bool](UnavailableNotReturned),
+			name:            "missing web_commit_signoff_required makes only it unavailable as not returned",
+			body:            without("web_commit_signoff_required"),
+			makeUnavailable: func(g *General) { g.WebCommitSignoffRequired = Unavailable[bool](UnavailableNotReturned) },
+		},
+		{
+			name:            "missing topics makes only topics unavailable as not returned",
+			body:            without("topics"),
+			makeUnavailable: func(g *General) { g.Topics = Unavailable[[]string](UnavailableNotReturned) },
+		},
+		{
+			name:            "missing is_template makes only it unavailable as not returned",
+			body:            without("is_template"),
+			makeUnavailable: func(g *General) { g.IsTemplate = Unavailable[bool](UnavailableNotReturned) },
+		},
+		{
+			name:            "missing has_pull_requests makes only it unavailable as not returned",
+			body:            without("has_pull_requests"),
+			makeUnavailable: func(g *General) { g.HasPullRequests = Unavailable[bool](UnavailableNotReturned) },
+		},
+		{
+			name: "missing pull_request_creation_policy makes only it unavailable as not returned",
+			body: without("pull_request_creation_policy"),
+			makeUnavailable: func(g *General) {
+				g.PullRequestCreationPolicy = Unavailable[setting.PullRequestCreationPolicy](UnavailableNotReturned)
+			},
 		},
 	}
 	for _, tc := range cases {
@@ -177,12 +244,9 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decodeRepository() error = %v, want the observation to succeed", err)
 			}
-			want := General{
-				AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
-				SquashMergeCommitDefault: tc.wantSquash, MergeCommitDefault: tc.wantMerge,
-				HasIssues: true, HasProjects: true, HasWiki: true, WebCommitSignoffRequired: tc.wantSignoff,
-			}
-			if got.RepositoryID != 1 || got.General != want {
+			want := observed
+			tc.makeUnavailable(&want)
+			if got.RepositoryID != 1 || !reflect.DeepEqual(got.General, want) {
 				t.Errorf("decodeRepository() = %+v, want ID 1 and General %+v", got, want)
 			}
 		})
@@ -248,8 +312,14 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decodeRepository() error = %v", err)
 			}
-			if got.General != tc.want {
-				t.Errorf("decodeRepository().General = %+v, want %+v", got.General, tc.want)
+			// generalBody は、マージメッセージの読み方と関係のない、省略を許される4設定を含めない
+			want := tc.want
+			want.Topics = Unavailable[[]string](UnavailableNotReturned)
+			want.IsTemplate = Unavailable[bool](UnavailableNotReturned)
+			want.HasPullRequests = Unavailable[bool](UnavailableNotReturned)
+			want.PullRequestCreationPolicy = Unavailable[setting.PullRequestCreationPolicy](UnavailableNotReturned)
+			if !reflect.DeepEqual(got.General, want) {
+				t.Errorf("decodeRepository().General = %+v, want %+v", got.General, want)
 			}
 		})
 	}
@@ -259,6 +329,154 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 func generalBody(allowSquashMerge, allowMergeCommit bool, squashTitle, squashMessage, mergeTitle, mergeMessage, features string) string {
 	return fmt.Sprintf(`{"id": 1, "allow_auto_merge": false, "delete_branch_on_merge": false, `+
 		`"allow_squash_merge": %t, "allow_merge_commit": %t, "allow_rebase_merge": true, "allow_update_branch": false, `+
-		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, %s, "private": false}`,
+		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, %s, "description": null, "homepage": null, "private": false}`,
 		allowSquashMerge, allowMergeCommit, squashTitle, squashMessage, mergeTitle, mergeMessage, features)
+}
+
+//trace:checks FR-004
+func TestDecodeNullableText(t *testing.T) {
+	successes := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "null is unset as empty string", raw: `null`, want: ""},
+		{name: "empty string is unset as empty string", raw: `""`, want: ""},
+		{name: "spaces and control characters are kept as returned", raw: `"  a\tb\u0000\nc  "`, want: "  a\tb\x00\nc  "},
+	}
+	for _, tc := range successes {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := decodeNullableText("homepage", json.RawMessage(tc.raw))
+			if err != nil || got != tc.want {
+				t.Errorf("decodeNullableText(%s) = (%q, %v), want (%q, nil)", tc.raw, got, err, tc.want)
+			}
+		})
+	}
+	t.Run("non-string is unexpected response naming the field", func(t *testing.T) {
+		_, err := decodeNullableText("homepage", json.RawMessage(`1`))
+		if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), "homepage") {
+			t.Errorf("decodeNullableText(1) error = %v, want %v naming homepage", err, ErrUnexpectedResponse)
+		}
+	})
+}
+
+//trace:checks FR-004 QR-002
+func TestOptionalBoolObservation(t *testing.T) {
+	successes := []struct {
+		name string
+		raw  json.RawMessage
+		want SettingObservation[bool]
+	}{
+		{name: "missing is unavailable as not returned", raw: nil, want: Unavailable[bool](UnavailableNotReturned)},
+		{name: "true is observed", raw: json.RawMessage(`true`), want: Observed(true)},
+		{name: "false is observed", raw: json.RawMessage(`false`), want: Observed(false)},
+	}
+	for _, tc := range successes {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := optionalBoolObservation("is_template", tc.raw)
+			if err != nil || got != tc.want {
+				t.Errorf("optionalBoolObservation(%s) = (%+v, %v), want (%+v, nil)", tc.raw, got, err, tc.want)
+			}
+		})
+	}
+	failures := []struct {
+		name string
+		raw  string
+	}{
+		// 省略を許されるのは欠落だけで、null は省略ではない
+		{name: "null is unexpected response naming the field", raw: `null`},
+		{name: "non-boolean is unexpected response naming the field", raw: `"yes"`},
+	}
+	for _, tc := range failures {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := optionalBoolObservation("is_template", json.RawMessage(tc.raw))
+			if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), "is_template") {
+				t.Errorf("optionalBoolObservation(%s) error = %v, want %v naming is_template", tc.raw, err, ErrUnexpectedResponse)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
+func TestDecodePullRequestCreationPolicy(t *testing.T) {
+	successes := []struct {
+		name string
+		raw  json.RawMessage
+		want SettingObservation[setting.PullRequestCreationPolicy]
+	}{
+		{name: "missing is unavailable as not returned", raw: nil, want: Unavailable[setting.PullRequestCreationPolicy](UnavailableNotReturned)},
+		{name: "all is observed", raw: json.RawMessage(`"all"`), want: Observed(setting.PullRequestCreationPolicyAll)},
+		{name: "collaborators_only is observed", raw: json.RawMessage(`"collaborators_only"`), want: Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)},
+		{name: "unknown string is unavailable as unknown value", raw: json.RawMessage(`"members_only"`), want: Unavailable[setting.PullRequestCreationPolicy](UnavailableUnknownValue)},
+	}
+	for _, tc := range successes {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := decodePullRequestCreationPolicy(tc.raw)
+			if err != nil || got != tc.want {
+				t.Errorf("decodePullRequestCreationPolicy(%s) = (%+v, %v), want (%+v, nil)", tc.raw, got, err, tc.want)
+			}
+		})
+	}
+	failures := []struct {
+		name string
+		raw  string
+	}{
+		{name: "null is unexpected response", raw: `null`},
+		{name: "non-string is unexpected response", raw: `1`},
+	}
+	for _, tc := range failures {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decodePullRequestCreationPolicy(json.RawMessage(tc.raw))
+			if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), "pull_request_creation_policy") {
+				t.Errorf("decodePullRequestCreationPolicy(%s) error = %v, want %v naming pull_request_creation_policy", tc.raw, err, ErrUnexpectedResponse)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
+func TestDecodeTopics(t *testing.T) {
+	t.Run("missing is unavailable as not returned", func(t *testing.T) {
+		got, err := decodeTopics(nil)
+		if _, ok := got.Value(); err != nil || ok || got.UnavailableReason() != UnavailableNotReturned {
+			t.Errorf("decodeTopics(nil) = (%+v, %v), want unavailable as not returned", got, err)
+		}
+	})
+	successes := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{name: "empty array is observed as an empty set", raw: `[]`, want: []string{}},
+		{name: "order and duplicates are kept as returned", raw: `["b", "a", "b"]`, want: []string{"b", "a", "b"}},
+	}
+	for _, tc := range successes {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := decodeTopics(json.RawMessage(tc.raw))
+			if err != nil {
+				t.Fatalf("decodeTopics(%s) error = %v", tc.raw, err)
+			}
+			topics, ok := got.Value()
+			if !ok || topics == nil || !reflect.DeepEqual(topics, tc.want) {
+				t.Errorf("decodeTopics(%s) = (%#v, %t), want (%#v, true)", tc.raw, topics, ok, tc.want)
+			}
+		})
+	}
+	failures := []struct {
+		name string
+		raw  string
+	}{
+		{name: "null is unexpected response", raw: `null`},
+		{name: "null element is unexpected response", raw: `["a", null]`},
+		{name: "non-string element is unexpected response", raw: `["a", 1]`},
+		{name: "non-array is unexpected response", raw: `"a"`},
+	}
+	for _, tc := range failures {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decodeTopics(json.RawMessage(tc.raw))
+			if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), "topics") {
+				t.Errorf("decodeTopics(%s) error = %v, want %v naming topics", tc.raw, err, ErrUnexpectedResponse)
+			}
+		})
+	}
 }
