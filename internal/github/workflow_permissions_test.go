@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -162,7 +163,7 @@ func TestObserveWorkflowPermissionsFailure(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
 			}
-			if observed != (ObservationResult{}) {
+			if !reflect.DeepEqual(observed, ObservationResult{}) {
 				t.Errorf("ObserveRepository() = %+v, want the zero value without the observed General", observed)
 			}
 			msg := err.Error()

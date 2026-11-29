@@ -16,7 +16,7 @@ func TestQuote(t *testing.T) {
 		{name: "YAML indicators stay inside the scalar", s: "#x: y, [z]"},
 		{name: "printable non-ASCII is read back", s: "é/*"},
 		{name: "control characters escaped with a single letter are read back", s: "\a\b\f\n\r\t\v"},
-		{name: "control characters escaped with x are read back", s: "\x01\x7f"},
+		{name: "control characters escaped with x are read back", s: "\x00\x01\x7f"},
 		{name: "non-printable characters escaped with u and U are read back", s: "\u200b\U000e0001"},
 	}
 	for _, tc := range cases {

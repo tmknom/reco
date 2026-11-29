@@ -72,6 +72,34 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 			changes = append(changes, unexpectedOutsideChange{Setting: unit.String(), Before: b, After: a})
 		}
 	}
+	if endpoint == github.RepositoryEndpoint {
+		changes = append(changes, undeclarableGeneralChanges(before.General, after.General)...)
+	}
+	return changes
+}
+
+// undeclarableGeneralChanges は、リポジトリの更新エンドポイントで reco が観測する General の設定のうち、宣言を受け付けない設定について、
+// 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で返す。
+// 管理の単位に当たらず論理的な設定変更が変えることはないため、変更対象外の設定から除くものを確かめずに比べる。
+// 文字列は GitHub が返した reco の検証していない値のため、引用して一行で示す。
+func undeclarableGeneralChanges(before, after github.General) []unexpectedOutsideChange {
+	var changes []unexpectedOutsideChange
+	if before.Description != after.Description {
+		changes = append(changes, unexpectedOutsideChange{Setting: "general.description", Before: strconv.Quote(before.Description), After: strconv.Quote(after.Description)})
+	}
+	if before.Homepage != after.Homepage {
+		changes = append(changes, unexpectedOutsideChange{Setting: "general.homepage", Before: strconv.Quote(before.Homepage), After: strconv.Quote(after.Homepage)})
+	}
+	if b, a, changed := observationChange(before.IsTemplate, after.IsTemplate, equal[bool], strconv.FormatBool); changed {
+		changes = append(changes, unexpectedOutsideChange{Setting: "general.is_template", Before: b, After: a})
+	}
+	if b, a, changed := observationChange(before.HasPullRequests, after.HasPullRequests, equal[bool], strconv.FormatBool); changed {
+		changes = append(changes, unexpectedOutsideChange{Setting: "general.has_pull_requests", Before: b, After: a})
+	}
+	policyText := func(p setting.PullRequestCreationPolicy) string { return string(p) }
+	if b, a, changed := observationChange(before.PullRequestCreationPolicy, after.PullRequestCreationPolicy, equal[setting.PullRequestCreationPolicy], policyText); changed {
+		changes = append(changes, unexpectedOutsideChange{Setting: "general.pull_request_creation_policy", Before: b, After: a})
+	}
 	return changes
 }
 
@@ -172,4 +200,9 @@ func sameReviewerSet(a, b setting.ReviewerSet) bool {
 // reviewerSetText は、担当者の集合を、login を除いた表記で返す。
 func reviewerSetText(s setting.ReviewerSet) string {
 	return s.WithoutLogins().String()
+}
+
+// equal は、比べ方に設定の意味を持たない値 a と b が同じかを返す。
+func equal[T comparable](a, b T) bool {
+	return a == b
 }

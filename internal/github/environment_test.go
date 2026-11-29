@@ -269,7 +269,7 @@ func TestObserveRepositoryEnvironmentsFailure(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
 			}
-			if observed != (ObservationResult{}) {
+			if !reflect.DeepEqual(observed, ObservationResult{}) {
 				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
 			}
 			msg := err.Error()

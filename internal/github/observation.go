@@ -58,6 +58,14 @@ type General struct {
 	HasProjects              bool
 	HasWiki                  bool
 	WebCommitSignoffRequired SettingObservation[bool]
+	// Description と Homepage は、未設定を空文字列で持つ。GitHub が未設定を null と空文字列のどちらで返しても同じ値にする。
+	Description string
+	Homepage    string
+	// Topics は、GitHub が返した順と重複を保つ。
+	Topics                    SettingObservation[[]string]
+	IsTemplate                SettingObservation[bool]
+	HasPullRequests           SettingObservation[bool]
+	PullRequestCreationPolicy SettingObservation[setting.PullRequestCreationPolicy]
 }
 
 // NamedResources は、観測を使う側が名指したリポジトリリソースの名前を種類ごとに持つ。リポジトリリソースごとの読み取りを送る範囲を決める。

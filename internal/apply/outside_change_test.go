@@ -416,6 +416,14 @@ func TestOutsideChangesAt(t *testing.T) {
 			want:     nil,
 		},
 		{
+			name:     "repository endpoint also reports a change of a setting the configuration does not accept",
+			change:   allowAutoMergeChange(),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{Description: "a"}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: observedGeneral(github.General{Description: "b"}), SecretScanning: publicSecretScanning(true, true)},
+			want:     []unexpectedOutsideChange{{Setting: "general.description", Before: `"a"`, After: `"b"`}},
+		},
+		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
 			change:   allowAutoMergeChange(),
 			endpoint: github.RepositoryEndpoint,
@@ -857,5 +865,67 @@ func observedGeneral(g github.General) github.General {
 	g.SquashMergeCommitDefault = github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages})
 	g.MergeCommitDefault = github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})
 	g.WebCommitSignoffRequired = github.Observed(false)
+	g.Topics = github.Observed([]string{})
+	g.IsTemplate = github.Observed(false)
+	g.HasPullRequests = github.Observed(true)
+	g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
 	return g
+}
+
+//trace:checks INV-001 FR-012
+func TestUndeclarableGeneralChanges(t *testing.T) {
+	base := observedGeneral(github.General{Description: "a", Homepage: "https://example.com/"})
+	base.IsTemplate = github.Observed(false)
+	base.HasPullRequests = github.Observed(true)
+	base.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
+	cases := []struct {
+		name string
+		// change は、base から更新後の観測を作る。
+		change func(*github.General)
+		want   []unexpectedOutsideChange
+	}{
+		{name: "same values have no change", change: func(*github.General) {}, want: nil},
+		{
+			// Topics は別の更新エンドポイント（PUT .../topics）の設定のため、リポジトリの更新の前後で比べない
+			name:   "topics change is not compared",
+			change: func(g *github.General) { g.Topics = github.Observed([]string{"cli"}) },
+			want:   nil,
+		},
+		{
+			name:   "description change is reported with quoted values",
+			change: func(g *github.General) { g.Description = "a\nb" },
+			want:   []unexpectedOutsideChange{{Setting: "general.description", Before: `"a"`, After: `"a\nb"`}},
+		},
+		{
+			name:   "homepage change to unset is reported as an empty string",
+			change: func(g *github.General) { g.Homepage = "" },
+			want:   []unexpectedOutsideChange{{Setting: "general.homepage", Before: `"https://example.com/"`, After: `""`}},
+		},
+		{
+			name:   "is_template change is reported",
+			change: func(g *github.General) { g.IsTemplate = github.Observed(true) },
+			want:   []unexpectedOutsideChange{{Setting: "general.is_template", Before: "false", After: "true"}},
+		},
+		{
+			name:   "has_pull_requests change is reported",
+			change: func(g *github.General) { g.HasPullRequests = github.Observed(false) },
+			want:   []unexpectedOutsideChange{{Setting: "general.has_pull_requests", Before: "true", After: "false"}},
+		},
+		{
+			name: "pull_request_creation_policy change is reported",
+			change: func(g *github.General) {
+				g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)
+			},
+			want: []unexpectedOutsideChange{{Setting: "general.pull_request_creation_policy", Before: "all", After: "collaborators_only"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			after := base
+			tc.change(&after)
+			if got := undeclarableGeneralChanges(base, after); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("undeclarableGeneralChanges() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
 }
