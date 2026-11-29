@@ -347,6 +347,8 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 		if u.unit.Key == setting.WebCommitSignoffRequired {
 			return "not confirmed (GitHub did not return the value)"
 		}
+	case github.UnavailableDefaultSetupNotConfigured:
+		// この理由を持つ設定は宣言を受け付けず、管理の単位にならない
 	}
 	panic(fmt.Sprintf("apply: no confirmation text for unavailable reason %d of %s", int(u.reason), u.unit.String()))
 }

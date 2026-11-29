@@ -9,13 +9,14 @@ import (
 )
 
 // writeSecurity は security を書く。
-func writeSecurity(b *strings.Builder, d github.Dependabot, s github.SecretScanning, p github.PrivateVulnerabilityReporting) {
+func writeSecurity(b *strings.Builder, d github.Dependabot, s github.SecretScanning, p github.PrivateVulnerabilityReporting, c github.CodeScanningDefaultSetup) {
 	b.WriteString("    security:\n")
 	fmt.Fprintf(b, "      dependabot_alerts: %t\n", d.Alerts)
 	b.WriteString("      dependabot_security_updates: " + securityUpdatesText(d.SecurityUpdates) + "\n")
 	b.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
 	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
 	b.WriteString(publicRepositorySettingLine("private_vulnerability_reporting", p.Enabled))
+	writeCodeScanningDefaultSetup(b, c)
 }
 
 // securityUpdatesText は Dependabot security updates の値の表示を返す。

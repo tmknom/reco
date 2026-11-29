@@ -48,12 +48,8 @@ func decodeWorkflowPermissions(data []byte) (WorkflowPermissions, error) {
 	if len(missing) > 0 {
 		return WorkflowPermissions{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
-	level := Unavailable[setting.PermissionLevel](UnavailableUnknownValue)
-	if parsed, ok := setting.ParsePermissionLevel(*p.DefaultWorkflowPermissions); ok {
-		level = Observed(parsed)
-	}
 	return WorkflowPermissions{
-		DefaultWorkflowPermissions:   level,
+		DefaultWorkflowPermissions:   enumObservation(*p.DefaultWorkflowPermissions, setting.ParsePermissionLevel),
 		CanApprovePullRequestReviews: *p.CanApprovePullRequestReviews,
 	}, nil
 }

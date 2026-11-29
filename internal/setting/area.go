@@ -22,5 +22,6 @@ const (
 	AreaDependabot
 	AreaSecretScanning
 	AreaPrivateVulnerabilityReporting
+	AreaCodeScanningDefaultSetup
 	AreaRulesets
 )

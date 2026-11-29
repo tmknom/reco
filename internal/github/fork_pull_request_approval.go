@@ -56,9 +56,5 @@ func decodeForkPullRequestApproval(data []byte) (SettingObservation[setting.Fork
 	if p.ApprovalPolicy == nil {
 		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, fmt.Errorf("%w: missing fields: approval_policy", ErrUnexpectedResponse)
 	}
-	policy, ok := setting.ParseForkPullRequestApprovalPolicy(*p.ApprovalPolicy)
-	if !ok {
-		return Unavailable[setting.ForkPullRequestApprovalPolicy](UnavailableUnknownValue), nil
-	}
-	return Observed(policy), nil
+	return enumObservation(*p.ApprovalPolicy, setting.ParseForkPullRequestApprovalPolicy), nil
 }

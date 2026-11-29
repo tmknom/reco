@@ -80,6 +80,22 @@ func TestBodies(t *testing.T) {
 			want: map[string]any{"enabled": true},
 		},
 		{
+			name: "code scanning default setup body fills default query suite and threat model with unread fields",
+			body: CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"actions", "go"}}.JSON(),
+			want: map[string]any{
+				"state": "not-configured", "languages": []any{"actions", "go"}, "query_suite": "default", "threat_model": "remote",
+				"updated_at": nil, "schedule": nil, "runner_type": "standard", "runner_label": nil,
+			},
+		},
+		{
+			name: "code scanning default setup body keeps the written query suite and threat model",
+			body: CodeScanningDefaultSetupBody{State: "configured", QuerySuite: "extended", ThreatModel: "remote_and_local"}.JSON(),
+			want: map[string]any{
+				"state": "configured", "languages": []any{}, "query_suite": "extended", "threat_model": "remote_and_local",
+				"updated_at": nil, "schedule": nil, "runner_type": "standard", "runner_label": nil,
+			},
+		},
+		{
 			name: "fork pull request approval body has approval_policy",
 			body: ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON(),
 			want: map[string]any{"approval_policy": "first_time_contributors"},

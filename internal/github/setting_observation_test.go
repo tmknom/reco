@@ -72,3 +72,19 @@ func TestSettingObservation_HasUnknownValue(t *testing.T) {
 		_ = o.HasUnknownValue()
 	})
 }
+
+//trace:checks FR-004 QR-002
+func TestEnumObservation(t *testing.T) {
+	parse := func(s string) (string, bool) { return s, s == "known" }
+	t.Run("known value is an observed value", func(t *testing.T) {
+		if got, ok := enumObservation("known", parse).Value(); got != "known" || !ok {
+			t.Errorf("enumObservation(%q).Value() = (%q, %t), want (%q, true)", "known", got, ok, "known")
+		}
+	})
+
+	t.Run("unknown value is unavailable because of an unknown value", func(t *testing.T) {
+		if got := enumObservation("added-by-github", parse).UnavailableReason(); got != UnavailableUnknownValue {
+			t.Errorf("enumObservation(%q).UnavailableReason() = %v, want %v", "added-by-github", got, UnavailableUnknownValue)
+		}
+	})
+}

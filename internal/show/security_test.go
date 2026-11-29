@@ -15,6 +15,15 @@ func TestWriteSecurity(t *testing.T) {
 	enabledSecretScanningLines := "      secret_scanning: true\n      secret_scanning_push_protection: true\n"
 	disabledPrivateVulnerabilityReporting := github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)}
 	const disabledPrivateVulnerabilityReportingLine = "      private_vulnerability_reporting: false\n"
+	notConfiguredDefaultSetup := github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+	}
+	// Default setup の示し方は writeCodeScanningDefaultSetup のテストが確かめ、ここでは private_vulnerability_reporting のあとに続くことだけを確かめる
+	const notConfiguredDefaultSetupLines = "      # reco does not accept the CodeQL default setup in the configuration file yet\n" +
+		"      # code_scanning_default_setup:\n      #   state: not-configured\n"
 	cases := []struct {
 		name                          string
 		dependabot                    github.Dependabot
@@ -92,9 +101,9 @@ func TestWriteSecurity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeSecurity(&b, tc.dependabot, tc.secretScanning, tc.privateVulnerabilityReporting)
-			if b.String() != tc.want {
-				t.Errorf("writeSecurity() wrote %q, want %q", b.String(), tc.want)
+			writeSecurity(&b, tc.dependabot, tc.secretScanning, tc.privateVulnerabilityReporting, notConfiguredDefaultSetup)
+			if want := tc.want + notConfiguredDefaultSetupLines; b.String() != want {
+				t.Errorf("writeSecurity() wrote %q, want %q", b.String(), want)
 			}
 		})
 	}
@@ -105,7 +114,7 @@ func TestWriteSecurity(t *testing.T) {
 				t.Error("writeSecurity() did not panic for the zero value of the security updates")
 			}
 		}()
-		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true}, enabledSecretScanning, disabledPrivateVulnerabilityReporting)
+		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true}, enabledSecretScanning, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
 	})
 
 	t.Run("private vulnerability reporting unavailable for an unknown value panics", func(t *testing.T) {
@@ -115,7 +124,7 @@ func TestWriteSecurity(t *testing.T) {
 			}
 		}()
 		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}, enabledSecretScanning,
-			github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](github.UnavailableUnknownValue)})
+			github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](github.UnavailableUnknownValue)}, notConfiguredDefaultSetup)
 	})
 
 	t.Run("secret scanning unavailable for a reason other than private panics", func(t *testing.T) {
@@ -127,6 +136,6 @@ func TestWriteSecurity(t *testing.T) {
 		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}, github.SecretScanning{
 			Enabled:        github.Unavailable[bool](github.UnavailableActionsDisabled),
 			PushProtection: github.Observed(true),
-		}, disabledPrivateVulnerabilityReporting)
+		}, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
 	})
 }
