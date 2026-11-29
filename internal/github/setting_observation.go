@@ -26,6 +26,8 @@ const (
 	UnavailableUnknownValue
 	// UnavailableNotReturned は、公式の仕様が省略を許す値を、GitHub が応答に含めなかったことを表す。
 	UnavailableNotReturned
+	// UnavailableDefaultSetupNotConfigured は、CodeQL Default setup が未構成であることを表す。
+	UnavailableDefaultSetupNotConfigured
 )
 
 // SettingObservation は、一つの設定の観測結果で、観測値か、理由を伴う観測不能のどちらか一方を持つ。
@@ -68,4 +70,13 @@ func (o SettingObservation[T]) HasUnknownValue() bool {
 		return false
 	}
 	return o.UnavailableReason() == UnavailableUnknownValue
+}
+
+// enumObservation は、GitHub が値を足し得る列挙の文字列 s を parse で読み、知らない値ならその設定だけを観測不能にする。
+// GitHub は API バージョンを変えずに列挙の値を足すため、知らない値を観測操作の失敗にしない。
+func enumObservation[T any](s string, parse func(string) (T, bool)) SettingObservation[T] {
+	if v, ok := parse(s); ok {
+		return Observed(v)
+	}
+	return Unavailable[T](UnavailableUnknownValue)
 }

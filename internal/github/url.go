@@ -173,6 +173,12 @@ func (c *Client) privateVulnerabilityReportingURL(reference repository.Reference
 	return u
 }
 
+func (c *Client) codeScanningDefaultSetupURL(reference repository.Reference) *url.URL {
+	u := c.repositoryURL(reference)
+	u.Path += "/code-scanning/default-setup"
+	return u
+}
+
 // rulesetsURL は、Ruleset の一覧の URL を検索条件なしで返す。
 func (c *Client) rulesetsURL(reference repository.Reference) *url.URL {
 	u := c.repositoryURL(reference)

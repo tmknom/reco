@@ -42,6 +42,12 @@ func TestWriteObservationResult(t *testing.T) {
 	enabledDependabot := &github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
 	enabledSecretScanning := &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}
 	disabledPrivateVulnerabilityReporting := &github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)}
+	notConfiguredDefaultSetup := &github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+	}
 	emptyRulesets := &github.Rulesets{Existing: github.Observed([]github.Ruleset{})}
 	// General の値ごとの表示は writeGeneral のテストが確かめる。ここでは、どのケースも GitHub が返し得る同じ値にする
 	general := github.General{
@@ -70,7 +76,9 @@ func TestWriteObservationResult(t *testing.T) {
 		noVariable              = "      # variables: none\n"
 		noEnvironment           = "    # environments: none\n"
 		enabledSecurity         = "    security:\n      dependabot_alerts: true\n      dependabot_security_updates: true\n" +
-			"      secret_scanning: true\n      secret_scanning_push_protection: true\n      private_vulnerability_reporting: false\n"
+			"      secret_scanning: true\n      secret_scanning_push_protection: true\n      private_vulnerability_reporting: false\n" +
+			"      # reco does not accept the CodeQL default setup in the configuration file yet\n" +
+			"      # code_scanning_default_setup:\n      #   state: not-configured\n"
 	)
 	cases := []struct {
 		name     string
@@ -94,6 +102,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header +
@@ -117,6 +126,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header +
@@ -152,6 +162,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines +
@@ -182,6 +193,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines +
@@ -210,6 +222,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines +
@@ -235,6 +248,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                    enabledDependabot,
 				SecretScanning:                enabledSecretScanning,
 				PrivateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:      notConfiguredDefaultSetup,
 				Rulesets:                      emptyRulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
@@ -261,6 +275,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
@@ -289,6 +304,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines +
@@ -317,6 +333,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines + allPermissions +
@@ -340,6 +357,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        emptyRulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
@@ -363,6 +381,7 @@ func TestWriteObservationResult(t *testing.T) {
 				Dependabot:                      enabledDependabot,
 				SecretScanning:                  enabledSecretScanning,
 				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 				Rulesets:                        &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow + notSharedAccess +
@@ -396,6 +415,7 @@ func TestWriteObservationResult(t *testing.T) {
 			Dependabot:                      enabledDependabot,
 			SecretScanning:                  enabledSecretScanning,
 			PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
+			CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
 			Rulesets:                        emptyRulesets,
 		}
 		err := writeObservationResult(failingWriter{}, target, observed)
@@ -450,7 +470,7 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), cfg); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		// 非公開リポジトリのため、承認ポリシーの取得は送らない
+		// 非公開リポジトリのため、承認ポリシーと CodeQL Default setup の取得は送らない
 		want := []string{"GET " + repositoryPath, "GET " + actionsPermissionsPath, "GET " + workflowPermissionsPath, "GET " + actionsAccessPath,
 			"GET " + privateForkPullRequestWorkflowsPath, "GET " + retentionPath, "GET " + oidcSubjectPath, "GET " + variablesPath, "GET " + environmentsPath,
 			"GET " + environmentsPath + "/staging/variables", "GET " + vulnerabilityAlertsPath, "GET " + securityFixesPath}
@@ -469,6 +489,7 @@ func TestRun(t *testing.T) {
 			"        include_claim_keys:\n          - \"repo\"",
 			"# secret_scanning: unavailable (the repository is private)",
 			"# private_vulnerability_reporting: unavailable (the repository is private)",
+			"      # code_scanning_default_setup: unavailable (the repository is private)",
 			"    # rulesets: unavailable (the repository is private)",
 		} {
 			if !strings.Contains(out.String(), observed) {

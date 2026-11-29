@@ -57,19 +57,9 @@ func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (Se
 		return SecretScanning{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
 	return SecretScanning{
-		Enabled:        securityStatusObservation(*p.SecretScanning.Status),
-		PushProtection: securityStatusObservation(*p.SecretScanningPushProtection.Status),
+		Enabled:        enumObservation(*p.SecretScanning.Status, parseSecurityStatus),
+		PushProtection: enumObservation(*p.SecretScanningPushProtection.Status, parseSecurityStatus),
 	}, nil
-}
-
-// securityStatusObservation は security_and_analysis の項目の status を有効状態の観測結果にする。
-// status は GitHub が値を足し得る列挙として読み、知らない値ならその項目の設定だけを観測不能にする。
-func securityStatusObservation(status string) SettingObservation[bool] {
-	enabled, ok := parseSecurityStatus(status)
-	if !ok {
-		return Unavailable[bool](UnavailableUnknownValue)
-	}
-	return Observed(enabled)
 }
 
 // securityStatus は、有効状態を security_and_analysis の項目の status にする。parseSecurityStatus の逆である。

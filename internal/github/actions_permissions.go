@@ -81,13 +81,9 @@ func decodeActionsPermissions(data []byte) (ActionsPermissions, error) {
 	if len(missing) > 0 {
 		return ActionsPermissions{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
-	policy := Unavailable[setting.AllowedActionsPolicy](UnavailableUnknownValue)
-	if parsed, ok := setting.ParseAllowedActionsPolicy(*p.AllowedActions); ok {
-		policy = Observed(parsed)
-	}
 	return ActionsPermissions{
 		Enabled:            true,
-		AllowedActions:     policy,
+		AllowedActions:     enumObservation(*p.AllowedActions, setting.ParseAllowedActionsPolicy),
 		SHAPinningRequired: Observed(*p.SHAPinningRequired),
 	}, nil
 }

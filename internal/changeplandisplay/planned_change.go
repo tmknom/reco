@@ -99,6 +99,8 @@ func repositoryStateText(reason github.UnavailableReason) string {
 		return UnknownValueText
 	case github.UnavailableNotReturned:
 		return "(not returned)"
+	case github.UnavailableDefaultSetupNotConfigured:
+		// この理由を持つ設定は宣言を受け付けず、比較不能な変更予定にならない
 	}
 	panic(fmt.Sprintf("changeplandisplay: undefined unavailable reason %d", int(reason)))
 }

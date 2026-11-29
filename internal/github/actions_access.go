@@ -56,9 +56,5 @@ func decodeActionsAccess(data []byte) (SettingObservation[setting.AccessLevel], 
 	if p.AccessLevel == nil {
 		return SettingObservation[setting.AccessLevel]{}, fmt.Errorf("%w: missing fields: access_level", ErrUnexpectedResponse)
 	}
-	level, ok := setting.ParseAccessLevel(*p.AccessLevel)
-	if !ok {
-		return Unavailable[setting.AccessLevel](UnavailableUnknownValue), nil
-	}
-	return Observed(level), nil
+	return enumObservation(*p.AccessLevel, setting.ParseAccessLevel), nil
 }

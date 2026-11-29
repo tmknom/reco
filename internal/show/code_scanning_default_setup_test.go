@@ -1,0 +1,170 @@
+package show
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/setting"
+)
+
+//trace:checks FR-004 QR-002
+func TestWriteCodeScanningDefaultSetup(t *testing.T) {
+	const notice = "      # reco does not accept the CodeQL default setup in the configuration file yet\n"
+	configured := func(languages []string) github.CodeScanningDefaultSetup {
+		return github.CodeScanningDefaultSetup{
+			State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
+			Languages:   github.Observed(languages),
+			QuerySuite:  github.Observed(setting.CodeScanningQuerySuiteExtended),
+			ThreatModel: github.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+		}
+	}
+	unknownQuerySuite := configured([]string{"go"})
+	unknownQuerySuite.QuerySuite = github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue)
+	unknownThreatModel := configured([]string{"go"})
+	unknownThreatModel.ThreatModel = github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableUnknownValue)
+	cases := []struct {
+		name  string
+		setup github.CodeScanningDefaultSetup
+		want  string
+	}{
+		{
+			name:  "configured setup is shown in comments after the notice with languages one per line",
+			setup: configured([]string{"actions", "go"}),
+			want: notice +
+				"      # code_scanning_default_setup:\n" +
+				"      #   state: configured\n" +
+				"      #   languages:\n" +
+				"      #     - \"actions\"\n" +
+				"      #     - \"go\"\n" +
+				"      #   query_suite: extended\n" +
+				"      #   threat_model: remote_and_local\n",
+		},
+		{
+			name:  "empty languages are shown as an empty list",
+			setup: configured([]string{}),
+			want: notice +
+				"      # code_scanning_default_setup:\n" +
+				"      #   state: configured\n" +
+				"      #   languages: []\n" +
+				"      #   query_suite: extended\n" +
+				"      #   threat_model: remote_and_local\n",
+		},
+		{
+			name:  "language with a newline and a hash is escaped on one line",
+			setup: configured([]string{"a\n# b"}),
+			want: notice +
+				"      # code_scanning_default_setup:\n" +
+				"      #   state: configured\n" +
+				"      #   languages:\n" +
+				"      #     - \"a\\n# b\"\n" +
+				"      #   query_suite: extended\n" +
+				"      #   threat_model: remote_and_local\n",
+		},
+		{
+			name: "not configured setup shows only the state",
+			setup: github.CodeScanningDefaultSetup{
+				State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+				Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+			},
+			want: notice + "      # code_scanning_default_setup:\n      #   state: not-configured\n",
+		},
+		{
+			name:  "unknown query suite is shown as unavailable on its line",
+			setup: unknownQuerySuite,
+			want: notice +
+				"      # code_scanning_default_setup:\n" +
+				"      #   state: configured\n" +
+				"      #   languages:\n" +
+				"      #     - \"go\"\n" +
+				"      #   query_suite: unavailable (GitHub returned a value that reco does not know)\n" +
+				"      #   threat_model: remote_and_local\n",
+		},
+		{
+			name:  "unknown threat model is shown as unavailable on its line",
+			setup: unknownThreatModel,
+			want: notice +
+				"      # code_scanning_default_setup:\n" +
+				"      #   state: configured\n" +
+				"      #   languages:\n" +
+				"      #     - \"go\"\n" +
+				"      #   query_suite: extended\n" +
+				"      #   threat_model: unavailable (GitHub returned a value that reco does not know)\n",
+		},
+		{
+			name: "private repository is shown as unavailable on the key line",
+			setup: github.CodeScanningDefaultSetup{
+				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
+				Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
+				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
+				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
+			},
+			want: notice + "      # code_scanning_default_setup: unavailable (the repository is private)\n",
+		},
+		{
+			name: "unknown state shows only the state as unavailable",
+			setup: github.CodeScanningDefaultSetup{
+				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue),
+				Languages:   github.Unavailable[[]string](github.UnavailableUnknownValue),
+				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue),
+				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableUnknownValue),
+			},
+			want: notice + "      # code_scanning_default_setup:\n      #   state: unavailable (GitHub returned a value that reco does not know)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeCodeScanningDefaultSetup(&b, tc.setup)
+			if b.String() != tc.want {
+				t.Errorf("writeCodeScanningDefaultSetup() wrote %q, want %q", b.String(), tc.want)
+			}
+		})
+	}
+
+	panics := []struct {
+		name  string
+		setup github.CodeScanningDefaultSetup
+	}{
+		{
+			name:  "state unavailable for a reason the observation does not give panics",
+			setup: github.CodeScanningDefaultSetup{State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableActionsDisabled)},
+		},
+		{
+			name: "query suite unavailable for a reason other than an unknown value panics",
+			setup: func() github.CodeScanningDefaultSetup {
+				s := configured([]string{"go"})
+				s.QuerySuite = github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository)
+				return s
+			}(),
+		},
+		{
+			name: "threat model unavailable for a reason other than an unknown value panics",
+			setup: func() github.CodeScanningDefaultSetup {
+				s := configured([]string{"go"})
+				s.ThreatModel = github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured)
+				return s
+			}(),
+		},
+		{
+			name: "unavailable languages on a configured setup panics",
+			setup: func() github.CodeScanningDefaultSetup {
+				s := configured(nil)
+				s.Languages = github.Unavailable[[]string](github.UnavailableUnknownValue)
+				return s
+			}(),
+		},
+	}
+	for _, tc := range panics {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("writeCodeScanningDefaultSetup() did not panic")
+				}
+			}()
+			writeCodeScanningDefaultSetup(&strings.Builder{}, tc.setup)
+		})
+	}
+}

@@ -38,6 +38,8 @@ type ObservationResult struct {
 	SecretScanning *SecretScanning
 	// PrivateVulnerabilityReporting は、その設定の領域を選ばなかった観測では nil になる。非公開リポジトリの観測不能と取り違えさせないため、値型にしない。
 	PrivateVulnerabilityReporting *PrivateVulnerabilityReporting
+	// CodeScanningDefaultSetup は、その設定の領域を選ばなかった観測では nil になる。非公開リポジトリの観測不能と、未構成とに取り違えさせないため、値型にしない。
+	CodeScanningDefaultSetup *CodeScanningDefaultSetup
 	// Rulesets は、その設定の領域を選ばなかった観測では nil になる。Ruleset が一つもないことと、非公開リポジトリの観測不能と取り違えさせないため、値型にしない。
 	Rulesets *Rulesets
 }
@@ -282,6 +284,13 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 			return ObservationResult{}, fmt.Errorf("fetch private vulnerability reporting %s: %w", reference, err)
 		}
 		o.PrivateVulnerabilityReporting = &privateVulnerabilityReporting
+	}
+	if slices.Contains(areas, setting.AreaCodeScanningDefaultSetup) {
+		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private)
+		if err != nil {
+			return ObservationResult{}, fmt.Errorf("fetch code scanning default setup %s: %w", reference, err)
+		}
+		o.CodeScanningDefaultSetup = &defaultSetup
 	}
 	if slices.Contains(areas, setting.AreaRulesets) {
 		rulesets, err := c.observeRulesets(ctx, reference, attributes.private, scope)

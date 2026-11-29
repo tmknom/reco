@@ -77,6 +77,15 @@ type PrivateVulnerabilityReportingBody struct {
 	Enabled bool
 }
 
+// CodeScanningDefaultSetupBody は、CodeQL Default setup の取得の応答本文である。
+// GitHub と同じく、未構成でも4項目を返すよう、QuerySuite と ThreatModel が空なら GitHub が未構成のときに返す値を書き、reco が読まない項目も常に含める。
+type CodeScanningDefaultSetupBody struct {
+	State       string
+	Languages   []string
+	QuerySuite  string
+	ThreatModel string
+}
+
 // ForkPullRequestApprovalBody は、Fork Pull Request ワークフローの承認ポリシーの取得の応答本文である。
 type ForkPullRequestApprovalBody struct {
 	ApprovalPolicy string
@@ -261,6 +270,14 @@ func (b AutomatedSecurityFixesBody) JSON() string {
 // JSON は応答本文を返す。
 func (b PrivateVulnerabilityReportingBody) JSON() string {
 	return fmt.Sprintf(`{"enabled": %t}`, b.Enabled)
+}
+
+// JSON は応答本文を返す。
+func (b CodeScanningDefaultSetupBody) JSON() string {
+	return fmt.Sprintf(
+		`{"state": %s, "languages": %s, "query_suite": %s, "threat_model": %s, "updated_at": null, "schedule": null, "runner_type": "standard", "runner_label": null}`,
+		jsonString(b.State), jsonStrings(b.Languages), jsonString(orDefault(b.QuerySuite, "default")), jsonString(orDefault(b.ThreatModel, "remote")),
+	)
 }
 
 // JSON は応答本文を返す。
