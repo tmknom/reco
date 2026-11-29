@@ -34,6 +34,12 @@ func TestValue_String(t *testing.T) {
 			value: SelectedActionsCriteriaValue(SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}}),
 			want:  `github_owned_allowed: true, verified_allowed: false, patterns_allowed: ["z/*", "a/*"]`,
 		},
+		{value: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupNotConfigured), want: "not-configured"},
+		{value: CodeScanningLanguagesValue([]string{"go", "actions"}), want: `["go", "actions"]`},
+		{value: CodeScanningLanguagesValue([]string{"a\nb"}), want: `["a\nb"]`},
+		{value: CodeScanningLanguagesValue(nil), want: "[]"},
+		{value: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), want: "extended"},
+		{value: CodeScanningThreatModelValue(CodeScanningThreatModelRemoteAndLocal), want: "remote_and_local"},
 		{
 			value: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: false, SendSecretsAndVariables: true, RequireApprovalForForkPullRequestWorkflows: false}),
 			want:  "run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: false",
@@ -98,6 +104,14 @@ func TestValue_Equal(t *testing.T) {
 		{name: "merge commit defaults differing only in title differ", a: mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody), b: mergeCommitValue(MergeCommitTitleMergeMessage, MergeCommitMessagePRBody), equal: false},
 		{name: "merge commit defaults differing only in message differ", a: mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody), b: mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessageBlank), equal: false},
 		{name: "squash merge and merge commit defaults of the same spelling differ", a: squashMergeCommitValue(SquashMergeCommitTitlePRTitle, SquashMergeCommitMessagePRBody), b: mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody), equal: false},
+		{name: "different default setup states differ", a: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupConfigured), b: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupNotConfigured), equal: false},
+		{name: "languages differing only in order are equal", a: CodeScanningLanguagesValue([]string{"actions", "go"}), b: CodeScanningLanguagesValue([]string{"go", "actions"}), equal: true},
+		{name: "languages differing only in a duplicate are equal", a: CodeScanningLanguagesValue([]string{"go", "go"}), b: CodeScanningLanguagesValue([]string{"go"}), equal: true},
+		{name: "languages with a different language differ", a: CodeScanningLanguagesValue([]string{"go"}), b: CodeScanningLanguagesValue([]string{"actions"}), equal: false},
+		{name: "languages with an additional language differ", a: CodeScanningLanguagesValue([]string{"go"}), b: CodeScanningLanguagesValue([]string{"go", "actions"}), equal: false},
+		{name: "empty languages are equal", a: CodeScanningLanguagesValue([]string{}), b: CodeScanningLanguagesValue(nil), equal: true},
+		{name: "different query suites differ", a: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteDefault), b: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), equal: false},
+		{name: "different threat models differ", a: CodeScanningThreatModelValue(CodeScanningThreatModelRemote), b: CodeScanningThreatModelValue(CodeScanningThreatModelRemoteAndLocal), equal: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -377,6 +391,15 @@ func TestValue_SelectedActionsCriteriaOfBoolPanics(t *testing.T) {
 		}
 	}()
 	_ = BoolValue(true).SelectedActionsCriteria()
+}
+
+func TestCodeScanningLanguagesValue_KeepsLanguagesFromLaterChanges(t *testing.T) {
+	given := []string{"go", "actions"}
+	v := CodeScanningLanguagesValue(given)
+	given[0] = "python"
+	if got, want := v.String(), `["go", "actions"]`; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
 }
 
 func TestValue_SelectedActionsCriteriaIsolatesPatterns(t *testing.T) {

@@ -217,6 +217,21 @@ func TestClientUpdate(t *testing.T) {
 		})
 	}
 
+	// Default setup の状態は宛先だけを持ち、更新要求を送る経路を持たない。宣言を受け付けない3設定は更新要求そのものを持たない。
+	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
+		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
+			defer func() {
+				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
+					t.Errorf("Update(%q) did not panic naming the setting", key)
+				}
+			}()
+			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+				t.Errorf("Update() sent a request for %q", key)
+			})
+			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+		})
+	}
+
 	// マージ方式は UpdateMergeMethods がまとめて送るため、一つだけを送る経路を持たない。
 	for _, key := range setting.MergeMethods() {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {

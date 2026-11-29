@@ -71,8 +71,8 @@ repositories:
       # secret_scanning: unavailable (the repository is private)
       # secret_scanning_push_protection: unavailable (the repository is private)
       # private_vulnerability_reporting: unavailable (the repository is private)
-      # reco does not accept the CodeQL default setup in the configuration file yet
-      # code_scanning_default_setup: unavailable (the repository is private)
+      # code_scanning_default_setup:
+      #   state: unavailable (the repository is private)
     # rulesets: unavailable (the repository is private)
 ```
 

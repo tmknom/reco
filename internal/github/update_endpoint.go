@@ -23,6 +23,7 @@ const (
 	DependabotAlertsEndpoint
 	DependabotSecurityUpdatesEndpoint
 	PrivateVulnerabilityReportingEndpoint
+	CodeScanningDefaultSetupEndpoint
 )
 
 // ObservedSettings は、e で reco が観測する設定を返す。
@@ -59,6 +60,9 @@ func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 		return []setting.Key{setting.DependabotSecurityUpdates}
 	case PrivateVulnerabilityReportingEndpoint:
 		return []setting.Key{setting.PrivateVulnerabilityReportingEnabled}
+	case CodeScanningDefaultSetupEndpoint:
+		// 状態を変えると GitHub が3設定を必ず変えるため、3設定は更新の前後で比べる設定に含めない (Security の設計の更新方式)
+		return []setting.Key{setting.DefaultSetupState}
 	}
 	panic(fmt.Sprintf("github: unknown update endpoint %d", e))
 }

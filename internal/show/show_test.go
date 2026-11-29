@@ -77,8 +77,7 @@ func TestWriteObservationResult(t *testing.T) {
 		noEnvironment           = "    # environments: none\n"
 		enabledSecurity         = "    security:\n      dependabot_alerts: true\n      dependabot_security_updates: true\n" +
 			"      secret_scanning: true\n      secret_scanning_push_protection: true\n      private_vulnerability_reporting: false\n" +
-			"      # reco does not accept the CodeQL default setup in the configuration file yet\n" +
-			"      # code_scanning_default_setup:\n      #   state: not-configured\n"
+			"      code_scanning_default_setup:\n        state: not-configured\n"
 	)
 	cases := []struct {
 		name     string
@@ -489,7 +488,7 @@ func TestRun(t *testing.T) {
 			"        include_claim_keys:\n          - \"repo\"",
 			"# secret_scanning: unavailable (the repository is private)",
 			"# private_vulnerability_reporting: unavailable (the repository is private)",
-			"      # code_scanning_default_setup: unavailable (the repository is private)",
+			"      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)",
 			"    # rulesets: unavailable (the repository is private)",
 		} {
 			if !strings.Contains(out.String(), observed) {

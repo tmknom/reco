@@ -416,6 +416,40 @@ func TestDocumentAccessLevelValue(t *testing.T) {
 }
 
 //trace:checks FR-001
+func TestDocumentDefaultSetupStateValue(t *testing.T) {
+	const wantReason = `must be configured or not-configured; got `
+	cases := []struct {
+		name    string
+		src     string
+		want    setting.CodeScanningDefaultSetupState
+		wantErr string
+	}{
+		{name: "configured is accepted", src: "configured\n", want: setting.CodeScanningDefaultSetupConfigured},
+		{name: "unquoted not-configured is accepted as a string", src: "not-configured\n", want: setting.CodeScanningDefaultSetupNotConfigured},
+		{name: "underscore not_configured is rejected listing the defined values", src: "not_configured\n", wantErr: wantReason + `"not_configured"`},
+		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.defaultSetupStateValue(doc.root, "v")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("defaultSetupStateValue() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("defaultSetupStateValue() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("defaultSetupStateValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-001
 func TestDocumentForkPullRequestApprovalPolicyValue(t *testing.T) {
 	const wantReason = `must be first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors; got `
 	cases := []struct {

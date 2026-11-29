@@ -42,6 +42,7 @@ type DesiredState struct {
 	Dependabot                    Dependabot
 	SecretScanning                SecretScanning
 	PrivateVulnerabilityReporting PrivateVulnerabilityReporting
+	CodeScanningDefaultSetup      CodeScanningDefaultSetup
 }
 
 // VariableDeclaration は、一つの変数の宣言。
@@ -154,6 +155,12 @@ type SecretScanning struct {
 // PrivateVulnerabilityReporting は、Private vulnerability reporting の領域の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
 type PrivateVulnerabilityReporting struct {
 	Enabled *bool
+}
+
+// CodeScanningDefaultSetup は、CodeQL Default setup の領域の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
+// 解析する言語、Query suite、Threat model は宣言を受け付けないため持たない。
+type CodeScanningDefaultSetup struct {
+	State *setting.CodeScanningDefaultSetupState
 }
 
 // ManagedSetting は、管理設定 (期待値を明示した管理の単位) と、その期待値。
@@ -304,6 +311,13 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 		return optionalBoolValue(d.SecretScanning.PushProtection)
 	case setting.PrivateVulnerabilityReportingEnabled:
 		return optionalBoolValue(d.PrivateVulnerabilityReporting.Enabled)
+	case setting.DefaultSetupState:
+		if state := d.CodeScanningDefaultSetup.State; state != nil {
+			return setting.CodeScanningDefaultSetupStateValue(*state), true
+		}
+		return setting.Value{}, false
+	case setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
+		// 宣言を受け付けない設定で、期待値を持たない。
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースに関わる管理の単位は名前との組で識別するため、この関数では引けない。
 	}

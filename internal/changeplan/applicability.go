@@ -183,7 +183,7 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		return NotApplicable(NotApplicablePublicRepository)
 	case reason == github.UnavailablePrivateRepository &&
 		(s.Unit.Key.Area() == setting.AreaSecretScanning || s.Unit.Key == setting.PrivateVulnerabilityReportingEnabled || s.Unit.Key == setting.RulesetResource ||
-			s.Unit.Key == setting.ForkPullRequestApproval):
+			s.Unit.Key == setting.ForkPullRequestApproval || s.Unit.Key == setting.DefaultSetupState):
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePrivateRepository)
 	}

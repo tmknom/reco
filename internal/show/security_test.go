@@ -22,8 +22,7 @@ func TestWriteSecurity(t *testing.T) {
 		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
 	}
 	// Default setup の示し方は writeCodeScanningDefaultSetup のテストが確かめ、ここでは private_vulnerability_reporting のあとに続くことだけを確かめる
-	const notConfiguredDefaultSetupLines = "      # reco does not accept the CodeQL default setup in the configuration file yet\n" +
-		"      # code_scanning_default_setup:\n      #   state: not-configured\n"
+	const notConfiguredDefaultSetupLines = "      code_scanning_default_setup:\n        state: not-configured\n"
 	cases := []struct {
 		name                          string
 		dependabot                    github.Dependabot

@@ -305,6 +305,54 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)\n",
 		},
 		{
+			name: "default setup state mismatch is shown as current -> desired on one line",
+			s: changeplan.SettingPlan{
+				Unit:     setting.Unit{Key: setting.DefaultSetupState},
+				Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
+				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
+				Result:   changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: "  security.code_scanning_default_setup.state: not-configured -> configured\n",
+		},
+		{
+			name: "default setup state of a private repository names the mapping to remove",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
+				Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicablePrivateRepository),
+			},
+			want: "  security.code_scanning_default_setup.state: (private repository) -> configured\n" +
+				"    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)\n",
+		},
+		{
+			name: "default setup state of an unknown value names the mapping to remove",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue),
+				Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableUnknownValue),
+			},
+			want: "  security.code_scanning_default_setup.state: (unknown value) -> configured\n" +
+				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove code_scanning_default_setup from the configuration)\n",
+		},
+		{
+			name: "not configuring the default setup shows the discarded settings with their current values or that the value is unknown",
+			s: changeplan.SettingPlan{
+				Unit:     setting.Unit{Key: setting.DefaultSetupState},
+				Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+				Result:   changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{
+					{Kind: changeplan.SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
+					{Kind: changeplan.SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
+					{Kind: changeplan.SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)},
+				},
+			},
+			want: "  security.code_scanning_default_setup.state: configured -> not-configured\n" +
+				"    Side effect: GitHub discards the current languages of the default setup ([\"go\", \"actions\"])\n" +
+				"    Side effect: GitHub discards the current query_suite of the default setup (extended)\n" +
+				"    Side effect: GitHub discards the current threat_model of the default setup (reco does not know its current value)\n",
+		},
+		{
 			name: "push protection with disabled secret scanning shows the reason to declare secret scanning",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryPushProtection}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
@@ -498,6 +546,16 @@ func TestNotApplicableReasonText_MergeMethodRemainsDisabledOfOtherSettingPanics(
 	_ = notApplicableReasonText(changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.AllowSquashMerge}, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodRemainsDisabled),
 	})
+}
+
+// 構成済みの Default setup の3設定が知らない値以外の理由で観測不能なのは、観測が作らない形のため、値を知らないと示さずに止める。
+func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("defaultSetupDiscardedText() did not panic for a setting unavailable because the default setup is not configured")
+		}
+	}()
+	_ = defaultSetupDiscardedText("query_suite", github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured))
 }
 
 // 一覧を持たない副作用の種類は、一覧を読む計画がなければ示せない。

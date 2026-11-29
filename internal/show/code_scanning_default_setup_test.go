@@ -10,7 +10,8 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteCodeScanningDefaultSetup(t *testing.T) {
-	const notice = "      # reco does not accept the CodeQL default setup in the configuration file yet\n"
+	const configuredState = "      code_scanning_default_setup:\n        state: configured\n" +
+		"        # reco does not accept these CodeQL default setup settings in the configuration file yet\n"
 	configured := func(languages []string) github.CodeScanningDefaultSetup {
 		return github.CodeScanningDefaultSetup{
 			State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
@@ -29,89 +30,79 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "configured setup is shown in comments after the notice with languages one per line",
+			name:  "configured state is a value line followed by the notice and the other settings in comments with languages one per line",
 			setup: configured([]string{"actions", "go"}),
-			want: notice +
-				"      # code_scanning_default_setup:\n" +
-				"      #   state: configured\n" +
-				"      #   languages:\n" +
-				"      #     - \"actions\"\n" +
-				"      #     - \"go\"\n" +
-				"      #   query_suite: extended\n" +
-				"      #   threat_model: remote_and_local\n",
+			want: configuredState +
+				"        # languages:\n" +
+				"        #   - \"actions\"\n" +
+				"        #   - \"go\"\n" +
+				"        # query_suite: extended\n" +
+				"        # threat_model: remote_and_local\n",
 		},
 		{
 			name:  "empty languages are shown as an empty list",
 			setup: configured([]string{}),
-			want: notice +
-				"      # code_scanning_default_setup:\n" +
-				"      #   state: configured\n" +
-				"      #   languages: []\n" +
-				"      #   query_suite: extended\n" +
-				"      #   threat_model: remote_and_local\n",
+			want: configuredState +
+				"        # languages: []\n" +
+				"        # query_suite: extended\n" +
+				"        # threat_model: remote_and_local\n",
 		},
 		{
 			name:  "language with a newline and a hash is escaped on one line",
 			setup: configured([]string{"a\n# b"}),
-			want: notice +
-				"      # code_scanning_default_setup:\n" +
-				"      #   state: configured\n" +
-				"      #   languages:\n" +
-				"      #     - \"a\\n# b\"\n" +
-				"      #   query_suite: extended\n" +
-				"      #   threat_model: remote_and_local\n",
+			want: configuredState +
+				"        # languages:\n" +
+				"        #   - \"a\\n# b\"\n" +
+				"        # query_suite: extended\n" +
+				"        # threat_model: remote_and_local\n",
 		},
 		{
-			name: "not configured setup shows only the state",
+			name: "not configured state is a value line without the notice",
 			setup: github.CodeScanningDefaultSetup{
 				State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
 				Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
 				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
 				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
 			},
-			want: notice + "      # code_scanning_default_setup:\n      #   state: not-configured\n",
+			want: "      code_scanning_default_setup:\n        state: not-configured\n",
 		},
 		{
 			name:  "unknown query suite is shown as unavailable on its line",
 			setup: unknownQuerySuite,
-			want: notice +
-				"      # code_scanning_default_setup:\n" +
-				"      #   state: configured\n" +
-				"      #   languages:\n" +
-				"      #     - \"go\"\n" +
-				"      #   query_suite: unavailable (GitHub returned a value that reco does not know)\n" +
-				"      #   threat_model: remote_and_local\n",
+			want: configuredState +
+				"        # languages:\n" +
+				"        #   - \"go\"\n" +
+				"        # query_suite: unavailable (GitHub returned a value that reco does not know)\n" +
+				"        # threat_model: remote_and_local\n",
 		},
 		{
 			name:  "unknown threat model is shown as unavailable on its line",
 			setup: unknownThreatModel,
-			want: notice +
-				"      # code_scanning_default_setup:\n" +
-				"      #   state: configured\n" +
-				"      #   languages:\n" +
-				"      #     - \"go\"\n" +
-				"      #   query_suite: extended\n" +
-				"      #   threat_model: unavailable (GitHub returned a value that reco does not know)\n",
+			want: configuredState +
+				"        # languages:\n" +
+				"        #   - \"go\"\n" +
+				"        # query_suite: extended\n" +
+				"        # threat_model: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 		{
-			name: "private repository is shown as unavailable on the key line",
+			name: "private repository comments out the whole mapping with the reason at the state",
 			setup: github.CodeScanningDefaultSetup{
 				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
 				Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
 				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
 				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
 			},
-			want: notice + "      # code_scanning_default_setup: unavailable (the repository is private)\n",
+			want: "      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)\n",
 		},
 		{
-			name: "unknown state shows only the state as unavailable",
+			name: "unknown state comments out the whole mapping without the other settings",
 			setup: github.CodeScanningDefaultSetup{
 				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue),
 				Languages:   github.Unavailable[[]string](github.UnavailableUnknownValue),
 				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue),
 				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableUnknownValue),
 			},
-			want: notice + "      # code_scanning_default_setup:\n      #   state: unavailable (GitHub returned a value that reco does not know)\n",
+			want: "      # code_scanning_default_setup:\n      #   state: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 	}
 	for _, tc := range cases {

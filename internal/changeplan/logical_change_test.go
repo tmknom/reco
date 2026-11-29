@@ -1736,6 +1736,44 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	})
 }
 
+// TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup は、Default setup を未構成にする変更予定が、状態だけを送る一つの更新操作になり、
+// 副作用として示した3設定を、計画時の観測結果のままであることを確かめる変更前提の基準に含めることを確かめる。
+//
+//trace:checks FR-011 INV-004
+func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
+	languages := github.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))
+	querySuite := github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))
+	threatModel := github.Unavailable[setting.Value](github.UnavailableUnknownValue)
+	s := SettingPlan{
+		Unit:     setting.Unit{Key: setting.DefaultSetupState},
+		Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+		Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+		Result:   Mismatch, Applicability: Applicable(),
+		SideEffects: []SideEffect{
+			{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: languages},
+			{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: querySuite},
+			{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: threatModel},
+		},
+	}
+	want := []LogicalChange{{
+		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
+		Operations: []UpdateOperation{{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: []PreconditionBasis{
+			{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)},
+			{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, AnticipatedValue: AnticipateUnchanged(languages)},
+			{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, AnticipatedValue: AnticipateUnchanged(querySuite)},
+			{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, AnticipatedValue: AnticipateUnchanged(threatModel)},
+		}}},
+		SideEffectSettings: []setting.Unit{{Key: setting.DefaultSetupLanguages}, {Key: setting.DefaultSetupQuerySuite}, {Key: setting.DefaultSetupThreatModel}},
+	}}
+	got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{s}}.LogicalChanges()
+	if err != nil {
+		t.Fatalf("LogicalChanges() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+	}
+}
+
 // TestPlan_LogicalChanges は、変更計画の全体から論理的な設定変更を、承認の前に導き切る規則を確かめる。
 //
 //trace:checks INV-002 FR-009

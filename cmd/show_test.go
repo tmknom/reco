@@ -145,7 +145,7 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
 				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
 				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{Enabled: true}.JSON()),
-				// 宣言を受け付けない CodeQL Default setup の案内とコメントの行も、設定宣言として読むことを妨げない
+				// CodeQL Default setup の状態の行は、設定宣言として読める
 				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"go"}}.JSON()),
 				// Ruleset が一つもないときのコメントの行も、設定宣言として読むことを妨げない
 				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),

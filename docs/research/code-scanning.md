@@ -34,6 +34,8 @@ OpenAPI 記述は、`200` の本文を空のオブジェクト、`202` の本文
 
 Default setup の構成のドキュメントは、リポジトリが Default setup の対象になる条件として、GitHub Actions が有効であることと、公開リポジトリであるか GitHub Code Security が有効であることを挙げています。
 
+同じドキュメントは、リポジトリの設定画面で Default setup を構成する手順を、リポジトリの「Settings」を開き、サイドバーの「Security and quality」の「Advanced Security」を選び、「Code Security」の見出しの下の「CodeQL analysis」の行で「Set up」、「Default」の順に選んで「Enable CodeQL」を押す、と記載しています。
+
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です。
 >

@@ -49,6 +49,12 @@ const (
 	// RepositoryPushProtection は、リポジトリに設定する push protection で、利用者が自分のアカウントに設定する push protection ではない。
 	RepositoryPushProtection             Key = "security.secret_scanning_push_protection"
 	PrivateVulnerabilityReportingEnabled Key = "security.private_vulnerability_reporting"
+	DefaultSetupState                    Key = "security.code_scanning_default_setup.state"
+	// DefaultSetupLanguages、DefaultSetupQuerySuite、DefaultSetupThreatModel は、宣言を受け付けない設定の識別で、管理の単位 (RepositorySettingUnits) に含めない。
+	// Default setup の状態の変更に伴う副作用が及ぶ設定として指すために持つ。値は、宣言を受け付けたときのキーのパスである。
+	DefaultSetupLanguages   Key = "security.code_scanning_default_setup.languages"
+	DefaultSetupQuerySuite  Key = "security.code_scanning_default_setup.query_suite"
+	DefaultSetupThreatModel Key = "security.code_scanning_default_setup.threat_model"
 	// EnvironmentResource は、Environment そのもの (期待値は存在すること) の形。
 	EnvironmentResource Key = "environments"
 	// EnvironmentDeploymentBranchPolicy は、Environment の中のデプロイ元制限の形。
@@ -69,7 +75,7 @@ const (
 // 設定グループは一つの Key で表す。リポジトリリソースに関わる管理の単位は、宣言の名前ごとに決まるため含めない。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func RepositorySettingUnits() []Key {
-	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled}
+	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState}
 }
 
 // MergeMethods は、GitHub がすべてを無効にすることを受け付けないマージ方式の管理の単位を、YAML 設定仕様の表の並びで返す。
@@ -91,7 +97,7 @@ func (k Key) CorrespondingMergeMethod() (Key, bool) {
 	}
 }
 
-// DeclaredKeyName は、k の管理の単位を宣言する、設定ファイルの最も内側のキーを返す。
+// DeclaredKeyName は、k の設定を宣言する (宣言を受け付けない設定では、受け付けたときに宣言する)、設定ファイルの最も内側のキーを返す。
 // Key の値は YAML 設定仕様のキーのパスを表すため、パスの最後の要素がそのキーになる。リポジトリリソースの形では、その種類を並べるキー (rulesets など) を返す。
 func (k Key) DeclaredKeyName() string {
 	path := string(k)
@@ -136,6 +142,8 @@ func (k Key) Area() Area {
 		return AreaSecretScanning
 	case PrivateVulnerabilityReportingEnabled:
 		return AreaPrivateVulnerabilityReporting
+	case DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel:
+		return AreaCodeScanningDefaultSetup
 	case RulesetResource:
 		return AreaRulesets
 	}

@@ -16,15 +16,15 @@
 | Private vulnerability reporting | Private Vulnerability Reporting | Private vulnerability reporting の有効状態だけからなる設定の領域。Dependabot や Secret scanning の領域に含めないのは、この設定を宣言していないリポジトリの変更計画の確認で、この領域の読み取り要求を送らないためである |
 | Private vulnerability reporting の有効状態 | Private Vulnerability Reporting Enabled | 見つけた脆弱性を、公開せずにメンテナーへ報告できる Private vulnerability reporting を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかで、前提の設定を持たない |
 | CodeQL Default setup | Code Scanning Default Setup | GitHub が構成を決める CodeQL の Code scanning（Default setup）の、状態、解析する言語、Query suite、Threat model からなる設定の領域。一つの読み取り要求で4設定を読む。Private vulnerability reporting と同じく、ほかの領域に含めないのは、この設定を宣言していないリポジトリの変更計画の確認で、この領域の読み取り要求を送らないためである |
-| Default setup の状態 | Default Setup State | Default setup を構成済み（`configured`）か未構成（`not-configured`）かを表す設定。解析する言語、Query suite、Threat model の上位の設定である |
-| 解析する言語 | Default Setup Languages | 構成済みの Default setup が解析する言語の一覧。要素は GitHub が返す言語の名前の文字列である |
+| Default setup の状態 | Default Setup State | Default setup を構成済み（`configured`）か未構成（`not-configured`）かを表す設定。解析する言語、Query suite、Threat model の上位の設定である。前提の設定を持たない |
+| 解析する言語 | Default Setup Languages | 構成済みの Default setup が解析する言語の一覧。要素は GitHub が返す言語の名前の文字列である。順序と重複は値の違いにしない |
 | Query suite | Query Suite | 構成済みの Default setup が使う CodeQL のクエリのまとまり |
 | Threat model | Threat Model | 構成済みの Default setup が解析の対象にする入力の元 |
 | Dependency graph | Dependency Graph | リポジトリの依存関係を GitHub が解析する機能の有効状態。Dependabot alerts を変える更新に伴って GitHub が変える。GitHub の REST API に、その値を返す操作も、それだけを変える操作もないため（[GitHub リポジトリ API 仕様](../../research/repositories.md) 6章）、reco は観測も表示も管理もしない |
 
 依存する設定と前提の設定（[ドメインモデル](../domain.md) の GitHub が提供する対象と設定）の組は、Dependabot security updates と Dependabot alerts、リポジトリの push protection と Secret scanning の有効状態の二つです。
 
-CodeQL Default setup の4設定は、reco が観測して `show` が示すだけで、宣言を受け付けません。
+CodeQL Default setup の4設定のうち、管理の単位は Default setup の状態だけです。解析する言語、Query suite、Threat model の3設定は、reco が観測して `show` が示し、状態の変更に伴う副作用として示しますが、宣言を受け付けません。
 
 Dependabot security updates の一時停止中の値は、有効と同じ値と判定し、表現は一時停止中かどうかを保ちます（[ドメインモデル](../domain.md) の管理の単位と管理設定）。
 
@@ -71,7 +71,7 @@ CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/de
 
 `runner_type`、`runner_label`、`schedule`、`updated_at` は読みません。
 
-`show` は、宣言を受け付けない4設定を、`security` の最後に、設定宣言に書けないことを示す行に続けて、キーと値の全体を YAML のコメントで示します。非公開のリポジトリでは `code_scanning_default_setup` のキーの値の位置に理由を1行で示します。4設定が同じ一つの取得条件で観測不能になるためです。未構成のときと、`state` が知らない値のときは、3項目の行を示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。言語は1行に一つずつ示し、空の一覧は `[]` と示します。
+`show` は、4設定を `security` の最後に示します。状態は `code_scanning_default_setup` の下の `state` の値の行で示します。構成済みのときは、続けて、設定宣言に書けないことを示す行と、3設定のキーと値の全体を YAML のコメントで示します。未構成のときと、`state` が知らない値のときは、3設定の行も案内の行も示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。状態を観測できないとき（非公開のリポジトリと、`state` が知らない値のとき）は、`state` が `code_scanning_default_setup` の唯一のキーのため、`code_scanning_default_setup` ごとコメントにし、`state` の値の位置に理由を示します（同 5.2節のコメントにする範囲）。言語は1行に一つずつ示し、空の一覧は `[]` と示します。
 
 ### 取得条件による観測不能
 
@@ -156,17 +156,36 @@ push protection を有効にする変更の変更前提には、Secret scanning 
 
 非公開リポジトリのために比較不能になった Private vulnerability reporting の有効状態は、Secret scanning と同じく常に適用不能です。GitHub は非公開リポジトリへの更新に `404` を返し、更新のあとに期待状態を確かめる手段もないためです（GitHub リポジトリ API 仕様 8章）。公開リポジトリでは、どちらの向きも、ほかの宣言と観測によらず適用可能で、変更に伴う副作用はありません。
 
+### CodeQL Default setup
+
+非公開リポジトリのために比較不能になった Default setup の状態は、常に適用不能で、理由はリポジトリが非公開であることです。公開範囲は管理設定ではないため、ほかの宣言では解消しません。GitHub Code Security を有効にした非公開リポジトリは Default setup を使えますが、reco は公開範囲を取得条件にしているため（観測）、そのリポジトリでも適用不能にします。誤って適用不能にする側に倒れ、構成を変えないためです。公開リポジトリでは、どちらの向きも、ほかの宣言と観測によらず適用可能です。
+
+構成する変更予定は、Advanced setup の解析があるリポジトリでも適用可能とし、Advanced setup について何も添えません。GitHub は、Advanced setup の解析があるリポジトリへの構成を受け付け、構成のあとは Advanced setup からの CodeQL の解析を処理しません（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 2章）。ただし Default setup の取得は Advanced setup の有無を示さず、CodeQL のワークフローファイルがあるリポジトリで GitHub がどう扱うかも確かめていません。確かめていない対応に頼って Advanced setup の有無を示すと、誤った事実を承認の材料にするため、その観測も適用不能の条件も持ちません。
+
+Default setup の状態の変更予定に添える副作用と、変更前提に含める設定は、次のとおりです。
+
+| 状態の変更予定 | 変更に伴う副作用 | 変更前提に含める3設定 |
+|---|---|---|
+| 構成する（未構成から構成済み） | なし | 含めない |
+| 未構成にする（構成済みから未構成） | 解析する言語、Query suite、Threat model が、計画時の観測値から失われる。知らない値の設定は、値を示さず失われることを示す | 計画時の観測結果 |
+
+未構成にする変更で3設定を副作用として示すのは、GitHub が3設定の保存値を捨て、構成し直しても以前の値を引き継がず、解析する言語をすべての言語に、Query suite を `default` に、Threat model を `remote` にするためです（GitHub Code scanning API 仕様 4章）。3設定は宣言を受け付けない未管理設定で、利用者が `extended` の Query suite を選んでいたことを示さないまま捨てると、構成し直したときに気づかないまま解析が狭くなります。構成する変更に副作用を添えないのは、未構成のときの3設定が保存された値ではなく（観測）、失われる値がないためです。構成するときに GitHub が既定値を選ぶこと（同 4章）は、宣言した変更の結果です。
+
+未構成にしても、それまでの解析結果とアラートは残り、Default setup の更新はほかの管理設定を変えません（GitHub Code scanning API 仕様 4.2）。reco は Advanced setup や外部のツールによる解析を観測しないため、未構成にする変更予定で、それらの解析が止まるとも続くとも示しません。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `alignment` | `FR-005` | Functional Requirement |
 | `alignment` | `FR-006` | Functional Requirement |
 | `alignment` | `INV-001` | Invariant |
+| `alignment` | `INV-002` | Invariant |
 | `alignment` | `INV-004` | Invariant |
 | `grounding` | [GitHub リポジトリ API 仕様](../../research/repositories.md) | Repository File |
+| `grounding` | [GitHub Code scanning API 仕様](../../research/code-scanning.md) | Repository File |
 
 ## 論理的な設定変更と更新操作
 
-Security の5設定の変更予定は、それぞれ一つの更新操作からなる一つの論理的な設定変更です。依存する設定と前提の設定をまとめないのは、片方の期待状態だけが一致しなかったときに、どちらの変更が完了したかを分けて報告できるようにするためです。
+Security の6設定の変更予定は、それぞれ一つの更新操作からなる一つの論理的な設定変更です。依存する設定と前提の設定をまとめないのは、片方の期待状態だけが一致しなかったときに、どちらの変更が完了したかを分けて報告できるようにするためです。
 
 実行順は YAML 設定仕様の表の並び（前提の設定、依存する設定）を基本とし、前提の設定を無効にする変更予定があるときだけ、同じ対象リポジトリの依存する設定の変更予定をその直前に実行します。前提の設定を先に無効にすると、GitHub が依存する設定を先に無効にし、その変更予定の変更前提が成り立たなくなるためです。変更計画の表示は表の並びのままです。前提の設定を無効にし、依存する設定を有効にする宣言は入力検証で拒否するため、二つの向きが逆の変更予定は並びません。
 
@@ -192,6 +211,10 @@ Dependabot alerts（`/repos/{owner}/{repo}/vulnerability-alerts`）、Dependabot
 
 - Dependabot alerts の `PUT` と、Dependabot security updates の `PUT` と `DELETE` は、もう一方の設定を変えなかった（同 6・7章）。Dependabot alerts の `DELETE` の影響は、変更に伴う副作用として扱う
 - Private vulnerability reporting の `PUT` と `DELETE` は、公開リポジトリで、reco が観測するほかの設定を変えなかった（同 8章）
+
+Default setup の状態の更新要求は、送る経路を持ちません。そのため `apply` は、状態の変更予定を含む変更計画を承認の前に止めます（[CLI 仕様](../../spec/cli.md) 4章）。`plan` で状態の差分を確かめられるようにしつつ、更新後の確認を定めていない更新を送らないためです。
+
+Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scanning/default-setup`）で、更新の前後に比べる設定は状態だけです。解析する言語、Query suite、Threat model は比べません。状態を変えると GitHub が3設定を必ず変え（未構成から構成すると既定値になり、構成済みから未構成にすると保存値を捨てる。GitHub Code scanning API 仕様 4章・4.1）、比べると状態の変更のたびに変更対象外の設定の予期しない変化を報告するためです。未構成にする向きでは、3設定は変更に伴う副作用として承認の前に示します。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -220,6 +243,9 @@ Dependabot alerts（`/repos/{owner}/{repo}/vulnerability-alerts`）、Dependabot
 | 非公開リポジトリで Private vulnerability reporting の領域を読み取った | 観測不能。理由はリポジトリが非公開であること。読み取り要求は送らない | 取得を送り、「対象が見つからない」を無効と読む |
 | 公開リポジトリで CodeQL Default setup の領域を読み取り、`state` が `not-configured` で、応答が言語と `query_suite` を含んでいた | 状態は未構成の観測値。3項目は未構成を理由とする観測不能で、応答の値を観測値にしない | 応答にあるので観測値とする |
 | 公開と観測したあと、CodeQL Default setup の取得が `403` を返した | 観測操作の失敗 | Code scanning が有効でないと読み、観測不能とする |
+| 非公開リポジトリで `code_scanning_default_setup.state` を宣言した | 比較不能で適用不能。理由はリポジトリが非公開であること。読み取り要求は送らない | 取得を送り、`403` を未構成と読んで照合する |
+| 構成済みで Query suite が `extended` のリポジトリで、`state: not-configured` と宣言した | Mismatch で適用可能。解析する言語、Query suite、Threat model が失われることを、計画時の値とともに変更に伴う副作用として示す | 3設定は宣言を受け付けないので、変更予定に何も添えない |
+| 未構成のリポジトリで `state: configured` と宣言した | Mismatch で適用可能。副作用はない。応答にある言語や `default` は失われる値ではない | 応答の3設定が既定値に置き換わるので副作用として示す |
 
 ## References
 

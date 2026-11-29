@@ -13,24 +13,28 @@ import (
 // 種別ごとに使わないフィールドをゼロ値に保つため、フィールドを公開せず、コンストラクタでだけ作る。
 // 二つの値が同じかどうかは Equal で判定する。許可パターンのスライスを持つため、== はコンパイルエラーになる。
 type Value struct {
-	kind            valueKind
-	boolean         bool
-	level           PermissionLevel
-	policy          AllowedActionsPolicy
-	criteria        SelectedActionsCriteria
-	accessLevel     AccessLevel
-	approvalPolicy  ForkPullRequestApprovalPolicy
-	conditions      PrivateForkPullRequestWorkflowConditions
-	days            int
-	minutes         int
-	customization   OIDCSubjectCustomization
-	squashDefault   SquashMergeCommitDefault
-	mergeDefault    MergeCommitDefault
-	branchPolicy    DeploymentBranchPolicy
-	reviewerSet     ReviewerSet
-	securityUpdates DependabotSecurityUpdatesState
-	variable        string
-	ruleset         Ruleset
+	kind              valueKind
+	boolean           bool
+	level             PermissionLevel
+	policy            AllowedActionsPolicy
+	criteria          SelectedActionsCriteria
+	accessLevel       AccessLevel
+	approvalPolicy    ForkPullRequestApprovalPolicy
+	conditions        PrivateForkPullRequestWorkflowConditions
+	days              int
+	minutes           int
+	customization     OIDCSubjectCustomization
+	squashDefault     SquashMergeCommitDefault
+	mergeDefault      MergeCommitDefault
+	branchPolicy      DeploymentBranchPolicy
+	reviewerSet       ReviewerSet
+	securityUpdates   DependabotSecurityUpdatesState
+	defaultSetupState CodeScanningDefaultSetupState
+	languages         []string
+	querySuite        CodeScanningQuerySuite
+	threatModel       CodeScanningThreatModel
+	variable          string
+	ruleset           Ruleset
 }
 
 type valueKind int
@@ -52,6 +56,10 @@ const (
 	kindDeploymentBranchPolicy
 	kindReviewerSet
 	kindDependabotSecurityUpdates
+	kindCodeScanningDefaultSetupState
+	kindCodeScanningLanguages
+	kindCodeScanningQuerySuite
+	kindCodeScanningThreatModel
 	kindVariable
 	kindRuleset
 	kindPresent
@@ -142,6 +150,27 @@ func DependabotSecurityUpdatesValue(state DependabotSecurityUpdatesState) Value 
 	return Value{kind: kindDependabotSecurityUpdates, securityUpdates: state}
 }
 
+// CodeScanningDefaultSetupStateValue は、CodeQL Default setup の状態の値を作る。
+func CodeScanningDefaultSetupStateValue(state CodeScanningDefaultSetupState) Value {
+	return Value{kind: kindCodeScanningDefaultSetupState, defaultSetupState: state}
+}
+
+// CodeScanningLanguagesValue は、構成済みの CodeQL Default setup が解析する言語の値を作る。
+// 呼び出し側があとで書き換えても値が変わらないように、言語の並びを複製して持つ。並びは整列しない。
+func CodeScanningLanguagesValue(languages []string) Value {
+	return Value{kind: kindCodeScanningLanguages, languages: slices.Clone(languages)}
+}
+
+// CodeScanningQuerySuiteValue は、構成済みの CodeQL Default setup の Query suite の値を作る。
+func CodeScanningQuerySuiteValue(suite CodeScanningQuerySuite) Value {
+	return Value{kind: kindCodeScanningQuerySuite, querySuite: suite}
+}
+
+// CodeScanningThreatModelValue は、構成済みの CodeQL Default setup の Threat model の値を作る。
+func CodeScanningThreatModelValue(model CodeScanningThreatModel) Value {
+	return Value{kind: kindCodeScanningThreatModel, threatModel: model}
+}
+
 // VariableValue は、Variable が存在し、値が value であることを表す値を作る。
 func VariableValue(value string) Value {
 	return Value{kind: kindVariable, variable: value}
@@ -189,6 +218,10 @@ func (v Value) Equal(other Value) bool {
 		v.branchPolicy.equal(other.branchPolicy) &&
 		v.reviewerSet.equal(other.reviewerSet) &&
 		v.securityUpdates.Enabled() == other.securityUpdates.Enabled() &&
+		v.defaultSetupState == other.defaultSetupState &&
+		slices.Equal(languageSet(v.languages), languageSet(other.languages)) &&
+		v.querySuite == other.querySuite &&
+		v.threatModel == other.threatModel &&
 		v.variable == other.variable &&
 		v.ruleset.equal(other.ruleset)
 }
@@ -242,6 +275,14 @@ func (v Value) String() string {
 			return "true (paused by GitHub)"
 		}
 		return strconv.FormatBool(v.securityUpdates.Enabled())
+	case kindCodeScanningDefaultSetupState:
+		return string(v.defaultSetupState)
+	case kindCodeScanningLanguages:
+		return languagesString(v.languages)
+	case kindCodeScanningQuerySuite:
+		return string(v.querySuite)
+	case kindCodeScanningThreatModel:
+		return string(v.threatModel)
 	case kindVariable:
 		// 値の改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。引用符で、存在の present と absent と見分けられる
 		return strconv.Quote(v.variable)

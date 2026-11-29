@@ -81,7 +81,7 @@ func (d document) repositoryDeclaration(n *yaml.Node, path string) (RepositoryDe
 		}
 	}
 	if hasSecurity {
-		if desired.Dependabot, desired.SecretScanning, desired.PrivateVulnerabilityReporting, err = d.security(securityNode, path+".security"); err != nil {
+		if err = d.security(securityNode, path+".security", &desired); err != nil {
 			return RepositoryDeclaration{}, err
 		}
 	}
@@ -876,24 +876,21 @@ func disablesEveryMergeMethod(general General) bool {
 	return true
 }
 
-// security は security の設定を読む。組み合わせの規則は 2 つの値で決まるため、すべての値の誤りを先に示す。
-func (d document) security(n *yaml.Node, path string) (Dependabot, SecretScanning, PrivateVulnerabilityReporting, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"dependabot_alerts", "dependabot_security_updates", "secret_scanning", "secret_scanning_push_protection", "private_vulnerability_reporting"})
+// security は security の設定を読んで desired に入れる。組み合わせの規則は 2 つの値で決まるため、すべての値の誤りを先に示す。
+func (d document) security(n *yaml.Node, path string, desired *DesiredState) error {
+	entries, err := d.mappingEntries(n, path, nil, []string{"dependabot_alerts", "dependabot_security_updates", "secret_scanning", "secret_scanning_push_protection", "private_vulnerability_reporting", "code_scanning_default_setup"})
 	if err != nil {
-		return Dependabot{}, SecretScanning{}, PrivateVulnerabilityReporting{}, err
+		return err
 	}
-	var dependabot Dependabot
-	var secretScanning SecretScanning
-	var privateVulnerabilityReporting PrivateVulnerabilityReporting
 	for _, field := range []struct {
 		key string
 		dst **bool
 	}{
-		{"dependabot_alerts", &dependabot.Alerts},
-		{"dependabot_security_updates", &dependabot.SecurityUpdates},
-		{"secret_scanning", &secretScanning.Enabled},
-		{"secret_scanning_push_protection", &secretScanning.PushProtection},
-		{"private_vulnerability_reporting", &privateVulnerabilityReporting.Enabled},
+		{"dependabot_alerts", &desired.Dependabot.Alerts},
+		{"dependabot_security_updates", &desired.Dependabot.SecurityUpdates},
+		{"secret_scanning", &desired.SecretScanning.Enabled},
+		{"secret_scanning_push_protection", &desired.SecretScanning.PushProtection},
+		{"private_vulnerability_reporting", &desired.PrivateVulnerabilityReporting.Enabled},
 	} {
 		value, ok := entries[field.key]
 		if !ok {
@@ -901,17 +898,35 @@ func (d document) security(n *yaml.Node, path string) (Dependabot, SecretScannin
 		}
 		v, err := d.boolValue(value, path+"."+field.key)
 		if err != nil {
-			return Dependabot{}, SecretScanning{}, PrivateVulnerabilityReporting{}, err
+			return err
 		}
 		*field.dst = &v
 	}
-	desired := DesiredState{Dependabot: dependabot, SecretScanning: secretScanning}
-	for _, d := range setting.Dependencies() {
-		if disablesPrerequisiteOfEnabled(desired, d) {
-			return Dependabot{}, SecretScanning{}, PrivateVulnerabilityReporting{}, invalid(n, path, "%s false cannot be declared with %s true", d.Prerequisite.DeclaredKeyName(), d.Dependent.DeclaredKeyName())
+	if value, ok := entries["code_scanning_default_setup"]; ok {
+		if desired.CodeScanningDefaultSetup, err = d.codeScanningDefaultSetup(value, path+".code_scanning_default_setup"); err != nil {
+			return err
 		}
 	}
-	return dependabot, secretScanning, privateVulnerabilityReporting, nil
+	for _, dependency := range setting.Dependencies() {
+		if disablesPrerequisiteOfEnabled(*desired, dependency) {
+			return invalid(n, path, "%s false cannot be declared with %s true", dependency.Prerequisite.DeclaredKeyName(), dependency.Dependent.DeclaredKeyName())
+		}
+	}
+	return nil
+}
+
+// codeScanningDefaultSetup は、CodeQL Default setup を読む。キーは state だけのため必須として渡す。空のマッピングは mappingEntries が拒否する。
+// 解析する言語、Query suite、Threat model は宣言を受け付けないため、未知のキーとして拒否される。
+func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScanningDefaultSetup, error) {
+	entries, err := d.mappingEntries(n, path, []string{"state"}, nil)
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
+	}
+	state, err := d.defaultSetupStateValue(entries["state"], path+".state")
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
+	}
+	return CodeScanningDefaultSetup{State: &state}, nil
 }
 
 // disablesPrerequisiteOfEnabled は、設定の依存関係 d の前提の設定を false、依存する設定を有効と宣言しているかを返す。

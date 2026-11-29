@@ -222,6 +222,8 @@ func TestDesiredState_value(t *testing.T) {
 		{name: "omitted push protection is outside the management scope", desired: DesiredState{SecretScanning: SecretScanning{Enabled: new(true)}}, key: setting.RepositoryPushProtection, wantOK: false},
 		{name: "declared private_vulnerability_reporting returns its desired value", desired: DesiredState{PrivateVulnerabilityReporting: PrivateVulnerabilityReporting{Enabled: new(false)}}, key: setting.PrivateVulnerabilityReportingEnabled, want: setting.BoolValue(false), wantOK: true},
 		{name: "omitted private_vulnerability_reporting is outside the management scope", desired: DesiredState{SecretScanning: SecretScanning{Enabled: new(true)}}, key: setting.PrivateVulnerabilityReportingEnabled, wantOK: false},
+		{name: "declared default setup state returns its desired value", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)}}, key: setting.DefaultSetupState, want: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), wantOK: true},
+		{name: "omitted default setup state is outside the management scope", desired: DesiredState{PrivateVulnerabilityReporting: PrivateVulnerabilityReporting{Enabled: new(true)}}, key: setting.DefaultSetupState, wantOK: false},
 		{name: "omitted can_approve_pull_request_reviews is outside the management scope", desired: DesiredState{WorkflowPermissions: WorkflowPermissions{DefaultWorkflowPermissions: new(setting.PermissionRead)}}, key: setting.CanApprovePullRequestReviews, wantOK: false},
 	}
 	for _, tc := range cases {
@@ -273,6 +275,20 @@ func TestDesiredState_valueOfUnknownSettingPanics(t *testing.T) {
 		}
 	}()
 	_, _ = DesiredState{}.value("general.unknown")
+}
+
+// 解析する言語、Query suite、Threat model は宣言を受け付けない設定のため、期待値を持たない。
+func TestDesiredState_valueOfUndeclarableDefaultSetupSettingPanics(t *testing.T) {
+	for _, key := range []setting.Key{setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
+		t.Run(string(key), func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("value(%q) did not panic", key)
+				}
+			}()
+			_, _ = DesiredState{}.value(key)
+		})
+	}
 }
 
 // fillDesiredValues は、v の中の期待値 (ポインタのフィールド) をすべてゼロ値への参照で埋め、その数を返す。
