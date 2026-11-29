@@ -3262,6 +3262,143 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/topics": {
+      "get": {
+        "summary": "Get all repository topics",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-all-topics",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#get-all-repository-topics"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/topic"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/topic"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
+        }
+      },
+      "put": {
+        "summary": "Replace all repository topics",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/replace-all-topics",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#replace-all-repository-topics"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "description": "An array of topics to add to the repository. Pass one or more topics to _replace_ the set of existing topics. Send an empty array (`[]`) to clear all topics from the repository. **Note:** Topic `names` will be saved as lowercase.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "names"
+                ]
+              },
+              "examples": {
+                "default": {
+                  "value": {
+                    "names": [
+                      "octocat",
+                      "atom",
+                      "electron",
+                      "api"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/topic"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/topic"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed_simple"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/vulnerability-alerts": {
       "get": {
         "summary": "Check if vulnerability alerts are enabled for a repository",
@@ -4807,6 +4944,16 @@
           "patterns_allowed": [
             "monalisa/octocat@*",
             "docker/*"
+          ]
+        }
+      },
+      "topic": {
+        "value": {
+          "names": [
+            "octocat",
+            "atom",
+            "electron",
+            "api"
           ]
         }
       }
@@ -9726,6 +9873,22 @@
           "slug",
           "parent",
           "type"
+        ]
+      },
+      "topic": {
+        "title": "Topic",
+        "description": "A topic aggregates entities that are related to a subject.",
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "names"
         ]
       },
       "validation-error": {
