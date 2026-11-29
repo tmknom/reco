@@ -366,7 +366,7 @@ func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
 	return units
 }
 
-// relatedUnit は、変更予定 s が影響する設定の形 key を、管理の単位にして返す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
+// relatedUnit は、変更予定 s が影響する設定の形 key を、設定の識別 (setting.Unit) にして返す。宣言を受け付けない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
 func relatedUnit(s SettingPlan, key setting.Key) setting.Unit {
 	if key.HasEnvironmentName() {
 		return setting.Unit{Key: key, Environment: s.Unit.Environment}

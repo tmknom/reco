@@ -150,7 +150,8 @@ GitHub が要素ごとに作成と削除のエンドポイントを持つかは�
 | `general` | 設定画面の「General」ページ。設定はリポジトリのエンドポイント（`/repos/{owner}/{repo}`）の本文にあり、パスに使える語がない |
 | `actions.oidc_subject` | パス `/actions/oidc/customization/sub` の最後の部分 `sub` だけでは設定を特定できないため、`oidc` を足し、`sub` を略さずに書いた（4章） |
 | `actions.workflow_permissions` | パス `/actions/permissions/workflow` の最後の部分 `workflow` は、親の部分 `permissions` を外すとワークフロー全般の設定に読めるため、外れた `permissions` を後ろに足した。設定画面の欄の名前「Workflow permissions」と同じ語で、REST API の操作の題名「Set default workflow permissions for a repository」にも現れる |
-| `security` | reco が名付けた。リポジトリのエンドポイントの `security_and_analysis`、`vulnerability-alerts`、`automated-security-fixes`、`private-vulnerability-reporting` にまたがるセキュリティ機能の設定をまとめる |
+| `security` | reco が名付けた。リポジトリのエンドポイントの `security_and_analysis`、`vulnerability-alerts`、`automated-security-fixes`、`private-vulnerability-reporting`、`code-scanning/default-setup` にまたがるセキュリティ機能の設定をまとめる |
+| `security.code_scanning_default_setup` | パス `/code-scanning/default-setup` の最後の部分 `default-setup` は、親の部分 `code-scanning` を外すと、どの機能の既定の構成かを特定できないため、`security` の下の規則（3章）で系統の語 `code_scanning` を接頭辞として足した。公式ドキュメントの題名「Configuring default setup for code scanning」と、設定画面の「CodeQL analysis」の行で選ぶ「Default」に現れる語である |
 
 ## 8. キーか値を足すか変えるときの確認
 

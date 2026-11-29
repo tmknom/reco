@@ -124,6 +124,20 @@ func TestJudgeApplicability(t *testing.T) {
 			want: NotApplicable(NotApplicablePrivateRepository),
 		},
 		{
+			name: "default setup state not comparable because the repository is private is not applicable",
+			in:   notComparable(setting.DefaultSetupState, github.UnavailablePrivateRepository),
+			want: NotApplicable(NotApplicablePrivateRepository),
+		},
+		{
+			name: "default setup state mismatch to not configure is applicable",
+			in: SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupState}, Result: Mismatch,
+				Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+			},
+			want: Applicable(),
+		},
+		{
 			name:     "approval_policy not comparable because the repository is private is not applicable even if the plan enables actions",
 			in:       notComparable(setting.ForkPullRequestApproval, github.UnavailablePrivateRepository),
 			settings: []SettingPlan{enablesActions, notComparable(setting.ForkPullRequestApproval, github.UnavailablePrivateRepository)},
@@ -199,6 +213,7 @@ func TestJudgeApplicability(t *testing.T) {
 		{name: "setting other than those available only on public repositories not comparable because the repository is private panics", in: notComparable(setting.AllowAutoMerge, github.UnavailablePrivateRepository)},
 		{name: "secret scanning not comparable for a reason other than a private repository panics", in: notComparable(setting.SecretScanningEnabled, github.UnavailablePublicRepository)},
 		{name: "private_vulnerability_reporting not comparable for a reason other than a private repository panics", in: notComparable(setting.PrivateVulnerabilityReportingEnabled, github.UnavailablePublicRepository)},
+		{name: "default setup state not comparable for a reason other than a private repository panics", in: notComparable(setting.DefaultSetupState, github.UnavailableDefaultSetupNotConfigured)},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {

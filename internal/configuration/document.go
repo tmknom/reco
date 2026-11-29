@@ -323,6 +323,19 @@ func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLev
 	return "", invalid(n, path, "must be none or user; got %q", s)
 }
 
+// defaultSetupStateValue は、CodeQL Default setup の状態の値を、GitHub REST API の表記のまま受理する。区切りや大文字小文字を読み替えない。
+func (d document) defaultSetupStateValue(n *yaml.Node, path string) (setting.CodeScanningDefaultSetupState, error) {
+	s, err := d.stringValue(n, path)
+	if err != nil {
+		return "", err
+	}
+	state, ok := setting.ParseCodeScanningDefaultSetupState(s)
+	if !ok {
+		return "", invalid(n, path, "must be configured or not-configured; got %q", s)
+	}
+	return state, nil
+}
+
 func (d document) stringValue(n *yaml.Node, path string) (string, error) {
 	if err := d.checkNode(n, path); err != nil {
 		return "", err

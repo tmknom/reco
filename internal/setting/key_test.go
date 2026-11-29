@@ -6,7 +6,7 @@ import (
 )
 
 func TestRepositorySettingUnits_FollowsConfigurationOrder(t *testing.T) {
-	want := []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled}
+	want := []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState}
 	if got := RepositorySettingUnits(); !slices.Equal(got, want) {
 		t.Errorf("RepositorySettingUnits() = %v, want %v", got, want)
 	}
@@ -82,6 +82,10 @@ func TestKeyArea(t *testing.T) {
 		{key: SecretScanningEnabled, want: AreaSecretScanning},
 		{key: RepositoryPushProtection, want: AreaSecretScanning},
 		{key: PrivateVulnerabilityReportingEnabled, want: AreaPrivateVulnerabilityReporting},
+		{key: DefaultSetupState, want: AreaCodeScanningDefaultSetup},
+		{key: DefaultSetupLanguages, want: AreaCodeScanningDefaultSetup},
+		{key: DefaultSetupQuerySuite, want: AreaCodeScanningDefaultSetup},
+		{key: DefaultSetupThreatModel, want: AreaCodeScanningDefaultSetup},
 		{key: RulesetResource, want: AreaRulesets},
 	}
 	for _, tt := range tests {

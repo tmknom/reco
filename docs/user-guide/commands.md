@@ -97,8 +97,8 @@ repositories:
       # secret_scanning: unavailable (the repository is private)
       # secret_scanning_push_protection: unavailable (the repository is private)
       # private_vulnerability_reporting: unavailable (the repository is private)
-      # reco does not accept the CodeQL default setup in the configuration file yet
-      # code_scanning_default_setup: unavailable (the repository is private)
+      # code_scanning_default_setup:
+      #   state: unavailable (the repository is private)
     # rulesets: unavailable (the repository is private)
 ```
 
@@ -108,7 +108,7 @@ repositories:
 
 | 行 | 意味 |
 |---|---|
-| `# <キー>: unavailable (GitHub returned a value that reco does not know)` | GitHub が、reco のまだ知らない値（GitHub が新しく足した選択肢など）をその設定に返したため、その設定を読み取れない。当たるのは、マージ時のコミットメッセージ（`squash_merge_commit`、`merge_commit`）、`allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy`、`secret_scanning`、`secret_scanning_push_protection`、Environment の `deployment_branch_policy` と `reviewers`、CodeQL Default setup の `state`、`query_suite`、`threat_model`。`state` のときは、`languages`、`query_suite`、`threat_model` を示さない。`access_level` と `approval_policy` は、`# access:` や `# fork_pr_contributor_approval:` から下がまとめてコメントになる。`allowed_actions` のときは `selected_actions` を示さない。値は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
+| `# <キー>: unavailable (GitHub returned a value that reco does not know)` | GitHub が、reco のまだ知らない値（GitHub が新しく足した選択肢など）をその設定に返したため、その設定を読み取れない。当たるのは、マージ時のコミットメッセージ（`squash_merge_commit`、`merge_commit`）、`allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy`、`secret_scanning`、`secret_scanning_push_protection`、Environment の `deployment_branch_policy` と `reviewers`、CodeQL Default setup の `state`、`query_suite`、`threat_model`。`state` のときは、`languages`、`query_suite`、`threat_model` を示さない。`access_level`、`approval_policy`、`state` は、`# access:`、`# fork_pr_contributor_approval:`、`# code_scanning_default_setup:` から下がまとめてコメントになる。`allowed_actions` のときは `selected_actions` を示さない。値は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
 | `# web_commit_signoff_required: unavailable (GitHub did not return the value)` | GitHub がこの設定の値を返さなかったため、読み取れない。設定ファイルに `web_commit_signoff_required` を書くと、`plan` が `Plan cannot be applied.` を表示する。ほかの設定はいつもどおり使える |
 | `# variables: none` | `actions` の下では Repository Variables が、Environment の下ではその Environment の変数（Environment Variables）が一つもない |
 | `# environments: none` | Environment が一つもない |
@@ -121,8 +121,8 @@ repositories:
 | `days: 90 # maximum allowed: 400` | 保持日数は90日で、このリポジトリで設定できる上限は400日 |
 | `dependabot_security_updates: true # paused by GitHub (still enabled)` | Dependabot security updates は有効だが、GitHub が一時停止している。設定ファイルでは `true` と書いたのと同じ |
 | `# secret_scanning: unavailable (the repository is private)` / `# secret_scanning_push_protection: unavailable (the repository is private)` / `# private_vulnerability_reporting: unavailable (the repository is private)` | 非公開リポジトリのため、Secret scanning、リポジトリの push protection、Private vulnerability reporting の値を読み取れない |
-| `# reco does not accept the CodeQL default setup in the configuration file yet` | 続く `# code_scanning_default_setup:` から下は、CodeQL の Default setup の現在の状態（`state`）と、構成済みのときの解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）を示す。reco はまだこの設定を設定ファイルで受け付けないため、すべてコメントにしている。未構成（`state: not-configured`）のときは、ほかの3項目を示さない |
-| `# code_scanning_default_setup: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |
+| `# reco does not accept these CodeQL default setup settings in the configuration file yet` | CodeQL の Default setup が構成済み（`state: configured`）のときに出る。続くコメントの行は、解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）を示す。reco はまだこの3項目を設定ファイルで受け付けないため、コメントにしている。未構成（`state: not-configured`）のときは、この行も3項目も示さない |
+| `# code_scanning_default_setup:` と `#   state: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |
 | `# rulesets: none` | Ruleset が一つもない |
 | `# rulesets: unavailable (the repository is private)` | 非公開リポジトリのため、Ruleset を読み取れない |
 | `# unavailable (the ruleset contains parts that reco does not interpret)` | 直前の `- name:` の行の Ruleset が、reco の解釈しない部分（ルール型、キー、パラメータ、reco の知らない `enforcement` の値など）を含む。続くコメントの行が、解釈しなかったものを1行に一つずつ示す |

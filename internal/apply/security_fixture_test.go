@@ -17,6 +17,8 @@ const (
 	securityConfigPrefix = "repositories:\n  - name: owner/repo\n    security:\n"
 	// getRepository は、リポジトリの取得の要求。
 	getRepository = "GET /repos/owner/repo"
+	// getPrivateVulnerabilityReporting は、Private vulnerability reporting の取得の要求。
+	getPrivateVulnerabilityReporting = "GET /repos/owner/repo/private-vulnerability-reporting"
 )
 
 // runSecurity は、設定ファイル source で Run を承認つきで実行し、観測ごとの応答の並び observations を順に返す stub に向ける。

@@ -569,6 +569,48 @@ func TestObservationResult_SettingOfPrivateVulnerabilityReporting(t *testing.T) 
 	}
 }
 
+//trace:checks FR-004 FR-005
+func TestObservationResult_SettingOfCodeScanningDefaultSetup(t *testing.T) {
+	configured := CodeScanningDefaultSetup{
+		State:       Observed(setting.CodeScanningDefaultSetupConfigured),
+		Languages:   Observed([]string{"go", "actions"}),
+		QuerySuite:  Observed(setting.CodeScanningQuerySuiteExtended),
+		ThreatModel: Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+	}
+	notConfigured := CodeScanningDefaultSetup{
+		State:       Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   Unavailable[[]string](UnavailableDefaultSetupNotConfigured),
+		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableDefaultSetupNotConfigured),
+		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableDefaultSetupNotConfigured),
+	}
+	cases := []struct {
+		name     string
+		observed CodeScanningDefaultSetup
+		key      setting.Key
+		want     SettingObservation[setting.Value]
+	}{
+		{name: "observed state is a default setup state", observed: configured, key: setting.DefaultSetupState, want: Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))},
+		{name: "observed languages keep their order", observed: configured, key: setting.DefaultSetupLanguages, want: Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
+		{name: "observed query suite is a query suite", observed: configured, key: setting.DefaultSetupQuerySuite, want: Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
+		{name: "observed threat model is a threat model", observed: configured, key: setting.DefaultSetupThreatModel, want: Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
+		{name: "languages of a not configured setup keep the unavailable reason", observed: notConfigured, key: setting.DefaultSetupLanguages, want: Unavailable[setting.Value](UnavailableDefaultSetupNotConfigured)},
+		{
+			name:     "private repository keeps the unavailable reason of the state",
+			observed: unavailableCodeScanningDefaultSetup(UnavailablePrivateRepository),
+			key:      setting.DefaultSetupState,
+			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := ObservationResult{CodeScanningDefaultSetup: &tc.observed}
+			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 	// 観測値の設定グループの許可パターンは、応答の並びと重複のまま運ばれることを確かめるため、順不同で重複を含める。

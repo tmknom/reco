@@ -1229,6 +1229,7 @@ func TestDocumentSecurity(t *testing.T) {
 		want                              Dependabot
 		wantSecretScanning                SecretScanning
 		wantPrivateVulnerabilityReporting PrivateVulnerabilityReporting
+		wantCodeScanningDefaultSetup      CodeScanningDefaultSetup
 		// wantPath は error の先頭に付く、問題の箇所のパス。パスの直後の " (" まで照合する。
 		wantPath   string
 		wantReason string
@@ -1251,7 +1252,24 @@ func TestDocumentSecurity(t *testing.T) {
 			name:       "unknown key is rejected",
 			src:        "dependabot_alerts: true\nsecret_scanning_validity_checks: true\n",
 			wantPath:   "P",
-			wantReason: `unknown key "secret_scanning_validity_checks"; expected dependabot_alerts, dependabot_security_updates, secret_scanning, secret_scanning_push_protection, private_vulnerability_reporting`,
+			wantReason: `unknown key "secret_scanning_validity_checks"; expected dependabot_alerts, dependabot_security_updates, secret_scanning, secret_scanning_push_protection, private_vulnerability_reporting, code_scanning_default_setup`,
+		},
+		{
+			name:                         "code_scanning_default_setup alone is read, leaving the other settings omitted",
+			src:                          "code_scanning_default_setup:\n  state: not-configured\n",
+			wantCodeScanningDefaultSetup: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupNotConfigured)},
+		},
+		{
+			name:                         "code_scanning_default_setup has no combination rule with dependabot",
+			src:                          "dependabot_alerts: false\ncode_scanning_default_setup:\n  state: configured\n",
+			want:                         Dependabot{Alerts: new(false)},
+			wantCodeScanningDefaultSetup: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)},
+		},
+		{
+			name:       "invalid default setup state is rejected before the dependabot combination",
+			src:        "dependabot_alerts: false\ndependabot_security_updates: true\ncode_scanning_default_setup:\n  state: enabled\n",
+			wantPath:   "P.code_scanning_default_setup.state",
+			wantReason: "must be configured or not-configured",
 		},
 		{name: "secret_scanning true alone is read, leaving the push protection omitted", src: "secret_scanning: true\n", wantSecretScanning: SecretScanning{Enabled: new(true)}},
 		{name: "secret_scanning false alone is read, leaving the push protection omitted", src: "secret_scanning: false\n", wantSecretScanning: SecretScanning{Enabled: new(false)}},
@@ -1320,10 +1338,11 @@ func TestDocumentSecurity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, gotSecretScanning, gotPrivateVulnerabilityReporting, err := doc.security(doc.root, "P")
+			var desired DesiredState
+			err := doc.security(doc.root, "P", &desired)
 			if tc.wantPath != "" {
 				if err == nil {
-					t.Fatalf("security() = %+v, %+v, want error", got, gotSecretScanning)
+					t.Fatalf("security() = %+v, want error", desired)
 				}
 				if !strings.HasPrefix(err.Error(), tc.wantPath+" (") {
 					t.Errorf("security() error = %q, want it to start with %q", err, tc.wantPath+" (")
@@ -1336,14 +1355,52 @@ func TestDocumentSecurity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("security() error = %v", err)
 			}
+			if !reflect.DeepEqual(desired.Dependabot, tc.want) {
+				t.Errorf("security() Dependabot = %+v, want %+v", desired.Dependabot, tc.want)
+			}
+			if !reflect.DeepEqual(desired.SecretScanning, tc.wantSecretScanning) {
+				t.Errorf("security() SecretScanning = %+v, want %+v", desired.SecretScanning, tc.wantSecretScanning)
+			}
+			if !reflect.DeepEqual(desired.PrivateVulnerabilityReporting, tc.wantPrivateVulnerabilityReporting) {
+				t.Errorf("security() PrivateVulnerabilityReporting = %+v, want %+v", desired.PrivateVulnerabilityReporting, tc.wantPrivateVulnerabilityReporting)
+			}
+			if !reflect.DeepEqual(desired.CodeScanningDefaultSetup, tc.wantCodeScanningDefaultSetup) {
+				t.Errorf("security() CodeScanningDefaultSetup = %+v, want %+v", desired.CodeScanningDefaultSetup, tc.wantCodeScanningDefaultSetup)
+			}
+		})
+	}
+}
+
+// TestDocumentCodeScanningDefaultSetup は、code_scanning_default_setup が state だけを必須のキーとして受け付けることを確かめる。
+// 解析する言語、Query suite、Threat model は宣言を受け付けない設定のため、未知のキーとして拒否する (YAML 設定仕様の Security)。
+//
+//trace:checks FR-001
+func TestDocumentCodeScanningDefaultSetup(t *testing.T) {
+	cases := []struct {
+		name       string
+		src        string
+		want       CodeScanningDefaultSetup
+		wantReason string
+	}{
+		{name: "state alone is read", src: "state: configured\n", want: CodeScanningDefaultSetup{State: new(setting.CodeScanningDefaultSetupConfigured)}},
+		{name: "languages with state is rejected as an unknown key", src: "state: configured\nlanguages: [go]\n", wantReason: `unknown key "languages"; expected state`},
+		{name: "empty mapping is rejected", src: "{}\n", wantReason: "must not be empty"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.codeScanningDefaultSetup(doc.root, "P")
+			if tc.wantReason != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
+					t.Errorf("codeScanningDefaultSetup() error = %v, want it to contain %q", err, tc.wantReason)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("codeScanningDefaultSetup() error = %v", err)
+			}
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("security() Dependabot = %+v, want %+v", got, tc.want)
-			}
-			if !reflect.DeepEqual(gotSecretScanning, tc.wantSecretScanning) {
-				t.Errorf("security() SecretScanning = %+v, want %+v", gotSecretScanning, tc.wantSecretScanning)
-			}
-			if !reflect.DeepEqual(gotPrivateVulnerabilityReporting, tc.wantPrivateVulnerabilityReporting) {
-				t.Errorf("security() PrivateVulnerabilityReporting = %+v, want %+v", gotPrivateVulnerabilityReporting, tc.wantPrivateVulnerabilityReporting)
+				t.Errorf("codeScanningDefaultSetup() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}

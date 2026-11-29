@@ -42,6 +42,14 @@ const (
 	// SideEffectEnvironmentSecretsDeleted は、Environment の削除で、その Environment Secret が消えること。
 	// 消える Secret の一覧は SettingPlan.EnvironmentLoss が持つ。
 	SideEffectEnvironmentSecretsDeleted
+	// SideEffectDefaultSetupLanguagesDiscarded は、Default setup を未構成にする変更で、構成済みの解析する言語が失われること。
+	SideEffectDefaultSetupLanguagesDiscarded
+	// SideEffectDefaultSetupQuerySuiteDiscarded は、Default setup を未構成にする変更で、構成済みの Query suite が失われること。
+	// Query suite が知らない値なら、Observed は観測不能で、値を示せないことを表す。
+	SideEffectDefaultSetupQuerySuiteDiscarded
+	// SideEffectDefaultSetupThreatModelDiscarded は、Default setup を未構成にする変更で、構成済みの Threat model が失われること。
+	// Threat model が知らない値なら、Observed は観測不能で、値を示せないことを表す。
+	SideEffectDefaultSetupThreatModelDiscarded
 )
 
 // SettingExpectedUnaffected は、副作用を示さなかった設定と、その計画時の設定の観測結果。
@@ -65,6 +73,12 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 		return setting.RepositoryPushProtection, true
 	case SideEffectPreventSelfReviewDiscarded:
 		return setting.EnvironmentPreventSelfReview, true
+	case SideEffectDefaultSetupLanguagesDiscarded:
+		return setting.DefaultSetupLanguages, true
+	case SideEffectDefaultSetupQuerySuiteDiscarded:
+		return setting.DefaultSetupQuerySuite, true
+	case SideEffectDefaultSetupThreatModelDiscarded:
+		return setting.DefaultSetupThreatModel, true
 	case SideEffectDependencyGraphEnabled, SideEffectDependencyGraphDisabled, SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted:
 		return "", false
 	}
@@ -87,6 +101,9 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 	}
 	if s.EnvironmentLoss != nil {
 		return environmentLossSideEffects(*s.EnvironmentLoss), nil
+	}
+	if s.Unit.Key == setting.DefaultSetupState {
+		return defaultSetupSideEffects(s, observed), nil
 	}
 	var effects []SideEffect
 	if s.Unit.Key == setting.DependabotAlerts {
@@ -141,6 +158,21 @@ func environmentLossSideEffects(loss EnvironmentLoss) []SideEffect {
 		effects = append(effects, SideEffect{Kind: SideEffectEnvironmentSecretsDeleted})
 	}
 	return effects
+}
+
+// defaultSetupSideEffects は、Default setup の状態の不一致 s が構成済みを未構成にするとき、GitHub が捨てる解析する言語、Query suite、Threat model の保存値を、
+// 計画時の観測結果つきで、この順に副作用として返す。3設定は宣言を受け付けないため、宣言した変化として数えることはない。
+// 構成する向きは何も返さない (Security の設計の適用可能性と副作用)。
+// 知らない値のために観測できない設定も、値を観測できないことは失われないことを意味しないため、観測不能の観測結果つきの副作用にする。
+func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) []SideEffect {
+	if !s.Desired.Equal(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)) {
+		return nil
+	}
+	return []SideEffect{
+		{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupLanguages})},
+		{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupQuerySuite})},
+		{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupThreatModel})},
+	}
 }
 
 // dependencyGraphSideEffect は、Dependabot alerts の不一致 s に伴う Dependency graph の副作用を返す。

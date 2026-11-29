@@ -127,7 +127,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		if key == setting.ForkPullRequestApproval {
 			return "the repository is private; remove " + removalKeyName(key) + ", which applies only to public repositories"
 		}
-		return "the repository is private; remove " + key.DeclaredKeyName() + ", which reco manages only on public repositories"
+		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableSecretScanningRemainsDisabled:
 		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
@@ -161,14 +161,18 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 }
 
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。
+// 唯一のキーだけを消すと値のないマッピングが残る設定では、そのマッピングのキーを返す。
 func removalKeyName(key setting.Key) string {
-	if key == setting.ActionsAccessLevel {
+	switch key {
+	case setting.ActionsAccessLevel:
 		return "access"
-	}
-	if key == setting.ForkPullRequestApproval {
+	case setting.ForkPullRequestApproval:
 		return "fork_pr_contributor_approval"
+	case setting.DefaultSetupState:
+		return "code_scanning_default_setup"
+	default:
+		return key.DeclaredKeyName()
 	}
-	return key.DeclaredKeyName()
 }
 
 // noMergeMethodEnabledText は、更新後に有効なマージ方式が残らない理由を、無効のまま残るマージ方式と、そのどれかを有効にする宣言で返す。
@@ -237,12 +241,31 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
 		}
 		return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
+	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
+		return defaultSetupDiscardedText("languages", effect.Observed)
+	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
+		return defaultSetupDiscardedText("query_suite", effect.Observed)
+	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
+		return defaultSetupDiscardedText("threat_model", effect.Observed)
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
 		return "GitHub also deletes the environment variables " + environmentVariablesText(sideEffectEnvironmentLoss(s).Variables)
 	case changeplan.SideEffectEnvironmentSecretsDeleted:
 		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentLoss(s).Secrets) + " (reco cannot read their values)"
 	}
 	panic(fmt.Sprintf("changeplandisplay: undefined side effect kind %d", int(effect.Kind)))
+}
+
+// defaultSetupDiscardedText は、Default setup を未構成にする変更で失われる設定 name の副作用の文を返す。
+// 知らない値の観測不能は、値を推測せずに失われることだけを示す。
+// 構成済みと観測した Default setup の3設定は、観測値か知らない値の観測不能のどちらかのため、ほかの理由は別の文言で黙って示さないよう不変条件の破れとして panic する。
+func defaultSetupDiscardedText(name string, observed github.SettingObservation[setting.Value]) string {
+	if current, ok := observed.Value(); ok {
+		return "GitHub discards the current " + name + " of the default setup (" + current.String() + ")"
+	}
+	if reason := observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
+		panic(fmt.Sprintf("changeplandisplay: %s of the default setup is unavailable for an unexpected reason %d", name, int(reason)))
+	}
+	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
 }
 
 // sideEffectEnvironmentLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。

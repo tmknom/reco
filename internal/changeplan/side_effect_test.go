@@ -345,6 +345,85 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 	sideEffects(plan, observed, []SettingPlan{plan})
 }
 
+// TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
+// 解析する言語、Query suite、Threat model の保存値を失わせる副作用を持つことを確かめる (Security の設計の適用可能性と副作用)。
+//
+//trace:checks FR-007 INV-001
+func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
+	configured := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
+		Languages:   github.Observed([]string{"go", "actions"}),
+		QuerySuite:  github.Observed(setting.CodeScanningQuerySuiteExtended),
+		ThreatModel: github.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+	}}
+	unknownQuerySuite := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
+		Languages:   github.Observed([]string{"go"}),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue),
+		ThreatModel: github.Observed(setting.CodeScanningThreatModelRemote),
+	}}
+	notConfigured := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+	}}
+	private := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+		State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
+	}}
+	statePlan := func(observed github.ObservationResult, desired setting.CodeScanningDefaultSetupState) SettingPlan {
+		unit := setting.Unit{Key: setting.DefaultSetupState}
+		return newSettingPlan(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
+	}
+	cases := []struct {
+		name     string
+		plan     SettingPlan
+		observed github.ObservationResult
+		want     []SideEffect
+	}{
+		{
+			name:     "configured to not configured discards the languages, the query suite and the threat model in this order",
+			plan:     statePlan(configured, setting.CodeScanningDefaultSetupNotConfigured),
+			observed: configured,
+			want: []SideEffect{
+				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
+				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
+				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
+			},
+		},
+		{
+			name:     "unknown query suite is discarded without its value",
+			plan:     statePlan(unknownQuerySuite, setting.CodeScanningDefaultSetupNotConfigured),
+			observed: unknownQuerySuite,
+			want: []SideEffect{
+				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))},
+				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)},
+				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote))},
+			},
+		},
+		{
+			name:     "not configured to configured has no side effect because nothing is stored",
+			plan:     statePlan(notConfigured, setting.CodeScanningDefaultSetupConfigured),
+			observed: notConfigured,
+			want:     nil,
+		},
+		{
+			name:     "state not comparable on a private repository has no side effect because the change is not applicable",
+			plan:     statePlan(private, setting.CodeScanningDefaultSetupNotConfigured),
+			observed: private,
+			want:     nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan})
+			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
+				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
+			}
+		})
+	}
+}
+
 func TestSideEffectKind_ObservedSetting(t *testing.T) {
 	cases := []struct {
 		kind   SideEffectKind
@@ -355,6 +434,9 @@ func TestSideEffectKind_ObservedSetting(t *testing.T) {
 		{kind: SideEffectSecurityUpdatesDisabled, want: setting.DependabotSecurityUpdates, wantOK: true},
 		{kind: SideEffectPushProtectionDisabled, want: setting.RepositoryPushProtection, wantOK: true},
 		{kind: SideEffectPreventSelfReviewDiscarded, want: setting.EnvironmentPreventSelfReview, wantOK: true},
+		{kind: SideEffectDefaultSetupLanguagesDiscarded, want: setting.DefaultSetupLanguages, wantOK: true},
+		{kind: SideEffectDefaultSetupQuerySuiteDiscarded, want: setting.DefaultSetupQuerySuite, wantOK: true},
+		{kind: SideEffectDefaultSetupThreatModelDiscarded, want: setting.DefaultSetupThreatModel, wantOK: true},
 		{kind: SideEffectDependencyGraphEnabled, wantOK: false},
 		{kind: SideEffectDependencyGraphDisabled, wantOK: false},
 		// 一緒に消える変数と Secret は設定の識別を持たず、変更前提では AnticipatedEnvironmentLoss で確かめる

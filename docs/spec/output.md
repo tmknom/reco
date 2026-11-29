@@ -142,7 +142,7 @@ Repositories checked: 1
 - **`Applicability: not applicable (<理由>)`**：適用不能な変更予定に添える。理由は、何が成り立っていないかと、設定ファイルの直し方を示す。宣言を消す直し方では、消すキーを示す。マッピングの唯一のキーである設定は、そのマッピングのキーを示す。設定のキーだけを消すと値のないマッピングが残り、入力検証で拒否されるため（[YAML 設定仕様](configuration.md) 14.1節）。理由がリポジトリリソースの値か中の設定の、reco が解釈しない部分であるときは、この行の下に、解釈しなかったものを `show` と同じ形で1行に一つずつ示す（5.3節）。利用者が、既存のリポジトリリソースのどこを reco が扱えないかを、承認を求められる前に読めるようにするため
 - **`Note:`**：変更予定の注記（[ドメインモデル](../design/domain.md) の計画）を示す。宣言した変更が GitHub 上で何を意味するかの事実を述べ、reco による設定の良し悪しの評価は含めない。適用可能性を変えず、承認とは別の確認も求めない。宣言の外で起きる変化ではないため、`Side effect:` とは別の行にする。変更結果の末尾の注記（4.3節）とは、字下げと示す場面で区別される
 - **`Previous settings:`**：再開する設定（[ドメインモデル](../design/domain.md) の計画）を示す。値を示せないときは、残っていた値で再開することと、値を示せない理由を示す。値が失われるわけではないため、`Side effect:` とは別の行にし、`Side effect:` の前に示す
-- **`Side effect:`**：宣言した変更に伴って GitHub が管理範囲外の設定を削除するか変える場合に、その設定と、reco が観測する設定なら現在値を示す。reco が観測しない設定は、起きる変化だけを示す。値を取得できず失われるかどうかが分からないときは、失われる可能性と値を示せない理由を示す。リポジトリリソースの削除に伴って、それに属するリポジトリリソースが消える場合は、種類ごとに1行で、消えるリポジトリリソースの名前と値を示す。GitHub が値を返さない種類では、名前と、値を示せないことを示す。消えるリポジトリリソースが一つもない種類の行は示さない
+- **`Side effect:`**：宣言した変更に伴って GitHub が管理範囲外の設定を削除するか変える場合に、その設定と、reco が観測する設定なら現在値を示す。reco が観測しない設定は、起きる変化だけを示す。値を取得できず失われるかどうかが分からないときは、失われる可能性と値を示せない理由を示す。失われることは確かで、値だけを示せないとき（GitHub が知らない値を返した設定など）は、失われることと値を示せない理由を示す。リポジトリリソースの削除に伴って、それに属するリポジトリリソースが消える場合は、種類ごとに1行で、消えるリポジトリリソースの名前と値を示す。GitHub が値を返さない種類では、名前と、値を示せないことを示す。消えるリポジトリリソースが一つもない種類の行は示さない
 
 `Side effect:` を添えた変更予定は適用可能であり、利用者が承認すれば実行します。`Side effect:` は、変更が完了したあとも残る影響だけを示します。一つの変更の更新操作のあいだだけ生じる中間状態（[アーキテクチャ設計](../design/architecture.md) 5.4）は示しません。完了すれば残らず、利用者が承認の前に避ける手段もないためです。中間状態が残るのは変更が完了しなかった場合で、そのときは変更結果の `failed` と、変更結果の注記で示します（4.3節）。
 
@@ -316,9 +316,13 @@ repositories:
     security:
       dependabot_alerts: true
       dependabot_security_updates: true # paused by GitHub (still enabled)
-      # reco does not accept the CodeQL default setup in the configuration file yet
-      # code_scanning_default_setup:
-      #   state: not-configured
+      code_scanning_default_setup:
+        state: configured
+        # reco does not accept these CodeQL default setup settings in the configuration file yet
+        # languages:
+        #   - "go"
+        # query_suite: default
+        # threat_model: remote
     # rulesets: none
 ```
 

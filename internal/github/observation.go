@@ -137,6 +137,14 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return valueObservation(o.SecretScanning.PushProtection, setting.BoolValue)
 	case setting.PrivateVulnerabilityReportingEnabled:
 		return valueObservation(o.PrivateVulnerabilityReporting.Enabled, setting.BoolValue)
+	case setting.DefaultSetupState:
+		return valueObservation(o.CodeScanningDefaultSetup.State, setting.CodeScanningDefaultSetupStateValue)
+	case setting.DefaultSetupLanguages:
+		return valueObservation(o.CodeScanningDefaultSetup.Languages, setting.CodeScanningLanguagesValue)
+	case setting.DefaultSetupQuerySuite:
+		return valueObservation(o.CodeScanningDefaultSetup.QuerySuite, setting.CodeScanningQuerySuiteValue)
+	case setting.DefaultSetupThreatModel:
+		return valueObservation(o.CodeScanningDefaultSetup.ThreatModel, setting.CodeScanningThreatModelValue)
 	case setting.RepositoryVariable:
 		return o.RepositoryVariables.Lookup(unit.Variable)
 	case setting.EnvironmentDeploymentBranchPolicy:
