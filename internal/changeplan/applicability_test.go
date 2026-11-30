@@ -794,11 +794,6 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 			name: "web_commit_signoff_required not comparable for another reason panics",
 			in:   newSettingPlan(setting.Unit{Key: setting.WebCommitSignoffRequired}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.BoolValue(true)),
 		},
-		{
-			// リポジトリの機能は必ず値が返り、欠落は観測操作の失敗になる
-			name: "repository feature not comparable because the value was not returned panics",
-			in:   newSettingPlan(setting.Unit{Key: setting.HasIssues}, github.Unavailable[setting.Value](github.UnavailableNotReturned), setting.BoolValue(true)),
-		},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {

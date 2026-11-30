@@ -63,7 +63,7 @@ repositories:
 
 ## リポジトリの一般設定
 
-`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage を書きます。
+`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics を書きます。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -79,6 +79,7 @@ repositories:
 | `web_commit_signoff_required` | `true` / `false` | GitHub の Web 画面からのコミットに、作成者のサインオフを求めるか |
 | `description` | 文字列 | リポジトリの短い説明。`""` で説明なし |
 | `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし |
+| `topics` | 文字列の一覧 | リポジトリを分類する Topics の名前の全体。`[]` で Topics なし |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -149,6 +150,29 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 - **絵文字など、UTF-8 で4バイトになる文字を含む Homepage**：GitHub が受け付けない
 
 `homepage` に書いた値が URL かどうかは、reco も GitHub も確かめません。長さも reco は確かめず、GitHub が長すぎる値を受け付けなければ `apply` が失敗します。GitHub は上限を公開していませんが、開発者が確かめたときは、350文字を超える説明と255文字を超える Homepage を受け付けませんでした。
+
+### Topics
+
+`topics` には、リポジトリを分類する Topics の名前を書きます。 **書いた一覧が、GitHub 上の Topics の全体になります** 。GitHub 上にあって `topics` に書いていない名前は、`apply` で外れます。`plan` は、外れる名前を `Topics to remove:`、加わる名前を `Topics to add:` の行で示します。`topics: []` はすべての Topics を外す書き方で、`topics` を書かなければ reco は Topics を変えません。一部の名前だけを管理して、ほかの名前を残すことはできません。
+
+```yaml
+    general:
+      topics:
+        - cli
+        - github
+```
+
+名前の順序は問いません。GitHub は名前を並べ替えて保存するため、書いた順と GitHub 上の順が違っても変更にはなりません。次の名前はエラーになります。
+
+- **大文字を含む名前**：GitHub は小文字にして保存するため、書いたとおりにならない。エラーは小文字の綴りを示す
+- **同じ名前を二度書いた一覧**：GitHub は1件にまとめて保存するため、書いたとおりにならない
+- **GitHub が受け付けない名前**：小文字の英字か数字で始まらない名前、小文字の英字、数字、ハイフン以外の文字（空白、`_`、`.`、日本語など）を含む名前、51文字以上の名前
+- **21件以上の一覧**
+
+数字だけの名前は、`"2026"` のように引用符で囲みます。
+
+> [!WARNING]
+> GitHub の仕様上、Topics の名前は、非公開リポジトリに付けたものでも公開されます。非公開にしておきたい情報を名前にしないでください。
 
 ## GitHub Actions の設定
 
@@ -719,7 +743,7 @@ repositories:
 | 一覧 | 一覧から要素を消したとき |
 |---|---|
 | `environments`、`actions.variables`、`environments[].variables`、`rulesets` | 消した要素の Environment、変数、Ruleset は GitHub 上に残る。消すには、要素を消すのではなく `state: absent` を書く |
-| `selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、`code_scanning_default_setup.languages`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
+| `general.topics`、`selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、`code_scanning_default_setup.languages`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
 
 ## 複数のリポジトリを並べる
 

@@ -67,6 +67,14 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"homepage": "https://example.com/\t\n\x00"},
 		},
 		{
+			name: "topics send the whole declared set in the declared order to the topics endpoint", key: setting.Topics, value: setting.TopicsValue([]string{"go", "cli"}),
+			wantRequest: "PUT /repos/owner/repo/topics", wantBody: map[string]any{"names": []any{"go", "cli"}},
+		},
+		{
+			name: "no topics send an empty array, not null", key: setting.Topics, value: setting.TopicsValue(nil),
+			wantRequest: "PUT /repos/owner/repo/topics", wantBody: map[string]any{"names": []any{}},
+		},
+		{
 			name: "unset homepage sends the empty string, not null", key: setting.Homepage, value: setting.FreeFormValue(""),
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"homepage": ""},
 		},
@@ -182,6 +190,10 @@ func TestClientUpdate(t *testing.T) {
 				bodies = append(bodies, body)
 				if r.Method == http.MethodPatch {
 					_, _ = w.Write([]byte(repositoryBody))
+					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/topics") {
+					_, _ = w.Write([]byte(`{"names":[]}`))
 					return
 				}
 				if strings.HasSuffix(r.URL.Path, "/actions/oidc/customization/sub") {
@@ -647,6 +659,62 @@ func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
 				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
 			}
 			if operation := "update code scanning default setup owner/repo: "; !strings.HasPrefix(err.Error(), operation) {
+				t.Errorf("error = %q, want it to name the operation %q", err, operation)
+			}
+		})
+	}
+}
+
+// TestUpdateTopicsOutcome は、Topics の更新要求の応答から更新操作の結果を決める規則を確かめる。
+//
+//trace:checks FR-012 FR-013
+func TestUpdateTopicsOutcome(t *testing.T) {
+	cases := []struct {
+		name        string
+		status      int
+		body        string
+		wantOutcome UpdateOutcome
+		wantErr     error
+	}{
+		{name: "200 with names is succeeded", status: http.StatusOK, body: `{"names":["cli","go"]}`, wantOutcome: UpdateSucceeded},
+		{name: "200 with empty names is succeeded", status: http.StatusOK, body: `{"names":[]}`, wantOutcome: UpdateSucceeded},
+		{name: "200 without names is outcome unknown", status: http.StatusOK, body: `{}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "200 with null names is outcome unknown", status: http.StatusOK, body: `{"names":null}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "200 with a null name is outcome unknown", status: http.StatusOK, body: `{"names":["go",null]}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "200 with names that are not an array is outcome unknown", status: http.StatusOK, body: `{"names":"go"}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "200 with a body that is not JSON is outcome unknown", status: http.StatusOK, body: "ok", wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{
+			name: "422 is rejected", status: http.StatusUnprocessableEntity, body: `{"message":"Validation Failed"}`,
+			wantOutcome: UpdateRejected, wantErr: ErrUnprocessable,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var received atomic.Int32
+			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				received.Add(1)
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+
+			outcome, err := c.updateTopics(t.Context(), mustReference(t, "owner/repo"), []string{"go"})
+			if outcome != tc.wantOutcome {
+				t.Fatalf("updateTopics() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+			}
+			if n := received.Load(); n != 1 {
+				t.Errorf("server received %d requests, want 1", n)
+			}
+			if tc.wantOutcome == UpdateSucceeded {
+				if err != nil {
+					t.Errorf("updateTopics() error = %v, want none", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
+			}
+			if operation := "update topics owner/repo: "; !strings.HasPrefix(err.Error(), operation) {
 				t.Errorf("error = %q, want it to name the operation %q", err, operation)
 			}
 		})

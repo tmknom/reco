@@ -95,10 +95,11 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{
 					ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true,
 					// 文字列が改行のあとに設定宣言の行を模しても、値の行やコメントの外に出ないこと。
-					// GitHub は制御文字を含む説明を保存しないが、Homepage には保存する
+					// GitHub は制御文字を含む説明を保存しないが、Homepage には保存する。
+					// 数字だけの Topic の名前も、引用符で囲んで文字列として読み戻せること
 					Description: "a \"b\" #c: d",
 					Homepage:    "https://example.com/\x00\t\n    general:\n      delete_branch_on_merge: false",
-					Topics:      []string{"cli", "x\n      delete_branch_on_merge: false"},
+					Topics:      []string{"cli", "2026"},
 					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
 				}.JSON()),
 				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON()),

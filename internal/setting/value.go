@@ -38,6 +38,7 @@ type Value struct {
 	threatModel       CodeScanningThreatModel
 	variable          string
 	freeForm          string
+	topics            []string
 	ruleset           Ruleset
 }
 
@@ -66,6 +67,7 @@ const (
 	kindCodeScanningThreatModel
 	kindVariable
 	kindFreeForm
+	kindTopics
 	kindRuleset
 	kindPresent
 	kindAbsent
@@ -187,6 +189,13 @@ func FreeFormValue(s string) Value {
 	return Value{kind: kindFreeForm, freeForm: s}
 }
 
+// TopicsValue は、Topics の名前の集合の値を作る。
+// 呼び出し側があとで書き換えても値が変わらないように、名前の並びを複製して持つ。並びは整列しない。
+// 観測値は宣言の入力検証を通らない名前でもあり得るため、ここでは検証しない。
+func TopicsValue(topics []string) Value {
+	return Value{kind: kindTopics, topics: slices.Clone(topics)}
+}
+
 // RulesetValue は、Ruleset が存在し、値が r であることを表す値を作る。
 // 呼び出し側があとで書き換えても値が変わらないように、スライスと ref_name の条件を複製して持つ。
 func RulesetValue(r Ruleset) Value {
@@ -234,6 +243,7 @@ func (v Value) Equal(other Value) bool {
 		v.threatModel == other.threatModel &&
 		v.variable == other.variable &&
 		v.freeForm == other.freeForm &&
+		slices.Equal(topicSet(v.topics), topicSet(other.topics)) &&
 		v.ruleset.equal(other.ruleset)
 }
 
@@ -300,6 +310,8 @@ func (v Value) String() string {
 	case kindFreeForm:
 		// Variable の値と同じく、改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。未設定は "" と示す
 		return strconv.Quote(v.freeForm)
+	case kindTopics:
+		return topicsString(v.topics)
 	case kindPresent:
 		return "present"
 	case kindAbsent:
@@ -453,6 +465,12 @@ func (v Value) VariableValue() string {
 func (v Value) FreeForm() string {
 	v.requireKind(kindFreeForm, "a free-form value")
 	return v.freeForm
+}
+
+// Topics は、Topics の名前を、保った並びのまま返す。戻り値の書き換えが値に及ばないように、複製を返す。
+func (v Value) Topics() []string {
+	v.requireKind(kindTopics, "topics")
+	return slices.Clone(v.topics)
 }
 
 // Ruleset は、存在する Ruleset の値を返す。

@@ -43,8 +43,8 @@ repositories:
       web_commit_signoff_required: false
       description: "Repository Configurator"
       homepage: ""
+      topics: []
       # reco does not accept these general settings in the configuration file yet
-      # topics: []
       # is_template: false
       # has_pull_requests: true
       # pull_request_creation_policy: all

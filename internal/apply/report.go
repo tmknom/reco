@@ -373,10 +373,7 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 	case github.UnavailableUnknownValue:
 		return "not confirmed (GitHub returned a value that reco does not know)"
 	case github.UnavailableNotReturned:
-		// 値が返らなかったことで観測不能になるのは、web_commit_signoff_required だけである
-		if u.unit.Key == setting.WebCommitSignoffRequired {
-			return "not confirmed (GitHub did not return the value)"
-		}
+		return "not confirmed (GitHub did not return the value)"
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "not in effect (default setup not configured)"
 	}

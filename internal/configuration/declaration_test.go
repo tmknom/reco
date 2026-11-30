@@ -1161,6 +1161,19 @@ func TestDocumentGeneral(t *testing.T) {
 			wantPath:   "P.description",
 			wantReason: "must be a string",
 		},
+		{name: "topics are read into their own field", src: "topics: [go, cli]\n", want: General{Topics: []string{"go", "cli"}}},
+		{
+			name:       "homepage error is reported before topics error",
+			src:        "topics: [Go]\nhomepage: 1\n",
+			wantPath:   "P.homepage",
+			wantReason: "must be a string",
+		},
+		{
+			name:       "topics error is reported before every merge method false",
+			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\ntopics: [Go]\n",
+			wantPath:   "P.topics[0]",
+			wantReason: `write "go"`,
+		},
 		{
 			name:       "homepage error is reported before every merge method false",
 			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\nhomepage: 1\n",

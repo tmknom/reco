@@ -40,6 +40,9 @@ func TestValue_String(t *testing.T) {
 		{value: CodeScanningLanguagesValue([]string{"go", "actions"}), want: `["go", "actions"]`},
 		{value: CodeScanningLanguagesValue([]string{"a\nb"}), want: `["a\nb"]`},
 		{value: CodeScanningLanguagesValue(nil), want: "[]"},
+		{value: TopicsValue([]string{"go", "cli"}), want: `["go", "cli"]`},
+		{value: TopicsValue([]string{"a\nb"}), want: `["a\nb"]`},
+		{value: TopicsValue([]string{}), want: "[]"},
 		{value: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), want: "extended"},
 		{value: CodeScanningThreatModelValue(CodeScanningThreatModelRemoteAndLocal), want: "remote_and_local"},
 		{
@@ -116,6 +119,12 @@ func TestValue_Equal(t *testing.T) {
 		{name: "languages with a different language differ", a: CodeScanningLanguagesValue([]string{"go"}), b: CodeScanningLanguagesValue([]string{"actions"}), equal: false},
 		{name: "languages with an additional language differ", a: CodeScanningLanguagesValue([]string{"go"}), b: CodeScanningLanguagesValue([]string{"go", "actions"}), equal: false},
 		{name: "empty languages are equal", a: CodeScanningLanguagesValue([]string{}), b: CodeScanningLanguagesValue(nil), equal: true},
+		{name: "topics differing only in order are equal", a: TopicsValue([]string{"cli", "go"}), b: TopicsValue([]string{"go", "cli"}), equal: true},
+		{name: "topics differing only in a duplicate are equal", a: TopicsValue([]string{"go", "go"}), b: TopicsValue([]string{"go"}), equal: true},
+		{name: "topics with a different name differ", a: TopicsValue([]string{"go"}), b: TopicsValue([]string{"cli"}), equal: false},
+		{name: "topics with an additional name differ", a: TopicsValue([]string{"go"}), b: TopicsValue([]string{"go", "cli"}), equal: false},
+		{name: "empty topics are equal", a: TopicsValue([]string{}), b: TopicsValue(nil), equal: true},
+		{name: "topics differ from languages of the same names", a: TopicsValue([]string{"go"}), b: CodeScanningLanguagesValue([]string{"go"}), equal: false},
 		{name: "different query suites differ", a: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteDefault), b: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), equal: false},
 		{name: "different threat models differ", a: CodeScanningThreatModelValue(CodeScanningThreatModelRemote), b: CodeScanningThreatModelValue(CodeScanningThreatModelRemoteAndLocal), equal: false},
 	}
@@ -291,6 +300,27 @@ func TestValue_CodeScanningLanguages(t *testing.T) {
 	got[0] = "python"
 	if again := v.CodeScanningLanguages(); again[0] != "go" {
 		t.Errorf("CodeScanningLanguages() after modifying the returned slice = %q, want the value unchanged", again)
+	}
+}
+
+func TestValue_Topics(t *testing.T) {
+	v := TopicsValue([]string{"go", "cli"})
+	got := v.Topics()
+	if want := []string{"go", "cli"}; !slices.Equal(got, want) {
+		t.Fatalf("Topics() = %q, want %q", got, want)
+	}
+	got[0] = "python"
+	if again := v.Topics(); again[0] != "go" {
+		t.Errorf("Topics() after modifying the returned slice = %q, want the value unchanged", again)
+	}
+}
+
+func TestTopicsValue_KeepsTopicsFromLaterChanges(t *testing.T) {
+	given := []string{"go", "cli"}
+	v := TopicsValue(given)
+	given[0] = "python"
+	if got, want := v.String(), `["go", "cli"]`; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
 	}
 }
 

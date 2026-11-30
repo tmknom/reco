@@ -737,7 +737,7 @@ type boolField struct {
 // general は general の設定を読む。マージ方式の組み合わせの規則は 3 つの値で決まるため、すべての値の誤りを先に示す。
 // 誤りは YAML 設定仕様の General の表の並びで示すため、真偽値の設定を設定グループ (squash_merge_commit、merge_commit) の前と後に分けて読む。
 func (d document) general(n *yaml.Node, path string) (General, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"delete_branch_on_merge", "allow_auto_merge", "allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "allow_update_branch", "squash_merge_commit", "merge_commit", "has_issues", "has_projects", "has_wiki", "web_commit_signoff_required", "description", "homepage"})
+	entries, err := d.mappingEntries(n, path, nil, []string{"delete_branch_on_merge", "allow_auto_merge", "allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "allow_update_branch", "squash_merge_commit", "merge_commit", "has_issues", "has_projects", "has_wiki", "web_commit_signoff_required", "description", "homepage", "topics"})
 	if err != nil {
 		return General{}, err
 	}
@@ -787,6 +787,11 @@ func (d document) general(n *yaml.Node, path string) (General, error) {
 			return General{}, err
 		}
 		general.Homepage = &v
+	}
+	if value, ok := entries["topics"]; ok {
+		if general.Topics, err = d.topicsValue(value, path+".topics"); err != nil {
+			return General{}, err
+		}
 	}
 	if disablesEveryMergeMethod(general) {
 		return General{}, invalid(n, path, "allow_squash_merge, allow_merge_commit, and allow_rebase_merge cannot all be false; GitHub requires at least one merge method")

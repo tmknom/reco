@@ -49,6 +49,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	b.WriteString(environmentDeletedValueLines(s))
 	b.WriteString(deploymentPatternChangesText(s))
 	b.WriteString(reviewerChangesText(s))
+	b.WriteString(topicChangesText(s))
 	if s.Applicability.IsNotApplicable() {
 		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", notApplicableReasonText(s))
 	}
@@ -299,9 +300,9 @@ func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 }
 
 // showsValuesOnSeparateLines は、現在と期待値を別の行に書くかを返す。
-// 選択方式の Actions 許可条件、非公開リポジトリの Fork Pull Request ワークフローの実行条件、OIDC subject のカスタマイズ、マージメッセージ、リポジトリの説明と Homepage、個別パターンを並べる selected のデプロイ元制限、Environment の担当者の集合は値が長く、1 行では -> を見つけにくい。
+// 選択方式の Actions 許可条件、非公開リポジトリの Fork Pull Request ワークフローの実行条件、OIDC subject のカスタマイズ、マージメッセージ、リポジトリの説明と Homepage、Topics、個別パターンを並べる selected のデプロイ元制限、Environment の担当者の集合は値が長く、1 行では -> を見つけにくい。
 func showsValuesOnSeparateLines(s changeplan.SettingPlan) bool {
-	if slices.Contains([]setting.Key{setting.SelectedActions, setting.PrivateForkPullRequestWorkflows, setting.OIDCSubject, setting.SquashMergeCommit, setting.MergeCommit, setting.Description, setting.Homepage, setting.EnvironmentReviewerSet}, s.Unit.Key) {
+	if slices.Contains([]setting.Key{setting.SelectedActions, setting.PrivateForkPullRequestWorkflows, setting.OIDCSubject, setting.SquashMergeCommit, setting.MergeCommit, setting.Description, setting.Homepage, setting.Topics, setting.EnvironmentReviewerSet}, s.Unit.Key) {
 		return true
 	}
 	if s.Unit.Key != setting.EnvironmentDeploymentBranchPolicy {
@@ -364,6 +365,27 @@ func reviewerChangesText(s changeplan.SettingPlan) string {
 	}
 	if added := desired.NotIn(observed); len(added.Reviewers()) > 0 {
 		fmt.Fprintf(&b, "    Reviewers to add: %s\n", added.String())
+	}
+	return b.String()
+}
+
+// topicChangesText は、外れる Topics の名前と加わる名前の行を返す。
+// 比較不能な変更予定には添えない。現在の Topics を確かめておらず、差を示せないため。
+func topicChangesText(s changeplan.SettingPlan) string {
+	if s.Unit.Key != setting.Topics {
+		return ""
+	}
+	observedValue, ok := s.Observed.Value()
+	if !ok {
+		return ""
+	}
+	observed, desired := observedValue.Topics(), s.Desired.Topics()
+	var b strings.Builder
+	if removed := setting.TopicsNotIn(observed, desired); len(removed) > 0 {
+		fmt.Fprintf(&b, "    Topics to remove: %s\n", setting.TopicsValue(removed).String())
+	}
+	if added := setting.TopicsNotIn(desired, observed); len(added) > 0 {
+		fmt.Fprintf(&b, "    Topics to add: %s\n", setting.TopicsValue(added).String())
 	}
 	return b.String()
 }
