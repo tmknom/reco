@@ -142,6 +142,11 @@ func decodeTopicsUpdateResponse(data []byte) error {
 	return nil
 }
 
+// updateIsTemplate は reference のリポジトリの is_template を isTemplate に更新する。
+func (c *Client) updateIsTemplate(ctx context.Context, reference repository.Reference, isTemplate bool) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"is_template":%t}`, isTemplate))
+}
+
 // updateSquashMergeCommitDefault は reference のリポジトリの squash merge のマージメッセージを d に更新する。
 // タイトルと本文の両方だけを送り、マージ方式のフィールドは送らない。
 func (c *Client) updateSquashMergeCommitDefault(ctx context.Context, reference repository.Reference, d setting.SquashMergeCommitDefault) (UpdateOutcome, error) {
@@ -364,6 +369,8 @@ func updateRequestOf(key setting.Key) updateRequest {
 		return updateRequest{TopicsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateTopics(ctx, reference, value.Topics())
 		}}
+	case setting.IsTemplate:
+		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateIsTemplate)}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
 	case setting.ActionsEnabled:

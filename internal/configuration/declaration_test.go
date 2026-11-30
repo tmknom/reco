@@ -1168,6 +1168,19 @@ func TestDocumentGeneral(t *testing.T) {
 			wantPath:   "P.homepage",
 			wantReason: "must be a string",
 		},
+		{name: "is_template is read into its own field", src: "is_template: true\n", want: General{IsTemplate: new(true)}},
+		{
+			name:       "topics error is reported before is_template error",
+			src:        "is_template: yes\ntopics: [Go]\n",
+			wantPath:   "P.topics[0]",
+			wantReason: `write "go"`,
+		},
+		{
+			name:       "is_template error is reported before every merge method false",
+			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\nis_template: yes\n",
+			wantPath:   "P.is_template",
+			wantReason: "must be true or false",
+		},
 		{
 			name:       "topics error is reported before every merge method false",
 			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\ntopics: [Go]\n",

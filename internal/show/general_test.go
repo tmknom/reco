@@ -13,18 +13,18 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteGeneral(t *testing.T) {
-	// withUndeclarable は、Topics と宣言を受け付けない3設定を観測値にする。
-	// 行の書き方は TestWriteTopics と TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
-	withUndeclarable := func(g github.General) github.General {
+	// withTrailingSettings は、homepage より後ろに書く設定を観測値にする。
+	// 行の書き方は TestWriteTopics、TestWriteOptionalBool、TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
+	withTrailingSettings := func(g github.General) github.General {
 		g.Topics = github.Observed([]string{})
 		g.IsTemplate = github.Observed(false)
 		g.HasPullRequests = github.Observed(true)
 		g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
 		return g
 	}
-	const undeclarableLines = "      topics: []\n" +
+	const trailingLines = "      topics: []\n" +
+		"      is_template: false\n" +
 		"      # reco does not accept these general settings in the configuration file yet\n" +
-		"      # is_template: false\n" +
 		"      # has_pull_requests: true\n" +
 		"      # pull_request_creation_policy: all\n"
 	cases := []struct {
@@ -90,13 +90,13 @@ func TestWriteGeneral(t *testing.T) {
 				"      homepage: \"\"\n",
 		},
 		{
-			name: "unknown squash merge message and missing signoff are shown as unavailable on their own lines",
+			name: "unknown squash merge message is shown as unavailable on its own line",
 			general: github.General{
 				AllowSquashMerge:         true,
 				SquashMergeCommitDefault: github.Unavailable[setting.SquashMergeCommitDefault](github.UnavailableUnknownValue),
 				MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
 				HasIssues:                true, HasProjects: true, HasWiki: true,
-				WebCommitSignoffRequired: github.Unavailable[bool](github.UnavailableNotReturned),
+				WebCommitSignoffRequired: github.Observed(true),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -112,7 +112,7 @@ func TestWriteGeneral(t *testing.T) {
 				"      has_issues: true\n" +
 				"      has_projects: true\n" +
 				"      has_wiki: true\n" +
-				"      # web_commit_signoff_required: unavailable (GitHub did not return the value)\n" +
+				"      web_commit_signoff_required: true\n" +
 				"      description: \"\"\n" +
 				"      homepage: \"\"\n",
 		},
@@ -146,8 +146,8 @@ func TestWriteGeneral(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeGeneral(&b, withUndeclarable(tc.general))
-			if got, want := b.String(), tc.want+undeclarableLines; got != want {
+			writeGeneral(&b, withTrailingSettings(tc.general))
+			if got, want := b.String(), tc.want+trailingLines; got != want {
 				t.Errorf("writeGeneral() =\n%s\nwant\n%s", got, want)
 			}
 		})
@@ -159,24 +159,46 @@ func TestWriteGeneral(t *testing.T) {
 				t.Error("writeGeneral() did not panic for a merge message unavailable because the repository is private")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, withUndeclarable(github.General{
+		writeGeneral(&strings.Builder{}, withTrailingSettings(github.General{
 			SquashMergeCommitDefault: github.Unavailable[setting.SquashMergeCommitDefault](github.UnavailablePrivateRepository),
 			MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
 			WebCommitSignoffRequired: github.Observed(false),
 		}))
 	})
+}
 
-	t.Run("signoff unavailable for a reason other than not returned panics", func(t *testing.T) {
+//trace:checks FR-004 QR-002
+func TestWriteOptionalBool(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed github.SettingObservation[bool]
+		want     string
+	}{
+		{name: "observed value is shown as a value line", observed: github.Observed(true), want: "      is_template: true\n"},
+		{
+			name:     "value not returned is unavailable as a comment",
+			observed: github.Unavailable[bool](github.UnavailableNotReturned),
+			want:     "      # is_template: unavailable (GitHub did not return the value)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeOptionalBool(&b, "is_template", tc.observed)
+			if got := b.String(); got != tc.want {
+				t.Errorf("writeOptionalBool() =\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+
+	// 観測が作らない理由を、別の理由の文言で黙って示さない
+	t.Run("value unavailable for a reason other than not returned panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("writeGeneral() did not panic for the signoff unavailable because of an unknown value")
+				t.Error("writeOptionalBool() did not panic")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, withUndeclarable(github.General{
-			SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
-			MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-			WebCommitSignoffRequired: github.Unavailable[bool](github.UnavailableUnknownValue),
-		}))
+		writeOptionalBool(&strings.Builder{}, "is_template", github.Unavailable[bool](github.UnavailableUnknownValue))
 	})
 }
 
@@ -251,7 +273,7 @@ func TestWriteTopics_TextReadsBack(t *testing.T) {
 func TestWriteUndeclarableGeneral(t *testing.T) {
 	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
 	observed := github.General{
-		IsTemplate: github.Observed(true), HasPullRequests: github.Observed(false),
+		HasPullRequests:           github.Observed(false),
 		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
 	}
 	cases := []struct {
@@ -264,16 +286,14 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 			name:     "every setting is a comment after the guide line",
 			makeCase: func(*github.General) {},
 			want: guide +
-				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: collaborators_only\n",
 		},
 		{
-			name:     "is_template not returned is unavailable on its own line",
-			makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableNotReturned) },
+			name:     "has_pull_requests not returned is unavailable on its own line",
+			makeCase: func(g *github.General) { g.HasPullRequests = github.Unavailable[bool](github.UnavailableNotReturned) },
 			want: guide +
-				"      # is_template: unavailable (GitHub did not return the value)\n" +
-				"      # has_pull_requests: false\n" +
+				"      # has_pull_requests: unavailable (GitHub did not return the value)\n" +
 				"      # pull_request_creation_policy: collaborators_only\n",
 		},
 		{
@@ -282,7 +302,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned)
 			},
 			want: guide +
-				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
 		},
@@ -292,7 +311,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue)
 			},
 			want: guide +
-				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
 		},
@@ -314,7 +332,7 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 		name     string
 		makeCase func(*github.General)
 	}{
-		{name: "is_template unavailable as an unknown value panics", makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableUnknownValue) }},
+		{name: "has_pull_requests unavailable as an unknown value panics", makeCase: func(g *github.General) { g.HasPullRequests = github.Unavailable[bool](github.UnavailableUnknownValue) }},
 		{
 			name: "pull_request_creation_policy unavailable because the repository is private panics",
 			makeCase: func(g *github.General) {

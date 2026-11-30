@@ -63,7 +63,7 @@ repositories:
 
 ## リポジトリの一般設定
 
-`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics を書きます。
+`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics、テンプレートリポジトリにするかを書きます。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -80,6 +80,7 @@ repositories:
 | `description` | 文字列 | リポジトリの短い説明。`""` で説明なし |
 | `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし |
 | `topics` | 文字列の一覧 | リポジトリを分類する Topics の名前の全体。`[]` で Topics なし |
+| `is_template` | `true` / `false` | リポジトリをテンプレートリポジトリにするか |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -173,6 +174,10 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 
 > [!WARNING]
 > GitHub の仕様上、Topics の名前は、非公開リポジトリに付けたものでも公開されます。非公開にしておきたい情報を名前にしないでください。
+
+### テンプレートリポジトリ
+
+`is_template: true` は、リポジトリをテンプレートリポジトリにします。テンプレートにすると、リポジトリにアクセスできる人は誰でも、そのリポジトリのデフォルトブランチと同じファイルを持つ新しいリポジトリを作れます。
 
 ## GitHub Actions の設定
 

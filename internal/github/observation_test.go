@@ -420,19 +420,30 @@ func TestObservationResult_SettingOfGeneral(t *testing.T) {
 }
 
 //trace:checks FR-004
-func TestObservationResult_SettingOfWebCommitSignoffRequired(t *testing.T) {
+func TestObservationResult_SettingOfOptionalBoolSettings(t *testing.T) {
 	cases := []struct {
 		name     string
-		observed SettingObservation[bool]
+		key      setting.Key
+		observed General
 		want     SettingObservation[setting.Value]
 	}{
-		{name: "observed value is returned", observed: Observed(true), want: Observed(setting.BoolValue(true))},
-		{name: "value not returned stays unavailable", observed: Unavailable[bool](UnavailableNotReturned), want: Unavailable[setting.Value](UnavailableNotReturned)},
+		{
+			name: "observed web_commit_signoff_required is returned", key: setting.WebCommitSignoffRequired,
+			observed: General{WebCommitSignoffRequired: Observed(true), IsTemplate: Observed(false)}, want: Observed(setting.BoolValue(true)),
+		},
+		{
+			name: "web_commit_signoff_required not returned stays unavailable", key: setting.WebCommitSignoffRequired,
+			observed: General{WebCommitSignoffRequired: Unavailable[bool](UnavailableNotReturned)}, want: Unavailable[setting.Value](UnavailableNotReturned),
+		},
+		{
+			name: "observed is_template is returned", key: setting.IsTemplate,
+			observed: General{WebCommitSignoffRequired: Observed(false), IsTemplate: Observed(true)}, want: Observed(setting.BoolValue(true)),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{General: General{WebCommitSignoffRequired: tc.observed}}
-			if got := observed.Setting(setting.Unit{Key: setting.WebCommitSignoffRequired}); !reflect.DeepEqual(got, tc.want) {
+			observed := ObservationResult{General: tc.observed}
+			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})

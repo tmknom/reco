@@ -95,7 +95,8 @@ type General struct {
 	Description *string
 	Homepage    *string
 	// Topics は宣言の順のまま持つ。空のスライスは Topics をすべて外す宣言で、省略 (nil) とは別である。
-	Topics []string
+	Topics     []string
+	IsTemplate *bool
 }
 
 // ActionsPermissions は Actions の実行許可の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
@@ -267,6 +268,8 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 			return setting.TopicsValue(topics), true
 		}
 		return setting.Value{}, false
+	case setting.IsTemplate:
+		return optionalBoolValue(d.General.IsTemplate)
 	case setting.ActionsEnabled:
 		return optionalBoolValue(d.ActionsPermissions.Enabled)
 	case setting.AllowedActions:
