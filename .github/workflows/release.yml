@@ -17,6 +17,7 @@ defaults:
 
 # APP_NAME は、次の箇所と同じ値にする。変えるときは同時に変える。
 #   - .goreleaser.yaml の project_name
+#   - homebrew ジョブの FORMULA_CLASS（APP_NAME から決まるクラス名）
 env:
   APP_NAME: reco
   VERSION: ${{ github.ref_name }}
@@ -386,7 +387,6 @@ jobs:
           BASE_IMAGE_FILE: Dockerfile
         run: |
           set -euo pipefail
-          # コメント行と空行を除くと、digest で固定した FROM の 1 行だけであることを確かめる
           from="$(grep -Ev '^[[:space:]]*(#|$)' "${BASE_IMAGE_FILE}" || true)"
           pattern='^FROM ([^$[:space:]@]+)@(sha256:[0-9a-f]{64})$'
           if [[ ! "${from}" =~ ${pattern} ]]; then
@@ -587,8 +587,6 @@ jobs:
             --deny-self-hosted-runners
           echo "Attestation verified: ${IMAGE_REF}"
 
-          # イメージ内のバイナリが、配布するバイナリとバイト単位で一致することを確かめる。
-          # 実行ユーザーは、プラットフォームを指定して作ったコンテナの設定から読む
           cid="$(docker create --platform "linux/${ARCH}" "${IMAGE_REF}")"
           docker cp "${cid}:/usr/local/bin/${APP_NAME}" "${RUNNER_TEMP}/from-image"
           user="$(docker container inspect --format '{{.Config.User}}' "${cid}")"
@@ -668,7 +666,6 @@ jobs:
             echo "Attestation verified: ${file}"
           done
 
-      # 公開の前提となる、イメージの参照、タグの参照先、同じタグの Release の有無を確かめる。
       # タグの付け替えを検出できる時間を短くするため、Publish release の直前に置く
       - name: Verify release target
         env:
@@ -729,7 +726,7 @@ jobs:
           gh release create "${VERSION}" --repo "${GITHUB_REPOSITORY}" --verify-tag --target "${GITHUB_SHA}" \
             --title "${VERSION}" --generate-notes "${files[@]}" SHA256SUMS container-image.txt
 
-  # 公開した GitHub Release と GHCR のイメージを取得し直し、正規の成果物と照合する。このジョブの成功をもってワークフローの成功とする。
+  # 公開した GitHub Release と GHCR のイメージを取得し直し、正規の成果物と照合する。GitHub Release の公開と公開後の検証は、このジョブで完了する。
   # 失敗した時点で Release は公開済みだが、自動では取り消さない
   post-verify:
     needs: [container, release]
@@ -757,7 +754,6 @@ jobs:
           expected="${RUNNER_TEMP}/release-assets"
           published="${RUNNER_TEMP}/published"
 
-          # Release が公開済みで、タグがビルドしたコミットを指したままである。
           # コミットの API に refs/tags/ 付きの ref を渡すと、軽量タグでも注釈付きタグでも、指しているコミットの SHA が得られる。
           # タグ名だけを渡さないのは、同じ名前のブランチがあると参照先が曖昧になるため
           draft="$(gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft)"
@@ -772,14 +768,12 @@ jobs:
           fi
           echo "The release ${VERSION} is published and the tag points to ${sha}"
 
-          # 公開されたアセットが、正規の成果物に release と同じ方法で作った container-image.txt を加えたものと過不足なく一致する
           echo "${IMAGE_REF}" > "${expected}/container-image.txt"
           gh release download "${VERSION}" --repo "${GITHUB_REPOSITORY}" --dir "${published}"
           diff -r "${expected}" "${published}"
           echo "Release assets match the canonical artifacts:"
           ls -1 "${published}"
 
-          # GHCR のバージョンタグが、container-image.txt に記録した参照と同じイメージを指している
           got="${IMAGE_NAME}@$(docker buildx imagetools inspect "${IMAGE_TAG}" --format '{{.Manifest.Digest}}')"
           if [[ "${got}" != "${IMAGE_REF}" ]]; then
             echo "::error::${IMAGE_TAG} points to ${got}, but ${IMAGE_REF} is expected"
@@ -787,7 +781,6 @@ jobs:
           fi
           echo "${IMAGE_TAG} points to ${got}"
 
-          # 公開されたアセットから、利用者と同じ手順で来歴を検証できる。
           # 利用者の手順に合わせ、--predicate-type は gh の既定値に任せ、--signer-digest と --source-digest も付けない。
           # コミットとの対応は、diff -r とタグの参照先の確認で確かめている。
           # アセットの名前は diff -r で照合済みのため、subject の名前は確かめない。
@@ -816,3 +809,218 @@ jobs:
             --source-ref "${GITHUB_REF}" \
             --deny-self-hosted-runners
           echo "Attestation verified: $(cat container-image.txt)"
+
+  # tap リポジトリへの PR は、GitHub Release の公開と公開後の検証が済んでから作る。
+  # GATES のトークンを発行するため id-token: write を持つので、Checkout も GoReleaser も実行せず、
+  # Homebrew の定義ファイルはワークフロー定義に固定した内容から書き出す
+  homebrew:
+    needs: [post-verify]
+    if: ${{ github.actor_id == github.repository_owner_id && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # 同じ実行の Artifact のダウンロードには権限が要らない。tap リポジトリの操作には github.token ではなく GATES のトークンを使う
+    permissions:
+      id-token: write
+    env:
+      # TAP_REPOSITORY はトークンで書き込む先のため、Variables にせずワークフロー定義に書き、変更をレビューと来歴の対象にする
+      TAP_REPOSITORY: tmknom/homebrew-tap
+      # Homebrew は定義ファイルの名前からクラス名を決めるため、FORMULA_CLASS は APP_NAME をハイフンで区切り、各部分の先頭を大文字にしてつなげた値にする
+      FORMULA_CLASS: Reco
+      # brew audit は、desc がアプリ名で始まることも、末尾がピリオドであることも許さない
+      FORMULA_DESC: Declare GitHub repository settings in YAML, review the diff, and apply it
+      FORMULA_LICENSE: Apache-2.0
+    steps:
+      - name: Download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets
+
+      # post-verify の後に動くため、照合が通れば SHA256SUMS は公開済みの検証されたアセットと一致する
+      - name: Verify checksums
+        working-directory: ${{ runner.temp }}/release-assets
+        run: sha256sum -c SHA256SUMS
+
+      # 定義ファイルに入る値は、env で固定した値、バージョン、検証済みの SHA256SUMS から取った sha256 だけにする
+      - name: Prepare formula
+        working-directory: ${{ runner.temp }}/release-assets
+        run: |
+          set -euo pipefail
+          version_number="${VERSION#v}"
+          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION}"
+          declare -A sums
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            name="${APP_NAME}_${version_number}_${target}"
+            matched="$(awk -v name="${name}" '$2 == name {print $1}' SHA256SUMS)"
+            if [[ ! "${matched}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::SHA256SUMS does not list exactly one sha256 for ${name}"
+              exit 1
+            fi
+            sums["${target}"]="${matched}"
+          done
+
+          # brew audit --strict に通る構造にする。ターゲットごとに変わる url と sha256 だけを on_intel と on_arm に置き、
+          # install はブロックの外で1つだけ定義する。Homebrew はアーカイブでないダウンロードを URL の末尾の名前で置くため、install はその名前で入れる。
+          # version は URL の配布名から読み取られ、明示すると audit が重複を指摘するため書かない。
+          # EOF をクォートしないため bash の変数は展開され、$ で始まらない Ruby の式展開 #{bin} は展開されない
+          cat > "${RUNNER_TEMP}/formula.rb" << EOF
+          # typed: false
+          # frozen_string_literal: true
+
+          # This file was generated by the release workflow of ${GITHUB_REPOSITORY}. DO NOT EDIT.
+          class ${FORMULA_CLASS} < Formula
+            desc "${FORMULA_DESC}"
+            homepage "https://github.com/${GITHUB_REPOSITORY}"
+            license "${FORMULA_LICENSE}"
+
+            on_macos do
+              on_intel do
+                url "${base_url}/${APP_NAME}_${version_number}_darwin_amd64"
+                sha256 "${sums[darwin_amd64]}"
+              end
+              on_arm do
+                url "${base_url}/${APP_NAME}_${version_number}_darwin_arm64"
+                sha256 "${sums[darwin_arm64]}"
+              end
+            end
+
+            on_linux do
+              on_intel do
+                url "${base_url}/${APP_NAME}_${version_number}_linux_amd64"
+                sha256 "${sums[linux_amd64]}"
+              end
+              on_arm do
+                url "${base_url}/${APP_NAME}_${version_number}_linux_arm64"
+                sha256 "${sums[linux_arm64]}"
+              end
+            end
+
+            def install
+              bin.install File.basename(stable.url) => "${APP_NAME}"
+            end
+
+            test do
+              assert_equal version.to_s, shell_output("#{bin}/${APP_NAME} --version").strip
+            end
+          end
+          EOF
+          cat "${RUNNER_TEMP}/formula.rb"
+
+      # トークンが有効な時間を短くするため、定義ファイルを用意してから発行する。
+      # トークンは post 処理でジョブの終わりに revoke される。
+      # 接続情報の名前は GATES の利用者向けの手順に揃え、AWS アカウント ID だけを Secret に置く
+      - name: Issue token
+        id: token
+        uses: tmknom/gates/actions/issue-token@e62e38d7e90530d2c41a7e0959f8765d27f367ec # v0.3.0
+        with:
+          repositories: ${{ env.TAP_REPOSITORY }}
+          permissions: contents:write,pull_requests:write
+          role-arn: arn:aws:iam::${{ secrets.GATES_AWS_ACCOUNT_ID }}:role/${{ vars.GATES_ROLE_NAME }}
+          function-name: ${{ vars.GATES_FUNCTION_NAME }}
+          aws-region: ${{ vars.GATES_AWS_REGION }}
+          audience: ${{ vars.GATES_AUDIENCE }}
+
+      # tap リポジトリを clone せず REST API だけで操作し、トークンを git の設定やファイルに残さない。
+      # 途中で失敗しても再実行で続きから進められるよう、残ったブランチや PR を確かめてから足りないものだけを作る。
+      # PR は自動ではマージせず、人が確認してからマージする
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          set -euo pipefail
+          branch="${APP_NAME}-${VERSION}"
+          formula_path="Formula/${APP_NAME}.rb"
+          base="$(gh api "repos/${TAP_REPOSITORY}" --jq .default_branch)"
+          base_sha="$(gh api "repos/${TAP_REPOSITORY}/git/ref/heads/${base}" --jq .object.sha)"
+
+          # 既存の定義ファイルを更新するときは、その blob の sha が要る。
+          # 作るブランチと同じコミットから読むよう、ref にはブランチ名ではなく base_sha を渡す
+          sha_args=()
+          existing_version=""
+          contents="repos/${TAP_REPOSITORY}/contents/${formula_path}?ref=${base_sha}"
+          if file_sha="$(gh api "${contents}" --jq .sha 2>&1)"; then
+            # 404 を判定するため stderr もまとめて受けているので、成功時に stderr の出力が混ざっていないことを確かめる
+            if [[ ! "${file_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Could not read the blob sha of ${formula_path}: ${file_sha}"
+              exit 1
+            fi
+            sha_args=(-f "sha=${file_sha}")
+            formula="$(gh api -H "Accept: application/vnd.github.raw+json" "${contents}")"
+            # 書き出す定義ファイルは version を持たないため、url のタグからバージョンを読む。
+            # 読めない定義ファイルは比べずに PR を作り、PR の差分で置き換えてよいかを確かめる
+            pattern="/releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/"
+            if [[ "${formula}" =~ ${pattern} ]]; then
+              existing_version="${BASH_REMATCH[1]}"
+            fi
+          elif [[ "${file_sha}" != *"(HTTP 404)"* ]]; then
+            echo "::error::Could not check ${formula_path}: ${file_sha}"
+            exit 1
+          fi
+
+          # PR のマージ後の再実行では差分のない PR を作らず、古いバージョンの系列の修正リリースでは
+          # tap の定義ファイルを古いバージョンに戻す PR を作らない。
+          # Release の公開は済んでいるため、どちらもジョブは失敗させずに終える
+          version_number="${VERSION#v}"
+          if [[ "${existing_version}" == "${version_number}" ]]; then
+            echo "::notice::${TAP_REPOSITORY} already has ${version_number}. No pull request is created"
+            exit 0
+          fi
+          if [[ -n "${existing_version}" &&
+            "$(printf '%s\n' "${existing_version}" "${version_number}" | sort -V | tail -n 1)" == "${existing_version}" ]]; then
+            echo "::warning::${TAP_REPOSITORY} already has ${existing_version}, which is higher than ${version_number}. No pull request is created"
+            exit 0
+          fi
+
+          # 存在しない場合も、認証や通信の障害でも失敗するため、エラーメッセージで「存在しない」を判定する。
+          # gh api は 404 のとき、応答の本文に続けて gh: Not Found (HTTP 404) を出力する
+          branch_exists=false
+          if err="$(gh api "repos/${TAP_REPOSITORY}/git/ref/heads/${branch}" 2>&1 > /dev/null)"; then
+            branch_exists=true
+          elif [[ "${err}" != *"(HTTP 404)"* ]]; then
+            echo "::error::Could not check the branch ${branch}: ${err}"
+            exit 1
+          fi
+
+          # sha_args は base_sha の定義ファイルから取ったため、前回の実行が残した独自のコミットのないブランチは base_sha に付け直す。
+          # 独自のコミットがあるブランチは、人の変更を上書きしないよう、定義ファイルがこのジョブの書き出すものと同じときだけ使う
+          commit_formula=true
+          if [[ "${branch_exists}" == false ]]; then
+            gh api -X POST "repos/${TAP_REPOSITORY}/git/refs" \
+              -f "ref=refs/heads/${branch}" -f "sha=${base_sha}" > /dev/null
+          else
+            ahead_by="$(gh api "repos/${TAP_REPOSITORY}/compare/${base_sha}...${branch}" --jq .ahead_by)"
+            if [[ "${ahead_by}" == "0" ]]; then
+              gh api -X PATCH "repos/${TAP_REPOSITORY}/git/refs/heads/${branch}" \
+                -f "sha=${base_sha}" -F "force=true" > /dev/null
+            else
+              branch_formula="$(gh api -H "Accept: application/vnd.github.raw+json" \
+                "repos/${TAP_REPOSITORY}/contents/${formula_path}?ref=refs/heads/${branch}")"
+              if [[ "${branch_formula}" != "$(< "${RUNNER_TEMP}/formula.rb")" ]]; then
+                echo "::error::The branch ${branch} in ${TAP_REPOSITORY} has a ${formula_path} that differs from the one this job generates"
+                exit 1
+              fi
+              commit_formula=false
+            fi
+          fi
+
+          if [[ "${commit_formula}" == true ]]; then
+            # base64 の失敗を set -e で止めるため、gh の引数に直接書かず、コマンド置換で受けてから渡す
+            content="$(base64 -w 0 "${RUNNER_TEMP}/formula.rb")"
+            gh api -X PUT "repos/${TAP_REPOSITORY}/contents/${formula_path}" \
+              -f "message=${APP_NAME} ${VERSION}" \
+              -f "content=${content}" \
+              -f "branch=${branch}" \
+              "${sha_args[@]}" > /dev/null
+          fi
+
+          url="$(gh api "repos/${TAP_REPOSITORY}/pulls?state=open&head=${TAP_REPOSITORY%%/*}:${branch}&base=${base}" \
+            --jq '.[0].html_url // empty')"
+          if [[ -z "${url}" ]]; then
+            url="$(gh api -X POST "repos/${TAP_REPOSITORY}/pulls" \
+              -f "title=${APP_NAME} ${VERSION}" \
+              -f "head=${branch}" \
+              -f "base=${base}" \
+              -f "body=Update ${APP_NAME} to ${VERSION}. Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${VERSION}" \
+              --jq .html_url)"
+          fi
+          echo "Pull request: ${url}"
