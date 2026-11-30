@@ -187,6 +187,14 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - `conditions: {}`：`200` を返し、`conditions` は `{}` で保存された
 > - 順序と重複：`include` と `exclude` は送った順のまま返った。`include` に同じ名前を二つ送ると、二つのまま保存された
 
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（公開リポジトリで、`target: tag` で確認）。
+>
+> - `refs/tags/` の名前：`include` の `refs/tags/reco-check-014-*` は `201` で作成され、送ったとおりに保存された。作成、取得、`include`・`exclude` と `rules` を変える更新、削除は、`target: branch` と同じ応答（`201`、`200`、`200`、`204`）だった
+> - 特別な値：`~ALL` と `~DEFAULT_BRANCH` は、どちらも `201` で保存された
+> - 接頭辞のない名前と `refs/heads/` の名前：`reco-check-014-*` と `refs/heads/reco-check-014-*` は、どちらも `422`（`Invalid target patterns: '...'`）だった
+> - `conditions: {}`：`201` で、`{}` のまま保存された
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
@@ -324,6 +332,132 @@ Push の権限を持つ利用者に、対象の ref への Force push を禁じ�
 > - 取得の形：`{"type": "non_fast_forward"}` を返し、`parameters` のフィールドはなかった
 > - `parameters` を送ったとき：`parameters` に `{}`、`{"x": 1}`、`null` を送ると、どれも `200` を返し、`parameters` は保存されなかった
 > - 同じ種類のルール：`non_fast_forward` を二つ送ると `200` を返し、一つにまとめて保存した
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+
+### 7.5 `required_signatures` と `required_linear_history`
+
+`required_signatures` は、対象の ref に Push するコミットに検証済みの署名を求めるルールです。`required_linear_history` は、対象の ref への Merge commit の Push を禁じるルールです。どちらも `parameters` を持ちません。Ruleset で使えるルールのドキュメントは、線形の履歴を求める前に、リポジトリが Squash merge か Rebase merge を許している必要があると記載しています。その条件を満たさない作成・更新を拒否するかは、記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認）。
+>
+> - 取得の形：作成と取得は `{"type": "required_signatures"}`、`{"type": "required_linear_history"}` を返し、`parameters` のフィールドはなかった。取得した本文のまま送る `PUT` のあと、取得は `updated_at` を除いて一致した
+> - `parameters` を送ったとき：`{}`、`{"x": 1}`、`null` は、どれも `200` を返し、`parameters` は保存されなかった
+> - 同じ種類のルール：どちらも、二つ送ると `200` を返し、一つにまとめて保存した
+> - リポジトリのマージ方式との組み合わせ：`allow_squash_merge` と `allow_rebase_merge` が `false` のリポジトリで、`required_linear_history` を持つ Ruleset の作成（確認用のブランチを対象にした `active`、`~DEFAULT_BRANCH` を対象にした `disabled`）と、`~DEFAULT_BRANCH` を対象にした Ruleset を `active` にする更新は、`201` / `200` で反映された。逆に、確認用のブランチを対象にした `active` の `required_linear_history` の Ruleset があるリポジトリで、`PATCH /repos/{owner}/{repo}` で二つを `false` にする更新も `200` で反映され、Ruleset は変わらなかった
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+| `grounding` | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+
+### 7.6 `creation` と `update`
+
+`creation` と `update` は、Bypass の権限を持つ利用者にだけ、対象の ref の作成と更新をそれぞれ許すルールです。`creation` は `parameters` を持ちません。`update` の `parameters` は、`update_allows_fetch_and_merge`（boolean、必須。上流のリポジトリから変更を取り込めることを表す）を持ちます。`update` の `parameters` そのものが必須かと、省略したときの値は、記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認。Fork ではない）。
+>
+> - `creation` の取得の形：`{"type": "creation"}` を返し、`parameters` のフィールドはなかった。`parameters` に未知のキー（`{"x": 1}`）を送ると `422`（`Rule configurations contain invalid rule with type creation: Parameters is invalid for this rule type: Unexpected parameter` に続けてキーの名前）だった
+> - `update` の取得の形：`update_allows_fetch_and_merge` に `true` を送っても `false` を送っても、`parameters` を省略しても、作成と更新の応答と取得は `{"type": "update"}` を返し、`parameters` のフィールドはなかった。Ruleset の履歴の版の取得（`GET .../rulesets/{ruleset_id}/history/{version_id}`）と、ブランチに適用されるルールの取得（`GET .../rules/branches/{branch}`）にも現れなかった。GraphQL API の `UpdateParameters` の `updateAllowsFetchAndMerge` は、`true` を送った直後でも `false` を返した。送った値は、REST API と GraphQL API のどちらでも観測できなかった
+> - `update` の `parameters` の検証：`{}`、`update_allows_fetch_and_merge` の `null` と文字列の `"true"` は `422`（`Invalid property /rules/0: data matches no possible input.`）、未知のキーは `422`（`creation` と同じ文言）だった
+> - 同じ種類のルール：`update` を二つ送ると `200` を返し、一つにまとめて保存した。`creation` を二つ送ると `422`（`Invalid rule 'creation': `）だった
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+| `grounding` | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+
+### 7.7 `required_deployments`
+
+対象の ref に Push する前に、指定した Environment へのデプロイが成功していることを求めるルールです。`parameters` は `required_deployment_environments`（Environment の名前の配列、必須）を持ちます。Ruleset で使えるルールのドキュメントは、このルールを Organization の単位の Ruleset では使えないと記載しています。存在しない Environment の名前を受け付けるか、名前の大文字小文字の扱い、配列の順序と重複の扱いは、記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認）。
+>
+> - 取得の形：`parameters` は `required_deployment_environments` だけを返した。取得した本文のまま送る `PUT` のあと、取得は `updated_at` を除いて一致した
+> - 存在しない Environment：存在しない名前を含む作成と更新は `422`（`Invalid rule 'required_deployments': Invalid parameter required_deployment_environments: Invalid deployment environments`）だった
+> - 名前の比べ方：`staging` という Environment があるリポジトリで、`STAGING`、`Staging`、前後に半角空白を付けた名前、空文字列は、どれも同じ `422` だった。`reco-check-014-aa` に対する `Reco-Check-014-AA` も `422` だった。Environment の名前（大文字小文字を区別しない。GitHub デプロイ環境 API 仕様）と違い、綴りの完全一致で比べた
+> - 空の配列：`[]` は `200` で保存された。`parameters` を省略した更新も `200` で、`[]` で保存された（既存の値は消えた）
+> - 順序と重複：送った順のまま返った（2例）。同じ名前を二つ送ると、二つのまま保存された
+> - Environment の削除：Ruleset が指す Environment を消しても、Ruleset の取得はその名前を返し続けた。その状態で、取得した一覧と同じ一覧を送る更新は `200` だったが、消した名前を含む一覧の順を変える更新、消した名前を外して足し直す更新は `422` だった
+> - 未知のキーと `null`：`parameters` の未知のキーは `422`（`Unexpected parameter`）、`required_deployment_environments` の `null` は `422` だった
+> - 同じ種類のルール：存在する Environment を指す `required_deployments` を二つ送ると `200` を返し、後の要素だけを保存した
+> - `rules` を省略した更新：`required_deployment_environments` は保持された
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+| `grounding` | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+| `grounding` | [GitHub デプロイ環境 API 仕様](deployment-environments.md) | Repository File |
+
+### 7.8 `code_scanning`
+
+対象の ref を更新する前に、指定したツールの Code scanning の結果を求めるルールです。OpenAPI 記述は、このルールを構成すると、Code scanning が有効で、コミットと更新する ref の両方に結果があることが必要になると記載しています。Ruleset で使えるルールのドキュメントは、必須のツールがリポジトリに構成されていなければマージを止めると記載しています。Code scanning が構成されていないリポジトリで Ruleset の作成・更新を拒否するかは、記載がありません。
+
+| `parameters` のフィールド | 型・値 | 指定条件 | 意味 |
+|---|---|---|---|
+| `code_scanning_tools` | 下の要素の配列 | 必須 | 結果を求めるツール |
+
+| `code_scanning_tools` の要素のフィールド | 型・値 | 指定条件 | 意味 |
+|---|---|---|---|
+| `tool` | 文字列 | 必須 | Code scanning のツールの名前 |
+| `alerts_threshold` | `none` / `errors` / `errors_and_warnings` / `all` | 必須 | アラートを出す結果が ref の更新を止める重大度 |
+| `security_alerts_threshold` | `none` / `critical` / `high_or_higher` / `medium_or_higher` / `all` | 必須 | セキュリティアラートを出す結果が ref の更新を止める重大度 |
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認）。
+>
+> - 構成されていないリポジトリ：CodeQL の Default setup が未構成で、解析が一つもない（`GET .../code-scanning/analyses` が `404`）リポジトリで、作成と更新は `201` / `200` で保存された
+> - `tool`：GitHub に存在しないツールの名前（`reco-check-014-no-such-tool`）も `200` で保存された。空文字列は `422`（`Expected tool to be present`）だった。大文字小文字だけが違う `CodeQL` と `codeql` は、別の要素として二つとも保存された
+> - しきい値：定義された値はどれも保存された。定義にない値と、しきい値の欠落は `422`（`Invalid property /rules/0: data matches no possible input.`）だった
+> - 取得の形：要素は3つのフィールドをすべて返した。取得した本文のまま送る `PUT` のあと、取得は `updated_at` を除いて一致した
+> - 空の配列：`code_scanning_tools: []` は `422`（`Please select at least one code scanning tool`）だった
+> - 順序と重複：要素は送った順のまま返った（2例）。同じ `tool` の要素を二つ送ると、しきい値が違っても二つのまま保存された
+> - `parameters` の省略：`parameters` を省略した更新は `200` を返し、既存の値によらず `[{"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"}]` で保存された。`parameters: {}` は `422` だった。`rules` を省略した更新では、既存の値が保持された
+> - 未知のキー：要素の未知のキーは `422`（`Invalid array contents. Errors at index 0: Unexpected parameter`）だった
+> - 同じ種類のルール：`code_scanning` を二つ送ると `200` を返し、後の要素だけを保存した
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+| `grounding` | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+
+### 7.9 コミットのメタデータと ref の名前のパターン
+
+`commit_message_pattern`、`commit_author_email_pattern`、`committer_email_pattern`、`branch_name_pattern`、`tag_name_pattern` は、コミットメッセージ、Author と Committer のメールアドレス、ブランチ名、タグ名を、パターンに合うものに限るルールです。5つは同じ形の `parameters` を持ちます。GitHub Enterprise Cloud の Ruleset で使えるルールのドキュメントは、これらのメタデータの制限を、GitHub Enterprise のプランの Organization が使える追加のルールと記載しています。GitHub Free の個人アカウントが所有するリポジトリで使えるかは、記載がありません。
+
+| `parameters` のフィールド | 型・値 | 指定条件 | 意味 |
+|---|---|---|---|
+| `name` | 文字列 | 任意 | 設定画面でのルールの表示名 |
+| `negate` | boolean | 任意 | 真なら、パターンに一致したときにルールが失敗する |
+| `operator` | `starts_with` / `ends_with` / `contains` / `regex` | 必須 | 一致の方法 |
+| `pattern` | 文字列 | 必須 | 一致させるパターン |
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認）。
+>
+> - 利用条件：5つのルール型のどれか一つだけを持つ Ruleset の作成は、どれも `422` を返し、`errors` は `["Invalid rule '<type>': "]` だった。`name` と `negate` を加えて4つのパラメータをそろえても、`enforcement` が `disabled` でも同じだった。`target: tag` の `tag_name_pattern` も、`target: branch` の `tag_name_pattern` も同じ `422` だった
+> - 定義にない `operator`：`422`（`Invalid property /rules/0: data matches no possible input.`）だった
+> - 取得の形、`name` と `negate` の既定値、同じ種類のルールの複数指定、`PUT` での省略したパラメータの扱いは、作成できず確かめられなかった
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+| `grounding` | [Available rules for rulesets (GitHub Enterprise Cloud)](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+
+### 7.10 `target` ごとに受け付けるルール型
+
+ルール型ごとに使える `target` は、エンドポイントのドキュメントに記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで、ルール型を一つだけ持つ `target: tag` の Ruleset の作成で確認）。
+>
+> - 受け付けた：`deletion`、`non_fast_forward`、`creation`、`update`、`required_signatures`、`required_linear_history`、`required_status_checks`、`required_deployments`
+> - 拒否した：`pull_request` と `code_scanning` は `422`（`Invalid rule '<type>': `）だった。`tag_name_pattern` は 7.9 の利用条件で拒否され、`target` による違いは確かめられなかった
 
 | Relationship | Target | Target Type |
 |---|---|---|

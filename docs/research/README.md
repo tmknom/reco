@@ -41,4 +41,4 @@ GitHub は REST API の OpenAPI 3.0 記述を [github/rest-api-description](http
 | [GitHub Actions シークレット API 仕様](actions-secrets.md) | Environment Secrets の一覧、名前の規則と件数の上限 |
 | [GitHub デプロイ環境 API 仕様](deployment-environments.md) | Environment の一覧・取得・作成と更新・削除、名前の扱い、利用できる料金プラン、削除で失われるもの |
 | [GitHub デプロイ元パターン API 仕様](deployment-branch-policies.md) | Environment のデプロイ元パターンの一覧・取得・作成・削除 |
-| [GitHub Rules API 仕様](rules.md) | リポジトリの Ruleset の一覧・取得・作成・更新、名前と ID、対象の条件、Bypass、ルール（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`）、利用できるリポジトリ |
+| [GitHub Rules API 仕様](rules.md) | リポジトリの Ruleset の一覧・取得・作成・更新、名前と ID、対象の条件（`target: tag` を含む）、Bypass、ルール（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、署名、線形履歴、`creation`、`update`、`required_deployments`、`code_scanning`、パターン）、`target` ごとに受け付けるルール型、利用できるリポジトリとプラン |
