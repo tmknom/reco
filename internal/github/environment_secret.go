@@ -29,11 +29,11 @@ type EnvironmentSecret struct {
 // パスに組み込めない名前の Environment は、要求を送らずに失敗する。
 // 失敗の文言に Environment の名前を入れるのは、どの Environment で失敗したかを示す対象の識別子で、秘密情報ではないため。%q で制御文字をエスケープする。
 func (c *Client) observeEnvironmentSecrets(ctx context.Context, reference repository.Reference, name string) (EnvironmentSecrets, error) {
-	u, ok := c.environmentSecretsURL(reference, name)
+	environment, ok := c.environmentURL(reference, name)
 	if !ok {
 		return EnvironmentSecrets{}, fmt.Errorf("secrets of environment %q: %w: the name cannot be sent as a path element", name, ErrUnexpectedResponse)
 	}
-	items, err := c.listAll(ctx, u, listPaging{itemsField: "secrets", perPage: listPerPage, maxPageBytes: maxResponseBytes, maxPages: maxListPages})
+	items, err := c.listAll(ctx, environmentSecretsURL(environment), listPaging{itemsField: "secrets", perPage: listPerPage, maxPageBytes: maxResponseBytes, maxPages: maxListPages})
 	if err != nil {
 		return EnvironmentSecrets{}, fmt.Errorf("secrets of environment %q: %w", name, err)
 	}

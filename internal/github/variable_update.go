@@ -22,24 +22,16 @@ func (c *Client) UpdateRepositoryVariableValue(ctx context.Context, reference re
 	return c.updateVariableValue(ctx, fmt.Sprintf("update repository variable %q", name.String()), reference, c.repositoryVariableURL(reference, name.String()), value)
 }
 
-// CreateEnvironmentVariable は、reference のリポジトリの environment の Environment に、名前が name で値が value の Environment Variable を作る POST を一度だけ送る。
-// 呼び出し元は宛先にできる名前だけを渡すため、URL を組めないときは不変条件の破れとして panic する。
-func (c *Client) CreateEnvironmentVariable(ctx context.Context, reference repository.Reference, environment string, name setting.VariableName, value string) (UpdateOutcome, error) {
-	u, ok := c.environmentVariablesURL(reference, environment)
-	if !ok {
-		panic(fmt.Sprintf("github: environment name %q cannot be addressed", environment))
-	}
-	return c.createVariable(ctx, fmt.Sprintf("create environment variable %q in environment %q", name.String(), environment), reference, u, name, value)
+// CreateEnvironmentVariable は、reference のリポジトリの宛先 d の Environment に、名前が name で値が value の Environment Variable を作る POST を一度だけ送る。
+func (c *Client) CreateEnvironmentVariable(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName, value string) (UpdateOutcome, error) {
+	u := environmentVariablesURL(c.destinationURL(reference, d))
+	return c.createVariable(ctx, fmt.Sprintf("create environment variable %q in environment %q", name.String(), d.name), reference, u, name, value)
 }
 
-// UpdateEnvironmentVariableValue は、reference のリポジトリの environment の Environment の name の Environment Variable の値を value にする PATCH を一度だけ送る。
-// 呼び出し元は宛先にできる名前だけを渡すため、URL を組めないときは不変条件の破れとして panic する。
-func (c *Client) UpdateEnvironmentVariableValue(ctx context.Context, reference repository.Reference, environment string, name setting.VariableName, value string) (UpdateOutcome, error) {
-	u, ok := c.environmentVariableURL(reference, environment, name.String())
-	if !ok {
-		panic(fmt.Sprintf("github: environment name %q cannot be addressed", environment))
-	}
-	return c.updateVariableValue(ctx, fmt.Sprintf("update environment variable %q in environment %q", name.String(), environment), reference, u, value)
+// UpdateEnvironmentVariableValue は、reference のリポジトリの宛先 d の Environment の name の Environment Variable の値を value にする PATCH を一度だけ送る。
+func (c *Client) UpdateEnvironmentVariableValue(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName, value string) (UpdateOutcome, error) {
+	u := environmentVariableURL(c.destinationURL(reference, d), name.String())
+	return c.updateVariableValue(ctx, fmt.Sprintf("update environment variable %q in environment %q", name.String(), d.name), reference, u, value)
 }
 
 // DeleteRepositoryVariable は、reference のリポジトリの name の Repository Variable を削除する DELETE を一度だけ送る。再送はしない。
@@ -48,15 +40,11 @@ func (c *Client) DeleteRepositoryVariable(ctx context.Context, reference reposit
 	return c.deleteVariable(ctx, fmt.Sprintf("delete repository variable %q", name.String()), reference, c.repositoryVariableURL(reference, name.String()))
 }
 
-// DeleteEnvironmentVariable は、reference のリポジトリの environment の Environment の name の Environment Variable を削除する DELETE を一度だけ送る。
+// DeleteEnvironmentVariable は、reference のリポジトリの宛先 d の Environment の name の Environment Variable を削除する DELETE を一度だけ送る。
 // 本文と応答の扱いは DeleteRepositoryVariable と同じ。
-// 呼び出し元は宛先にできる名前だけを渡すため、URL を組めないときは不変条件の破れとして panic する。
-func (c *Client) DeleteEnvironmentVariable(ctx context.Context, reference repository.Reference, environment string, name setting.VariableName) (UpdateOutcome, error) {
-	u, ok := c.environmentVariableURL(reference, environment, name.String())
-	if !ok {
-		panic(fmt.Sprintf("github: environment name %q cannot be addressed", environment))
-	}
-	return c.deleteVariable(ctx, fmt.Sprintf("delete environment variable %q in environment %q", name.String(), environment), reference, u)
+func (c *Client) DeleteEnvironmentVariable(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName) (UpdateOutcome, error) {
+	u := environmentVariableURL(c.destinationURL(reference, d), name.String())
+	return c.deleteVariable(ctx, fmt.Sprintf("delete environment variable %q in environment %q", name.String(), d.name), reference, u)
 }
 
 // createVariable は、変数の一覧の u へ、名前が name で値が value の変数を作る POST を送る。Repository Variable と Environment Variable で、本文と応答の扱いは同じ。

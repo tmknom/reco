@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -105,9 +106,9 @@ func writeUndeclarablePullRequestCreationPolicy(b *strings.Builder, o github.Set
 }
 
 // requireNotReturned は、観測不能の理由が、省略を許された値が返らなかったことであると確かめる。
-// 観測は値の欠落だけをその設定の観測不能にするため、ほかの理由をこの文言で黙って示さないよう、不変条件の破れとして panic する。
+// 観測は値の欠落だけをその設定の観測不能にするため、ほかの理由をこの文言で黙って示さないよう止まる。
 func requireNotReturned(key string, reason github.UnavailableReason) {
 	if reason != github.UnavailableNotReturned {
-		panic(fmt.Sprintf("show: undefined unavailable reason %d for %s", int(reason), key))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %d for %s", int(reason), key)
 	}
 }

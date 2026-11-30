@@ -258,6 +258,7 @@ GitHub は削除を受け付けたが、そのあとの確認で、同じ名前�
 | `Update request: unknown`（`rulesets.<名前>` の変更） | GitHub が Ruleset の作成、内容の置き換え、削除を受け付けたか分からない。reco は要求を送り直さない。`plan` を実行し、`Applicability: not applicable` の行が出たら、[`Plan cannot be applied.` と表示された](#plan-cannot-be-applied-と表示された) に従う。出なければ、その Ruleset の行が変更計画にあるかを見る。なければ変更は済んでいる。あれば差分を確かめてから `apply` し直す |
 | `unexpected response (HTTP 400)`（`update oidc subject` のエラー） | GitHub が `include_claim_keys` の key を受け付けなかった可能性が高い。reco は key の形式（英数字と `_`）だけを確かめ、GitHub が受け付ける key は確かめない。大文字を含む key（`Repo` など）や、定義にない key がないかを確かめ、直してから `apply` し直す。GitHub 上の値は変わっていない |
 | `Other settings: ... (cause not determined)` | 変えようとしていない設定が、更新の前後で変わっていた。誰かが変えたものかを確かめ、`plan` で今の値を確かめる |
+| `Internal error: ...` | reco の不具合で、変更を続けられなかったか、結果を表示できなかった。残りの変更は始めていない。結果のあとに出るエラーの行を添えて不具合を報告し、`plan` でどこまで反映されたかを確かめる。`Update request: unknown` の行があれば、その更新は GitHub に届いた可能性がある |
 
 ## References
 

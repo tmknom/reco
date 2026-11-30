@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
@@ -55,6 +56,16 @@ func TestChangeRecord_Result(t *testing.T) {
 				operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMatches,
 			},
 			want: completed,
+		},
+		{
+			// 一致を確かめたあと、変更対象外の設定を比べる途中で止まると、予期しない変化を確かめていない
+			name: "success and match stopped by an internal error is failed",
+			record: changeRecord{
+				change:     allowAutoMergeChange(),
+				operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMatches,
+				internalError: errors.New("internal error: broken"),
+			},
+			want: failed,
 		},
 		{
 			name: "two updates whose first precondition does not hold is not attempted",

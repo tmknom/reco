@@ -5,16 +5,17 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeRulesets は rulesets を書く。
-// 非公開以外の理由は Rulesets の一覧に当たらず、非公開の文言で黙って示さないよう不変条件の破れとして panic する。
+// 非公開以外の理由は Rulesets の一覧に当たらず、非公開の文言で黙って示さないよう止まる。
 func writeRulesets(b *strings.Builder, r github.Rulesets) {
 	rulesets, ok := r.Existing.Value()
 	if !ok {
 		if reason := r.Existing.UnavailableReason(); reason != github.UnavailablePrivateRepository {
-			panic(fmt.Sprintf("show: undefined unavailable reason %d for rulesets", int(reason)))
+			invariant.Violated[struct{}]("show: undefined unavailable reason %d for rulesets", int(reason))
 		}
 		fmt.Fprintf(b, "    # rulesets: %s\n", privateRepositoryText)
 		return
@@ -68,7 +69,6 @@ func writeRulesetValue(b *strings.Builder, v setting.Ruleset) {
 }
 
 // writeRulesetRule はルールを一つ書く。
-// パラメータを持つルール型を足して case を足し忘れ、パラメータを黙って省かないよう、lint の exhaustive が検出する形にし、default を置かず、定義にない型は panic する。
 func writeRulesetRule(b *strings.Builder, rule setting.RulesetRule) {
 	switch rule.Type() {
 	case setting.RulesetRulePullRequest:
@@ -81,7 +81,7 @@ func writeRulesetRule(b *strings.Builder, rule setting.RulesetRule) {
 		writeRequiredStatusChecksRule(b, rule.RequiredStatusChecks())
 		return
 	}
-	panic(fmt.Sprintf("show: undefined ruleset rule type %q", rule.Type()))
+	invariant.UnhandledCase[struct{}](rule.Type())
 }
 
 // writePullRequestRule は pull_request のルールを書く。許すマージ方式は返った順に重複も残して書く。

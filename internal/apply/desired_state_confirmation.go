@@ -4,6 +4,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -33,10 +34,10 @@ type unavailableManagedSetting struct {
 // confirmDesiredState は、更新後の観測が、論理的な設定変更の期待状態と一致するかを判定する。
 // 観測できた値に期待値と異なるものがあれば、ほかの設定が観測不能でも不一致にする。
 // そうでなく期待値と比べる設定に観測不能があれば、値を確認できていないため確認失敗にし、期待状態の並びで最初に観測不能だった管理設定を返す。
-// 期待状態のない論理的な設定変更を一致にすると何も確かめずに完了になるため、不変条件の破れとして panic する。
+// 期待状態のない論理的な設定変更を一致にすると何も確かめずに完了になるため止まる。
 func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed github.ObservationResult) (desiredStateConfirmation, unavailableManagedSetting) {
 	if len(change.DesiredState) == 0 {
-		panic("apply: logical change has no desired state to confirm")
+		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm"), unavailableManagedSetting{}
 	}
 	if observed.RepositoryID != approvedID {
 		return desiredStateIdentityMismatch, unavailableManagedSetting{}

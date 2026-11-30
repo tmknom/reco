@@ -34,3 +34,8 @@ func mustEnvironmentName(t *testing.T, s string) setting.EnvironmentName {
 	}
 	return name
 }
+
+// destination は、更新要求のテストの宛先を名前から作る。宛先を作る規則は TestEnvironments_Destination が確かめる。
+func destination(name string) EnvironmentDestination {
+	return EnvironmentDestination{name: name}
+}

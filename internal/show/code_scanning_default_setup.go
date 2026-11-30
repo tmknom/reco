@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -24,7 +25,7 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 	languages, ok := c.Languages.Value()
 	if !ok {
 		// 構成済みと観測したとき、観測は言語を必ず観測値にする
-		panic(fmt.Sprintf("show: undefined unavailable reason %d for languages", int(c.Languages.UnavailableReason())))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %d for languages", int(c.Languages.UnavailableReason()))
 	}
 	writeDefaultSetupLanguages(b, languages)
 	b.WriteString(defaultSetupEnumLine("query_suite", c.QuerySuite))
@@ -33,7 +34,7 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 
 // writeUnavailableDefaultSetupState は、状態が観測不能のときの行を書く。
 // このとき示すキーは state だけになるため、値のないマッピングを残さないようマッピングごとコメントにする。
-// 観測が作らない理由は、別の文言で黙って示さないよう不変条件の破れとして panic する。
+// 観測が作らない理由は、別の文言で黙って示さないよう止まる。
 func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.UnavailableReason) {
 	b.WriteString("      # code_scanning_default_setup:\n")
 	if reason == github.UnavailablePrivateRepository {

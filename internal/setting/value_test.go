@@ -134,15 +134,6 @@ func TestValue_FreeForm(t *testing.T) {
 	}
 }
 
-func TestValue_FreeFormOfVariableValuePanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("FreeForm() of a variable value did not panic")
-		}
-	}()
-	VariableValue("reco").FreeForm()
-}
-
 func TestValue_SquashMergeCommitDefault(t *testing.T) {
 	want := SquashMergeCommitDefault{Title: SquashMergeCommitTitleCommitOrPRTitle, Message: SquashMergeCommitMessageCommitMessages}
 	if got := SquashMergeCommitDefaultValue(want).SquashMergeCommitDefault(); got != want {
@@ -150,29 +141,11 @@ func TestValue_SquashMergeCommitDefault(t *testing.T) {
 	}
 }
 
-func TestValue_SquashMergeCommitDefaultOfMergeCommitDefaultPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("SquashMergeCommitDefault() did not panic for a merge commit default")
-		}
-	}()
-	_ = mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody).SquashMergeCommitDefault()
-}
-
 func TestValue_MergeCommitDefault(t *testing.T) {
 	want := MergeCommitDefault{Title: MergeCommitTitleMergeMessage, Message: MergeCommitMessagePRTitle}
 	if got := MergeCommitDefaultValue(want).MergeCommitDefault(); got != want {
 		t.Errorf("MergeCommitDefault() = %v, want %v", got, want)
 	}
-}
-
-func TestValue_MergeCommitDefaultOfSquashMergeCommitDefaultPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("MergeCommitDefault() did not panic for a squash merge commit default")
-		}
-	}()
-	_ = squashMergeCommitValue(SquashMergeCommitTitlePRTitle, SquashMergeCommitMessagePRBody).MergeCommitDefault()
 }
 
 func TestValue_EqualWithZeroValuePanics(t *testing.T) {
@@ -230,30 +203,12 @@ func TestValue_Bool(t *testing.T) {
 	}
 }
 
-func TestValue_BoolOfPermissionLevelPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Bool() did not panic for a permission level value")
-		}
-	}()
-	_ = PermissionLevelValue(PermissionWrite).Bool()
-}
-
 func TestValue_PermissionLevel(t *testing.T) {
 	for _, want := range []PermissionLevel{PermissionRead, PermissionWrite} {
 		if got := PermissionLevelValue(want).PermissionLevel(); got != want {
 			t.Errorf("PermissionLevelValue(%q).PermissionLevel() = %q, want %q", want, got, want)
 		}
 	}
-}
-
-func TestValue_PermissionLevelOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("PermissionLevel() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).PermissionLevel()
 }
 
 func TestValue_AllowedActionsPolicy(t *testing.T) {
@@ -264,30 +219,12 @@ func TestValue_AllowedActionsPolicy(t *testing.T) {
 	}
 }
 
-func TestValue_AllowedActionsPolicyOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("AllowedActionsPolicy() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).AllowedActionsPolicy()
-}
-
 func TestValue_AccessLevel(t *testing.T) {
 	for _, want := range []AccessLevel{AccessNone, AccessUser, AccessOrganization} {
 		if got := AccessLevelValue(want).AccessLevel(); got != want {
 			t.Errorf("AccessLevelValue(%q).AccessLevel() = %q, want %q", want, got, want)
 		}
 	}
-}
-
-func TestValue_AccessLevelOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("AccessLevel() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).AccessLevel()
 }
 
 func TestValue_ForkPullRequestApprovalPolicy(t *testing.T) {
@@ -298,28 +235,10 @@ func TestValue_ForkPullRequestApprovalPolicy(t *testing.T) {
 	}
 }
 
-func TestValue_ForkPullRequestApprovalPolicyOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("ForkPullRequestApprovalPolicy() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).ForkPullRequestApprovalPolicy()
-}
-
 func TestValue_RetentionDays(t *testing.T) {
 	if got := RetentionDaysValue(30).RetentionDays(); got != 30 {
 		t.Errorf("RetentionDaysValue(30).RetentionDays() = %d, want 30", got)
 	}
-}
-
-func TestValue_RetentionDaysOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("RetentionDays() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).RetentionDays()
 }
 
 func TestValue_WaitTimer(t *testing.T) {
@@ -328,29 +247,11 @@ func TestValue_WaitTimer(t *testing.T) {
 	}
 }
 
-func TestValue_WaitTimerOfRetentionDaysPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("WaitTimer() did not panic for retention days")
-		}
-	}()
-	_ = RetentionDaysValue(30).WaitTimer()
-}
-
 func TestValue_PrivateForkPullRequestWorkflowConditions(t *testing.T) {
 	want := PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: true, SendSecretsAndVariables: false, RequireApprovalForForkPullRequestWorkflows: true}
 	if got := PrivateForkPullRequestWorkflowConditionsValue(want).PrivateForkPullRequestWorkflowConditions(); got != want {
 		t.Errorf("PrivateForkPullRequestWorkflowConditions() = %+v, want %+v", got, want)
 	}
-}
-
-func TestValue_PrivateForkPullRequestWorkflowConditionsOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("PrivateForkPullRequestWorkflowConditions() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).PrivateForkPullRequestWorkflowConditions()
 }
 
 func TestValue_DependabotSecurityUpdates(t *testing.T) {
@@ -373,30 +274,12 @@ func TestDependabotSecurityUpdatesValue_UndefinedStatePanics(t *testing.T) {
 	}
 }
 
-func TestValue_DependabotSecurityUpdatesOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("DependabotSecurityUpdates() did not panic for a boolean value")
-		}
-	}()
-	BoolValue(true).DependabotSecurityUpdates()
-}
-
 func TestValue_CodeScanningDefaultSetupState(t *testing.T) {
 	for _, want := range []CodeScanningDefaultSetupState{CodeScanningDefaultSetupConfigured, CodeScanningDefaultSetupNotConfigured} {
 		if got := CodeScanningDefaultSetupStateValue(want).CodeScanningDefaultSetupState(); got != want {
 			t.Errorf("CodeScanningDefaultSetupStateValue(%q).CodeScanningDefaultSetupState() = %q, want %q", want, got, want)
 		}
 	}
-}
-
-func TestValue_CodeScanningDefaultSetupStateOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("CodeScanningDefaultSetupState() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).CodeScanningDefaultSetupState()
 }
 
 func TestValue_CodeScanningLanguages(t *testing.T) {
@@ -411,30 +294,12 @@ func TestValue_CodeScanningLanguages(t *testing.T) {
 	}
 }
 
-func TestValue_CodeScanningLanguagesOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("CodeScanningLanguages() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).CodeScanningLanguages()
-}
-
 func TestValue_CodeScanningQuerySuite(t *testing.T) {
 	for _, want := range []CodeScanningQuerySuite{CodeScanningQuerySuiteDefault, CodeScanningQuerySuiteExtended} {
 		if got := CodeScanningQuerySuiteValue(want).CodeScanningQuerySuite(); got != want {
 			t.Errorf("CodeScanningQuerySuiteValue(%q).CodeScanningQuerySuite() = %q, want %q", want, got, want)
 		}
 	}
-}
-
-func TestValue_CodeScanningQuerySuiteOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("CodeScanningQuerySuite() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).CodeScanningQuerySuite()
 }
 
 func TestValue_CodeScanningThreatModel(t *testing.T) {
@@ -445,15 +310,6 @@ func TestValue_CodeScanningThreatModel(t *testing.T) {
 	}
 }
 
-func TestValue_CodeScanningThreatModelOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("CodeScanningThreatModel() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).CodeScanningThreatModel()
-}
-
 func TestValue_VariableValue(t *testing.T) {
 	v := VariableValue("a\"b\n")
 	if got := v.VariableValue(); got != "a\"b\n" {
@@ -461,29 +317,11 @@ func TestValue_VariableValue(t *testing.T) {
 	}
 }
 
-func TestValue_VariableValueOfAbsencePanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("VariableValue() did not panic for an absent variable")
-		}
-	}()
-	Absent().VariableValue()
-}
-
 func TestValue_SelectedActionsCriteria(t *testing.T) {
 	want := SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}}
 	if got := SelectedActionsCriteriaValue(want).SelectedActionsCriteria(); !reflect.DeepEqual(got, want) {
 		t.Errorf("SelectedActionsCriteria() = %+v, want %+v", got, want)
 	}
-}
-
-func TestValue_SelectedActionsCriteriaOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("SelectedActionsCriteria() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).SelectedActionsCriteria()
 }
 
 func TestCodeScanningLanguagesValue_KeepsLanguagesFromLaterChanges(t *testing.T) {
@@ -587,30 +425,12 @@ func TestValue_DeploymentBranchPolicy(t *testing.T) {
 	}
 }
 
-func TestValue_DeploymentBranchPolicyOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("DeploymentBranchPolicy() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).DeploymentBranchPolicy()
-}
-
 func TestValue_DeploymentBranchPolicyIsolatesPatterns(t *testing.T) {
 	v := DeploymentBranchPolicyValue(DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}})
 	v.DeploymentBranchPolicy().Patterns[0].Name = "changed"
 	if got := v.DeploymentBranchPolicy().Patterns[0].Name; got != "main" {
 		t.Errorf("Patterns[0].Name = %q, want %q", got, "main")
 	}
-}
-
-func TestValue_RulesetOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Ruleset() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).Ruleset()
 }
 
 func TestRulesetValue_IsolatesSlices(t *testing.T) {
@@ -669,15 +489,6 @@ func TestOIDCSubjectCustomizationValue_String(t *testing.T) {
 	if got := OIDCSubjectCustomizationValue(newOIDCSubjectCustomization()).String(); got != want {
 		t.Errorf("String() = %q, want %q", got, want)
 	}
-}
-
-func TestValue_OIDCSubjectCustomizationOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("OIDCSubjectCustomization() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).OIDCSubjectCustomization()
 }
 
 func TestValue_OIDCSubjectCustomizationIsolatesItems(t *testing.T) {
@@ -752,19 +563,55 @@ func TestValue_ReviewerSet(t *testing.T) {
 	}
 }
 
-func TestValue_ReviewerSetOfBoolPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("ReviewerSet() did not panic for a boolean value")
-		}
-	}()
-	_ = BoolValue(true).ReviewerSet()
-}
-
 func squashMergeCommitValue(title SquashMergeCommitTitle, message SquashMergeCommitMessage) Value {
 	return SquashMergeCommitDefaultValue(SquashMergeCommitDefault{Title: title, Message: message})
 }
 
 func mergeCommitValue(title MergeCommitTitle, message MergeCommitMessage) Value {
 	return MergeCommitDefaultValue(MergeCommitDefault{Title: title, Message: message})
+}
+
+// 各アクセサの種別の確認は、requireKind を呼び忘れたアクセサを、このテストだけが検出する。
+func TestValue_AccessorOfAnotherKindPanics(t *testing.T) {
+	cases := []struct {
+		name string
+		call func()
+	}{
+		{name: "FreeForm of another kind panics", call: func() { _ = VariableValue("reco").FreeForm() }},
+		{name: "SquashMergeCommitDefault of another kind panics", call: func() {
+			_ = mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody).SquashMergeCommitDefault()
+		}},
+		{name: "MergeCommitDefault of another kind panics", call: func() {
+			_ = squashMergeCommitValue(SquashMergeCommitTitlePRTitle, SquashMergeCommitMessagePRBody).MergeCommitDefault()
+		}},
+		{name: "Bool of another kind panics", call: func() { _ = PermissionLevelValue(PermissionWrite).Bool() }},
+		{name: "PermissionLevel of another kind panics", call: func() { _ = BoolValue(true).PermissionLevel() }},
+		{name: "AllowedActionsPolicy of another kind panics", call: func() { _ = BoolValue(true).AllowedActionsPolicy() }},
+		{name: "AccessLevel of another kind panics", call: func() { _ = BoolValue(true).AccessLevel() }},
+		{name: "ForkPullRequestApprovalPolicy of another kind panics", call: func() { _ = BoolValue(true).ForkPullRequestApprovalPolicy() }},
+		{name: "RetentionDays of another kind panics", call: func() { _ = BoolValue(true).RetentionDays() }},
+		{name: "WaitTimer of another kind panics", call: func() { _ = RetentionDaysValue(30).WaitTimer() }},
+		{name: "PrivateForkPullRequestWorkflowConditions of another kind panics", call: func() { _ = BoolValue(true).PrivateForkPullRequestWorkflowConditions() }},
+		{name: "DependabotSecurityUpdates of another kind panics", call: func() { _ = BoolValue(true).DependabotSecurityUpdates() }},
+		{name: "CodeScanningDefaultSetupState of another kind panics", call: func() { _ = BoolValue(true).CodeScanningDefaultSetupState() }},
+		{name: "CodeScanningLanguages of another kind panics", call: func() { _ = BoolValue(true).CodeScanningLanguages() }},
+		{name: "CodeScanningQuerySuite of another kind panics", call: func() { _ = BoolValue(true).CodeScanningQuerySuite() }},
+		{name: "CodeScanningThreatModel of another kind panics", call: func() { _ = BoolValue(true).CodeScanningThreatModel() }},
+		{name: "VariableValue of another kind panics", call: func() { _ = Absent().VariableValue() }},
+		{name: "SelectedActionsCriteria of another kind panics", call: func() { _ = BoolValue(true).SelectedActionsCriteria() }},
+		{name: "DeploymentBranchPolicy of another kind panics", call: func() { _ = BoolValue(true).DeploymentBranchPolicy() }},
+		{name: "Ruleset of another kind panics", call: func() { _ = BoolValue(true).Ruleset() }},
+		{name: "OIDCSubjectCustomization of another kind panics", call: func() { _ = BoolValue(true).OIDCSubjectCustomization() }},
+		{name: "ReviewerSet of another kind panics", call: func() { _ = BoolValue(true).ReviewerSet() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("accessor did not panic for a value of another kind")
+				}
+			}()
+			tc.call()
+		})
+	}
 }

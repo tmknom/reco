@@ -1,9 +1,9 @@
 package github
 
 import (
-	"fmt"
 	"strconv"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -47,7 +47,6 @@ const (
 // 表示の形を外部クライアントの package に置くのは、状態確認（show）と変更計画の表示（changeplandisplay）が同じ形を使い、
 // show は変更計画の package に依存しないため、両方が使える置き場が解釈しなかったものの型を持つこの package だけだからである。
 // 名前は GitHub が返した任意の文字列のため、strconv.Quote で改行や表示の向きを変える文字をエスケープし、一行に収める。
-// 種類を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かず、定義にない値は panic する。
 func (p UninterpretedPart) String() string {
 	name := strconv.Quote(p.Name)
 	switch p.Kind {
@@ -72,5 +71,5 @@ func (p UninterpretedPart) String() string {
 	case UninterpretedProtectionRuleType:
 		return "protection rule type: " + name
 	}
-	panic(fmt.Sprintf("github: undefined uninterpreted kind %d", int(p.Kind)))
+	return invariant.UnhandledCase[string](p.Kind)
 }

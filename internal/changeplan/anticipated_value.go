@@ -28,7 +28,7 @@ func (a AnticipatedValue) Value() (setting.Value, bool) {
 	return a.basis.Value()
 }
 
-// UnavailableReason は、観測不能のままであることを予定したときの理由を返す。値を予定したとき、およびゼロ値では、不変条件の破れとして panic する。
+// UnavailableReason は、観測不能のままであることを予定したときの理由を返す。値を予定したとき、およびゼロ値では止まる。
 func (a AnticipatedValue) UnavailableReason() github.UnavailableReason {
 	return a.basis.UnavailableReason()
 }

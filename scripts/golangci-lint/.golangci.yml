@@ -66,6 +66,15 @@ linters:
         linters:
           - forbidigo
         text: "only internal/apply sends update requests"
+      - path: ^internal/invariant/
+        linters:
+          - forbidigo
+        text: "only internal/invariant calls (panic|recover)"
+      # テストは、不変条件の破れで止まることを recover で確かめる
+      - path: _test\.go
+        linters:
+          - forbidigo
+        text: "only internal/invariant calls recover"
   settings:
     depguard:
       rules:
@@ -144,9 +153,18 @@ linters:
           files:
             - "${base-path}/internal/repository/**"
             - "${base-path}/internal/setting/**"
+          allow:
+            - github.com/tmknom/reco/internal/invariant
           deny:
             - pkg: github.com/tmknom/reco/internal
               desc: shared terms of every context must not depend on any context
+        invariant-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/invariant/**"
+          deny:
+            - pkg: github.com/tmknom/reco
+              desc: every package stops on a broken invariant through internal/invariant, so it depends on no reco package
         githubtest-outside-tests:
           list-mode: lax
           files:
@@ -182,6 +200,12 @@ linters:
         # 接頭辞の並びは internal/github のテストが読み、Client の公開メソッドがどれかで始まることを確かめる
         - pattern: ^github\.Client\.(Update|Create|Delete|Add|Remove)\w*$
           msg: only internal/apply sends update requests
+        # 不変条件の破れで止まる意図を名前で示すため、panic は internal/invariant の関数を通して呼ぶ
+        - pattern: ^panic$
+          msg: only internal/invariant calls panic
+        # 止まった処理を拾う境界を invariant.Catch に限り、不具合を黙って通常の失敗に変える recover を置かせないため
+        - pattern: ^recover$
+          msg: only internal/invariant calls recover
     gocritic:
       disable-all: true
       enabled-checks:

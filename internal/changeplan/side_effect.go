@@ -1,10 +1,10 @@
 package changeplan
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -62,7 +62,6 @@ type SettingExpectedUnaffected struct {
 // ObservedSetting は、副作用が及ぶ設定のうち、reco が観測する設定の形を返す。Environment の名前を含む形は、変更予定と同じ Environment の中の設定を指す。
 // Dependency graph は観測しないため偽を返し、その副作用は変更前提にも更新後の比較にも含めない。
 // 一緒に消える変数と Secret は設定の識別を持たないため偽を返す。変更前提では、計画時の一覧を AnticipatedEnvironmentLoss で確かめる。
-// 未定義の種類は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 	switch k {
 	case SideEffectSelectedActionsDiscarded:
@@ -82,7 +81,7 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 	case SideEffectDependencyGraphEnabled, SideEffectDependencyGraphDisabled, SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted:
 		return "", false
 	}
-	panic(fmt.Sprintf("changeplan: undefined side effect kind %d", int(k)))
+	return invariant.UnhandledCase[setting.Key](k), false
 }
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。
@@ -188,7 +187,7 @@ func dependencyGraphSideEffect(s SettingPlan) SideEffect {
 // 宣言していない依存する設定は、有効なら副作用として示し、無効なら示さずに変更前提で無効のままであることを確かめる。
 // 承認のあとに外部主体が有効にした依存する設定を、示さないまま無効にしないため。
 // 依存する設定が知らない値で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
-// 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため、不変条件の破れとして panic する。
+// 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
 func dependentSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
 	d, ok := dependencyOnPrerequisite(s.Unit.Key)
 	if !ok || s.Desired.Bool() || declares(settings, d.Dependent) {
@@ -200,7 +199,7 @@ func dependentSideEffects(s SettingPlan, observed github.ObservationResult, sett
 	}
 	current, ok := dependent.Value()
 	if !ok {
-		panic(fmt.Sprintf("changeplan: %s is observed without %s", s.Unit.Key, d.Dependent))
+		return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key, d.Dependent), nil
 	}
 	// 無効の値と Equal で比べるため、一時停止中の Dependabot security updates は有効として副作用に示す
 	if current.Equal(d.DisabledDependent) {
@@ -220,7 +219,7 @@ func dependencyOnPrerequisite(key setting.Key) (setting.Dependency, bool) {
 }
 
 // dependentDisabledSideEffect は、前提の設定を無効にする更新操作が依存する設定 dependent を無効にする副作用の種類を返す。
-// 設定の依存関係を足して副作用の種類を足し忘れると、無効になる依存する設定を示さずに承認を求め得るため、不変条件の破れとして panic する。
+// 設定の依存関係を足して副作用の種類を足し忘れると、無効になる依存する設定を示さずに承認を求め得るため止まる。
 func dependentDisabledSideEffect(dependent setting.Key) SideEffectKind {
 	switch dependent {
 	case setting.DependabotSecurityUpdates:
@@ -228,7 +227,7 @@ func dependentDisabledSideEffect(dependent setting.Key) SideEffectKind {
 	case setting.RepositoryPushProtection:
 		return SideEffectPushProtectionDisabled
 	default:
-		panic(fmt.Sprintf("changeplan: %s has no side effect of being disabled", dependent))
+		return invariant.Violated[SideEffectKind]("changeplan: %s has no side effect of being disabled", dependent)
 	}
 }
 

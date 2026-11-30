@@ -2,13 +2,14 @@ package changeplan
 
 import (
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // defaultSetupChange は、同じリポジトリの管理設定の計画 settings のうち CodeQL Default setup の変更予定を、計画の並びで、一つの更新要求で送る一つの論理的な設定変更にまとめる
 // (Security の設計の論理的な設定変更と更新操作)。
 // 基準は、まとめた各設定の計画時の観測結果と、未構成にする変更の副作用の設定で、宣言していない設定と一致した設定は含めない。
-// Default setup の変更予定がなければ送るものがないため、不変条件の破れとして panic する。
+// Default setup の変更予定がなければ送るものがないため止まる。
 func defaultSetupChange(settings []SettingPlan) LogicalChange {
 	var desired []configuration.ManagedSetting
 	var bases []PreconditionBasis
@@ -23,7 +24,7 @@ func defaultSetupChange(settings []SettingPlan) LogicalChange {
 		sideEffects = append(sideEffects, sideEffectSettingsOf(s)...)
 	}
 	if len(desired) == 0 {
-		panic("changeplan: no default setup change to bundle")
+		return invariant.Violated[LogicalChange]("changeplan: no default setup change to bundle")
 	}
 	return LogicalChange{
 		DesiredState:       desired,

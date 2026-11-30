@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -78,10 +79,8 @@ type NamedResources struct {
 
 // Setting は、管理の単位 unit の設定の観測結果を返す。取得条件を持たない設定は、常に観測値になる。
 // o は unit の設定の領域を読み取った観測の結果に限り、読み取らなかった領域の値は補わずに nil 参照で止まる。
-// unit が Environment の中の設定か変数なら、その Environment を読む範囲に含めた観測に限り、含めなかった Environment の値は補わずに panic で止まる。
-// unit が Ruleset なら、その名前を読む範囲に含めた観測に限り、値を読まなかった Ruleset の値は補わずに panic で止まる。
-// 未知の設定は不変条件の破れとして panic する。
-// 設定を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
+// unit が Environment の中の設定か変数なら、その Environment を読む範囲に含めた観測に限り、含めなかった Environment の値は補わずに止まる。
+// unit が Ruleset なら、その名前を読む範囲に含めた観測に限り、値を読まなかった Ruleset の値は補わずに止まる。
 func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting.Value] {
 	switch unit.Key {
 	case setting.DeleteBranchOnMerge:
@@ -136,7 +135,7 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		customization := o.OIDCSubject.Customization
 		if customization.UseImmutableSubject == nil {
 			// 観測値がこの項目を持たないと、同じ値の判定が項目を比べずに一致とする
-			panic("github: observed oidc subject has no use_immutable_subject")
+			return invariant.Violated[SettingObservation[setting.Value]]("github: observed oidc subject has no use_immutable_subject")
 		}
 		return Observed(setting.OIDCSubjectCustomizationValue(customization))
 	case setting.DependabotAlerts:
@@ -174,7 +173,7 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 	case setting.RulesetResource:
 		return o.Rulesets.Lookup(unit.Ruleset).SettingObservation()
 	}
-	panic(fmt.Sprintf("unknown setting %q", unit.Key))
+	return invariant.UnhandledCase[SettingObservation[setting.Value]](unit.Key)
 }
 
 // ObserveRepository は reference のリポジトリを観測する。areas で、General に加えて読み取る設定の領域を選ぶ。

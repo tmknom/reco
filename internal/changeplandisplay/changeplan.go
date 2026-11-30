@@ -5,14 +5,15 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 // Text は、変更計画を表示仕様の plan の形式で返す。
 // 表示仕様は変更不要の対象を確認した件数でだけ示すため、変更予定のないリポジトリの計画には節を書かない。
-// リポジトリの計画を持たない変更計画は changeplan が生成しない。何も確認していないのに No changes. と示さないよう、不変条件の破れとして panic する。
+// リポジトリの計画を持たない変更計画は changeplan が生成しない。何も確認していないのに No changes. と示さないよう止まる。
 func Text(configPath string, p changeplan.Plan) string {
 	if len(p.Repositories) == 0 {
-		panic("changeplandisplay: change plan has no repository plan")
+		return invariant.Violated[string]("changeplandisplay: change plan has no repository plan")
 	}
 	var sections strings.Builder
 	repositories, changes := 0, 0

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -78,7 +79,7 @@ func (e Environment) DeploymentBranchPolicy() SettingObservation[setting.Deploym
 // DeletedValue は、削除で失われる値の観測結果を返す。担当者は観測した login を持つ。
 // 知らない種類の保護ルールがあれば、削除がその保護ルールも消すことを値で示せないため、解釈しない部分を理由にした観測不能にする。
 // そうでなく、デプロイ元制限か担当者の集合が観測不能なら、同じ理由（知らない値）の観測不能にする。観測不能を方式だけの値や空集合で埋めると、失われる値を少なく示すため。
-// 方式が selected で個別パターンを読んでいなければ、DeploymentBranchPolicy と同じく panic する。
+// 方式が selected で個別パターンを読んでいなければ、DeploymentBranchPolicy と同じく止まる。
 func (e Environment) DeletedValue() SettingObservation[setting.EnvironmentDeletedValue] {
 	if len(e.UninterpretedProtectionRules) > 0 {
 		return Unavailable[setting.EnvironmentDeletedValue](UnavailableUninterpretedParts)
@@ -113,10 +114,10 @@ func (e Environment) DeploymentPatternID(pattern setting.DeploymentPattern) (Dep
 }
 
 // readDeploymentPatterns は、方式が selected の Environment の個別パターンの観測結果を返す。
-// 読む範囲に含めなかった Environment は、個別パターンが一つもないことや観測不能と取り違えないよう、不変条件の破れとして panic する（ドメインモデルの存在の観測）。
+// 読む範囲に含めなかった Environment は、個別パターンが一つもないことや観測不能と取り違えないよう止まる（ドメインモデルの存在の観測）。
 func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatterns] {
 	if e.DeploymentPatterns == nil {
-		panic(fmt.Sprintf("github: deployment patterns of environment %q were not read in this observation", e.Name))
+		return invariant.Violated[SettingObservation[DeploymentPatterns]]("github: deployment patterns of environment %q were not read in this observation", e.Name)
 	}
 	return *e.DeploymentPatterns
 }
@@ -207,11 +208,11 @@ func (c *Client) observeEnvironmentDeletions(ctx context.Context, reference repo
 // パスに組み込めない名前の Environment は、要求を送らずに失敗する。
 // 失敗の文言に Environment の名前を入れるのは、どの Environment で失敗したかを示す対象の識別子で、秘密情報ではないため。%q で制御文字をエスケープする。
 func (c *Client) observeDeploymentPatterns(ctx context.Context, reference repository.Reference, name string) (SettingObservation[DeploymentPatterns], error) {
-	u, ok := c.deploymentBranchPoliciesURL(reference, name)
+	environment, ok := c.environmentURL(reference, name)
 	if !ok {
 		return SettingObservation[DeploymentPatterns]{}, fmt.Errorf("deployment branch policies of environment %q: %w: the name cannot be sent as a path element", name, ErrUnexpectedResponse)
 	}
-	items, err := c.listAll(ctx, u, listPaging{itemsField: "branch_policies", perPage: listPerPage, maxPageBytes: maxResponseBytes, maxPages: maxListPages})
+	items, err := c.listAll(ctx, deploymentBranchPoliciesURL(environment), listPaging{itemsField: "branch_policies", perPage: listPerPage, maxPageBytes: maxResponseBytes, maxPages: maxListPages})
 	if err != nil {
 		return SettingObservation[DeploymentPatterns]{}, fmt.Errorf("deployment branch policies of environment %q: %w", name, err)
 	}

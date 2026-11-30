@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -17,7 +18,7 @@ type changedPair[T any] struct {
 // rulesetChangeText は、Ruleset の変更予定を表示仕様の形で返す。値は1行に収まらないため、期待値の位置に present または absent を置き、値を続く行に示す。
 // 期待値が値なら、現在が値でない (作成と比較不能) なら宣言の値の全体を、値なら値の差だけを示す。
 // 期待値が存在しないなら、削除は計画時の観測値の全体を示し、比較不能は現在の値が読めていないため値の行を示さない。
-// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため、不変条件の破れとして panic する。
+// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため止まる。
 func rulesetChangeText(s changeplan.SettingPlan) string {
 	var b strings.Builder
 	switch s.Result {
@@ -48,10 +49,10 @@ func rulesetChangeText(s changeplan.SettingPlan) string {
 }
 
 // declaredRulesetValueLines は、宣言の値の全体を1行ずつ返す。
-// 宣言の値は必ず ref_name を持ち、持たない値は conditions: {} と示すと承認した値と違う値を示すことになるため、不変条件の破れとして panic する。
+// 宣言の値は必ず ref_name を持ち、持たない値は conditions: {} と示すと承認した値と違う値を示すことになるため止まる。
 func declaredRulesetValueLines(r setting.Ruleset) string {
 	if r.Conditions.RefName == nil {
-		panic("changeplandisplay: declared ruleset value has no ref_name")
+		return invariant.Violated[string]("changeplandisplay: declared ruleset value has no ref_name")
 	}
 	return rulesetValueLines(r)
 }
@@ -68,12 +69,12 @@ func rulesetValueLines(r setting.Ruleset) string {
 }
 
 // rulesetDifferenceLines は、現在の値 observed を宣言の値 desired に変えるときの値の差を、変わる部分だけの行で返す。
-// 差のない不一致は示す行がなく、変更の中身を示さずに承認を求め得るため、不変条件の破れとして panic する。
-// 宣言の値は必ず ref_name を持つため、ref_name がなくなる向きの差も不変条件の破れとして panic する。
+// 差のない不一致は示す行がなく、変更の中身を示さずに承認を求め得るため止まる。
+// 宣言の値は必ず ref_name を持つため、ref_name がなくなる向きの差も止まる。
 func rulesetDifferenceLines(observed, desired setting.Ruleset) string {
 	d := observed.DifferenceTo(desired)
 	if d.Empty() {
-		panic("changeplandisplay: mismatched ruleset has no difference to show")
+		return invariant.Violated[string]("changeplandisplay: mismatched ruleset has no difference to show")
 	}
 	var b strings.Builder
 	if d.TargetChanged {
@@ -84,7 +85,7 @@ func rulesetDifferenceLines(observed, desired setting.Ruleset) string {
 	}
 	if d.RefNameChanged {
 		if desired.Conditions.RefName == nil {
-			panic("changeplandisplay: declared ruleset value has no ref_name")
+			return invariant.Violated[string]("changeplandisplay: declared ruleset value has no ref_name")
 		}
 		b.WriteString("    conditions: {} -> ref_name\n")
 	}
@@ -109,8 +110,7 @@ func rulesetDifferenceLines(observed, desired setting.Ruleset) string {
 }
 
 // ruleParameterChangeLines は、同じ型で値の違う二つのルール from、to のパラメータの差の行を返す。
-// 同じ型で値の違う二つのルールはパラメータを持つ型に限るため、パラメータのない型の組と定義にない型は、不変条件の破れとして panic する。
-// ルール型を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
+// 同じ型で値の違う二つのルールはパラメータを持つ型に限るため、パラメータのない型の組では止まる。
 func ruleParameterChangeLines(from, to setting.RulesetRule) string {
 	switch to.Type() {
 	case setting.RulesetRulePullRequest:
@@ -119,7 +119,7 @@ func ruleParameterChangeLines(from, to setting.RulesetRule) string {
 		return requiredStatusChecksChangeLines(from.RequiredStatusChecks(), to.RequiredStatusChecks())
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward:
 	}
-	panic(fmt.Sprintf("changeplandisplay: rule %q has no parameters to change", to.Type()))
+	return invariant.Violated[string]("changeplandisplay: rule %q has no parameters to change", to.Type())
 }
 
 // requiredStatusChecksChangeLines は、required_status_checks のパラメータの差を、なくなるチェック、加わるチェック、変わる真偽値の行の順で返す。
@@ -223,7 +223,6 @@ func rulesText(rules []setting.RulesetRule) string {
 }
 
 // ruleText は、ルール一つを返す。
-// パラメータを持つルール型を足して case を足し忘れ、パラメータを黙って省かないよう、lint の exhaustive が検出する形にし、default を置かず、定義にない型は panic する。
 func ruleText(r setting.RulesetRule) string {
 	switch r.Type() {
 	case setting.RulesetRulePullRequest:
@@ -239,7 +238,7 @@ func ruleText(r setting.RulesetRule) string {
 		return fmt.Sprintf("%s (required_status_checks: %s, strict_required_status_checks_policy: %t, do_not_enforce_on_create: %t)",
 			r.Type(), statusChecksText(p.RequiredStatusChecks), p.StrictRequiredStatusChecksPolicy, p.DoNotEnforceOnCreate)
 	}
-	panic(fmt.Sprintf("changeplandisplay: undefined ruleset rule type %q", r.Type()))
+	return invariant.UnhandledCase[string](r.Type())
 }
 
 // statusChecksText は、チェックの一覧を、二重引用符で囲んでエスケープした context と、発行元を限るなら integration_id の並びで返す。

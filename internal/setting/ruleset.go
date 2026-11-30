@@ -1,9 +1,10 @@
 package setting
 
 import (
-	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 // Ruleset は、Ruleset の値。名前は同一性の基準で、値に含めない。
@@ -156,7 +157,6 @@ func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 }
 
 // HasParameters は、ルール型が parameters を持つかを返す。
-// ルール型を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かず、定義にない型は panic する。
 func (t RulesetRuleType) HasParameters() bool {
 	switch t {
 	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks:
@@ -164,7 +164,7 @@ func (t RulesetRuleType) HasParameters() bool {
 	case RulesetRuleDeletion, RulesetRuleNonFastForward:
 		return false
 	}
-	panic(fmt.Sprintf("setting: undefined ruleset rule type %q", t))
+	return invariant.UnhandledCase[bool](t)
 }
 
 // PullRequestParameters は、pull_request のルールのパラメータのうち、値に含めるもの。
@@ -217,15 +217,15 @@ func AllowedMergeMethodsText(methods []AllowedMergeMethod) string {
 }
 
 // PullRequestRule は、パラメータ parameters を持つ pull_request のルールを作る。
-// 方式を持たない AllowedMergeMethods と定義にない方式は、宣言も観測も作らないため、不変条件の破れとして panic する。
+// 方式を持たない AllowedMergeMethods と定義にない方式は、宣言も観測も作らないため、受け付けずに止まる。
 // 定義にない方式を通すと、引用符で囲まずに示す表示が変更計画の行を偽装し得る。
 func PullRequestRule(parameters PullRequestParameters) RulesetRule {
 	if len(parameters.AllowedMergeMethods) == 0 {
-		panic("setting: pull_request rule with empty allowed_merge_methods")
+		return invariant.Violated[RulesetRule]("setting: pull_request rule with empty allowed_merge_methods")
 	}
 	for _, m := range parameters.AllowedMergeMethods {
 		if _, ok := ParseAllowedMergeMethod(string(m)); !ok {
-			panic(fmt.Sprintf("setting: pull_request rule with undefined merge method %q", m))
+			return invariant.Violated[RulesetRule]("setting: pull_request rule with undefined merge method %q", m)
 		}
 	}
 	return RulesetRule{ruleType: RulesetRulePullRequest, pullRequest: parameters.clone()}
@@ -272,18 +272,18 @@ func (r RulesetRule) Type() RulesetRuleType {
 	return r.ruleType
 }
 
-// PullRequest は pull_request のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう panic する。
+// PullRequest は pull_request のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう止まる。
 func (r RulesetRule) PullRequest() PullRequestParameters {
 	if r.ruleType != RulesetRulePullRequest {
-		panic(fmt.Sprintf("setting: rule %q has no pull_request parameters", r.ruleType))
+		return invariant.Violated[PullRequestParameters]("setting: rule %q has no pull_request parameters", r.ruleType)
 	}
 	return r.pullRequest.clone()
 }
 
-// RequiredStatusChecks は required_status_checks のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう panic する。
+// RequiredStatusChecks は required_status_checks のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう止まる。
 func (r RulesetRule) RequiredStatusChecks() RequiredStatusChecksParameters {
 	if r.ruleType != RulesetRuleRequiredStatusChecks {
-		panic(fmt.Sprintf("setting: rule %q has no required_status_checks parameters", r.ruleType))
+		return invariant.Violated[RequiredStatusChecksParameters]("setting: rule %q has no required_status_checks parameters", r.ruleType)
 	}
 	return r.statusChecks.clone()
 }

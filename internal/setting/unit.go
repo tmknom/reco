@@ -1,6 +1,6 @@
 package setting
 
-import "fmt"
+import "github.com/tmknom/reco/internal/invariant"
 
 // Unit は管理の単位の識別。リポジトリ設定は Key だけで定まり、リポジトリリソースに関わる管理の単位は、
 // 形を表す Key とリポジトリリソースの名前の組で定まる (アーキテクチャ設計の package の分け方)。
@@ -25,12 +25,12 @@ func (u Unit) Same(other Unit) bool {
 }
 
 // String は、表示に示す設定の名前の形で識別を返す。
-// Key の形と名前の有無が食い違う識別は、どの管理の単位か決まらないため、不変条件の破れとして panic する。
+// Key の形と名前の有無が食い違う識別は、どの管理の単位か決まらないため、止まる。
 func (u Unit) String() string {
 	area := u.Key.Area()
 	hasVariable := area == AreaRepositoryVariables || area == AreaEnvironmentVariables
 	if (u.Environment != EnvironmentName{}) != u.Key.HasEnvironmentName() || (u.Variable != VariableName{}) != hasVariable || (u.Ruleset != RulesetName{}) != (u.Key == RulesetResource) {
-		panic(fmt.Sprintf("setting: unit %q has a mismatched name (environment %q, variable %q, ruleset %q)", u.Key, u.Environment, u.Variable, u.Ruleset))
+		return invariant.Violated[string]("setting: unit %q has a mismatched name (environment %q, variable %q, ruleset %q)", u.Key, u.Environment, u.Variable, u.Ruleset)
 	}
 	switch u.Key {
 	case EnvironmentResource:

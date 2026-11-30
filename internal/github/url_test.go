@@ -52,110 +52,36 @@ func TestEnvironmentURL(t *testing.T) {
 	}
 }
 
-// TestDeploymentBranchPoliciesURL は、Environment の URL に接尾を足し、組めない名前を伝えることだけを確かめる。名前のエスケープは TestEnvironmentURL が確かめる。
+// TestEnvironmentSubresourceURL は、Environment の URL の下に、個別パターン、変数、Secret の URL を、Path と RawPath の両方が同じ要素を指す形で足し、
+// もとの Environment の URL を書き換えないことを確かめる。名前のエスケープは TestEnvironmentURL が確かめる。
 //
-//trace:checks FR-004
-func TestDeploymentBranchPoliciesURL(t *testing.T) {
-	c := New(testToken)
-	u, ok := c.deploymentBranchPoliciesURL(mustReference(t, "owner/repo"), "a/b")
-	if !ok {
-		t.Fatal("deploymentBranchPoliciesURL(\"a/b\") ok = false, want true")
+//trace:checks FR-004 FR-011
+func TestEnvironmentSubresourceURL(t *testing.T) {
+	environment := New(testToken).destinationURL(mustReference(t, "owner/repo"), destination("a b/c"))
+	cases := []struct {
+		name        string
+		got         *url.URL
+		wantEscaped string
+		wantPath    string
+	}{
+		{name: "deployment branch policies", got: deploymentBranchPoliciesURL(environment), wantEscaped: "/repos/owner/repo/environments/a%20b%2Fc/deployment-branch-policies", wantPath: "/repos/owner/repo/environments/a b/c/deployment-branch-policies"},
+		{name: "deployment branch policy", got: deploymentBranchPolicyURL(environment, 42), wantEscaped: "/repos/owner/repo/environments/a%20b%2Fc/deployment-branch-policies/42", wantPath: "/repos/owner/repo/environments/a b/c/deployment-branch-policies/42"},
+		{name: "environment variables", got: environmentVariablesURL(environment), wantEscaped: "/repos/owner/repo/environments/a%20b%2Fc/variables", wantPath: "/repos/owner/repo/environments/a b/c/variables"},
+		{name: "environment variable", got: environmentVariableURL(environment, "REGION"), wantEscaped: "/repos/owner/repo/environments/a%20b%2Fc/variables/REGION", wantPath: "/repos/owner/repo/environments/a b/c/variables/REGION"},
+		{name: "environment secrets", got: environmentSecretsURL(environment), wantEscaped: "/repos/owner/repo/environments/a%20b%2Fc/secrets", wantPath: "/repos/owner/repo/environments/a b/c/secrets"},
 	}
-	if got, want := u.EscapedPath(), "/repos/owner/repo/environments/a%2Fb/deployment-branch-policies"; got != want {
-		t.Errorf("escaped path = %q, want %q", got, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.got.EscapedPath(); got != tc.wantEscaped {
+				t.Errorf("escaped path = %q, want %q", got, tc.wantEscaped)
+			}
+			if tc.got.Path != tc.wantPath {
+				t.Errorf("path = %q, want %q", tc.got.Path, tc.wantPath)
+			}
+		})
 	}
-	if got, want := u.Path, "/repos/owner/repo/environments/a/b/deployment-branch-policies"; got != want {
-		t.Errorf("path = %q, want %q", got, want)
-	}
-
-	if u, ok := c.deploymentBranchPoliciesURL(mustReference(t, "owner/repo"), ".."); ok {
-		t.Errorf("deploymentBranchPoliciesURL(\"..\") = %q, true, want false", u)
-	}
-}
-
-// TestEnvironmentVariablesURL は、Environment の URL に接尾を足し、組めない名前を伝えることだけを確かめる。名前のエスケープは TestEnvironmentURL が確かめる。
-//
-//trace:checks FR-004
-func TestEnvironmentVariablesURL(t *testing.T) {
-	c := New(testToken)
-	u, ok := c.environmentVariablesURL(mustReference(t, "owner/repo"), "a/b")
-	if !ok {
-		t.Fatal("environmentVariablesURL(\"a/b\") ok = false, want true")
-	}
-	if got, want := u.EscapedPath(), "/repos/owner/repo/environments/a%2Fb/variables"; got != want {
-		t.Errorf("escaped path = %q, want %q", got, want)
-	}
-	if got, want := u.Path, "/repos/owner/repo/environments/a/b/variables"; got != want {
-		t.Errorf("path = %q, want %q", got, want)
-	}
-
-	if u, ok := c.environmentVariablesURL(mustReference(t, "owner/repo"), ".."); ok {
-		t.Errorf("environmentVariablesURL(\"..\") = %q, true, want false", u)
-	}
-}
-
-// TestEnvironmentSecretsURL は、Environment の URL に接尾を足し、組めない名前を伝えることだけを確かめる。名前のエスケープは TestEnvironmentURL が確かめる。
-//
-//trace:checks FR-004
-func TestEnvironmentSecretsURL(t *testing.T) {
-	c := New(testToken)
-	u, ok := c.environmentSecretsURL(mustReference(t, "owner/repo"), "a/b")
-	if !ok {
-		t.Fatal("environmentSecretsURL(\"a/b\") ok = false, want true")
-	}
-	if got, want := u.EscapedPath(), "/repos/owner/repo/environments/a%2Fb/secrets"; got != want {
-		t.Errorf("escaped path = %q, want %q", got, want)
-	}
-	if got, want := u.Path, "/repos/owner/repo/environments/a/b/secrets"; got != want {
-		t.Errorf("path = %q, want %q", got, want)
-	}
-
-	if u, ok := c.environmentSecretsURL(mustReference(t, "owner/repo"), ".."); ok {
-		t.Errorf("environmentSecretsURL(\"..\") = %q, true, want false", u)
-	}
-}
-
-// TestEnvironmentVariableURL は、Environment の変数の一覧の URL に変数の名前を1つのパス要素として足し、Path と RawPath の両方が同じ要素を指すことと、組めない名前を伝えることを確かめる。
-//
-//trace:checks FR-011
-func TestEnvironmentVariableURL(t *testing.T) {
-	c := New(testToken)
-	u, ok := c.environmentVariableURL(mustReference(t, "owner/repo"), "a b/c", "REGION")
-	if !ok {
-		t.Fatal("environmentVariableURL(\"a b/c\", \"REGION\") ok = false, want true")
-	}
-	if got, want := u.EscapedPath(), "/repos/owner/repo/environments/a%20b%2Fc/variables/REGION"; got != want {
-		t.Errorf("escaped path = %q, want %q", got, want)
-	}
-	if got, want := u.Path, "/repos/owner/repo/environments/a b/c/variables/REGION"; got != want {
-		t.Errorf("path = %q, want %q", got, want)
-	}
-
-	for _, environment := range []string{".", ".."} {
-		if u, ok := c.environmentVariableURL(mustReference(t, "owner/repo"), environment, "REGION"); ok {
-			t.Errorf("environmentVariableURL(%q, \"REGION\") = %q, true, want false", environment, u)
-		}
-	}
-}
-
-// TestDeploymentBranchPolicyURL は、一覧の URL に ID を足し、Path と RawPath の両方が同じ要素を指すことと、組めない名前を伝えることを確かめる。
-//
-//trace:checks FR-004
-func TestDeploymentBranchPolicyURL(t *testing.T) {
-	c := New(testToken)
-	u, ok := c.deploymentBranchPolicyURL(mustReference(t, "owner/repo"), "a/b", 42)
-	if !ok {
-		t.Fatal("deploymentBranchPolicyURL(\"a/b\", 42) ok = false, want true")
-	}
-	if got, want := u.EscapedPath(), "/repos/owner/repo/environments/a%2Fb/deployment-branch-policies/42"; got != want {
-		t.Errorf("escaped path = %q, want %q", got, want)
-	}
-	if got, want := u.Path, "/repos/owner/repo/environments/a/b/deployment-branch-policies/42"; got != want {
-		t.Errorf("path = %q, want %q", got, want)
-	}
-
-	if u, ok := c.deploymentBranchPolicyURL(mustReference(t, "owner/repo"), "..", 42); ok {
-		t.Errorf("deploymentBranchPolicyURL(\"..\", 42) = %q, true, want false", u)
+	if got, want := environment.EscapedPath(), "/repos/owner/repo/environments/a%20b%2Fc"; got != want {
+		t.Errorf("environment URL escaped path = %q after building the subresources, want %q", got, want)
 	}
 }
 

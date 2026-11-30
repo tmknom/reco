@@ -1,11 +1,11 @@
 package apply
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -28,10 +28,10 @@ const (
 // 並びは changeplan が報告に優先する順に並べている。
 // 別のリポジトリの値を承認時に予定した値と比べても意味がないため、同一性を現在値より先に確かめる。
 // created は、同じ論理的な設定変更が作成した Environment の ID の基準である。
-// 基準のない更新操作を成立にすると何も確かめずに更新するため、不変条件の破れとして panic する。
+// 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
 func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) (preconditionCheck, setting.Unit) {
 	if len(operation.PreconditionBases) == 0 {
-		panic("apply: " + operation.Unit.String() + " has no precondition basis to check before the update")
+		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String()), setting.Unit{}
 	}
 	if observed.RepositoryID != approvedID {
 		return preconditionIdentityMismatch, setting.Unit{}
@@ -81,18 +81,18 @@ func matchesAnticipatedValue(anticipated changeplan.AnticipatedValue, current gi
 // 承認の時点で ID が定まらないため。それより後の更新操作では、created の ID と比べる。
 // 存在するか存在しないかのどちらでもない基準 (観測不能、ゼロ値) は承認の前に適用不能として止め、存在すると予定した基準には changeplan が同一性の基準を必ず添え、
 // 削除で失われるものを載せた基準には計画時の ID の基準を必ず添える。
-// どれかが破れた形を受け付けると、確かめていない Environment を更新し得るため、更新直前の観測によらず不変条件の破れとして panic する。
+// どれかが破れた形を受け付けると、確かめていない Environment を更新し得るため、更新直前の観測によらず止まる。
 func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current github.EnvironmentObservation, created github.EnvironmentObservation) bool {
 	anticipated, ok := basis.AnticipatedValue.Value()
 	if !ok {
-		panic("apply: " + basis.Unit.String() + " is anticipated to be neither present nor absent")
+		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
 	_, hasID := basis.AnticipatedEnvironmentIdentity.ID()
 	if anticipated.Equal(setting.Present()) && !hasID && !basis.AnticipatedEnvironmentIdentity.IsCreatedByPrecedingOperation() {
-		panic("apply: " + basis.Unit.String() + " is anticipated to exist without an identity to check")
+		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if basis.AnticipatedEnvironmentLoss != nil && !hasID {
-		panic("apply: " + basis.Unit.String() + " has the loss of its deletion anticipated without an ID to check")
+		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.Existence()) {
 		return false
@@ -115,10 +115,10 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 // 失われる値は照合と同じ判定で比べる。承認のあとに知らない種類の保護ルールか知らない値が現れて失われる値を示せなくなった Environment は、同じとしない。
 // 変数と Secret の一覧は、件数が同じで、予定したどの要素にも同じ要素が現在の一覧にあれば同じとする。並びは GitHub の返す順で、承認の意味を持たないため比べない。
 // 変数は名前と値を、Secret は名前と updated_at の文字列を比べる。Secret は値を読めないため、登録し直されたことを updated_at で見分ける。
-// 変数か Secret の一覧を読んでいない Environment は、読む範囲の破れとして panic する。読んでいない一覧を空として比べると、承認のあとに足されたものごと消すため。
+// 変数か Secret の一覧を読んでいない Environment では止まる。読んでいない一覧を空として比べると、承認のあとに足されたものごと消すため。
 func matchesAnticipatedEnvironmentLoss(anticipated changeplan.EnvironmentLoss, current github.Environment) bool {
 	if current.Variables == nil || current.Secrets == nil {
-		panic(fmt.Sprintf("apply: environment %q is checked for its deletion without its variables and secrets read", current.Name))
+		return invariant.Violated[bool]("apply: environment %q is checked for its deletion without its variables and secrets read", current.Name)
 	}
 	deletedValue, ok := current.DeletedValue().Value()
 	return ok && deletedValue.Equal(anticipated.DeletedValue) &&
@@ -154,15 +154,15 @@ func sameEnvironmentSecret(a, b github.EnvironmentSecret) bool {
 // matchesAnticipatedRuleset は、Ruleset そのものの基準 basis が、更新直前に名前で引いた観測結果 current と同じかを返す。
 // 綴りは比べない。
 // 存在するか存在しないかのどちらでもない基準 (観測不能、ゼロ値) は承認の前に適用不能として止め、値を伴う存在の基準には changeplan が ID の基準を必ず添える。
-// どちらかが破れた形を受け付けると、確かめていない Ruleset を置き換えるか消し得るため、更新直前の観測によらず不変条件の破れとして panic する。
+// どちらかが破れた形を受け付けると、確かめていない Ruleset を置き換えるか消し得るため、更新直前の観測によらず止まる。
 func matchesAnticipatedRuleset(basis changeplan.PreconditionBasis, current github.RulesetObservation) bool {
 	anticipated, ok := basis.AnticipatedValue.Value()
 	if !ok {
-		panic("apply: " + basis.Unit.String() + " is anticipated to be neither present nor absent")
+		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
 	id, hasID := basis.AnticipatedRulesetIdentity.ID()
 	if !anticipated.Equal(setting.Absent()) && !hasID {
-		panic("apply: " + basis.Unit.String() + " is anticipated to exist without an identity to check")
+		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.SettingObservation()) {
 		return false
@@ -174,15 +174,15 @@ func matchesAnticipatedRuleset(basis changeplan.PreconditionBasis, current githu
 // environmentCreatedIn は、change が先頭の更新操作で作成する Environment の ID の基準を、更新直前の観測の並び before から引く。
 // 基準は、作成に続く最初の更新操作の変更前提が成立した観測 before[1] の、その名前の Environment である。
 // 基準がないことはゼロ値で表す。
-// before[1] は Environment が存在することを確かめて変更前提が成立した観測のため、存在しなければ不変条件の破れとして panic する。
-// 作成でない変更が、先行する更新操作による作成を基準に持つ形も、ID を比べないまま更新することになるため、不変条件の破れとして panic する。
+// before[1] は Environment が存在することを確かめて変更前提が成立した観測のため、存在しなければ止まる。
+// 作成でない変更が、先行する更新操作による作成を基準に持つ形も、ID を比べないまま更新することになるため止まる。
 func environmentCreatedIn(change changeplan.LogicalChange, before []github.ObservationResult) github.EnvironmentObservation {
 	creation := change.Operations[0]
 	if !creation.CreatesEnvironment() {
 		for _, operation := range change.Operations {
 			for _, basis := range operation.PreconditionBases {
 				if basis.AnticipatedEnvironmentIdentity.IsCreatedByPrecedingOperation() {
-					panic("apply: " + operation.Unit.String() + " expects an environment created by a preceding update in a change without a creation")
+					return invariant.Violated[github.EnvironmentObservation]("apply: %s expects an environment created by a preceding update in a change without a creation", operation.Unit.String())
 				}
 			}
 		}
@@ -193,7 +193,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []github.Obser
 	}
 	created := before[1].Environments.Lookup(creation.Unit.Environment)
 	if _, ok := created.Existing(); !ok {
-		panic("apply: " + creation.Unit.String() + " does not exist in the read before the first update after its creation")
+		return invariant.Violated[github.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit.String())
 	}
 	return created
 }

@@ -1,10 +1,10 @@
 package changeplan
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -66,12 +66,12 @@ func Applicable() Applicability {
 
 // NotApplicable は、理由 reason による適用不能の判断を返す。unmanagedSettings は、理由に添える、成り立っていない条件に関わる未管理設定。
 // 未管理設定を伴う理由は NotApplicableNoMergeMethodEnabled (無効のまま残るマージ方式) だけで、そのときは一つ以上を伴う。
-// 理由がないか、理由と未管理設定の有無が食い違う判断と、上限を伴う理由は、表示が対処を示せないため不変条件の破れとして panic する。
+// 理由がないか、理由と未管理設定の有無が食い違う判断と、上限を伴う理由は、表示が対処を示せないため止まる。
 // 上限を伴う理由は NotApplicableAboveMaximum で作る。
 func NotApplicable(reason NotApplicableReason, unmanagedSettings ...setting.Key) Applicability {
 	if reason == 0 || reason == NotApplicableAboveMaximumAllowed ||
 		(reason == NotApplicableNoMergeMethodEnabled) != (len(unmanagedSettings) > 0) {
-		panic(fmt.Sprintf("changeplan: not-applicable reason %d with %d unmanaged settings", int(reason), len(unmanagedSettings)))
+		return invariant.Violated[Applicability]("changeplan: not-applicable reason %d with %d unmanaged settings", int(reason), len(unmanagedSettings))
 	}
 	return Applicability{reason: reason, unmanagedSettings: unmanagedSettings}
 }
@@ -110,7 +110,7 @@ func (a Applicability) MaximumAllowed() int {
 // 計画時の観測結果 observed (同じ設定の領域の未管理設定の値) から、変更予定を安全に適用できるかを判断する。
 // 不一致は、設定ごとの設計の更新方式で、前提の設定を持つ依存する設定と、削除で失われる値の全体を示せない Environment の削除を除いて追加の条件なしに適用できる。
 // 比較不能は、知らない値の観測不能を設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、ほかは設定ごとの設計の遷移表に挙がる観測不能に限って判断する。
-// 遷移表にない観測不能を適用可能として黙って通さないよう、不変条件の破れとして panic する。
+// 遷移表にない観測不能を適用可能として黙って通さないよう止まる。
 func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.ObservationResult) Applicability {
 	switch s.Result {
 	case Match:
@@ -165,7 +165,7 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 	case s.Unit.Key.HasEnvironmentName() && s.Unit.Key != setting.EnvironmentResource && reason == github.UnavailableEnvironmentAbsent:
 		// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
 		if !createsEnvironment(settings, s.Unit.Environment) {
-			panic(fmt.Sprintf("changeplan: %s is not comparable without the creation of its environment", s.Unit.String()))
+			return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String())
 		}
 		if s.Unit.Key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
 			return NotApplicable(NotApplicableNoReviewers)
@@ -195,7 +195,7 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePrivateRepository)
 	}
-	panic(fmt.Sprintf("changeplan: %s is not comparable for an unexpected reason %d", s.Unit.String(), int(reason)))
+	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %d", s.Unit.String(), int(reason))
 }
 
 // unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、

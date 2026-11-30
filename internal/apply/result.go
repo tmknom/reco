@@ -41,6 +41,9 @@ type changeRecord struct {
 	unexpectedOutsideChanges []unexpectedOutsideChange
 	// cause は、変更前提の確認、更新操作、更新後の観測とその前の待機のうち、失敗した操作の error。
 	cause error
+	// internalError は、reco の不具合で論理的な設定変更の実行が止まったときの error。
+	// 送っている途中で止まった更新操作は、結果がゼロ値の成否不明のまま残る。
+	internalError error
 }
 
 // operationRecord は、論理的な設定変更を構成する一つの更新操作について、変更前提の確認結果と更新操作の結果。
@@ -64,14 +67,14 @@ const (
 
 // result は、対象リポジトリの区別を導く。
 // 実行を始めた対象リポジトリは、最初の論理的な設定変更の最初の更新操作の変更前提を必ず確かめる (確認不能を含む) ため、
-// 停止は最初の記録が変更前提を確かめていないことで分かる。停止の理由を別のフィールドに持つと、要求を送ったのに停止、のような矛盾した値を作れる。
+// 停止は最初の記録が先行する異常で止められたことで分かる。停止の理由を別のフィールドに持つと、要求を送ったのに停止、のような矛盾した値を作れる。
 func (r repositoryRecord) result() repositoryResult {
 	switch {
 	case len(r.changes) == 0:
 		return repositoryNoChange
 	case allCompleted(r.changes):
 		return repositoryCompleted
-	case len(r.changes[0].operations) == 0:
+	case r.changes[0].stoppedByPrecedingAnomaly():
 		return repositoryStopped
 	default:
 		return repositoryNotCompleted
@@ -90,6 +93,12 @@ func (r changeRecord) operation(i int) operationRecord {
 		return r.operations[i]
 	}
 	return operationRecord{}
+}
+
+// stoppedByPrecedingAnomaly は、先行する異常によって、何も確かめずに止めた論理的な設定変更かを返す。
+// 不具合で止まった論理的な設定変更は、最初の変更前提を確かめる前に止まっても、先行する異常による停止ではない。
+func (r changeRecord) stoppedByPrecedingAnomaly() bool {
+	return len(r.operations) == 0 && r.internalError == nil
 }
 
 // updateStarted は、論理的な設定変更の更新操作を一つでも開始したかを返す。
@@ -137,7 +146,7 @@ func (r changeRecord) result() changeResult {
 	switch {
 	case !r.updateStarted():
 		return notAttempted
-	case r.updatesSucceeded() && r.confirmation == desiredStateMatches && len(r.unexpectedOutsideChanges) == 0:
+	case r.internalError == nil && r.updatesSucceeded() && r.confirmation == desiredStateMatches && len(r.unexpectedOutsideChanges) == 0:
 		return completed
 	default:
 		return failed

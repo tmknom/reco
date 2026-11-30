@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/show"
 )
 
@@ -27,8 +28,9 @@ func newShowCmd(env Environment, opts ...github.Option) *cobra.Command {
 		},
 	}
 	c.Flags().Var(&repo, "repo", "repository to show")
+	// MarkFlagRequired が失敗するのは、直前に定義した flag の名前を誤ったときだけである
 	if err := c.MarkFlagRequired("repo"); err != nil {
-		panic(err)
+		invariant.Violated[struct{}]("cmd: %v", err)
 	}
 	return c
 }

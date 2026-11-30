@@ -1928,3 +1928,35 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckBeforeApproval は、承認の前に、書き込みのあとで止まらずに実行できる形の論理的な設定変更だけを通すことを確かめる。
+// 宛先の確認は TestCheckUpdateEndpoint が確かめるため、宛先を決められる更新操作だけを使う。
+func TestCheckBeforeApproval(t *testing.T) {
+	autoMerge := setting.Unit{Key: setting.AllowAutoMerge}
+	desired := []configuration.ManagedSetting{{Unit: autoMerge, Desired: setting.BoolValue(true)}}
+	operation := UpdateOperation{
+		Kind: SettingUpdate, Unit: autoMerge, Value: setting.BoolValue(true),
+		PreconditionBases: []PreconditionBasis{{Unit: autoMerge, AnticipatedValue: AnticipateValue(setting.BoolValue(false))}},
+	}
+	withoutBases := operation
+	withoutBases.PreconditionBases = nil
+	cases := []struct {
+		name      string
+		change    LogicalChange
+		wantPanic bool
+	}{
+		{name: "change with a desired state and bases passes", change: LogicalChange{DesiredState: desired, Operations: []UpdateOperation{operation}}},
+		{name: "change without a desired state panics", change: LogicalChange{Operations: []UpdateOperation{operation}}, wantPanic: true},
+		{name: "operation without a precondition basis panics", change: LogicalChange{DesiredState: desired, Operations: []UpdateOperation{operation, withoutBases}}, wantPanic: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if panicked := recover() != nil; panicked != tc.wantPanic {
+					t.Errorf("checkBeforeApproval() panicked = %v, want %v", panicked, tc.wantPanic)
+				}
+			}()
+			checkBeforeApproval(tc.change)
+		})
+	}
+}

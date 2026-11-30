@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -104,17 +105,17 @@ func encodeRulesetCreation(name setting.RulesetName, value setting.Ruleset) []by
 	return mustMarshalJSON(rulesetCreationBody{Name: name.String(), rulesetValueBody: newRulesetValueBody(name, value)})
 }
 
-// encodeRulesetValueUpdate は、値 value を値の変更の PUT の本文にする。名前 name は本文に入れず、panic の文言にだけ使う。
+// encodeRulesetValueUpdate は、値 value を値の変更の PUT の本文にする。名前 name は本文に入れず、止まるときのメッセージにだけ使う。
 func encodeRulesetValueUpdate(name setting.RulesetName, value setting.Ruleset) []byte {
 	return mustMarshalJSON(newRulesetValueBody(name, value))
 }
 
 // newRulesetValueBody は、値 value を本文の値の全体にする。
 // 空の集合は null ではなく [] で送る。null の扱いが公開資料にないため。
-// ref_name を持たない値は宣言から作られず、その送信の挙動も確かめていないため、補わずに不変条件の破れとして panic する。
+// ref_name を持たない値は宣言から作られず、その送信の挙動も確かめていないため、補わずに止まる。
 func newRulesetValueBody(name setting.RulesetName, value setting.Ruleset) rulesetValueBody {
 	if value.Conditions.RefName == nil {
-		panic(fmt.Sprintf("github: ruleset %q to send has no ref_name condition", name.String()))
+		return invariant.Violated[rulesetValueBody]("github: ruleset %q to send has no ref_name condition", name.String())
 	}
 	actors := make([]bypassActorBody, len(value.BypassActors))
 	for i, a := range value.BypassActors {
@@ -140,7 +141,6 @@ func newRulesetValueBody(name setting.RulesetName, value setting.Ruleset) rulese
 }
 
 // encodeRulesetRule は、ルール rule を本文の要素にする。
-// 定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 	switch rule.Type() {
 	case setting.RulesetRulePullRequest:
@@ -172,5 +172,5 @@ func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 			DoNotEnforceOnCreate:             p.DoNotEnforceOnCreate,
 		}}
 	}
-	panic(fmt.Sprintf("github: no request body for ruleset rule type %q", rule.Type()))
+	return invariant.UnhandledCase[rulesetRuleBody](rule.Type())
 }

@@ -110,6 +110,10 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 
 package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Apply に限れません。GitHub へ更新要求を送るメソッドを、それを定める GitHub Access のほかには `internal/apply` だけが直接呼ぶことは、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。
 
+プログラムの不変条件の破れで処理を止めるのは `internal/invariant` の関数に限り、ほかの package が `panic` を直接呼ばないことも、同じ forbidigo 規則で検査します。列挙の網羅と、型で表せずに残った不変条件の破れを関数の名前で区別し、後者の呼び出しを、型で表せていない不変条件として数えられるようにするためです。`internal/invariant` はどの文脈の語も持たないため、`internal/setting` と `internal/repository` が依存してよい唯一の `internal` の package です。
+
+不変条件の破れは、承認の前に確かめられるものは承認の前に確かめ、破れていれば更新を始めずに止めます（論理的な設定変更の形は Change Planning が確かめます）。承認のあとで止まると、GitHub に適用した変更を示さないまま終わるためです。承認のあとでしか分からない破れに備え、Apply は、論理的な設定変更の実行と変更結果の組み立てを、止まった処理を内部エラーとして拾う境界（`invariant.Catch`）で包みます（扱いは [CLI 仕様](../spec/cli.md) 4章）。テストのほかで `recover` を書かないことは、forbidigo 規則で検査します。ほかの場所で拾うと、不具合が黙って通常の失敗に変わるためです。
+
 ## 3. 情報の流れと変更計画
 
 ### 3.1 設定宣言と管理範囲
