@@ -37,7 +37,7 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.UnavailableReason) {
 	b.WriteString("      # code_scanning_default_setup:\n")
 	if reason == github.UnavailablePrivateRepository {
-		b.WriteString("      #   state: unavailable (the repository is private)\n")
+		fmt.Fprintf(b, "      #   state: %s\n", privateRepositoryText)
 		return
 	}
 	requireUnknownValue("code_scanning_default_setup.state", reason)

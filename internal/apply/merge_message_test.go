@@ -27,7 +27,7 @@ func TestRun_MergeMessages(t *testing.T) {
 	}
 
 	t.Run("changing the squash merge message sends only its title and message and completes", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, squashMergeCommitSource, &delayRecorder{},
+		out, _, server, err := runApproved(t, squashMergeCommitSource, &delayRecorder{},
 			[]response{current(true, false)},
 			[]response{current(true, false), declared(true, false), declared(true, false)})
 		if err != nil {
@@ -45,7 +45,7 @@ func TestRun_MergeMessages(t *testing.T) {
 	})
 
 	t.Run("enabling squash merge sends the merge methods before the message", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, squashMergeCommitSource+"      allow_squash_merge: true\n", &delayRecorder{},
+		out, _, server, err := runApproved(t, squashMergeCommitSource+"      allow_squash_merge: true\n", &delayRecorder{},
 			[]response{current(false, true)},
 			[]response{current(false, true), current(true, true), current(true, true)},
 			[]response{current(true, true), declared(true, true), declared(true, true)})
@@ -62,7 +62,7 @@ func TestRun_MergeMessages(t *testing.T) {
 	})
 
 	t.Run("disabling squash merge sends the message before the merge methods", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, squashMergeCommitSource+"      allow_squash_merge: false\n", &delayRecorder{},
+		out, _, server, err := runApproved(t, squashMergeCommitSource+"      allow_squash_merge: false\n", &delayRecorder{},
 			[]response{current(true, true)},
 			[]response{current(true, true), declared(true, true), declared(true, true)},
 			[]response{declared(true, true), declared(false, true), declared(false, true)})
@@ -82,7 +82,7 @@ func TestRun_MergeMessages(t *testing.T) {
 		withMergeCommitChanged := okRepositoryBody(githubtest.RepositoryBody{
 			ID: 1, AllowSquashMerge: true, SquashMergeCommitTitle: "PR_TITLE", SquashMergeCommitMessage: "PR_BODY", MergeCommitTitle: "PR_TITLE", MergeCommitMessage: "BLANK",
 		})
-		out, _, _, err := runSecurity(t, squashMergeCommitSource, &delayRecorder{},
+		out, _, _, err := runApproved(t, squashMergeCommitSource, &delayRecorder{},
 			[]response{current(true, false)},
 			[]response{current(true, false), withMergeCommitChanged, withMergeCommitChanged})
 		if err == nil {
@@ -95,7 +95,7 @@ func TestRun_MergeMessages(t *testing.T) {
 	})
 
 	t.Run("a merge method changed by the squash merge message update is an unexpected outside change", func(t *testing.T) {
-		out, _, _, err := runSecurity(t, squashMergeCommitSource, &delayRecorder{},
+		out, _, _, err := runApproved(t, squashMergeCommitSource, &delayRecorder{},
 			[]response{current(true, false)},
 			[]response{current(true, false), declared(true, true), declared(true, true)})
 		if err == nil {

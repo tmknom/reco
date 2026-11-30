@@ -190,7 +190,7 @@ func removalKeyName(key setting.Key) string {
 func noMergeMethodEnabledText(keys []setting.Key) string {
 	names := make([]string, len(keys))
 	for i, key := range keys {
-		names[i] = strings.TrimPrefix(string(key), "general.")
+		names[i] = key.DeclaredKeyName()
 	}
 	switch len(names) {
 	case 1:
@@ -207,7 +207,7 @@ func noMergeMethodEnabledText(keys []setting.Key) string {
 func resumedSettingsText(keys []setting.Key) string {
 	names := make([]string, len(keys))
 	for i, key := range keys {
-		names[i] = strings.TrimPrefix(string(key), "actions.permissions.")
+		names[i] = key.DeclaredKeyName()
 	}
 	var listed, unread string
 	switch len(names) {

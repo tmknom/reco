@@ -232,7 +232,7 @@ func (c *Client) updateOIDCSubjectCustomization(ctx context.Context, reference r
 func encodeOIDCSubjectCustomization(customization setting.OIDCSubjectCustomization) []byte {
 	body := map[string]any{"use_default": customization.UseDefault}
 	if !customization.UseDefault {
-		body["include_claim_keys"] = append([]string{}, customization.IncludeClaimKeys...)
+		body["include_claim_keys"] = nonNil(customization.IncludeClaimKeys)
 	}
 	if customization.UseImmutableSubject != nil {
 		body["use_immutable_subject"] = *customization.UseImmutableSubject
@@ -424,16 +424,11 @@ func mergeMethodField(key setting.Key) string {
 // encodeSelectedActions は criteria を Selected actions の更新要求の本文にする。
 // 許可パターンは任意の文字列のため、Go の %q ではなく JSON の規則でエスケープする。
 func encodeSelectedActions(criteria setting.SelectedActionsCriteria) []byte {
-	patterns := criteria.PatternsAllowed
-	// encoding/json は nil のスライスを null にするため、空の集合を [] として送るよう長さ 0 のスライスに替える
-	if patterns == nil {
-		patterns = []string{}
-	}
 	return mustMarshalJSON(struct {
 		GitHubOwnedAllowed bool     `json:"github_owned_allowed"`
 		VerifiedAllowed    bool     `json:"verified_allowed"`
 		PatternsAllowed    []string `json:"patterns_allowed"`
-	}{criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed, patterns})
+	}{criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed, nonNil(criteria.PatternsAllowed)})
 }
 
 // encodeSecurityAndAnalysis は、security_and_analysis の中の item の status だけを送る PATCH の本文にする。

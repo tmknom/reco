@@ -186,8 +186,8 @@ func (c *Client) rulesetsURL(reference repository.Reference) *url.URL {
 	return u
 }
 
-// rulesetListURL は、Ruleset の一覧を読む URL を返す。Organization 所有のリポジトリで、上位で構成された Ruleset を一覧に加えないよう includes_parents=false を付ける。
-func (c *Client) rulesetListURL(reference repository.Reference) *url.URL {
+// rulesetsExcludingParentsURL は、Ruleset の一覧を読む URL を返す。Organization 所有のリポジトリで、上位で構成された Ruleset を一覧に加えないよう includes_parents=false を付ける。
+func (c *Client) rulesetsExcludingParentsURL(reference repository.Reference) *url.URL {
 	u := c.rulesetsURL(reference)
 	u.RawQuery = "includes_parents=false"
 	return u

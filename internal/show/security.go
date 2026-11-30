@@ -51,5 +51,5 @@ func publicRepositorySettingLine(key string, o github.SettingObservation[bool]) 
 	if reason := o.UnavailableReason(); reason != github.UnavailablePrivateRepository {
 		panic(fmt.Sprintf("show: undefined unavailable reason %d for %s", int(reason), key))
 	}
-	return "      # " + key + ": unavailable (the repository is private)\n"
+	return "      # " + key + ": " + privateRepositoryText + "\n"
 }

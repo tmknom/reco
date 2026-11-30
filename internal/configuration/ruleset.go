@@ -69,7 +69,7 @@ func (d document) ruleset(n *yaml.Node, path string) (RulesetDeclaration, error)
 		return RulesetDeclaration{}, err
 	}
 	var ruleset setting.Ruleset
-	if ruleset.Target, err = d.rulesetTarget(entries["target"], path+".target"); err != nil {
+	if ruleset.Target, err = enumValue(d, entries["target"], path+".target", setting.ParseRulesetTarget, "branch"); err != nil {
 		return RulesetDeclaration{}, err
 	}
 	if ruleset.Enforcement, err = d.rulesetEnforcement(entries["enforcement"], path+".enforcement"); err != nil {
@@ -85,19 +85,6 @@ func (d document) ruleset(n *yaml.Node, path string) (RulesetDeclaration, error)
 		return RulesetDeclaration{}, err
 	}
 	return RulesetDeclaration{Name: rulesetName, Desired: setting.RulesetValue(ruleset)}, nil
-}
-
-// rulesetTarget は、文字列のうち宣言で受け付ける branch だけを受理する。
-func (d document) rulesetTarget(n *yaml.Node, path string) (setting.RulesetTarget, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	target, ok := setting.ParseRulesetTarget(s)
-	if !ok {
-		return "", invalid(n, path, "must be branch; got %q", s)
-	}
-	return target, nil
 }
 
 // rulesetEnforcement は、取り得る値のうち宣言で受け付ける active と disabled だけを受理する。
@@ -179,14 +166,9 @@ func (d document) bypassActor(n *yaml.Node, path string) (setting.BypassActor, e
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
-	typePath := path + ".actor_type"
-	typeString, err := d.stringValue(entries["actor_type"], typePath)
+	actorType, err := enumValue(d, entries["actor_type"], path+".actor_type", setting.ParseBypassActorType, "RepositoryRole, User, Integration, or DeployKey")
 	if err != nil {
 		return setting.BypassActor{}, err
-	}
-	actorType, ok := setting.ParseBypassActorType(typeString)
-	if !ok {
-		return setting.BypassActor{}, invalid(entries["actor_type"], typePath, "must be RepositoryRole, User, Integration, or DeployKey; got %q", typeString)
 	}
 	actorIDNode, hasActorID := entries["actor_id"]
 	switch {
@@ -202,16 +184,12 @@ func (d document) bypassActor(n *yaml.Node, path string) (setting.BypassActor, e
 		}
 	}
 	modePath := path + ".bypass_mode"
-	modeString, err := d.stringValue(entries["bypass_mode"], modePath)
+	mode, err := enumValue(d, entries["bypass_mode"], modePath, setting.ParseBypassMode, "always, pull_request, or exempt")
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
-	mode, ok := setting.ParseBypassMode(modeString)
-	if !ok {
-		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, "must be always, pull_request, or exempt; got %q", modeString)
-	}
 	if actorType == setting.BypassActorDeployKey && mode != setting.BypassModeAlways {
-		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, `must be always when actor_type is "DeployKey"; got %q`, modeString)
+		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, `must be always when actor_type is "DeployKey"; got %q`, mode)
 	}
 	return setting.BypassActor{ActorType: actorType, ActorID: actorID, BypassMode: mode}, nil
 }
@@ -269,14 +247,9 @@ func (d document) rulesetRule(n *yaml.Node, path string) (setting.RulesetRule, e
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
-	typePath := path + ".type"
-	typeString, err := d.stringValue(entries["type"], typePath)
+	ruleType, err := enumValue(d, entries["type"], path+".type", setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, or non_fast_forward")
 	if err != nil {
 		return setting.RulesetRule{}, err
-	}
-	ruleType, ok := setting.ParseRulesetRuleType(typeString)
-	if !ok {
-		return setting.RulesetRule{}, invalid(entries["type"], typePath, "must be pull_request, deletion, required_status_checks, or non_fast_forward; got %q", typeString)
 	}
 	parametersNode, hasParameters := entries["parameters"]
 	parametersPath := path + ".parameters"
@@ -370,13 +343,9 @@ func (d document) allowedMergeMethods(n *yaml.Node, path string) ([]setting.Allo
 	methods := make([]setting.AllowedMergeMethod, 0, len(items))
 	for i, item := range items {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		s, err := d.stringValue(item, itemPath)
+		method, err := enumValue(d, item, itemPath, setting.ParseAllowedMergeMethod, "merge, squash, or rebase")
 		if err != nil {
 			return nil, err
-		}
-		method, ok := setting.ParseAllowedMergeMethod(s)
-		if !ok {
-			return nil, invalid(item, itemPath, "must be merge, squash, or rebase; got %q", s)
 		}
 		if j := slices.Index(methods, method); j >= 0 {
 			return nil, invalid(item, itemPath, "duplicate merge method %q; same as %s[%d]", method, path, j)

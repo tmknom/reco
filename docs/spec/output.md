@@ -304,10 +304,10 @@ repositories:
         enabled: true
         allowed_actions: all
         sha_pinning_required: false
-      # fork_pr_contributor_approval:
-      #   approval_policy: unavailable (the repository is private)
+      # access:
+      #   access_level: unavailable (the repository is public)
       artifact_and_log_retention:
-        days: 90 # maximum allowed: 400
+        days: 90 # maximum allowed: 90
       # variables: none
     environments:
       - name: "production"

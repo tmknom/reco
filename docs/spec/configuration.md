@@ -23,8 +23,6 @@ repositories:
       workflow_permissions:
         default_workflow_permissions: read
         can_approve_pull_request_reviews: false
-      access:
-        access_level: none
       fork_pr_contributor_approval:
         approval_policy: first_time_contributors
       artifact_and_log_retention:
@@ -88,6 +86,9 @@ repositories:
   - name: example/project-b
     general:
       delete_branch_on_merge: true
+    actions:
+      access:
+        access_level: none
 ```
 
 | 要素 | 型 | 条件 |

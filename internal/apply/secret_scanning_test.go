@@ -21,7 +21,7 @@ func securityAndAnalysisBody(item, status string) map[string]any {
 //trace:checks FR-007 FR-010 FR-011 INV-001 INV-003
 func TestRun_SecretScanningDisabling(t *testing.T) {
 	t.Run("side effect is shown before approval and the push protection it disables is not an outside change", func(t *testing.T) {
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+"      secret_scanning: false\n", &delayRecorder{},
+		out, shown, server, err := runApproved(t, securityConfigPrefix+"      secret_scanning: false\n", &delayRecorder{},
 			[]response{okSecretScanningRepository(1, true, true)},
 			[]response{okSecretScanningRepository(1, true, true), okSecretScanningRepository(1, false, false), okSecretScanningRepository(1, false, false)})
 		if err != nil {
@@ -42,7 +42,7 @@ func TestRun_SecretScanningDisabling(t *testing.T) {
 	})
 
 	t.Run("undeclared push protection enabled after approval stops the update although not shown", func(t *testing.T) {
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+"      secret_scanning: false\n", &delayRecorder{},
+		out, shown, server, err := runApproved(t, securityConfigPrefix+"      secret_scanning: false\n", &delayRecorder{},
 			[]response{okSecretScanningRepository(1, true, false)},
 			[]response{okSecretScanningRepository(1, true, true)})
 		if err == nil {
@@ -64,7 +64,7 @@ func TestRun_SecretScanningDisabling(t *testing.T) {
 func TestRun_SecretScanningOrder(t *testing.T) {
 	t.Run("disabling both sends the push protection PATCH before the secret scanning PATCH with the update interval", func(t *testing.T) {
 		delays := &delayRecorder{}
-		out, _, server, err := runSecurity(t, securityConfigPrefix+"      secret_scanning: false\n      secret_scanning_push_protection: false\n", delays,
+		out, _, server, err := runApproved(t, securityConfigPrefix+"      secret_scanning: false\n      secret_scanning_push_protection: false\n", delays,
 			[]response{okSecretScanningRepository(1, true, true)},
 			[]response{okSecretScanningRepository(1, true, true), okSecretScanningRepository(1, true, false), okSecretScanningRepository(1, true, false)},
 			[]response{okSecretScanningRepository(1, true, false), okSecretScanningRepository(1, false, false), okSecretScanningRepository(1, false, false)})
@@ -95,7 +95,7 @@ func TestRun_GeneralUpdateComparesSecretScanning(t *testing.T) {
 	source := "repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n"
 
 	t.Run("secret scanning changed by the general update fails the change", func(t *testing.T) {
-		out, _, _, err := runSecurity(t, source, &delayRecorder{},
+		out, _, _, err := runApproved(t, source, &delayRecorder{},
 			[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1})},
 			[]response{
 				okRepositoryBody(githubtest.RepositoryBody{ID: 1, SecretScanning: true}),
@@ -111,7 +111,7 @@ func TestRun_GeneralUpdateComparesSecretScanning(t *testing.T) {
 	})
 
 	t.Run("public repository without security_and_analysis before the update sends no PATCH", func(t *testing.T) {
-		_, _, server, err := runSecurity(t, source, &delayRecorder{},
+		_, _, server, err := runApproved(t, source, &delayRecorder{},
 			[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1})},
 			[]response{{status: http.StatusOK, body: githubtest.RepositoryBody{ID: 1}.JSON()}})
 		if err == nil || !strings.Contains(err.Error(), "security_and_analysis") {
@@ -128,7 +128,7 @@ func TestRun_RepositoryPushProtectionEnabling(t *testing.T) {
 	source := securityConfigPrefix + "      secret_scanning_push_protection: true\n"
 
 	t.Run("secret scanning disabled after approval stops the enabling", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, source, &delayRecorder{},
+		out, _, server, err := runApproved(t, source, &delayRecorder{},
 			[]response{okSecretScanningRepository(1, true, false)},
 			[]response{okSecretScanningRepository(1, false, false)})
 		if err == nil {

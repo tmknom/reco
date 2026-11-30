@@ -27,7 +27,7 @@ func dependabotObservation(alerts, updates, paused bool) []response {
 func TestRun_DependabotAlertsDisabling(t *testing.T) {
 	t.Run("side effects are shown before approval and the alerts are disabled by an empty DELETE", func(t *testing.T) {
 		delays := &delayRecorder{}
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+dependabotAlertsOffLine, delays,
+		out, shown, server, err := runApproved(t, securityConfigPrefix+dependabotAlertsOffLine, delays,
 			dependabotObservation(true, true, true),
 			dependabotObservation(true, true, true), []response{noContent()},
 			dependabotObservation(false, false, false))
@@ -48,7 +48,7 @@ func TestRun_DependabotAlertsDisabling(t *testing.T) {
 	})
 
 	t.Run("security updates shown as a side effect and disabled before the update stop the alerts update", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, securityConfigPrefix+dependabotAlertsOffLine, &delayRecorder{},
+		out, _, server, err := runApproved(t, securityConfigPrefix+dependabotAlertsOffLine, &delayRecorder{},
 			dependabotObservation(true, true, false),
 			dependabotObservation(true, false, false))
 		if err == nil {
@@ -63,7 +63,7 @@ func TestRun_DependabotAlertsDisabling(t *testing.T) {
 	})
 
 	t.Run("undeclared security updates enabled after approval stop the alerts update although not shown", func(t *testing.T) {
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+dependabotAlertsOffLine, &delayRecorder{},
+		out, shown, server, err := runApproved(t, securityConfigPrefix+dependabotAlertsOffLine, &delayRecorder{},
 			dependabotObservation(true, false, false),
 			dependabotObservation(true, true, false))
 		if err == nil {
@@ -85,7 +85,7 @@ func TestRun_DependabotAlertsDisabling(t *testing.T) {
 func TestRun_DependabotOrder(t *testing.T) {
 	t.Run("disabling both runs the security updates DELETE before the alerts DELETE with the update interval", func(t *testing.T) {
 		delays := &delayRecorder{}
-		out, _, server, err := runSecurity(t, securityConfigPrefix+dependabotAlertsOffLine+"      dependabot_security_updates: false\n", delays,
+		out, _, server, err := runApproved(t, securityConfigPrefix+dependabotAlertsOffLine+"      dependabot_security_updates: false\n", delays,
 			dependabotObservation(true, true, false),
 			dependabotObservation(true, true, false), []response{noContent()}, dependabotObservation(true, false, false),
 			dependabotObservation(true, false, false), []response{noContent()}, dependabotObservation(false, false, false))
@@ -110,7 +110,7 @@ func TestRun_DependabotOrder(t *testing.T) {
 
 //trace:checks FR-006 INV-001
 func TestRun_DependabotSecurityUpdatesWithDisabledAlerts(t *testing.T) {
-	out, _, server, err := runSecurity(t, securityConfigPrefix+"      dependabot_security_updates: true\n", &delayRecorder{},
+	out, _, server, err := runApproved(t, securityConfigPrefix+"      dependabot_security_updates: true\n", &delayRecorder{},
 		dependabotObservation(false, false, false))
 	if err == nil || !strings.Contains(err.Error(), "plan cannot be applied") {
 		t.Fatalf("Run() error = %v, want the plan that cannot be applied", err)

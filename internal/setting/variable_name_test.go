@@ -65,12 +65,3 @@ func TestVariableName_Matches(t *testing.T) {
 		})
 	}
 }
-
-func mustVariableName(t *testing.T, s string) VariableName {
-	t.Helper()
-	name, err := ParseVariableName(s)
-	if err != nil {
-		t.Fatalf("ParseVariableName(%q) error = %v", s, err)
-	}
-	return name
-}
