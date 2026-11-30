@@ -44,8 +44,8 @@ repositories:
       description: "Repository Configurator"
       homepage: ""
       topics: []
+      is_template: false
       # reco does not accept these general settings in the configuration file yet
-      # is_template: false
       # has_pull_requests: true
       # pull_request_creation_policy: all
     actions:

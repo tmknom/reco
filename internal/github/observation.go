@@ -113,6 +113,8 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return Observed(setting.FreeFormValue(o.General.Homepage))
 	case setting.Topics:
 		return valueObservation(o.General.Topics, setting.TopicsValue)
+	case setting.IsTemplate:
+		return valueObservation(o.General.IsTemplate, setting.BoolValue)
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:

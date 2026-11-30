@@ -209,6 +209,8 @@ func TestDesiredState_value(t *testing.T) {
 		{name: "declared topics return their desired value", desired: DesiredState{General: General{Topics: []string{"go", "cli"}}}, key: setting.Topics, want: setting.TopicsValue([]string{"go", "cli"}), wantOK: true},
 		{name: "topics declared empty return no topics as the desired value", desired: DesiredState{General: General{Topics: []string{}}}, key: setting.Topics, want: setting.TopicsValue([]string{}), wantOK: true},
 		{name: "omitted topics are outside the management scope", desired: DesiredState{General: General{Homepage: new("")}}, key: setting.Topics, wantOK: false},
+		{name: "declared is_template returns its desired value", desired: DesiredState{General: General{IsTemplate: new(true)}}, key: setting.IsTemplate, want: setting.BoolValue(true), wantOK: true},
+		{name: "omitted is_template is outside the management scope", desired: DesiredState{General: General{WebCommitSignoffRequired: new(true)}}, key: setting.IsTemplate, wantOK: false},
 		{name: "omitted homepage is outside the management scope", desired: DesiredState{General: General{Description: new("")}}, key: setting.Homepage, wantOK: false},
 		{name: "omitted web_commit_signoff_required is outside the management scope", desired: DesiredState{General: General{HasIssues: new(true), HasProjects: new(true), HasWiki: new(true)}}, key: setting.WebCommitSignoffRequired, wantOK: false},
 		{name: "omitted squash_merge_commit is outside the management scope", desired: DesiredState{General: General{MergeCommit: &merge}}, key: setting.SquashMergeCommit, wantOK: false},

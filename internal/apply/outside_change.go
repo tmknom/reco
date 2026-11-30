@@ -82,9 +82,6 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 // 管理の単位に当たらず論理的な設定変更が変えることはないため、変更対象外の設定から除くものを確かめずに比べる。
 func undeclarableGeneralChanges(before, after github.General) []unexpectedOutsideChange {
 	var changes []unexpectedOutsideChange
-	if b, a, changed := observationChange(before.IsTemplate, after.IsTemplate, equal[bool], strconv.FormatBool); changed {
-		changes = append(changes, unexpectedOutsideChange{Setting: "general.is_template", Before: b, After: a})
-	}
 	if b, a, changed := observationChange(before.HasPullRequests, after.HasPullRequests, equal[bool], strconv.FormatBool); changed {
 		changes = append(changes, unexpectedOutsideChange{Setting: "general.has_pull_requests", Before: b, After: a})
 	}

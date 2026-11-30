@@ -420,8 +420,16 @@ func TestOutsideChangesAt(t *testing.T) {
 			change:   allowAutoMergeChange(),
 			endpoint: github.RepositoryEndpoint,
 			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: withHasPullRequests(observedGeneral(github.General{}), false), SecretScanning: publicSecretScanning(true, true)},
+			want:     []unexpectedOutsideChange{{Setting: "general.has_pull_requests", Before: "true", After: "false"}},
+		},
+		{
+			name:     "is_template change does not report its own setting",
+			change:   singleUpdate(setting.IsTemplate, setting.BoolValue(true), basesOf(setting.IsTemplate, setting.BoolValue(false))),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: withIsTemplate(observedGeneral(github.General{}), true), SecretScanning: publicSecretScanning(true, true)},
-			want:     []unexpectedOutsideChange{{Setting: "general.is_template", Before: "false", After: "true"}},
+			want:     nil,
 		},
 		{
 			name:     "description change does not report its own setting but reports a different homepage",
@@ -886,10 +894,15 @@ func withIsTemplate(g github.General, isTemplate bool) github.General {
 	return g
 }
 
+// withHasPullRequests は、g の Pull Request の有効状態の観測値を hasPullRequests にした観測を返す。
+func withHasPullRequests(g github.General, hasPullRequests bool) github.General {
+	g.HasPullRequests = github.Observed(hasPullRequests)
+	return g
+}
+
 //trace:checks INV-001 FR-012
 func TestUndeclarableGeneralChanges(t *testing.T) {
 	base := observedGeneral(github.General{})
-	base.IsTemplate = github.Observed(false)
 	base.HasPullRequests = github.Observed(true)
 	base.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
 	cases := []struct {
@@ -906,15 +919,10 @@ func TestUndeclarableGeneralChanges(t *testing.T) {
 			want:   nil,
 		},
 		{
-			// 説明と Homepage は管理の単位で、変更対象外の設定かどうかは Key ごとの比較が決める
-			name:   "description and homepage changes are not compared here",
-			change: func(g *github.General) { g.Description, g.Homepage = "b", "x" },
+			// 説明、Homepage、テンプレートリポジトリは管理の単位で、変更対象外の設定かどうかは Key ごとの比較が決める
+			name:   "description, homepage and is_template changes are not compared here",
+			change: func(g *github.General) { g.Description, g.Homepage, g.IsTemplate = "b", "x", github.Observed(true) },
 			want:   nil,
-		},
-		{
-			name:   "is_template change is reported",
-			change: func(g *github.General) { g.IsTemplate = github.Observed(true) },
-			want:   []unexpectedOutsideChange{{Setting: "general.is_template", Before: "false", After: "true"}},
 		},
 		{
 			name:   "has_pull_requests change is reported",

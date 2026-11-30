@@ -79,6 +79,10 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"homepage": ""},
 		},
 		{
+			name: "is_template sends only is_template", key: setting.IsTemplate, value: setting.BoolValue(true),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"is_template": true},
+		},
+		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",

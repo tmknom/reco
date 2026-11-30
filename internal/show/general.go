@@ -28,10 +28,11 @@ func writeGeneral(b *strings.Builder, g github.General) {
 		writeUnknownMergeMessage(b, "merge_commit", g.MergeCommitDefault.UnavailableReason())
 	}
 	fmt.Fprintf(b, "      has_issues: %t\n      has_projects: %t\n      has_wiki: %t\n", g.HasIssues, g.HasProjects, g.HasWiki)
-	writeWebCommitSignoffRequired(b, g.WebCommitSignoffRequired)
+	writeOptionalBool(b, "web_commit_signoff_required", g.WebCommitSignoffRequired)
 	// 説明と Homepage は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする
 	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n", quote(g.Description), quote(g.Homepage))
 	writeTopics(b, g.Topics)
+	writeOptionalBool(b, "is_template", g.IsTemplate)
 	writeUndeclarableGeneral(b, g)
 }
 
@@ -45,15 +46,15 @@ func writeUnknownMergeMessage(b *strings.Builder, key string, reason github.Unav
 	fmt.Fprintf(b, "      # %s: %s\n", key, unknownValueText)
 }
 
-// writeWebCommitSignoffRequired は web_commit_signoff_required を書く。
+// writeOptionalBool は、公式の仕様が省略を許す真偽値の設定 key を書く。
 // 値が返らなかったときの示し方は表示仕様の show が定める。
-func writeWebCommitSignoffRequired(b *strings.Builder, o github.SettingObservation[bool]) {
-	if required, ok := o.Value(); ok {
-		fmt.Fprintf(b, "      web_commit_signoff_required: %t\n", required)
+func writeOptionalBool(b *strings.Builder, key string, o github.SettingObservation[bool]) {
+	if v, ok := o.Value(); ok {
+		fmt.Fprintf(b, "      %s: %t\n", key, v)
 		return
 	}
-	requireNotReturned("web_commit_signoff_required", o.UnavailableReason())
-	b.WriteString("      # web_commit_signoff_required: " + notReturnedText + "\n")
+	requireNotReturned(key, o.UnavailableReason())
+	b.WriteString("      # " + key + ": " + notReturnedText + "\n")
 }
 
 // writeTopics は topics を、GitHub が返した順のまま書く。値が返らなかったときの示し方は表示仕様の show が定める。
@@ -77,7 +78,6 @@ func writeTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
 // writeUndeclarableGeneral は、general のうち設定宣言がまだ受け付けない設定を、未知のキーとして読ませないよう、案内の行に続けて YAML のコメントで書く。
 func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
 	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
-	b.WriteString(undeclarableBoolLine("is_template", g.IsTemplate))
 	b.WriteString(undeclarableBoolLine("has_pull_requests", g.HasPullRequests))
 	writeUndeclarablePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
 }
