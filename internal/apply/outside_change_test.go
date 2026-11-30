@@ -416,12 +416,15 @@ func TestOutsideChangesAt(t *testing.T) {
 			want:     nil,
 		},
 		{
-			name:     "repository endpoint also reports a change of a setting the configuration does not accept",
-			change:   allowAutoMergeChange(),
+			name:     "has_pull_requests change does not report its own setting but reports a different pull_request_creation_policy",
+			change:   singleUpdate(setting.HasPullRequests, setting.BoolValue(false), basesOf(setting.HasPullRequests, setting.BoolValue(true))),
 			endpoint: github.RepositoryEndpoint,
 			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
-			after:    github.ObservationResult{General: withHasPullRequests(observedGeneral(github.General{}), false), SecretScanning: publicSecretScanning(true, true)},
-			want:     []unexpectedOutsideChange{{Setting: "general.has_pull_requests", Before: "true", After: "false"}},
+			after: github.ObservationResult{
+				General:        withPullRequestCreationPolicy(withHasPullRequests(observedGeneral(github.General{}), false), setting.PullRequestCreationPolicyCollaboratorsOnly),
+				SecretScanning: publicSecretScanning(true, true),
+			},
+			want: []unexpectedOutsideChange{{Setting: string(setting.PullRequestCreation), Before: "all", After: "collaborators_only"}},
 		},
 		{
 			name:     "is_template change does not report its own setting",
@@ -900,50 +903,8 @@ func withHasPullRequests(g github.General, hasPullRequests bool) github.General 
 	return g
 }
 
-//trace:checks INV-001 FR-012
-func TestUndeclarableGeneralChanges(t *testing.T) {
-	base := observedGeneral(github.General{})
-	base.HasPullRequests = github.Observed(true)
-	base.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
-	cases := []struct {
-		name string
-		// change は、base から更新後の観測を作る。
-		change func(*github.General)
-		want   []unexpectedOutsideChange
-	}{
-		{name: "same values have no change", change: func(*github.General) {}, want: nil},
-		{
-			// Topics は別の更新エンドポイント（PUT .../topics）の設定のため、リポジトリの更新の前後で比べない
-			name:   "topics change is not compared",
-			change: func(g *github.General) { g.Topics = github.Observed([]string{"cli"}) },
-			want:   nil,
-		},
-		{
-			// 説明、Homepage、テンプレートリポジトリは管理の単位で、変更対象外の設定かどうかは Key ごとの比較が決める
-			name:   "description, homepage and is_template changes are not compared here",
-			change: func(g *github.General) { g.Description, g.Homepage, g.IsTemplate = "b", "x", github.Observed(true) },
-			want:   nil,
-		},
-		{
-			name:   "has_pull_requests change is reported",
-			change: func(g *github.General) { g.HasPullRequests = github.Observed(false) },
-			want:   []unexpectedOutsideChange{{Setting: "general.has_pull_requests", Before: "true", After: "false"}},
-		},
-		{
-			name: "pull_request_creation_policy change is reported",
-			change: func(g *github.General) {
-				g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)
-			},
-			want: []unexpectedOutsideChange{{Setting: "general.pull_request_creation_policy", Before: "all", After: "collaborators_only"}},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			after := base
-			tc.change(&after)
-			if got := undeclarableGeneralChanges(base, after); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("undeclarableGeneralChanges() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
+// withPullRequestCreationPolicy は、g の Pull Request の作成制限の観測値を policy にした観測を返す。
+func withPullRequestCreationPolicy(g github.General, policy setting.PullRequestCreationPolicy) github.General {
+	g.PullRequestCreationPolicy = github.Observed(policy)
+	return g
 }

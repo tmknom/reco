@@ -63,7 +63,7 @@ repositories:
 
 ## リポジトリの一般設定
 
-`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics、テンプレートリポジトリにするかを書きます。
+`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics、テンプレートリポジトリにするか、Pull Request を使えるようにするかと作成できる人を書きます。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -81,6 +81,8 @@ repositories:
 | `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし |
 | `topics` | 文字列の一覧 | リポジトリを分類する Topics の名前の全体。`[]` で Topics なし |
 | `is_template` | `true` / `false` | リポジトリをテンプレートリポジトリにするか |
+| `has_pull_requests` | `true` / `false` | Pull Request を使えるようにするか |
+| `pull_request_creation_policy` | `all` / `collaborators_only` | Pull Request を作成できる人。`all` は全員、`collaborators_only` は共同作業者だけ |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -178,6 +180,12 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 ### テンプレートリポジトリ
 
 `is_template: true` は、リポジトリをテンプレートリポジトリにします。テンプレートにすると、リポジトリにアクセスできる人は誰でも、そのリポジトリのデフォルトブランチと同じファイルを持つ新しいリポジトリを作れます。
+
+### Pull Request
+
+`has_pull_requests: false` にすると Pull Request が無効になり、既存の Pull Request も GitHub の画面と API から見られなくなり、新しい Pull Request も作れなくなります。`true` に戻すと、無効にする前の Pull Request が、開いていたものは開いたまま戻ります。
+
+`pull_request_creation_policy: collaborators_only` にすると、Pull Request を作成できるのは共同作業者だけになります。個人アカウントのリポジトリでは、共同作業者として招待した人です。`pull_request_creation_policy` は、`has_pull_requests: false` と一緒にも書けます。Pull Request が無効のあいだも GitHub は作成制限を変えて保ち、有効に戻したときにその作成制限が効きます。
 
 ## GitHub Actions の設定
 

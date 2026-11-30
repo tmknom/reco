@@ -211,6 +211,13 @@ func TestDesiredState_value(t *testing.T) {
 		{name: "omitted topics are outside the management scope", desired: DesiredState{General: General{Homepage: new("")}}, key: setting.Topics, wantOK: false},
 		{name: "declared is_template returns its desired value", desired: DesiredState{General: General{IsTemplate: new(true)}}, key: setting.IsTemplate, want: setting.BoolValue(true), wantOK: true},
 		{name: "omitted is_template is outside the management scope", desired: DesiredState{General: General{WebCommitSignoffRequired: new(true)}}, key: setting.IsTemplate, wantOK: false},
+		{name: "declared has_pull_requests returns its desired value", desired: DesiredState{General: General{HasPullRequests: new(false)}}, key: setting.HasPullRequests, want: setting.BoolValue(false), wantOK: true},
+		{name: "omitted has_pull_requests is outside the management scope", desired: DesiredState{General: General{IsTemplate: new(true)}}, key: setting.HasPullRequests, wantOK: false},
+		{
+			name: "declared pull_request_creation_policy returns its desired value", desired: DesiredState{General: General{PullRequestCreationPolicy: new(setting.PullRequestCreationPolicyCollaboratorsOnly)}},
+			key: setting.PullRequestCreation, want: setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly), wantOK: true,
+		},
+		{name: "omitted pull_request_creation_policy is outside the management scope", desired: DesiredState{General: General{HasPullRequests: new(true)}}, key: setting.PullRequestCreation, wantOK: false},
 		{name: "omitted homepage is outside the management scope", desired: DesiredState{General: General{Description: new("")}}, key: setting.Homepage, wantOK: false},
 		{name: "omitted web_commit_signoff_required is outside the management scope", desired: DesiredState{General: General{HasIssues: new(true), HasProjects: new(true), HasWiki: new(true)}}, key: setting.WebCommitSignoffRequired, wantOK: false},
 		{name: "omitted squash_merge_commit is outside the management scope", desired: DesiredState{General: General{MergeCommit: &merge}}, key: setting.SquashMergeCommit, wantOK: false},

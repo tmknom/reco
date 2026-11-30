@@ -68,8 +68,7 @@ func TestWriteObservationResult(t *testing.T) {
 			"      has_issues: false\n      has_projects: false\n      has_wiki: false\n      web_commit_signoff_required: false\n" +
 			"      description: \"\"\n      homepage: \"\"\n" +
 			"      topics: []\n      is_template: false\n" +
-			"      # reco does not accept these general settings in the configuration file yet\n" +
-			"      # has_pull_requests: true\n      # pull_request_creation_policy: all\n"
+			"      has_pull_requests: true\n      pull_request_creation_policy: all\n"
 		allPermissions                      = "    actions:\n      permissions:\n        enabled: true\n        allowed_actions: all\n        sha_pinning_required: true\n"
 		readOnlyWorkflow                    = "      workflow_permissions:\n        default_workflow_permissions: read\n        can_approve_pull_request_reviews: false\n"
 		notSharedAccess                     = "      access:\n        access_level: none\n"

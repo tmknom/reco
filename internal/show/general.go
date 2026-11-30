@@ -33,7 +33,8 @@ func writeGeneral(b *strings.Builder, g github.General) {
 	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n", quote(g.Description), quote(g.Homepage))
 	writeTopics(b, g.Topics)
 	writeOptionalBool(b, "is_template", g.IsTemplate)
-	writeUndeclarableGeneral(b, g)
+	writeOptionalBool(b, "has_pull_requests", g.HasPullRequests)
+	writePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
 }
 
 func writeMergeMessage(b *strings.Builder, key, title, message string) {
@@ -75,26 +76,10 @@ func writeTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
 	}
 }
 
-// writeUndeclarableGeneral は、general のうち設定宣言がまだ受け付けない設定を、未知のキーとして読ませないよう、案内の行に続けて YAML のコメントで書く。
-func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
-	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
-	b.WriteString(undeclarableBoolLine("has_pull_requests", g.HasPullRequests))
-	writeUndeclarablePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
-}
-
-// undeclarableBoolLine は、コメントにした真偽値の設定 key の行を返す。
-func undeclarableBoolLine(key string, o github.SettingObservation[bool]) string {
-	if v, ok := o.Value(); ok {
-		return fmt.Sprintf("      # %s: %t\n", key, v)
-	}
-	requireNotReturned(key, o.UnavailableReason())
-	return "      # " + key + ": " + notReturnedText + "\n"
-}
-
-// writeUndeclarablePullRequestCreationPolicy は、コメントにした pull_request_creation_policy を書く。
-func writeUndeclarablePullRequestCreationPolicy(b *strings.Builder, o github.SettingObservation[setting.PullRequestCreationPolicy]) {
+// writePullRequestCreationPolicy は pull_request_creation_policy を書く。値が返らなかったときと知らない値のときの示し方は表示仕様の show が定める。
+func writePullRequestCreationPolicy(b *strings.Builder, o github.SettingObservation[setting.PullRequestCreationPolicy]) {
 	if policy, ok := o.Value(); ok {
-		fmt.Fprintf(b, "      # pull_request_creation_policy: %s\n", policy)
+		fmt.Fprintf(b, "      pull_request_creation_policy: %s\n", policy)
 		return
 	}
 	if o.UnavailableReason() == github.UnavailableNotReturned {

@@ -45,9 +45,8 @@ repositories:
       homepage: ""
       topics: []
       is_template: false
-      # reco does not accept these general settings in the configuration file yet
-      # has_pull_requests: true
-      # pull_request_creation_policy: all
+      has_pull_requests: true
+      pull_request_creation_policy: all
     actions:
       permissions:
         enabled: true

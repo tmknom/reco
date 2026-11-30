@@ -439,11 +439,38 @@ func TestObservationResult_SettingOfOptionalBoolSettings(t *testing.T) {
 			name: "observed is_template is returned", key: setting.IsTemplate,
 			observed: General{WebCommitSignoffRequired: Observed(false), IsTemplate: Observed(true)}, want: Observed(setting.BoolValue(true)),
 		},
+		{
+			name: "observed has_pull_requests is returned", key: setting.HasPullRequests,
+			observed: General{IsTemplate: Observed(true), HasPullRequests: Observed(false)}, want: Observed(setting.BoolValue(false)),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{General: tc.observed}
 			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Setting() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004
+func TestObservationResult_SettingOfPullRequestCreationPolicy(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed SettingObservation[setting.PullRequestCreationPolicy]
+		want     SettingObservation[setting.Value]
+	}{
+		{
+			name:     "observed policy is returned",
+			observed: Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
+			want:     Observed(setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := ObservationResult{General: General{PullRequestCreationPolicy: tc.observed}}
+			if got := observed.Setting(setting.Unit{Key: setting.PullRequestCreation}); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})

@@ -171,6 +171,8 @@ Environment、Variable、Ruleset のように、一つのリポジトリに名�
 | `general.homepage` | 文字列 | UTF-8 で4バイトになる文字を含まない文字列。`""` は未設定 | リポジトリについての情報がある URL として GitHub が示す文字列 | 独立 |
 | `general.topics` | 文字列のシーケンス | 小文字の英字か数字で始まり、小文字の英字、数字、ハイフンだけからなる50文字以下の名前の、重複のない20件以下の一覧。`[]` は Topics を持たない | リポジトリを分類する Topics の名前の集合 | 独立 |
 | `general.is_template` | 真偽値 | `true` / `false` | リポジトリをテンプレートリポジトリとして利用できるようにする設定 | 独立 |
+| `general.has_pull_requests` | 真偽値 | `true` / `false` | リポジトリの Pull Request を有効にする設定 | 独立 |
+| `general.pull_request_creation_policy` | 文字列 | `all` / `collaborators_only` | Pull Request を作成できる人を、全員にするか共同作業者だけにするかの設定 | 独立 |
 
 これらはリポジトリ単位の設定であり、変更しても個々の Pull Request のマージ、ブランチの更新、ブランチの直接削除は行いません。`allow_update_branch` は更新を提案するボタンを表示する設定で、reco も GitHub もブランチを自動では更新しません。
 
@@ -223,6 +225,8 @@ GitHub が更新で受け付けるタイトルと本文の組み合わせは、�
 誤りは要素ごとに、文字列であること、名前の形、大文字、重複の順に示し、件数の誤りは要素の誤りのあとに示します。名前の50文字と20件の上限は、ほかの値と違い入力検証で確かめます。公式資料が記載している上限で、上の長さの規則の理由に当たらないためです。
 
 `is_template` は、ほかの General の設定に関わらない独立した管理の単位です。`true` はリポジトリをテンプレートにする宣言で、reco はテンプレートからリポジトリを作りません。公式資料は、テンプレートリポジトリが Git LFS に格納したファイルを含められないと記載していますが（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）、reco は Git LFS の利用の有無を確かめず、宣言を受け付けます。
+
+`has_pull_requests` と `pull_request_creation_policy` は、それぞれ独立した管理の単位で、片方だけを宣言できます。`has_pull_requests: false` と `pull_request_creation_policy` も同時に宣言できます。GitHub は、Pull Request が無効のあいだも作成制限の更新を受け付けて保持し、有効に戻したあとも残すためです（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）。`has_pull_requests: false` は Pull Request を無効にする宣言で、reco は既存の Pull Request を閉じることも削除することもしません。`pull_request_creation_policy` は、表の許容値のほかの値を拒否します。GitHub が定義にない値の更新を拒否するためです（同 4章）。
 
 | Relationship | Target | Target Type |
 |---|---|---|

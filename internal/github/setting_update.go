@@ -147,6 +147,17 @@ func (c *Client) updateIsTemplate(ctx context.Context, reference repository.Refe
 	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"is_template":%t}`, isTemplate))
 }
 
+// updateHasPullRequests は reference のリポジトリの has_pull_requests を hasPullRequests に更新する。
+func (c *Client) updateHasPullRequests(ctx context.Context, reference repository.Reference, hasPullRequests bool) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_pull_requests":%t}`, hasPullRequests))
+}
+
+// updatePullRequestCreationPolicy は reference のリポジトリの pull_request_creation_policy を policy に更新する。
+func (c *Client) updatePullRequestCreationPolicy(ctx context.Context, reference repository.Reference, policy setting.PullRequestCreationPolicy) (UpdateOutcome, error) {
+	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
+	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"pull_request_creation_policy":%q}`, policy))
+}
+
 // updateSquashMergeCommitDefault は reference のリポジトリの squash merge のマージメッセージを d に更新する。
 // タイトルと本文の両方だけを送り、マージ方式のフィールドは送らない。
 func (c *Client) updateSquashMergeCommitDefault(ctx context.Context, reference repository.Reference, d setting.SquashMergeCommitDefault) (UpdateOutcome, error) {
@@ -371,6 +382,12 @@ func updateRequestOf(key setting.Key) updateRequest {
 		}}
 	case setting.IsTemplate:
 		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateIsTemplate)}
+	case setting.HasPullRequests:
+		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasPullRequests)}
+	case setting.PullRequestCreation:
+		return updateRequest{RepositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+			return c.updatePullRequestCreationPolicy(ctx, reference, value.PullRequestCreationPolicy())
+		}}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
 	case setting.ActionsEnabled:
