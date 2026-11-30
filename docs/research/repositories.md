@@ -157,7 +157,7 @@ Pull Request の自動マージは、GitHub Free と GitHub Free for organizatio
 
 `web_commit_signoff_required` は、GitHub の Web 画面からのコミットに、作成者のサインオフを自動で付けることを求めるかの設定です。設定画面では「Commits」の欄の「Require contributors to sign off on web-based commits」で設定します。ドキュメントは、この設定が Web 画面からのコミットだけに適用され、コミットのサインオフはコミットの署名とは別のものだと記載しています。
 
-`description` はリポジトリの短い説明、`homepage` はリポジトリについての情報がある URL です。取得の応答ではどちらも `null` を許しますが（3章）、更新で `null` を送れるか、空文字列と `null` が区別して保存されるか、長さと使える文字の制限は記載がありません。`homepage` が URL であることを検証するかも記載がありません。
+`description` はリポジトリの短い説明、`homepage` はリポジトリについての情報がある URL です。取得の応答ではどちらも `null` を許しますが（3章）、更新で `null` を送れるか、空文字列と `null` が区別して保存されるか、長さと使える文字の制限は記載がありません。`homepage` が URL であることを検証するかも記載がありません。Topics の手順のページは、リポジトリのページの「About」の右の歯車（「Edit repository metadata」）を押して Topics を編集すると記載しています（9章）。説明と Homepage を同じ画面で編集するかと、その欄の名前は、公式資料に記載がありません。
 
 `is_template` は、リポジトリをテンプレートリポジトリとして利用できるようにするかの設定です。テンプレートリポジトリの作成のページは、テンプレートにすると、リポジトリにアクセスできる人は誰でも、デフォルトブランチと同じディレクトリ構成とファイルを持つ新しいリポジトリを生成できると記載しています。同じページは、テンプレートリポジトリは Git LFS に格納したファイルを含められないと記載していますが、そうしたファイルがあるリポジトリに `is_template: true` を送ったときの応答は記載がありません。
 
@@ -246,6 +246,7 @@ Pull Request の自動マージは、GitHub Free と GitHub Free for organizatio
 | `grounding` | [About wikis](https://docs.github.com/en/communities/documenting-your-project-with-wikis/about-wikis) | External Document |
 | `grounding` | [Disabling wikis](https://docs.github.com/en/communities/documenting-your-project-with-wikis/disabling-wikis) | External Document |
 | `grounding` | [Managing the commit signoff policy for your repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-the-commit-signoff-policy-for-your-repository) | External Document |
+| `grounding` | [Classifying your repository with topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) | External Document |
 | `grounding` | [Creating a template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository) | External Document |
 | `grounding` | [Disabling pull requests](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/disabling-pull-requests) | External Document |
 | `grounding` | [New repository settings for configuring pull request access](https://github.blog/changelog/2026-02-13-new-repository-settings-for-configuring-pull-request-access/) | External Document |

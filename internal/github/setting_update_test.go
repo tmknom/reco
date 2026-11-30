@@ -55,6 +55,22 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"web_commit_signoff_required": true},
 		},
 		{
+			name: "description sends only description with JSON escapes", key: setting.Description, value: setting.FreeFormValue("a \"b\" \\ <c> 日本 \U0001F600"),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"description": "a \"b\" \\ <c> 日本 \U0001F600"},
+		},
+		{
+			name: "unset description sends the empty string, not null", key: setting.Description, value: setting.FreeFormValue(""),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"description": ""},
+		},
+		{
+			name: "homepage sends only homepage, keeping control characters", key: setting.Homepage, value: setting.FreeFormValue("https://example.com/\t\n\x00"),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"homepage": "https://example.com/\t\n\x00"},
+		},
+		{
+			name: "unset homepage sends the empty string, not null", key: setting.Homepage, value: setting.FreeFormValue(""),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"homepage": ""},
+		},
+		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",

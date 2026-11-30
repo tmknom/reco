@@ -34,6 +34,7 @@ type Value struct {
 	querySuite        CodeScanningQuerySuite
 	threatModel       CodeScanningThreatModel
 	variable          string
+	freeForm          string
 	ruleset           Ruleset
 }
 
@@ -61,6 +62,7 @@ const (
 	kindCodeScanningQuerySuite
 	kindCodeScanningThreatModel
 	kindVariable
+	kindFreeForm
 	kindRuleset
 	kindPresent
 	kindAbsent
@@ -176,6 +178,12 @@ func VariableValue(value string) Value {
 	return Value{kind: kindVariable, variable: value}
 }
 
+// FreeFormValue は、リポジトリの説明や Homepage のような、値が自由な文字列の設定の値を作る。空文字列は値がないこと (未設定) を表す。
+// 観測値は宣言の入力検証を通らない文字列でもあり得るため、ここでは検証しない。
+func FreeFormValue(s string) Value {
+	return Value{kind: kindFreeForm, freeForm: s}
+}
+
 // RulesetValue は、Ruleset が存在し、値が r であることを表す値を作る。
 // 呼び出し側があとで書き換えても値が変わらないように、スライスと ref_name の条件を複製して持つ。
 func RulesetValue(r Ruleset) Value {
@@ -223,6 +231,7 @@ func (v Value) Equal(other Value) bool {
 		v.querySuite == other.querySuite &&
 		v.threatModel == other.threatModel &&
 		v.variable == other.variable &&
+		v.freeForm == other.freeForm &&
 		v.ruleset.equal(other.ruleset)
 }
 
@@ -286,6 +295,9 @@ func (v Value) String() string {
 	case kindVariable:
 		// 値の改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。引用符で、存在の present と absent と見分けられる
 		return strconv.Quote(v.variable)
+	case kindFreeForm:
+		// Variable の値と同じく、改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。未設定は "" と示す
+		return strconv.Quote(v.freeForm)
 	case kindPresent:
 		return "present"
 	case kindAbsent:
@@ -474,6 +486,14 @@ func (v Value) VariableValue() string {
 		panic("setting: value is not an existing variable")
 	}
 	return v.variable
+}
+
+// FreeForm は、値が自由な文字列の設定の値を返す。それ以外の値は不変条件の破れのため panic する。
+func (v Value) FreeForm() string {
+	if v.kind != kindFreeForm {
+		panic("setting: value is not a free-form value")
+	}
+	return v.freeForm
 }
 
 // Ruleset は、存在する Ruleset の値を返す。それ以外の値は不変条件の破れのため panic する。

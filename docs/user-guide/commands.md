@@ -49,9 +49,9 @@ repositories:
       has_projects: true
       has_wiki: true
       web_commit_signoff_required: false
+      description: "Repository Configurator"
+      homepage: ""
       # reco does not accept these general settings in the configuration file yet
-      # description: "Repository Configurator"
-      # homepage: ""
       # topics: []
       # is_template: false
       # has_pull_requests: true
@@ -116,7 +116,7 @@ repositories:
 | 行 | 意味 |
 |---|---|
 | `# <キー>: unavailable (GitHub returned a value that reco does not know)` | GitHub が、reco のまだ知らない値（GitHub が新しく足した選択肢など）をその設定に返したため、その設定を読み取れない。当たるのは、マージ時のコミットメッセージ（`squash_merge_commit`、`merge_commit`）、`allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy`、`secret_scanning`、`secret_scanning_push_protection`、Environment の `deployment_branch_policy` と `reviewers`、CodeQL Default setup の `state`、`query_suite`、`threat_model`、`pull_request_creation_policy`。`state` のときは、`languages`、`query_suite`、`threat_model` を示さない。`access_level`、`approval_policy`、`state` は、`# access:`、`# fork_pr_contributor_approval:`、`# code_scanning_default_setup:` から下がまとめてコメントになる。`allowed_actions` のときは `selected_actions` を示さない。値は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
-| `# reco does not accept these general settings in the configuration file yet` と、続くコメントの行 | リポジトリの説明（`description`）、Homepage（`homepage`）、Topics（`topics`）、テンプレートリポジトリにするか（`is_template`）、Pull Request を有効にするか（`has_pull_requests`）、Pull Request を作成できる人（`pull_request_creation_policy`）は、いまの reco では設定ファイルに書けない。今の値を確かめるためだけに表示している。説明と Homepage は、値がなければ `""` と出る |
+| `# reco does not accept these general settings in the configuration file yet` と、続くコメントの行 | Topics（`topics`）、テンプレートリポジトリにするか（`is_template`）、Pull Request を有効にするか（`has_pull_requests`）、Pull Request を作成できる人（`pull_request_creation_policy`）は、いまの reco では設定ファイルに書けない。今の値を確かめるためだけに表示している |
 | `# web_commit_signoff_required: unavailable (GitHub did not return the value)` | GitHub がこの設定の値を返さなかったため、読み取れない。設定ファイルに `web_commit_signoff_required` を書くと、`plan` が `Plan cannot be applied.` を表示する。ほかの設定はいつもどおり使える |
 | `# variables: none` | `actions` の下では Repository Variables が、Environment の下ではその Environment の変数（Environment Variables）が一つもない |
 | `# environments: none` | Environment が一つもない |

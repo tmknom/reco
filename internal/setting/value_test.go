@@ -25,6 +25,8 @@ func TestValue_String(t *testing.T) {
 		{value: DependabotSecurityUpdatesValue(DependabotSecurityUpdatesPaused), want: "true (paused by GitHub)"},
 		{value: VariableValue("a\nb"), want: `"a\nb"`},
 		{value: VariableValue("absent"), want: `"absent"`},
+		{value: FreeFormValue(""), want: `""`},
+		{value: FreeFormValue("a\nb\x00\u200b\u3000\"c"), want: `"a\nb\x00\u200b\u3000\"c"`},
 		{value: Absent(), want: "absent"},
 		{value: Present(), want: "present"},
 		{value: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})), want: "[User 1]"},
@@ -93,6 +95,10 @@ func TestValue_Equal(t *testing.T) {
 		{name: "absences are equal", a: Absent(), b: Absent(), equal: true},
 		{name: "presence differs from an absence", a: Present(), b: Absent(), equal: false},
 		{name: "variable value differs from a boolean of the same spelling", a: VariableValue("true"), b: BoolValue(true), equal: false},
+		{name: "same free-form values are equal", a: FreeFormValue("reco"), b: FreeFormValue("reco"), equal: true},
+		{name: "free-form values differing only in surrounding whitespace differ", a: FreeFormValue("reco"), b: FreeFormValue(" reco"), equal: false},
+		{name: "composed and decomposed free-form values differ", a: FreeFormValue("\u00e9"), b: FreeFormValue("e\u0301"), equal: false},
+		{name: "free-form value differs from a variable value of the same spelling", a: FreeFormValue("reco"), b: VariableValue("reco"), equal: false},
 		{name: "rulesets of different enforcement differ", a: RulesetValue(newTestRuleset()), b: RulesetValue(newTestRuleset(withEnforcement(RulesetEnforcementDisabled))), equal: false},
 		{name: "reviewer sets differing only in order are equal", a: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}, {Type: ReviewerUser, ID: 2}})), b: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 2}, {Type: ReviewerUser, ID: 1}})), equal: true},
 		{name: "reviewer sets with a different reviewer differ", a: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})), b: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 2}})), equal: false},
@@ -120,6 +126,21 @@ func TestValue_Equal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValue_FreeForm(t *testing.T) {
+	if got := FreeFormValue(" a\tb ").FreeForm(); got != " a\tb " {
+		t.Errorf("FreeForm() = %q, want %q", got, " a\tb ")
+	}
+}
+
+func TestValue_FreeFormOfVariableValuePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("FreeForm() of a variable value did not panic")
+		}
+	}()
+	VariableValue("reco").FreeForm()
 }
 
 func TestValue_SquashMergeCommitDefault(t *testing.T) {

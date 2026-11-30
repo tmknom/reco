@@ -945,6 +945,26 @@ func TestRun(t *testing.T) {
 		}
 	})
 
+	// GitHub は空文字列で未設定にした説明を null で返す。観測はどちらも未設定の空文字列にするため、期待状態と一致する
+	t.Run("description declared empty is applied by sending the empty string and completes when GitHub returns null", func(t *testing.T) {
+		described := okRepositoryBody(githubtest.RepositoryBody{ID: 1, Description: "old", Homepage: "https://example.com/"})
+		unset := okRepositoryBody(githubtest.RepositoryBody{ID: 1, Homepage: "https://example.com/"})
+		baseURL, server := newSequenceServer(t, described, described, unset, unset)
+		var out bytes.Buffer
+		calls := 0
+		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    general:\n      description: \"\"\n      homepage: https://example.com/\n")}}
+
+		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
+			t.Fatalf("Run() error = %v\n%s", err, out.String())
+		}
+		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo", "PATCH /repos/owner/repo", "GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
+		}
+		if !strings.Contains(out.String(), "owner/repo: updated") {
+			t.Errorf("got Out %q, want the repository updated", out.String())
+		}
+	})
+
 	t.Run("matching workflow permissions leave only the general change to apply", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
 			okRepository(1, false, false), okWorkflowPermissions("read", false),

@@ -63,7 +63,7 @@ repositories:
 
 ## リポジトリの一般設定
 
-`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるかを書きます。
+`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage を書きます。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -77,6 +77,8 @@ repositories:
 | `has_projects` | `true` / `false` | Projects を使えるようにするか |
 | `has_wiki` | `true` / `false` | Wiki を使えるようにするか |
 | `web_commit_signoff_required` | `true` / `false` | GitHub の Web 画面からのコミットに、作成者のサインオフを求めるか |
+| `description` | 文字列 | リポジトリの短い説明。`""` で説明なし |
+| `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -129,6 +131,24 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、Wiki は使えません。
 
 `web_commit_signoff_required` は、コミットの署名を求める設定（Ruleset の署名付きコミットを求めるルールなど）とは別の設定で、`true` にしてもコミットの署名は求められません。
+
+### リポジトリの説明と Homepage
+
+`description` と `homepage` には、GitHub のリポジトリのページに出る説明と Web サイトの URL を書きます。説明や Homepage をなくすときは `""` と書きます。値を書かない `description:` や `~` はエラーになります。
+
+```yaml
+    general:
+      description: "Declare GitHub repository settings in YAML"
+      homepage: ""
+```
+
+書いた文字列は、前後の空白も含めてそのまま GitHub の値と比べます。`:` や `#` を含む値、数字だけの値は、引用符で囲みます。次の値はエラーになります。
+
+- **改行やタブを含む説明**：GitHub が受け付けない。`description: |` のように複数行で書いた値も、末尾に改行が付くためエラーになる
+- **空白だけの説明**：GitHub は空白だけの説明を説明なしとして保存するため、書いたとおりにならない
+- **絵文字など、UTF-8 で4バイトになる文字を含む Homepage**：GitHub が受け付けない
+
+`homepage` に書いた値が URL かどうかは、reco も GitHub も確かめません。長さも reco は確かめず、GitHub が長すぎる値を受け付けなければ `apply` が失敗します。GitHub は上限を公開していませんが、開発者が確かめたときは、350文字を超える説明と255文字を超える Homepage を受け付けませんでした。
 
 ## GitHub Actions の設定
 

@@ -18,6 +18,9 @@ type document struct {
 	lines [][]rune
 }
 
+// errNullValue は、null と値なしの誤り。値によって直し方を添える読み取りが、ほかの誤りと見分けるために使う。
+var errNullValue = errors.New("must not be null or empty")
+
 // mappingEntries は、n が required のキーをすべて持ち、required と optional 以外のキーを持たず、
 // どのキーも一度だけ持つマッピングであることを確かめ、キーごとの値を返す。
 // optional のキーは、宣言されたときだけ返す値に含まれる。
@@ -95,7 +98,7 @@ func (d document) checkNode(n *yaml.Node, path string) error {
 	case tagged:
 		return invalid(n, path, "explicit tags are not allowed")
 	case n.Tag == "!!null":
-		return invalid(n, path, "must not be null or empty")
+		return invalid(n, path, "%w", errNullValue)
 	default:
 		return nil
 	}
@@ -389,7 +392,7 @@ func (d document) stringValue(n *yaml.Node, path string) (string, error) {
 
 // quotableStringValue は、stringValue と同じく文字列を要求し、文字列でないスカラー (引用符のない数値、真偽値、日付) には、
 // 引用符で囲んだ表記を直し方として添える。null は checkNode が先に拒否するため、直し方を添えない。
-// 引用符で囲めば受け付ける場所 (変数の値) にだけ使う。名前のように囲んでもほかの規則で拒否され得る場所では、直し方が誤りになる。
+// 引用符で囲めば受け付ける場所 (変数の値、リポジトリの説明と Homepage) にだけ使う。名前のように囲んでもほかの規則で拒否され得る場所では、直し方が誤りになる。
 func (d document) quotableStringValue(n *yaml.Node, path string) (string, error) {
 	if err := d.checkNode(n, path); err != nil {
 		return "", err
@@ -418,7 +421,7 @@ func invalidBool(n *yaml.Node, path string) error {
 	}
 }
 
-// invalid は、問題の箇所 (キーのパスと位置) と理由を示す入力検証のエラーを作る。
+// invalid は、問題の箇所 (キーのパスと位置) と理由を示す入力検証のエラーを作る。理由の format の %w で包んだ誤りは errors.Is で見分けられる。
 func invalid(n *yaml.Node, path, format string, args ...any) error {
-	return fmt.Errorf("%s (line %d, column %d): %s", path, n.Line, n.Column, fmt.Sprintf(format, args...))
+	return fmt.Errorf("%s (line %d, column %d): %w", path, n.Line, n.Column, fmt.Errorf(format, args...))
 }

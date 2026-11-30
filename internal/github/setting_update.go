@@ -99,6 +99,17 @@ func (c *Client) updateWebCommitSignoffRequired(ctx context.Context, reference r
 	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"web_commit_signoff_required":%t}`, required))
 }
 
+// updateDescription は reference のリポジトリの description を text に更新する。
+// 未設定にする更新も空文字列を送り、null は送らない (General の設計の更新方式)。
+func (c *Client) updateDescription(ctx context.Context, reference repository.Reference, text string) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"description": text}))
+}
+
+// updateHomepage は reference のリポジトリの homepage を text に更新する。未設定にする更新は updateDescription と同じく空文字列を送る。
+func (c *Client) updateHomepage(ctx context.Context, reference repository.Reference, text string) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"homepage": text}))
+}
+
 // updateSquashMergeCommitDefault は reference のリポジトリの squash merge のマージメッセージを d に更新する。
 // タイトルと本文の両方だけを送り、マージ方式のフィールドは送らない。
 func (c *Client) updateSquashMergeCommitDefault(ctx context.Context, reference repository.Reference, d setting.SquashMergeCommitDefault) (UpdateOutcome, error) {
@@ -315,6 +326,10 @@ func updateRequestOf(key setting.Key) updateRequest {
 		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasWiki)}
 	case setting.WebCommitSignoffRequired:
 		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateWebCommitSignoffRequired)}
+	case setting.Description:
+		return updateRequest{RepositoryEndpoint, freeFormUpdate((*Client).updateDescription)}
+	case setting.Homepage:
+		return updateRequest{RepositoryEndpoint, freeFormUpdate((*Client).updateHomepage)}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
 	case setting.ActionsEnabled:
@@ -381,6 +396,13 @@ func updateRequestOf(key setting.Key) updateRequest {
 func boolUpdate(update func(*Client, context.Context, repository.Reference, bool) (UpdateOutcome, error)) updateRequestFunc {
 	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 		return update(c, ctx, reference, value.Bool())
+	}
+}
+
+// freeFormUpdate は、自由な文字列を受け取る更新要求の関数を、設定の値を受け取る形にする。
+func freeFormUpdate(update func(*Client, context.Context, repository.Reference, string) (UpdateOutcome, error)) updateRequestFunc {
+	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return update(c, ctx, reference, value.FreeForm())
 	}
 }
 

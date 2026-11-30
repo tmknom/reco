@@ -28,6 +28,8 @@ func writeGeneral(b *strings.Builder, g github.General) {
 	}
 	fmt.Fprintf(b, "      has_issues: %t\n      has_projects: %t\n      has_wiki: %t\n", g.HasIssues, g.HasProjects, g.HasWiki)
 	writeWebCommitSignoffRequired(b, g.WebCommitSignoffRequired)
+	// 説明と Homepage は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする
+	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n", quote(g.Description), quote(g.Homepage))
 	writeUndeclarableGeneral(b, g)
 }
 
@@ -53,10 +55,9 @@ func writeWebCommitSignoffRequired(b *strings.Builder, o github.SettingObservati
 }
 
 // writeUndeclarableGeneral は、general のうち設定宣言がまだ受け付けない設定を、未知のキーとして読ませないよう、案内の行に続けて YAML のコメントで書く。
-// 説明、Homepage、Topic の名前は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値がコメントの外に出ないようにする。
+// Topic の名前は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値がコメントの外に出ないようにする。
 func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
 	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
-	fmt.Fprintf(b, "      # description: %s\n      # homepage: %s\n", quote(g.Description), quote(g.Homepage))
 	writeUndeclarableTopics(b, g.Topics)
 	b.WriteString(undeclarableBoolLine("is_template", g.IsTemplate))
 	b.WriteString(undeclarableBoolLine("has_pull_requests", g.HasPullRequests))

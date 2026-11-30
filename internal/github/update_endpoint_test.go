@@ -27,6 +27,7 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 			setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
 			setting.SquashMergeCommit, setting.MergeCommit,
 			setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
+			setting.Description, setting.Homepage,
 			setting.SecretScanningEnabled, setting.RepositoryPushProtection,
 		}
 		if got := RepositoryEndpoint.ObservedSettings(); !slices.Equal(got, want) {

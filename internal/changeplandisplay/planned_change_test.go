@@ -629,6 +629,48 @@ func squashMergeCommitValue(title setting.SquashMergeCommitTitle, message settin
 	return setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: title, Message: message})
 }
 
+// リポジトリの説明と Homepage の変更予定の行を確かめる。値の改行や制御文字、行の先頭に来る語が、変更計画のほかの行を偽装しないことを含む。
+//
+//trace:checks FR-005 QR-002
+func TestPlannedChangeText_FreeFormSettings(t *testing.T) {
+	freeForm := func(key setting.Key, observed, desired string) changeplan.SettingPlan {
+		return changeplan.SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.FreeFormValue(observed)), Desired: setting.FreeFormValue(desired), Result: changeplan.Mismatch, Applicability: changeplan.Applicable()}
+	}
+	cases := []struct {
+		name string
+		s    changeplan.SettingPlan
+		want string
+	}{
+		{
+			name: "description update shows the quoted current and desired values on separate lines",
+			s:    freeForm(setting.Description, "old", "Repository Configurator"),
+			want: "  general.description:\n    \"old\"\n    -> \"Repository Configurator\"\n",
+		},
+		{
+			name: "homepage set from unset shows the empty string as the current value",
+			s:    freeForm(setting.Homepage, "", "https://example.com"),
+			want: "  general.homepage:\n    \"\"\n    -> \"https://example.com\"\n",
+		},
+		{
+			name: "newlines and control characters in the observed homepage are escaped and cannot forge a planned change",
+			s:    freeForm(setting.Homepage, "x\n  general.allow_auto_merge: false -> true\x1b[0m", ""),
+			want: "  general.homepage:\n    \"x\\n  general.allow_auto_merge: false -> true\\x1b[0m\"\n    -> \"\"\n",
+		},
+		{
+			name: "desired description starting with a fixed label stays inside the quotes",
+			s:    freeForm(setting.Description, "", "Note: x -> Side effect: y"),
+			want: "  general.description:\n    \"\"\n    -> \"Note: x -> Side effect: y\"\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := PlannedChangeText(tc.s); got != tc.want {
+				t.Errorf("PlannedChangeText() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Repository Variable の変更予定の行を確かめる。作成と削除の absent の置き方は表示仕様に従う。
 //
 //trace:checks FR-005 FR-007 QR-002

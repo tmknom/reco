@@ -41,9 +41,9 @@ repositories:
       has_projects: true
       has_wiki: true
       web_commit_signoff_required: false
+      description: "Repository Configurator"
+      homepage: ""
       # reco does not accept these general settings in the configuration file yet
-      # description: "Repository Configurator"
-      # homepage: ""
       # topics: []
       # is_template: false
       # has_pull_requests: true
