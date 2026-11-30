@@ -87,12 +87,3 @@ func TestEnvironmentName_Compare(t *testing.T) {
 		})
 	}
 }
-
-func mustEnvironmentName(t *testing.T, s string) EnvironmentName {
-	t.Helper()
-	name, err := ParseEnvironmentName(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return name
-}

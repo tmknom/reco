@@ -12,6 +12,9 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// getRepository は、リポジトリの取得の要求。
+const getRepository = "GET /repos/owner/repo"
+
 // response は stub が順に返す応答。disconnect が真なら本文を返さずに接続を切る。
 type response struct {
 	status     int
@@ -224,7 +227,7 @@ func okSecurityUpdates(enabled, paused bool) response {
 	return response{status: http.StatusOK, body: githubtest.AutomatedSecurityFixesBody{Enabled: enabled, Paused: paused}.JSON()}
 }
 
-// noContent は、本文のない正常応答。個別パターンを取り除く要求と、Dependabot の更新と、有効な Dependabot alerts の取得と、変数の値の変更が返す。
+// noContent は、本文のない正常応答。
 func noContent() response {
 	return response{status: http.StatusNoContent}
 }

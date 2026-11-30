@@ -846,7 +846,7 @@ func TestDocumentDeclaration(t *testing.T) {
 			name:       "undefined approval_policy is rejected at actions.fork_pr_contributor_approval.approval_policy",
 			src:        second + "    actions:\n      fork_pr_contributor_approval:\n        approval_policy: everyone\n",
 			wantPath:   "repositories[1].actions.fork_pr_contributor_approval.approval_policy",
-			wantReason: "must be first_time_contributors_new_to_github",
+			wantReason: `must be first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors; got "everyone"`,
 		},
 		// Retention
 		{
@@ -922,6 +922,12 @@ func TestDocumentDeclaration(t *testing.T) {
 			src:        withWorkflow("        default_workflow_permissions:\n"),
 			wantPath:   "repositories[1].actions.workflow_permissions.default_workflow_permissions",
 			wantReason: "must not be null",
+		},
+		{
+			name:       "undefined default_workflow_permissions is rejected listing read and write",
+			src:        withWorkflow("        default_workflow_permissions: admin\n"),
+			wantPath:   "repositories[1].actions.workflow_permissions.default_workflow_permissions",
+			wantReason: `must be read or write; got "admin"`,
 		},
 		{
 			name:       "can_approve_pull_request_reviews without a value is rejected rather than read as omitted",
@@ -1333,7 +1339,7 @@ func TestDocumentSecurity(t *testing.T) {
 			name:       "invalid default setup state is rejected before the dependabot combination",
 			src:        "dependabot_alerts: false\ndependabot_security_updates: true\ncode_scanning_default_setup:\n  state: enabled\n",
 			wantPath:   "P.code_scanning_default_setup.state",
-			wantReason: "must be configured or not-configured",
+			wantReason: `must be configured or not-configured; got "enabled"`,
 		},
 		{
 			name:       "not-configured default setup state with query_suite is rejected at the default setup",
@@ -2088,13 +2094,4 @@ func TestDocumentReviewer(t *testing.T) {
 			}
 		})
 	}
-}
-
-func mustVariableName(t *testing.T, name string) setting.VariableName {
-	t.Helper()
-	variableName, err := setting.ParseVariableName(name)
-	if err != nil {
-		t.Fatalf("ParseVariableName(%q) error = %v", name, err)
-	}
-	return variableName
 }

@@ -41,7 +41,7 @@ var (
 func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 	t.Run("configuring sends state and is updated once the state is configured after 202", func(t *testing.T) {
 		accepted := response{status: http.StatusAccepted, body: `{"run_id":42,"run_url":"https://api.github.com/repos/owner/repo/actions/runs/42"}`}
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+configuredLine, &delayRecorder{},
+		out, shown, server, err := runApproved(t, securityConfigPrefix+configuredLine, &delayRecorder{},
 			codeScanningDefaultSetupObservation(notConfiguredSetup),
 			codeScanningDefaultSetupObservation(notConfiguredSetup), []response{accepted},
 			codeScanningDefaultSetupObservation(configuringSetup))
@@ -65,7 +65,7 @@ func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 	})
 
 	t.Run("not configuring shows the discarded settings before approval and is updated after 200", func(t *testing.T) {
-		out, shown, server, err := runSecurity(t, securityConfigPrefix+notConfiguredLine, &delayRecorder{},
+		out, shown, server, err := runApproved(t, securityConfigPrefix+notConfiguredLine, &delayRecorder{},
 			codeScanningDefaultSetupObservation(extendedSetup),
 			codeScanningDefaultSetupObservation(extendedSetup), []response{{status: http.StatusOK, body: "{}"}},
 			codeScanningDefaultSetupObservation(notConfiguredSetup))
@@ -96,7 +96,7 @@ func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 		for range 6 {
 			observations = append(observations, codeScanningDefaultSetupObservation(notConfiguredSetup))
 		}
-		out, _, _, err := runSecurity(t, securityConfigPrefix+configuredLine, delays, observations...)
+		out, _, _, err := runApproved(t, securityConfigPrefix+configuredLine, delays, observations...)
 		if err == nil {
 			t.Fatal("Run() error = nil, want the failed change")
 		}
@@ -109,7 +109,7 @@ func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 
 	t.Run("409 is failed without resending or observing after the update", func(t *testing.T) {
 		conflict := response{status: http.StatusConflict, body: `{"message":"Configuration update already in progress."}`}
-		out, _, server, err := runSecurity(t, securityConfigPrefix+configuredLine, &delayRecorder{},
+		out, _, server, err := runApproved(t, securityConfigPrefix+configuredLine, &delayRecorder{},
 			codeScanningDefaultSetupObservation(notConfiguredSetup),
 			codeScanningDefaultSetupObservation(notConfiguredSetup), []response{conflict})
 		if err == nil {
@@ -149,7 +149,7 @@ func TestRun_CodeScanningDefaultSetupStatePrecondition(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, _, server, err := runSecurity(t, securityConfigPrefix+tc.line, &delayRecorder{},
+			out, _, server, err := runApproved(t, securityConfigPrefix+tc.line, &delayRecorder{},
 				codeScanningDefaultSetupObservation(tc.planned),
 				codeScanningDefaultSetupObservation(tc.beforeUpdate))
 			if err == nil {
@@ -176,7 +176,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 	t.Run("configuring with languages and a query suite sends one request with only the declared fields", func(t *testing.T) {
 		line := configuredLine + "        languages: [go]\n        query_suite: extended\n"
 		configured := githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{"go"}, QuerySuite: "extended"}
-		out, _, server, err := runSecurity(t, securityConfigPrefix+line, &delayRecorder{},
+		out, _, server, err := runApproved(t, securityConfigPrefix+line, &delayRecorder{},
 			codeScanningDefaultSetupObservation(notConfiguredSetup),
 			codeScanningDefaultSetupObservation(notConfiguredSetup), []response{accepted},
 			codeScanningDefaultSetupObservation(configured))
@@ -205,7 +205,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 			observations = append(observations, codeScanningDefaultSetupObservation(defaultSuiteSetup))
 		}
 		observations = append(observations, codeScanningDefaultSetupObservation(extendedSetup))
-		out, _, server, err := runSecurity(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", delays, observations...)
+		out, _, server, err := runApproved(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", delays, observations...)
 		if err != nil {
 			t.Fatalf("Run() error = %v\nOut = %s", err, out.String())
 		}
@@ -229,7 +229,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 		for range 9 {
 			observations = append(observations, codeScanningDefaultSetupObservation(defaultSuiteSetup))
 		}
-		out, _, _, err := runSecurity(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", delays, observations...)
+		out, _, _, err := runApproved(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", delays, observations...)
 		if err == nil {
 			t.Fatal("Run() error = nil, want the failed change")
 		}
@@ -246,7 +246,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 	t.Run("an undeclared setting changed by the update of another setting is an unexpected change", func(t *testing.T) {
 		changedModel := extendedSetup
 		changedModel.ThreatModel = "remote_and_local"
-		out, _, _, err := runSecurity(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", &delayRecorder{},
+		out, _, _, err := runApproved(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", &delayRecorder{},
 			codeScanningDefaultSetupObservation(defaultSuiteSetup),
 			codeScanningDefaultSetupObservation(defaultSuiteSetup), []response{accepted},
 			codeScanningDefaultSetupObservation(changedModel))
@@ -266,7 +266,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 		for range 9 {
 			observations = append(observations, codeScanningDefaultSetupObservation(notConfiguredSetup))
 		}
-		out, _, _, err := runSecurity(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", &delayRecorder{}, observations...)
+		out, _, _, err := runApproved(t, securityConfigPrefix+"      code_scanning_default_setup:\n        query_suite: extended\n", &delayRecorder{}, observations...)
 		if err == nil {
 			t.Fatal("Run() error = nil, want the failed change")
 		}
@@ -298,7 +298,7 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderStatePrecondition(t *testing.T
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, _, server, err := runSecurity(t, securityConfigPrefix+"      code_scanning_default_setup:\n        languages: [actions]\n", &delayRecorder{},
+			out, _, server, err := runApproved(t, securityConfigPrefix+"      code_scanning_default_setup:\n        languages: [actions]\n", &delayRecorder{},
 				codeScanningDefaultSetupObservation(defaultSuiteSetup),
 				codeScanningDefaultSetupObservation(tc.beforeUpdate))
 			if err == nil {

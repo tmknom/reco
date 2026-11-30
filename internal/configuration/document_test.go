@@ -342,46 +342,6 @@ func TestDocumentIntValue(t *testing.T) {
 }
 
 //trace:checks FR-001
-func TestDocumentPermissionLevelValue(t *testing.T) {
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.PermissionLevel
-		wantErr string
-	}{
-		{name: "read is accepted", src: "read\n", want: setting.PermissionRead},
-		{name: "write is accepted", src: "write\n", want: setting.PermissionWrite},
-		{name: "quoted read is accepted", src: "\"read\"\n", want: setting.PermissionRead},
-		{name: "capitalized Read is rejected", src: "Read\n", wantErr: `must be read or write; got "Read"`},
-		{name: "undefined admin is rejected", src: "admin\n", wantErr: `must be read or write; got "admin"`},
-		{name: "quoted read with leading space is rejected", src: "\" read\"\n", wantErr: `must be read or write; got " read"`},
-		{name: "empty string is rejected", src: "\"\"\n", wantErr: `must be read or write; got ""`},
-		{name: "boolean true is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-		{name: "number 1 is rejected as not a string", src: "1\n", wantErr: "must be a string"},
-		{name: "null is rejected", src: "null\n", wantErr: "must not be null"},
-		{name: "explicit tag is rejected", src: "!!str read\n", wantErr: "explicit tags are not allowed"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.permissionLevelValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("permissionLevelValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("permissionLevelValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("permissionLevelValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
 func TestDocumentAccessLevelValue(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -410,108 +370,6 @@ func TestDocumentAccessLevelValue(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("accessLevelValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentDefaultSetupStateValue(t *testing.T) {
-	const wantReason = `must be configured or not-configured; got `
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.CodeScanningDefaultSetupState
-		wantErr string
-	}{
-		{name: "configured is accepted", src: "configured\n", want: setting.CodeScanningDefaultSetupConfigured},
-		{name: "unquoted not-configured is accepted as a string", src: "not-configured\n", want: setting.CodeScanningDefaultSetupNotConfigured},
-		{name: "underscore not_configured is rejected listing the defined values", src: "not_configured\n", wantErr: wantReason + `"not_configured"`},
-		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.defaultSetupStateValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("defaultSetupStateValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("defaultSetupStateValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("defaultSetupStateValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentQuerySuiteValue(t *testing.T) {
-	const wantReason = `must be default or extended; got `
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.CodeScanningQuerySuite
-		wantErr string
-	}{
-		{name: "default is accepted", src: "default\n", want: setting.CodeScanningQuerySuiteDefault},
-		{name: "extended is accepted", src: "extended\n", want: setting.CodeScanningQuerySuiteExtended},
-		{name: "a different case is rejected listing the defined values", src: "Extended\n", wantErr: wantReason + `"Extended"`},
-		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.querySuiteValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("querySuiteValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("querySuiteValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("querySuiteValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentThreatModelValue(t *testing.T) {
-	const wantReason = `must be remote or remote_and_local; got `
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.CodeScanningThreatModel
-		wantErr string
-	}{
-		{name: "remote is accepted", src: "remote\n", want: setting.CodeScanningThreatModelRemote},
-		{name: "remote_and_local is accepted", src: "remote_and_local\n", want: setting.CodeScanningThreatModelRemoteAndLocal},
-		{name: "a hyphenated spelling is rejected listing the defined values", src: "remote-and-local\n", wantErr: wantReason + `"remote-and-local"`},
-		{name: "boolean is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.threatModelValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("threatModelValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("threatModelValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("threatModelValue() = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -553,78 +411,6 @@ func TestDocumentLanguagesValue(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("languagesValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentForkPullRequestApprovalPolicyValue(t *testing.T) {
-	const wantReason = `must be first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors; got `
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.ForkPullRequestApprovalPolicy
-		wantErr string
-	}{
-		{name: "first_time_contributors is accepted", src: "first_time_contributors\n", want: setting.ForkPullRequestApprovalFirstTimeContributors},
-		{name: "uppercase FIRST_TIME_CONTRIBUTORS is rejected listing the defined values", src: "FIRST_TIME_CONTRIBUTORS\n", wantErr: wantReason + `"FIRST_TIME_CONTRIBUTORS"`},
-		{name: "null is rejected", src: "~\n", wantErr: "must not be null"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.forkPullRequestApprovalPolicyValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("forkPullRequestApprovalPolicyValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("forkPullRequestApprovalPolicyValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("forkPullRequestApprovalPolicyValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentAllowedActionsPolicyValue(t *testing.T) {
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.AllowedActionsPolicy
-		wantErr string
-	}{
-		{name: "all is accepted", src: "all\n", want: setting.AllowedActionsAll},
-		{name: "local_only is accepted", src: "local_only\n", want: setting.AllowedActionsLocalOnly},
-		{name: "selected is accepted", src: "selected\n", want: setting.AllowedActionsSelected},
-		{name: "quoted selected is accepted", src: "\"selected\"\n", want: setting.AllowedActionsSelected},
-		{name: "capitalized All is rejected", src: "All\n", wantErr: `must be all, local_only, or selected; got "All"`},
-		{name: "undefined none is rejected", src: "none\n", wantErr: `must be all, local_only, or selected; got "none"`},
-		{name: "empty string is rejected", src: "\"\"\n", wantErr: `must be all, local_only, or selected; got ""`},
-		{name: "boolean true is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-		{name: "null is rejected", src: "null\n", wantErr: "must not be null"},
-		{name: "explicit tag is rejected", src: "!!str all\n", wantErr: "explicit tags are not allowed"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.allowedActionsPolicyValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("allowedActionsPolicyValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("allowedActionsPolicyValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("allowedActionsPolicyValue() = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -742,6 +528,48 @@ func TestDocumentQuotableStringValue(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("quotableStringValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-001
+func TestEnumValue(t *testing.T) {
+	parse := func(s string) (int, bool) {
+		switch s {
+		case "a":
+			return 1, true
+		case "b":
+			return 2, true
+		default:
+			return 0, false
+		}
+	}
+	cases := []struct {
+		name    string
+		src     string
+		want    int
+		wantErr string
+	}{
+		{name: "a defined value returns the parsed value", src: "b\n", want: 2},
+		{name: "an undefined value is rejected listing the alternatives", src: "x\n", wantErr: `v (line 1, column 1): must be A or B; got "x"`},
+		{name: "a non-string node is rejected as stringValue rejects it", src: "1\n", wantErr: "v (line 1, column 1): must be a string"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := enumValue(doc, doc.root, "v", parse, "A or B")
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Errorf("enumValue() error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("enumValue() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("enumValue() = %d, want %d", got, tc.want)
 			}
 		})
 	}

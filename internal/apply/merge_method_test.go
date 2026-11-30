@@ -23,7 +23,7 @@ func mergeMethods(squash, mergeCommit, rebase bool) response {
 //trace:checks FR-010 FR-011 FR-012 FR-013 INV-001 INV-004 INV-005
 func TestRun_MergeMethods(t *testing.T) {
 	t.Run("swapping the enabled merge method sends one PATCH with only the two fields and completes", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, mergeMethodSwapSource, &delayRecorder{},
+		out, _, server, err := runApproved(t, mergeMethodSwapSource, &delayRecorder{},
 			[]response{mergeMethods(false, true, false)},
 			[]response{mergeMethods(false, true, false), mergeMethods(true, false, false), mergeMethods(true, false, false)})
 		if err != nil {
@@ -42,7 +42,7 @@ func TestRun_MergeMethods(t *testing.T) {
 
 	t.Run("only one bundled merge method not matching fails the whole change and names it", func(t *testing.T) {
 		bothEnabled := mergeMethods(true, true, false)
-		out, _, _, err := runSecurity(t, mergeMethodSwapSource, &delayRecorder{},
+		out, _, _, err := runApproved(t, mergeMethodSwapSource, &delayRecorder{},
 			[]response{mergeMethods(false, true, false)},
 			[]response{mergeMethods(false, true, false), mergeMethods(true, false, false)},
 			slices.Repeat([]response{bothEnabled}, 1+len(reobservationDelays)))
@@ -58,7 +58,7 @@ func TestRun_MergeMethods(t *testing.T) {
 	// 宣言していないマージ方式は変更前提に含めず、GitHub が全無効の要求を 422 で拒否して値を変えないことに依拠する (General の設計の適用可能性と副作用)
 	t.Run("undeclared merge method disabled after approval still sends the PATCH and GitHub's 422 fails the change", func(t *testing.T) {
 		source := "repositories:\n  - name: owner/repo\n    general:\n      allow_squash_merge: false\n      allow_merge_commit: false\n"
-		out, _, server, err := runSecurity(t, source, &delayRecorder{},
+		out, _, server, err := runApproved(t, source, &delayRecorder{},
 			[]response{mergeMethods(true, true, true)},
 			[]response{mergeMethods(true, true, false), {status: http.StatusUnprocessableEntity}})
 		if err == nil {
@@ -74,7 +74,7 @@ func TestRun_MergeMethods(t *testing.T) {
 	})
 
 	t.Run("declared merge method changed after approval sends no PATCH", func(t *testing.T) {
-		out, _, server, err := runSecurity(t, mergeMethodSwapSource, &delayRecorder{},
+		out, _, server, err := runApproved(t, mergeMethodSwapSource, &delayRecorder{},
 			[]response{mergeMethods(false, true, false)},
 			[]response{mergeMethods(false, false, true)})
 		if err == nil {
@@ -91,7 +91,7 @@ func TestRun_MergeMethods(t *testing.T) {
 	t.Run("merge methods and allow_update_branch are separate changes run in order with the update interval", func(t *testing.T) {
 		delays := &delayRecorder{}
 		squashOnlyWithUpdateBranch := okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, AllowUpdateBranch: true})
-		out, _, server, err := runSecurity(t, mergeMethodSwapSource+"      allow_update_branch: true\n", delays,
+		out, _, server, err := runApproved(t, mergeMethodSwapSource+"      allow_update_branch: true\n", delays,
 			[]response{mergeMethods(false, true, false)},
 			[]response{mergeMethods(false, true, false), mergeMethods(true, false, false), mergeMethods(true, false, false)},
 			[]response{mergeMethods(true, false, false), squashOnlyWithUpdateBranch, squashOnlyWithUpdateBranch})
@@ -118,7 +118,7 @@ func TestRun_MergeMethods(t *testing.T) {
 
 	t.Run("allow_auto_merge changed by the bundled update is an unexpected outside change", func(t *testing.T) {
 		withAutoMerge := okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, AllowAutoMerge: true})
-		out, _, _, err := runSecurity(t, mergeMethodSwapSource, &delayRecorder{},
+		out, _, _, err := runApproved(t, mergeMethodSwapSource, &delayRecorder{},
 			[]response{mergeMethods(false, true, false)},
 			[]response{mergeMethods(false, true, false), withAutoMerge, withAutoMerge})
 		if err == nil {

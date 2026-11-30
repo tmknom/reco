@@ -16,3 +16,12 @@ func mustMarshalJSON(v any) []byte {
 	}
 	return data
 }
+
+// nonNil は、nil の s を長さ 0 のスライスにして返す。
+// encoding/json は nil のスライスを null にするため、空の集合を [] として送るときに通す。
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

@@ -246,7 +246,7 @@ func TestWriteObservationResult(t *testing.T) {
 				PrivateForkPullRequestWorkflows: &github.PrivateForkPullRequestWorkflows{
 					Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
 				},
-				Retention:                     retention,
+				Retention:                     &github.Retention{Days: 30, MaximumAllowedDays: 90},
 				OIDCSubject:                   defaultOIDCSubject,
 				RepositoryVariables:           noVariables,
 				Environments:                  noEnvironments,
@@ -260,7 +260,7 @@ func TestWriteObservationResult(t *testing.T) {
 				"      # access:\n      #   access_level: unavailable (the repository is public)\n" +
 				"      fork_pr_contributor_approval:\n        approval_policy: first_time_contributors\n" +
 				"      # fork_pr_workflows_private_repos: unavailable (the repository is public)\n" +
-				"      artifact_and_log_retention:\n        days: 30 # maximum allowed: 400\n" +
+				"      artifact_and_log_retention:\n        days: 30 # maximum allowed: 90\n" +
 				defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
 		},
 		{

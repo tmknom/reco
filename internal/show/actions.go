@@ -72,7 +72,7 @@ func writeActionsAccess(b *strings.Builder, a github.ActionsAccess) {
 	}
 	switch reason := a.AccessLevel.UnavailableReason(); reason {
 	case github.UnavailablePublicRepository:
-		b.WriteString("      # access:\n      #   access_level: unavailable (the repository is public)\n")
+		fmt.Fprintf(b, "      # access:\n      #   access_level: %s\n", publicRepositoryText)
 	case github.UnavailableUnknownValue:
 		fmt.Fprintf(b, "      # access:\n      #   access_level: %s\n", unknownValueText)
 	default:
@@ -90,7 +90,7 @@ func writeForkPullRequestApproval(b *strings.Builder, a github.ForkPullRequestAp
 	}
 	switch reason := a.ApprovalPolicy.UnavailableReason(); reason {
 	case github.UnavailablePrivateRepository:
-		b.WriteString("      # fork_pr_contributor_approval:\n      #   approval_policy: unavailable (the repository is private)\n")
+		fmt.Fprintf(b, "      # fork_pr_contributor_approval:\n      #   approval_policy: %s\n", privateRepositoryText)
 	case github.UnavailableUnknownValue:
 		fmt.Fprintf(b, "      # fork_pr_contributor_approval:\n      #   approval_policy: %s\n", unknownValueText)
 	default:
@@ -112,7 +112,7 @@ func writePrivateForkPullRequestWorkflows(b *strings.Builder, w github.PrivateFo
 	if reason := w.Conditions.UnavailableReason(); reason != github.UnavailablePublicRepository {
 		panic(fmt.Sprintf("show: undefined unavailable reason %d for fork_pr_workflows_private_repos", int(reason)))
 	}
-	b.WriteString("      # fork_pr_workflows_private_repos: unavailable (the repository is public)\n")
+	fmt.Fprintf(b, "      # fork_pr_workflows_private_repos: %s\n", publicRepositoryText)
 }
 
 // writeRetention は actions.artifact_and_log_retention を書く。

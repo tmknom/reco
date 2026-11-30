@@ -43,7 +43,7 @@ const (
 	RetentionDays Key = "actions.artifact_and_log_retention.days"
 	// OIDCSubject は、OIDC トークンの subject クレームのカスタマイズ。3項目の設定グループを一つの Key で表す。
 	OIDCSubject Key = "actions.oidc_subject"
-	// RepositoryVariable は、Repository Variable そのもの (期待値は存在し、値を伴うこと) の形。
+	// RepositoryVariable は、Repository Variable そのもの (期待値は存在し、値を伴うことか、存在しないこと) の形。
 	RepositoryVariable        Key = "actions.variables"
 	DependabotAlerts          Key = "security.dependabot_alerts"
 	DependabotSecurityUpdates Key = "security.dependabot_security_updates"
@@ -55,7 +55,7 @@ const (
 	DefaultSetupLanguages                Key = "security.code_scanning_default_setup.languages"
 	DefaultSetupQuerySuite               Key = "security.code_scanning_default_setup.query_suite"
 	DefaultSetupThreatModel              Key = "security.code_scanning_default_setup.threat_model"
-	// EnvironmentResource は、Environment そのもの (期待値は存在すること) の形。
+	// EnvironmentResource は、Environment そのもの (期待値は存在することか、存在しないこと) の形。
 	EnvironmentResource Key = "environments"
 	// EnvironmentDeploymentBranchPolicy は、Environment の中のデプロイ元制限の形。
 	EnvironmentDeploymentBranchPolicy Key = "environments.deployment_branch_policy"
@@ -65,7 +65,7 @@ const (
 	EnvironmentPreventSelfReview Key = "environments.prevent_self_review"
 	// EnvironmentWaitTimer は、Environment の中のデプロイの待機時間の形。
 	EnvironmentWaitTimer Key = "environments.wait_timer"
-	// EnvironmentVariable は、Environment に属する Environment Variable そのもの (期待値は存在し、値を伴うこと) の形。
+	// EnvironmentVariable は、Environment に属する Environment Variable そのもの (期待値は存在し、値を伴うことか、存在しないこと) の形。
 	EnvironmentVariable Key = "environments.variables"
 	// RulesetResource は、Ruleset そのもの (期待値は存在し、値を伴うことか、存在しないこと) の形。
 	RulesetResource Key = "rulesets"

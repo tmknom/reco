@@ -61,3 +61,21 @@ func mustRulesetName(t *testing.T, s string) RulesetName {
 	}
 	return name
 }
+
+func mustVariableName(t *testing.T, s string) VariableName {
+	t.Helper()
+	name, err := ParseVariableName(s)
+	if err != nil {
+		t.Fatalf("ParseVariableName(%q) error = %v", s, err)
+	}
+	return name
+}
+
+func mustEnvironmentName(t *testing.T, s string) EnvironmentName {
+	t.Helper()
+	name, err := ParseEnvironmentName(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}

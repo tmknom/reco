@@ -16,7 +16,7 @@ func writeRulesets(b *strings.Builder, r github.Rulesets) {
 		if reason := r.Existing.UnavailableReason(); reason != github.UnavailablePrivateRepository {
 			panic(fmt.Sprintf("show: undefined unavailable reason %d for rulesets", int(reason)))
 		}
-		b.WriteString("    # rulesets: unavailable (the repository is private)\n")
+		fmt.Fprintf(b, "    # rulesets: %s\n", privateRepositoryText)
 		return
 	}
 	if len(rulesets) == 0 {

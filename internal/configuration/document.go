@@ -219,97 +219,6 @@ func isDecimalInteger(s string) bool {
 	return s != "" && s[0] != '0' && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }
 
-// permissionLevelValue は、文字列のうち定義された権限の値に完全一致するものだけを受理する。
-func (d document) permissionLevelValue(n *yaml.Node, path string) (setting.PermissionLevel, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	level, ok := setting.ParsePermissionLevel(s)
-	if !ok {
-		return "", invalid(n, path, "must be read or write; got %q", s)
-	}
-	return level, nil
-}
-
-// allowedActionsPolicyValue は、文字列のうち定義された Actions 許可ポリシーの値に完全一致するものだけを受理する。
-func (d document) allowedActionsPolicyValue(n *yaml.Node, path string) (setting.AllowedActionsPolicy, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	policy, ok := setting.ParseAllowedActionsPolicy(s)
-	if !ok {
-		return "", invalid(n, path, "must be all, local_only, or selected; got %q", s)
-	}
-	return policy, nil
-}
-
-// forkPullRequestApprovalPolicyValue は、文字列のうち定義された承認ポリシーの値に完全一致するものだけを受理する。
-func (d document) forkPullRequestApprovalPolicyValue(n *yaml.Node, path string) (setting.ForkPullRequestApprovalPolicy, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	policy, ok := setting.ParseForkPullRequestApprovalPolicy(s)
-	if !ok {
-		return "", invalid(n, path, "must be first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors; got %q", s)
-	}
-	return policy, nil
-}
-
-// squashMergeCommitTitleValue は、文字列のうち定義された squash merge のタイトルの値に完全一致するものだけを受理する。
-func (d document) squashMergeCommitTitleValue(n *yaml.Node, path string) (setting.SquashMergeCommitTitle, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	title, ok := setting.ParseSquashMergeCommitTitle(s)
-	if !ok {
-		return "", invalid(n, path, "must be PR_TITLE or COMMIT_OR_PR_TITLE; got %q", s)
-	}
-	return title, nil
-}
-
-// squashMergeCommitMessageValue は、文字列のうち定義された squash merge の本文の値に完全一致するものだけを受理する。
-func (d document) squashMergeCommitMessageValue(n *yaml.Node, path string) (setting.SquashMergeCommitMessage, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	message, ok := setting.ParseSquashMergeCommitMessage(s)
-	if !ok {
-		return "", invalid(n, path, "must be PR_BODY, COMMIT_MESSAGES, or BLANK; got %q", s)
-	}
-	return message, nil
-}
-
-// mergeCommitTitleValue は、文字列のうち定義された merge commit のタイトルの値に完全一致するものだけを受理する。
-func (d document) mergeCommitTitleValue(n *yaml.Node, path string) (setting.MergeCommitTitle, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	title, ok := setting.ParseMergeCommitTitle(s)
-	if !ok {
-		return "", invalid(n, path, "must be PR_TITLE or MERGE_MESSAGE; got %q", s)
-	}
-	return title, nil
-}
-
-// mergeCommitMessageValue は、文字列のうち定義された merge commit の本文の値に完全一致するものだけを受理する。
-func (d document) mergeCommitMessageValue(n *yaml.Node, path string) (setting.MergeCommitMessage, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	message, ok := setting.ParseMergeCommitMessage(s)
-	if !ok {
-		return "", invalid(n, path, "must be PR_BODY, PR_TITLE, or BLANK; got %q", s)
-	}
-	return message, nil
-}
-
 // accessLevelValue は、取り得る値のうち宣言で受け付ける none と user だけを受理する。
 // organization は show が表示し得る値のため、そのまま書いた利用者に拒否の理由を添える。
 func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLevel, error) {
@@ -324,45 +233,6 @@ func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLev
 		return "", invalid(n, path, "must be none or user; got %q; organization is for organization-owned repositories, which reco does not support", s)
 	}
 	return "", invalid(n, path, "must be none or user; got %q", s)
-}
-
-// defaultSetupStateValue は、CodeQL Default setup の状態の値を、GitHub REST API の表記のまま受理する。区切りや大文字小文字を読み替えない。
-func (d document) defaultSetupStateValue(n *yaml.Node, path string) (setting.CodeScanningDefaultSetupState, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	state, ok := setting.ParseCodeScanningDefaultSetupState(s)
-	if !ok {
-		return "", invalid(n, path, "must be configured or not-configured; got %q", s)
-	}
-	return state, nil
-}
-
-// querySuiteValue は、CodeQL Default setup の Query suite の値を、GitHub REST API の表記のまま受理する。
-func (d document) querySuiteValue(n *yaml.Node, path string) (setting.CodeScanningQuerySuite, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	suite, ok := setting.ParseCodeScanningQuerySuite(s)
-	if !ok {
-		return "", invalid(n, path, "must be default or extended; got %q", s)
-	}
-	return suite, nil
-}
-
-// threatModelValue は、CodeQL Default setup の Threat model の値を、GitHub REST API の表記のまま受理する。
-func (d document) threatModelValue(n *yaml.Node, path string) (setting.CodeScanningThreatModel, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	model, ok := setting.ParseCodeScanningThreatModel(s)
-	if !ok {
-		return "", invalid(n, path, "must be remote or remote_and_local; got %q", s)
-	}
-	return model, nil
 }
 
 // languagesValue は、CodeQL Default setup が解析する言語を宣言の順のまま返す。要素の規則は patterns_allowed と同じである。
@@ -405,6 +275,20 @@ func (d document) quotableStringValue(n *yaml.Node, path string) (string, error)
 	default:
 		return "", invalid(n, path, "must be a string")
 	}
+}
+
+// enumValue は、文字列のうち parse が受理するものだけを受理する。alternatives は、誤りに示す受け付ける値の列挙。
+func enumValue[T any](d document, n *yaml.Node, path string, parse func(string) (T, bool), alternatives string) (T, error) {
+	var zero T
+	s, err := d.stringValue(n, path)
+	if err != nil {
+		return zero, err
+	}
+	v, ok := parse(s)
+	if !ok {
+		return zero, invalid(n, path, "must be %s; got %q", alternatives, s)
+	}
+	return v, nil
 }
 
 // invalidBool は、真偽値を書くつもりだったと読める表記に限り、拒否の理由に直し方を添える。

@@ -258,14 +258,9 @@ func (d document) deploymentBranchPolicy(n *yaml.Node, path string) (setting.Dep
 	if err != nil {
 		return setting.DeploymentBranchPolicy{}, err
 	}
-	modePath := path + ".mode"
-	s, err := d.stringValue(entries["mode"], modePath)
+	mode, err := enumValue(d, entries["mode"], path+".mode", setting.ParseDeploymentBranchPolicyMode, "all, protected_branches, or selected")
 	if err != nil {
 		return setting.DeploymentBranchPolicy{}, err
-	}
-	mode, ok := setting.ParseDeploymentBranchPolicyMode(s)
-	if !ok {
-		return setting.DeploymentBranchPolicy{}, invalid(entries["mode"], modePath, "must be all, protected_branches, or selected; got %q", s)
 	}
 	patternsNode, hasPatterns := entries["patterns"]
 	switch {
@@ -311,14 +306,9 @@ func (d document) deploymentPattern(n *yaml.Node, path string) (setting.Deployme
 	if err != nil {
 		return setting.DeploymentPattern{}, err
 	}
-	typePath := path + ".type"
-	typeString, err := d.stringValue(entries["type"], typePath)
+	patternType, err := enumValue(d, entries["type"], path+".type", setting.ParseDeploymentPatternType, "branch or tag")
 	if err != nil {
 		return setting.DeploymentPattern{}, err
-	}
-	patternType, ok := setting.ParseDeploymentPatternType(typeString)
-	if !ok {
-		return setting.DeploymentPattern{}, invalid(entries["type"], typePath, "must be branch or tag; got %q", typeString)
 	}
 	namePath := path + ".name"
 	name, err := d.stringValue(entries["name"], namePath)
@@ -507,7 +497,7 @@ func (d document) actionsPolicy(n *yaml.Node, path string, entries map[string]*y
 	if !hasAllowed {
 		return nil, nil, invalid(n, path, `selected_actions requires allowed_actions "selected"`)
 	}
-	policy, err := d.allowedActionsPolicyValue(allowedNode, path+".allowed_actions")
+	policy, err := enumValue(d, allowedNode, path+".allowed_actions", setting.ParseAllowedActionsPolicy, "all, local_only, or selected")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -565,7 +555,7 @@ func (d document) workflowPermissions(n *yaml.Node, path string) (WorkflowPermis
 	}
 	var workflow WorkflowPermissions
 	if value, ok := entries["default_workflow_permissions"]; ok {
-		v, err := d.permissionLevelValue(value, path+".default_workflow_permissions")
+		v, err := enumValue(d, value, path+".default_workflow_permissions", setting.ParsePermissionLevel, "read or write")
 		if err != nil {
 			return WorkflowPermissions{}, err
 		}
@@ -686,7 +676,7 @@ func (d document) forkPullRequestApproval(n *yaml.Node, path string) (ForkPullRe
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}
-	policy, err := d.forkPullRequestApprovalPolicyValue(entries["approval_policy"], path+".approval_policy")
+	policy, err := enumValue(d, entries["approval_policy"], path+".approval_policy", setting.ParseForkPullRequestApprovalPolicy, "first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors")
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}
@@ -826,11 +816,11 @@ func (d document) squashMergeCommit(n *yaml.Node, path string) (setting.SquashMe
 	if err != nil {
 		return setting.SquashMergeCommitDefault{}, err
 	}
-	title, err := d.squashMergeCommitTitleValue(entries["title"], path+".title")
+	title, err := enumValue(d, entries["title"], path+".title", setting.ParseSquashMergeCommitTitle, "PR_TITLE or COMMIT_OR_PR_TITLE")
 	if err != nil {
 		return setting.SquashMergeCommitDefault{}, err
 	}
-	message, err := d.squashMergeCommitMessageValue(entries["message"], path+".message")
+	message, err := enumValue(d, entries["message"], path+".message", setting.ParseSquashMergeCommitMessage, "PR_BODY, COMMIT_MESSAGES, or BLANK")
 	if err != nil {
 		return setting.SquashMergeCommitDefault{}, err
 	}
@@ -852,11 +842,11 @@ func (d document) mergeCommit(n *yaml.Node, path string) (setting.MergeCommitDef
 	if err != nil {
 		return setting.MergeCommitDefault{}, err
 	}
-	title, err := d.mergeCommitTitleValue(entries["title"], path+".title")
+	title, err := enumValue(d, entries["title"], path+".title", setting.ParseMergeCommitTitle, "PR_TITLE or MERGE_MESSAGE")
 	if err != nil {
 		return setting.MergeCommitDefault{}, err
 	}
-	message, err := d.mergeCommitMessageValue(entries["message"], path+".message")
+	message, err := enumValue(d, entries["message"], path+".message", setting.ParseMergeCommitMessage, "PR_BODY, PR_TITLE, or BLANK")
 	if err != nil {
 		return setting.MergeCommitDefault{}, err
 	}
@@ -941,7 +931,7 @@ func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScann
 	}
 	var setup CodeScanningDefaultSetup
 	if value, ok := entries["state"]; ok {
-		state, err := d.defaultSetupStateValue(value, path+".state")
+		state, err := enumValue(d, value, path+".state", setting.ParseCodeScanningDefaultSetupState, "configured or not-configured")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
@@ -953,14 +943,14 @@ func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScann
 		}
 	}
 	if value, ok := entries["query_suite"]; ok {
-		suite, err := d.querySuiteValue(value, path+".query_suite")
+		suite, err := enumValue(d, value, path+".query_suite", setting.ParseCodeScanningQuerySuite, "default or extended")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
 		setup.QuerySuite = &suite
 	}
 	if value, ok := entries["threat_model"]; ok {
-		model, err := d.threatModelValue(value, path+".threat_model")
+		model, err := enumValue(d, value, path+".threat_model", setting.ParseCodeScanningThreatModel, "remote or remote_and_local")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}

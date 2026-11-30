@@ -1730,12 +1730,3 @@ func newPlan(t *testing.T, settings ...changeplan.SettingPlan) changeplan.Plan {
 	t.Helper()
 	return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{newRepositoryPlan(t, settings...)}}
 }
-
-func mustVariableName(t *testing.T, name string) setting.VariableName {
-	t.Helper()
-	variable, err := setting.ParseVariableName(name)
-	if err != nil {
-		t.Fatalf("ParseVariableName(%q) error = %v", name, err)
-	}
-	return variable
-}

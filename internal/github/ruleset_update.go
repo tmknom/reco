@@ -174,10 +174,3 @@ func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 	}
 	panic(fmt.Sprintf("github: no request body for ruleset rule type %q", rule.Type()))
 }
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}

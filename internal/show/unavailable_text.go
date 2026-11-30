@@ -10,6 +10,12 @@ import (
 // 知らない値そのものは、reco の検証していない文字列のため示さない。
 const unknownValueText = "unavailable (GitHub returned a value that reco does not know)"
 
+// privateRepositoryText と publicRepositoryText は、リポジトリの公開範囲のために観測できない設定の、値の位置に示す文言。
+const (
+	privateRepositoryText = "unavailable (the repository is private)"
+	publicRepositoryText  = "unavailable (the repository is public)"
+)
+
 // requireUnknownValue は、観測不能の理由が知らない値であることを確かめる。
 // 観測は知らない値だけをその設定の観測不能にするため、ほかの理由を知らない値の文言で黙って示さないよう、不変条件の破れとして panic する。
 func requireUnknownValue(key string, reason github.UnavailableReason) {

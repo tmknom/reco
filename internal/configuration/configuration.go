@@ -99,7 +99,7 @@ type General struct {
 
 // ActionsPermissions は Actions の実行許可の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
 type ActionsPermissions struct {
-	// Enabled は、AllowedActions を宣言したときは nil。有効であることの期待値は AllowedActions が担う (YAML 設定仕様 4章)。
+	// Enabled は、AllowedActions を宣言したときは nil。有効であることの期待値は AllowedActions が担う (YAML 設定仕様の Actions permissions)。
 	Enabled        *bool
 	AllowedActions *setting.AllowedActionsPolicy
 	// SelectedActions は設定グループの期待値で、3項目を一体として持つ。

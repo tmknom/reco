@@ -81,7 +81,7 @@ func TestDecodeRepository(t *testing.T) {
 		{name: "missing permissions is no admin access", body: `{` + general + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
 		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
 		{
-			name:        "non-object security_and_analysis is carried uninterpreted",
+			name:        "non-object security_and_analysis is carried undecoded",
 			body:        `{` + general + `, "security_and_analysis": "text"}`,
 			wantGeneral: generalBodyGeneral,
 			want:        repositoryAttributes{securityAndAnalysis: json.RawMessage(`"text"`)},
