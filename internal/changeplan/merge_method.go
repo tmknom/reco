@@ -1,11 +1,11 @@
 package changeplan
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -31,7 +31,7 @@ func mergeMethodsLeftDisabled(s SettingPlan, settings []SettingPlan, observed gi
 		leftDisabled = append(leftDisabled, key)
 	}
 	if len(leftDisabled) == 0 {
-		panic(fmt.Sprintf("changeplan: every merge method is declared false with %s", s.Unit.Key))
+		return invariant.Violated[[]setting.Key]("changeplan: every merge method is declared false with %s", s.Unit.Key)
 	}
 	return leftDisabled
 }
@@ -39,7 +39,7 @@ func mergeMethodsLeftDisabled(s SettingPlan, settings []SettingPlan, observed gi
 // mergeMethodsChange は、同じリポジトリの管理設定の計画 settings のうちマージ方式の変更予定を、計画の並びで、一つの更新要求で送る一つの論理的な設定変更にまとめる
 // (General の設計の論理的な設定変更と更新操作)。
 // 基準は、まとめた各マージ方式の計画時の観測値だけで、宣言していないマージ方式と一致したマージ方式は含めない。
-// マージ方式の変更予定がなければ送るものがないため、不変条件の破れとして panic する。
+// マージ方式の変更予定がなければ送るものがないため止まる。
 func mergeMethodsChange(settings []SettingPlan) LogicalChange {
 	var desired []configuration.ManagedSetting
 	var bases []PreconditionBasis
@@ -51,7 +51,7 @@ func mergeMethodsChange(settings []SettingPlan) LogicalChange {
 		bases = append(bases, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
 	}
 	if len(desired) == 0 {
-		panic("changeplan: no merge method change to bundle")
+		return invariant.Violated[LogicalChange]("changeplan: no merge method change to bundle")
 	}
 	return LogicalChange{
 		DesiredState: desired,

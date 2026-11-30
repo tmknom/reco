@@ -8,6 +8,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -65,10 +66,10 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 }
 
 // uninterpretedPartsLines は、解釈しなかったものを1行に一つずつ、適用不能の行の下の字下げで返す。
-// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため、不変条件の破れとして panic する。
+// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため止まる。
 func uninterpretedPartsLines(s changeplan.SettingPlan) string {
 	if (s.Applicability.Reason() == changeplan.NotApplicableUninterpretedParts) != (len(s.UninterpretedParts) > 0) {
-		panic(fmt.Sprintf("changeplandisplay: %s has %d uninterpreted parts for not-applicable reason %d", s.Unit.String(), len(s.UninterpretedParts), int(s.Applicability.Reason())))
+		return invariant.Violated[string]("changeplandisplay: %s has %d uninterpreted parts for not-applicable reason %d", s.Unit.String(), len(s.UninterpretedParts), int(s.Applicability.Reason()))
 	}
 	var b strings.Builder
 	for _, part := range s.UninterpretedParts {
@@ -78,7 +79,6 @@ func uninterpretedPartsLines(s changeplan.SettingPlan) string {
 }
 
 // repositoryStateText は、比較不能な変更予定の現在に示す、観測不能の理由から分かる状態を返す。
-// 未定義の理由は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func repositoryStateText(reason github.UnavailableReason) string {
 	switch reason {
 	case github.UnavailableActionsDisabled:
@@ -102,12 +102,11 @@ func repositoryStateText(reason github.UnavailableReason) string {
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "(default setup not configured)"
 	}
-	panic(fmt.Sprintf("changeplandisplay: undefined unavailable reason %d", int(reason)))
+	return invariant.UnhandledCase[string](reason)
 }
 
 // notApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
 // 公開範囲の理由は複数の設定が持つため、直し方に挙げるキーを s の管理の単位から決める。
-// 未定義の理由は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func notApplicableReasonText(s changeplan.SettingPlan) string {
 	key := s.Unit.Key
 	switch s.Applicability.Reason() {
@@ -163,7 +162,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
 	}
-	panic(fmt.Sprintf("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason())))
+	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
 }
 
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。
@@ -186,7 +185,7 @@ func removalKeyName(key setting.Key) string {
 }
 
 // noMergeMethodEnabledText は、更新後に有効なマージ方式が残らない理由を、無効のまま残るマージ方式と、そのどれかを有効にする宣言で返す。
-// 変更予定のマージ方式は宣言されているため、無効のまま残るのは 1 つか 2 つで、ほかの数は不変条件の破れとして panic する。
+// 変更予定のマージ方式は宣言されているため、無効のまま残るのは 1 つか 2 つである。
 func noMergeMethodEnabledText(keys []setting.Key) string {
 	names := make([]string, len(keys))
 	for i, key := range keys {
@@ -199,7 +198,7 @@ func noMergeMethodEnabledText(keys []setting.Key) string {
 		return names[0] + " and " + names[1] + " are disabled, so no merge method would remain enabled; declare " +
 			names[0] + ": true or " + names[1] + ": true to enable one of them"
 	}
-	panic(fmt.Sprintf("changeplandisplay: %d merge methods left disabled", len(names)))
+	return invariant.Violated[string]("changeplandisplay: %d merge methods left disabled", len(names))
 }
 
 // resumedSettingsText は、再開する設定を、Previous settings: の行の文で返す。
@@ -224,8 +223,7 @@ func resumedSettingsText(keys []setting.Key) string {
 // sideEffectText は、副作用を Side effect: の行の文で返す。
 // 失われる値を観測できなかったときは、値を推測せずに失われる可能性だけを示す。
 // Dependency graph は reco が観測しない設定のため、現在値を示さない。
-// 未定義の種類は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
-// 変数と Secret の副作用は、一覧を持たない副作用の種類のため、s の失われるものから読む。持たない計画は不変条件の破れとして panic する。
+// 変数と Secret の副作用は、一覧を持たない副作用の種類のため、s の失われるものから読む。
 func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) string {
 	switch effect.Kind {
 	case changeplan.SideEffectSelectedActionsDiscarded:
@@ -262,33 +260,32 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 	case changeplan.SideEffectEnvironmentSecretsDeleted:
 		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentLoss(s).Secrets) + " (reco cannot read their values)"
 	}
-	panic(fmt.Sprintf("changeplandisplay: undefined side effect kind %d", int(effect.Kind)))
+	return invariant.UnhandledCase[string](effect.Kind)
 }
 
 // defaultSetupDiscardedText は、Default setup を未構成にする変更で失われる設定 name の副作用の文を返す。
 // 知らない値の観測不能は、値を推測せずに失われることだけを示す。
-// 構成済みと観測した Default setup の3設定は、観測値か知らない値の観測不能のどちらかのため、ほかの理由は別の文言で黙って示さないよう不変条件の破れとして panic する。
+// 構成済みと観測した Default setup の3設定は、観測値か知らない値の観測不能のどちらかのため、ほかの理由は別の文言で黙って示さないよう止まる。
 func defaultSetupDiscardedText(name string, observed github.SettingObservation[setting.Value]) string {
 	if current, ok := observed.Value(); ok {
 		return "GitHub discards the current " + name + " of the default setup (" + current.String() + ")"
 	}
 	if reason := observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-		panic(fmt.Sprintf("changeplandisplay: %s of the default setup is unavailable for an unexpected reason %d", name, int(reason)))
+		return invariant.Violated[string]("changeplandisplay: %s of the default setup is unavailable for an unexpected reason %d", name, int(reason))
 	}
 	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
 }
 
 // sideEffectEnvironmentLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
-// 持たない計画の副作用は、一覧を示せないため不変条件の破れとして panic する。
+// 持たない計画の副作用は、一覧を示せないため止まる。
 func sideEffectEnvironmentLoss(s changeplan.SettingPlan) changeplan.EnvironmentLoss {
 	if s.EnvironmentLoss == nil {
-		panic("changeplandisplay: " + s.Unit.String() + " has an environment side effect without the environment loss")
+		return invariant.Violated[changeplan.EnvironmentLoss]("changeplandisplay: %s has an environment side effect without the environment loss", s.Unit.String())
 	}
 	return *s.EnvironmentLoss
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。
-// 未定義の種類は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 	switch note {
 	case changeplan.NoteForkWorkflowsGetWriteTokens:
@@ -298,7 +295,7 @@ func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 	case changeplan.NoteOIDCSubjectChanges:
 		return "This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching"
 	}
-	panic(fmt.Sprintf("changeplandisplay: undefined planned change note %d", int(note)))
+	return invariant.UnhandledCase[string](note)
 }
 
 // showsValuesOnSeparateLines は、現在と期待値を別の行に書くかを返す。

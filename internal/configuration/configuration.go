@@ -5,8 +5,7 @@
 package configuration
 
 import (
-	"fmt"
-
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -224,7 +223,6 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 }
 
 // value は、key の設定の期待値を返す。期待値が省略されていれば ok は偽になる。
-// 未知の設定は不変条件の破れとして panic する。
 // 設定を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 	switch key {
@@ -344,7 +342,7 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースに関わる管理の単位は名前との組で識別するため、この関数では引けない。
 	}
-	panic(fmt.Sprintf("unknown setting %q", key))
+	return invariant.Violated[setting.Value]("unknown setting %q", key), false
 }
 
 func optionalBoolValue(b *bool) (setting.Value, bool) {

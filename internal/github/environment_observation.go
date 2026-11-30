@@ -1,14 +1,13 @@
 package github
 
 import (
-	"fmt"
-
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // EnvironmentObservation は、同一性を判定できる名前で引いた一つの Environment の観測結果。存在する、存在しない、理由を伴う観測不能のいずれか一つを持つ。
 // 状態を取り違えた値を作れないよう、フィールドを公開せず Environments.Lookup でだけ作る。
-// どの状態でもないゼロ値は作れるが、理由を読もうとすると panic で検出する。
+// どの状態でもないゼロ値は作れるが、理由を読もうとすると止まる。
 type EnvironmentObservation struct {
 	state       resourceState
 	environment Environment
@@ -28,10 +27,10 @@ func (o EnvironmentObservation) Absent() bool {
 	return o.state == resourceAbsent
 }
 
-// UnavailableReason は観測不能の理由を返す。観測不能でないとき、およびゼロ値では、不変条件の破れとして panic する。
+// UnavailableReason は観測不能の理由を返す。観測不能でないとき、およびゼロ値では止まる。
 func (o EnvironmentObservation) UnavailableReason() UnavailableReason {
 	if o.state != resourceUnavailable {
-		panic("github: environment observation is not unavailable")
+		return invariant.Violated[UnavailableReason]("github: environment observation is not unavailable")
 	}
 	return o.reason
 }
@@ -45,7 +44,7 @@ func (o EnvironmentObservation) Existence() SettingObservation[setting.Value] {
 	case resourceAbsent:
 		return Observed(setting.Absent())
 	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason の panic で検出する
+		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
 		return Unavailable[setting.Value](o.UnavailableReason())
 	}
 }
@@ -99,7 +98,7 @@ func (o EnvironmentObservation) observeSettingObservation(read func(Environment)
 	case resourceAbsent:
 		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
 	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason の panic で検出する
+		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
 		return Unavailable[setting.Value](o.UnavailableReason())
 	}
 }
@@ -107,18 +106,18 @@ func (o EnvironmentObservation) observeSettingObservation(read func(Environment)
 // Variable は、その Environment に属する、名前 name の Environment Variable の観測結果を返す。
 // 存在しない Environment の変数は値として読めないため、存在しないことを理由にした観測不能にする。
 // 存在する Environment の Variables が nil なのは、変数の領域を読まなかった観測か、その Environment を読む範囲に含めなかった観測である。
-// どちらも変数が一つもないこととは異なるため、不変条件の破れとして、どの Environment かを示して panic する。
+// どちらも変数が一つもないこととは異なるため、どの Environment かを示して止まる。
 func (o EnvironmentObservation) Variable(name setting.VariableName) SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
 		if o.environment.Variables == nil {
-			panic(fmt.Sprintf("github: variables of environment %q were not read in this observation", o.environment.Name))
+			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", o.environment.Name)
 		}
 		return o.environment.Variables.Lookup(name)
 	case resourceAbsent:
 		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
 	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason の panic で検出する
+		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
 		return Unavailable[setting.Value](o.UnavailableReason())
 	}
 }

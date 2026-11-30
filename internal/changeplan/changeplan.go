@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -139,7 +140,7 @@ func (s SettingPlan) EnablesActionsByPolicy() bool {
 // 属する先が存在しないために比較不能で、先に属する先を作成する作成は含まない。
 // 作成かどうかを読む処理ごとに条件を組み立てると、存在しないことの宣言を受け付ける種類で削除を作成と取り違えるため、ここだけで判定する。
 // 存在しないことはリポジトリリソースの観測値にだけ現れるため、Key でリポジトリリソースに限らない。
-// 不一致は観測値があるときにだけ生じるため、観測値のない不一致は Equal が不変条件の破れとして panic する。
+// 不一致は観測値があるときにだけ生じるため、観測値のない不一致は Equal で止まる。
 func (s SettingPlan) IsConfirmedCreation() bool {
 	if s.Result != Mismatch {
 		return false
@@ -168,10 +169,10 @@ func (s SettingPlan) IsEnvironmentDeletion() bool {
 
 // IsPlannedChange は、この管理設定が変更予定 (不一致か比較不能の管理設定) かを返す。
 // 変更予定かどうかを読む処理ごとに条件を組み立てると定義が食い違うため、ここだけで判定する。
-// 照合結果のない計画は、変更不要とも変更予定とも決められないため、不変条件の破れとして panic する。
+// 照合結果のない計画は、変更不要とも変更予定とも決められないため止まる。
 func (s SettingPlan) IsPlannedChange() bool {
 	if s.Result == 0 {
-		panic(fmt.Sprintf("changeplan: %q has no reconciliation result", s.Unit.Key))
+		return invariant.Violated[bool]("changeplan: %q has no reconciliation result", s.Unit.Key)
 	}
 	return s.Result != Match
 }

@@ -1,10 +1,9 @@
 package changeplan
 
 import (
-	"fmt"
-
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -12,16 +11,16 @@ import (
 // 期待値が存在しないことなら、計画時の観測が値のときだけ削除で、値を送らない。
 // 期待値が値なら、計画時の観測が存在しないことなら作成、値なら値の変更で、宣言の値を送る。
 // いずれも計画時の観測を変更前提の基準にし、値の変更と削除は、計画時に観測した ID も基準にする。作成の ID の基準はゼロ値である。
-// 不一致でない計画と、観測も期待値も存在しない計画は、種類を決められないため、不変条件の破れとして panic する。
+// 不一致でない計画と、観測も期待値も存在しない計画は、種類を決められないため止まる。
 func rulesetChangeOf(s SettingPlan) LogicalChange {
 	if s.Result != Mismatch {
-		panic(fmt.Sprintf("changeplan: %s is not a mismatch to change", s.Unit.String()))
+		return invariant.Violated[LogicalChange]("changeplan: %s is not a mismatch to change", s.Unit.String())
 	}
 	kind, value := RulesetValueUpdate, s.Desired
 	switch {
 	case s.IsDeletion():
 		if observed, _ := s.Observed.Value(); observed.Equal(setting.Absent()) {
-			panic(fmt.Sprintf("changeplan: %s is absent and declared absent, nothing to change", s.Unit.String()))
+			return invariant.Violated[LogicalChange]("changeplan: %s is absent and declared absent, nothing to change", s.Unit.String())
 		}
 		kind, value = RulesetDeletion, setting.Value{}
 	case s.IsConfirmedCreation():
@@ -38,7 +37,7 @@ func rulesetChangeOf(s SettingPlan) LogicalChange {
 
 // AnticipatedRulesetID は、Ruleset の値の変更と削除の宛先の、承認時に予定した ID を返す。
 // 宛先は更新直前の観測から引かず、計画時に観測した ID に固定する (INV-004)。
-// 更新操作の管理の単位の変更前提に、観測した ID の基準がなければ、宛先を決められない不変条件の破れとして panic する。
+// 更新操作の管理の単位の変更前提に、観測した ID の基準がなければ、宛先を決められないため止まる。
 func (o UpdateOperation) AnticipatedRulesetID() github.RulesetID {
 	for _, basis := range o.PreconditionBases {
 		if !basis.Unit.Same(o.Unit) {
@@ -48,5 +47,5 @@ func (o UpdateOperation) AnticipatedRulesetID() github.RulesetID {
 			return id
 		}
 	}
-	panic("changeplan: " + o.Unit.String() + " has no observed ID to send the update to")
+	return invariant.Violated[github.RulesetID]("changeplan: %s has no observed ID to send the update to", o.Unit.String())
 }

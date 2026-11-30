@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -284,7 +285,7 @@ func (d document) typedRulesetRule(ruleType setting.RulesetRuleType, parametersN
 		}
 		return setting.RequiredStatusChecksRule(parameters), nil
 	}
-	panic(fmt.Sprintf("configuration: undefined ruleset rule type %q", ruleType))
+	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil
 }
 
 // pullRequestParameters は、pull_request のルールの 7 項目を読む。

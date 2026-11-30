@@ -1,5 +1,7 @@
 package github
 
+import "github.com/tmknom/reco/internal/invariant"
+
 // UnavailableReason は、観測不能の理由。
 type UnavailableReason int
 
@@ -32,7 +34,7 @@ const (
 
 // SettingObservation は、一つの設定の観測結果で、観測値か、理由を伴う観測不能のどちらか一方を持つ。
 // 値と理由を両方持つ状態を作れないよう、フィールドを公開せずコンストラクタでだけ作る。
-// どちらも持たないゼロ値は作れるが、観測値としては読めず、理由を読もうとすると panic で検出する。
+// どちらも持たないゼロ値は作れるが、観測値としては読めず、理由を読もうとすると止まる。
 type SettingObservation[T any] struct {
 	value    T
 	observed bool
@@ -54,17 +56,17 @@ func (o SettingObservation[T]) Value() (T, bool) {
 	return o.value, o.observed
 }
 
-// UnavailableReason は観測不能の理由を返す。観測値を持つとき、およびゼロ値では、不変条件の破れとして panic する。
+// UnavailableReason は観測不能の理由を返す。観測値を持つとき、およびゼロ値では止まる。
 // Observed は理由を持たないため、理由がないことだけで両方を検出できる。
 func (o SettingObservation[T]) UnavailableReason() UnavailableReason {
 	if o.reason == 0 {
-		panic("github: setting observation is not unavailable")
+		return invariant.Violated[UnavailableReason]("github: setting observation is not unavailable")
 	}
 	return o.reason
 }
 
 // HasUnknownValue は、GitHub が reco の知らない値を返したことを理由とする観測不能かを返す。観測値なら偽を返す。
-// 値を読む前に Value で確かめる手順を利用者に負わせず、ゼロ値は UnavailableReason と同じく panic で検出する。
+// 値を読む前に Value で確かめる手順を利用者に負わせず、ゼロ値は UnavailableReason と同じく止まる。
 func (o SettingObservation[T]) HasUnknownValue() bool {
 	if o.observed {
 		return false

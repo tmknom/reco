@@ -1,11 +1,11 @@
 package changeplan
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -22,7 +22,7 @@ type protectionRuleSetting struct {
 // 存在しない Environment のデプロイ元制限の変更予定は、同じ名前の作成の論理的な設定変更にまとめ、単独の論理的な設定変更にしないため偽を返す。
 // 更新操作の並びと基準は Environments の設計の論理的な設定変更と更新操作に従う。
 // 対にならない形（作成のない存在しないことを理由にした方式、存在が一致でない方式の不一致）と適用可能な比較不能の存在は、
-// reconcile と judgeApplicability が作らないため、不変条件の破れとして panic する。
+// reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool) {
 	if s.IsEnvironmentDeletion() {
 		return environmentDeletionOf(s), true
@@ -41,15 +41,15 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 		environment := existence.existenceBasis()
 		return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
 	}
-	panic(fmt.Sprintf("changeplan: %s has no environment plan to pair with", s.Unit.String()))
+	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
 
 // environmentDeletionOf は、Environment の削除の変更予定 s を、存在しないことを期待状態にし、値を送らない削除の更新操作一つからなる論理的な設定変更にして返す。
 // 基準は一つで、計画時の存在と ID に加えて、承認の前に示した削除で失われるものを載せる。示した内容と比べる内容を同じ値から取るため。
-// 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judgeApplicability)、ここに届けば不変条件の破れとして panic する。
+// 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judgeApplicability)、ここに届けば止まる。
 func environmentDeletionOf(s SettingPlan) LogicalChange {
 	if s.EnvironmentLoss == nil {
-		panic(fmt.Sprintf("changeplan: deletion of %s has no loss shown before approval", s.Unit.String()))
+		return invariant.Violated[LogicalChange]("changeplan: deletion of %s has no loss shown before approval", s.Unit.String())
 	}
 	basis := s.existenceBasis()
 	basis.AnticipatedEnvironmentLoss = s.EnvironmentLoss
@@ -63,11 +63,10 @@ func environmentDeletionOf(s SettingPlan) LogicalChange {
 // 同じ名前の Environment の中で存在しないことを宣言した変数の変更予定を、一つにまとめた論理的な設定変更を返す。
 // 期待状態は、Environment、方式、担当者の集合、自己承認の禁止、デプロイの待機時間、存在しないことを宣言した変数 (計画の並び) の順である。
 // 存在しない Environment の方式、担当者の集合、変数を基準に載せないのは、存在しないことの基準が成立すれば同じ理由の観測不能に必ずなり、確かめる条件が重なるため。
-// 作成でない Environment の変更予定と、存在しないことを理由にした比較不能でない方式との組は、reconcile と judgeApplicability が作らないため、
-// 不変条件の破れとして panic する。
+// 作成でない Environment の変更予定と、存在しないことを理由にした比較不能でない方式との組は、reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	if !s.IsEnvironmentCreation() {
-		panic(fmt.Sprintf("changeplan: %s is a planned change other than a creation", s.Unit.String()))
+		return invariant.Violated[LogicalChange]("changeplan: %s is a planned change other than a creation", s.Unit.String())
 	}
 	change := LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}}
 	existence := []PreconditionBasis{s.existenceBasis()}
@@ -75,7 +74,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	policyUnit := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: s.Unit.Environment}
 	policy, ok := r.settingPlanOf(policyUnit)
 	if ok && !isOfAbsentEnvironment(policy) {
-		panic(fmt.Sprintf("changeplan: creation of %s is paired with %s that is not of an absent environment", s.Unit.String(), policy.Unit.String()))
+		return invariant.Violated[LogicalChange]("changeplan: creation of %s is paired with %s that is not of an absent environment", s.Unit.String(), policy.Unit.String())
 	}
 	if ok {
 		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: policyUnit, Desired: policy.Desired})
@@ -109,7 +108,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 // その設定だけを送る更新操作からなる論理的な設定変更にして返す。作成との分け方と基準は Environments の設計の論理的な設定変更と更新操作に従う。
 // 作成直後の値と同じ宣言は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
 // 担当者をすべて外す変更と重なる自己承認の禁止は、担当者の論理的な設定変更に加わるため (withPreventSelfReviewOfRemoval)、偽を返す。
-// 対にならない形は reconcile と judgeApplicability が作らないため、不変条件の破れとして panic する。
+// 対にならない形は reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) protectionRuleSettingChangeOf(s SettingPlan, p protectionRuleSetting, existence SettingPlan, ok bool) (LogicalChange, bool) {
 	switch {
 	case ok && existence.Result == Match && s.Result == Mismatch:
@@ -127,7 +126,7 @@ func (r RepositoryPlan) protectionRuleSettingChangeOf(s SettingPlan, p protectio
 		// 作成直後の値を観測できたことで、作成した Environment の存在もあわせて確かめる
 		return protectionRuleSettingChange(p, s, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
-	panic(fmt.Sprintf("changeplan: %s has no environment plan to pair with", s.Unit.String()))
+	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
 
 // protectionRuleSettingChange は、保護ルールの設定 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
@@ -140,14 +139,14 @@ func protectionRuleSettingChange(p protectionRuleSetting, s SettingPlan, bases .
 
 // removesEveryReviewer は、自己承認の禁止の不一致 s が、同じ Environment の担当者をすべて外す変更と重なるかを返す。
 // 重なるとき、担当者をすべて外す更新が自己承認の禁止を偽にし、期待値 (宣言できるのは偽だけ) に届く。
-// 担当者がいないことを宣言して一致したまま自己承認の禁止だけが違う形は、観測から生じず、送れば GitHub が拒むため、不変条件の破れとして panic する。
+// 担当者がいないことを宣言して一致したまま自己承認の禁止だけが違う形は、観測から生じず、送れば GitHub が拒むため止まる。
 func (r RepositoryPlan) removesEveryReviewer(s SettingPlan) bool {
 	reviewers, declared := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: s.Unit.Environment})
 	if !declared || !reviewers.Desired.ReviewerSet().HasNoReviewers() {
 		return false
 	}
 	if reviewers.Result != Mismatch {
-		panic(fmt.Sprintf("changeplan: %s differs while %s declares no reviewers and matches", s.Unit.String(), reviewers.Unit.String()))
+		return invariant.Violated[bool]("changeplan: %s differs while %s declares no reviewers and matches", s.Unit.String(), reviewers.Unit.String())
 	}
 	return true
 }
@@ -192,11 +191,10 @@ func protectionRuleSettingOf(key setting.Key) (protectionRuleSetting, bool) {
 }
 
 // createdValueOf は、作られたばかりの Environment の、保護ルールの設定 key の値 (作成直後の値) を返す。
-// 保護ルールの設定でない key は不変条件の破れとして panic する。
 func createdValueOf(key setting.Key) setting.Value {
 	p, ok := protectionRuleSettingOf(key)
 	if !ok {
-		panic(fmt.Sprintf("changeplan: %s has no value of a created environment", key))
+		return invariant.Violated[setting.Value]("changeplan: %s has no value of a created environment", key)
 	}
 	return p.created
 }
@@ -206,7 +204,7 @@ func createdValueOf(key setting.Key) setting.Value {
 // 同じ変更計画が作成する Environment では変数が存在しないことだけである。
 // 作成する Environment の中で存在しないことを宣言した変数は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
 // 対にならない形 (存在の計画のない変数、存在が一致なのに比較不能な変数、作成なのに不一致の変数) は、
-// reconcile と judgeApplicability が作らないため、不変条件の破れとして panic する。
+// reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) environmentVariableOperationOf(s SettingPlan) (UpdateOperation, bool) {
 	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
 	switch {
@@ -219,7 +217,7 @@ func (r RepositoryPlan) environmentVariableOperationOf(s SettingPlan) (UpdateOpe
 	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
 		return variableOperationOf(s, AnticipateValue(setting.Absent())), true
 	}
-	panic(fmt.Sprintf("changeplan: %s has no environment plan to pair with", s.Unit.String()))
+	return invariant.Violated[UpdateOperation]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
 
 // deploymentBranchPolicyOperations は、存在する Environment のデプロイ元制限の不一致 s を実現する更新操作を、実行順に返す。

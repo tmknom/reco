@@ -670,6 +670,60 @@ func TestWriteChangeReport_Repositories(t *testing.T) {
 	}
 }
 
+// TestWriteChangeReport_InternalError は、reco の不具合で止まった論理的な設定変更に Internal error: の行を添え、
+// 変更結果を組み立てられない対象リポジトリがあっても、ほかの対象リポジトリの結果と注記を書き切ることを確かめる (表示仕様の Internal error: の行)。
+//
+//trace:checks INV-005
+func TestWriteChangeReport_InternalError(t *testing.T) {
+	a, b := mustReference(t, "example/project-a"), mustReference(t, "example/project-b")
+	const stoppedLine = "    Internal error: reco stopped this change because of a bug in reco; the error output shows the details\n"
+	internal := errors.New("internal error: broken")
+
+	t.Run("internal error before any update is not attempted without a stopped line", func(t *testing.T) {
+		records := []repositoryRecord{{target: a, changes: []changeRecord{{change: allowAutoMergeChange(), internalError: internal}}}}
+		var out bytes.Buffer
+		if err := writeChangeReport(&out, records); err != nil {
+			t.Fatalf("writeChangeReport() error = %v", err)
+		}
+		if want := "  example/project-a: not attempted\n" + stoppedLine; out.String() != want {
+			t.Errorf("writeChangeReport() wrote %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("internal error while sending shows the update as unknown and the retry note", func(t *testing.T) {
+		records := []repositoryRecord{{target: a, changes: []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateUnknown)}, internalError: internal}}}}
+		var out bytes.Buffer
+		if err := writeChangeReport(&out, records); err != nil {
+			t.Fatalf("writeChangeReport() error = %v", err)
+		}
+		want := "  example/project-a: failed\n    Update request: unknown\n    Desired state: not checked\n" + stoppedLine + "\n" +
+			"Note: No automatic retry was performed. Run reco plan to see the remaining changes.\n"
+		if out.String() != want {
+			t.Errorf("writeChangeReport() wrote %q, want %q", out.String(), want)
+		}
+	})
+
+	// 不一致の確認結果が一致しなかった管理設定を持たない形は、変更結果の組み立てを止める
+	t.Run("repository whose result cannot be built is replaced by the internal error line and the others are still written", func(t *testing.T) {
+		broken := toSelectedRecord(desiredStateMismatch, started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		records := []repositoryRecord{
+			{target: a, changes: []changeRecord{completedRecord(allowAutoMergeChange())}},
+			{target: b, changes: []changeRecord{broken}},
+		}
+		var out bytes.Buffer
+		err := writeChangeReport(&out, records)
+		if err == nil || !strings.Contains(err.Error(), b.String()) {
+			t.Errorf("writeChangeReport() error = %v, want an error naming %s", err, b)
+		}
+		want := "  example/project-a: updated\n" +
+			"  example/project-b\n    Internal error: reco could not show this result because of a bug in reco; the error output shows the details\n\n" +
+			"Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
+		if out.String() != want {
+			t.Errorf("writeChangeReport() wrote %q, want %q", out.String(), want)
+		}
+	})
+}
+
 // TestRepositoriesError は、宣言順で最初の完了以外の変更結果だけを error にし、停止した対象リポジトリの error を足さない規則を確かめる。
 //
 //trace:checks FR-013 INV-005
@@ -700,6 +754,23 @@ func TestRepositoriesError(t *testing.T) {
 		}
 		if err != nil && strings.Contains(err.Error(), string(setting.DeleteBranchOnMerge)) {
 			t.Errorf("repositoriesError() = %v, want it not to name the stopped %q", err, setting.DeleteBranchOnMerge)
+		}
+	})
+
+	t.Run("internal error without a cause is wrapped", func(t *testing.T) {
+		internal := errors.New("internal error: broken")
+		records := []repositoryRecord{{target: first, changes: []changeRecord{{change: allowAutoMergeChange(), internalError: internal}}}}
+		if err := repositoriesError(records); !errors.Is(err, internal) {
+			t.Errorf("repositoriesError() = %v, want it to wrap %v", err, internal)
+		}
+	})
+
+	// 一致しなかった管理設定を持たない不一致は、error の文言を組み立てる途中で止まる
+	t.Run("record whose error cannot be built returns an error instead of stopping", func(t *testing.T) {
+		broken := toSelectedRecord(desiredStateMismatch, started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		records := []repositoryRecord{{target: first, changes: []changeRecord{broken}}}
+		if err := repositoriesError(records); err == nil {
+			t.Error("repositoriesError() = nil, want an error")
 		}
 	})
 

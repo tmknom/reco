@@ -42,7 +42,7 @@ func TestCreateEnvironment(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: tc.environmentName}.JSON()))
 			})
 
-			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), tc.environmentName)
+			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), destination(tc.environmentName))
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("CreateEnvironment(%q) = %v, %v, want %v without error", tc.environmentName, outcome, err, UpdateSucceeded)
 			}
@@ -63,56 +63,6 @@ func TestCreateEnvironment(t *testing.T) {
 				t.Errorf("Content-Length = %d, Transfer-Encoding = %v, want 0 and none", gotContentLength, gotTransferEncoding)
 			}
 		})
-	}
-}
-
-// TestCreateEnvironmentPanicsOnUnaddressableName は、URL を組めない名前の更新を、要求を送らずに不変条件の破れとして panic することを確かめる。
-//
-//trace:checks INV-001 FR-011
-func TestCreateEnvironmentPanicsOnUnaddressableName(t *testing.T) {
-	var received atomic.Int32
-	c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
-	reference := mustReference(t, "owner/repo")
-	cases := []struct {
-		name   string
-		update func()
-	}{
-		{name: "create", update: func() { _, _ = c.CreateEnvironment(t.Context(), reference, "..") }},
-		{name: "create with deployment branch policy", update: func() {
-			_, _ = c.CreateEnvironmentWithDeploymentBranchPolicy(t.Context(), reference, "..", setting.DeploymentBranchPolicyAll)
-		}},
-		{name: "deployment branch policy", update: func() {
-			_, _ = c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), reference, "..", setting.DeploymentBranchPolicyAll)
-		}},
-		{name: "reviewer set", update: func() {
-			_, _ = c.UpdateEnvironmentReviewerSet(t.Context(), reference, "..", setting.ReviewerSetOf(nil))
-		}},
-		{name: "prevent self review", update: func() {
-			_, _ = c.UpdateEnvironmentPreventSelfReview(t.Context(), reference, "..", true)
-		}},
-		{name: "wait timer", update: func() {
-			_, _ = c.UpdateEnvironmentWaitTimer(t.Context(), reference, "..", 30)
-		}},
-		{name: "add deployment pattern", update: func() {
-			_, _ = c.AddDeploymentPattern(t.Context(), reference, "..", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"})
-		}},
-		{name: "remove deployment pattern", update: func() {
-			_, _ = c.RemoveDeploymentPattern(t.Context(), reference, "..", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}, 42)
-		}},
-		{name: "delete environment", update: func() { _, _ = c.DeleteEnvironment(t.Context(), reference, "..") }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("update with the name \"..\" did not panic")
-				}
-			}()
-			tc.update()
-		})
-	}
-	if n := received.Load(); n != 0 {
-		t.Errorf("server received %d requests, want 0", n)
 	}
 }
 
@@ -141,7 +91,7 @@ func TestUpdateEnvironmentDeploymentBranchPolicy(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), "Prod/Eu", tc.mode)
+			outcome, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.mode)
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("UpdateEnvironmentDeploymentBranchPolicy() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
@@ -183,7 +133,7 @@ func TestUpdateEnvironmentDeploymentBranchPolicyPanicsWithoutBody(t *testing.T) 
 					t.Errorf("server received %d requests, want 0", n)
 				}
 			}()
-			_, _ = c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), "production", mode)
+			_, _ = c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), destination("production"), mode)
 		})
 	}
 }
@@ -194,7 +144,7 @@ func TestUpdateEnvironmentDeploymentBranchPolicyPanicsWithoutBody(t *testing.T) 
 func TestUpdateEnvironmentDeploymentBranchPolicyErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu", setting.DeploymentBranchPolicyAll)
+	_, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.DeploymentBranchPolicyAll)
 	if err == nil || !strings.HasPrefix(err.Error(), `set deployment branch policy of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
@@ -211,7 +161,7 @@ func TestCreateEnvironmentWithDeploymentBranchPolicy(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	_, err := c.CreateEnvironmentWithDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu", setting.DeploymentBranchPolicySelected)
+	_, err := c.CreateEnvironmentWithDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.DeploymentBranchPolicySelected)
 
 	var got map[string]any
 	if err := json.Unmarshal(gotBody, &got); err != nil {
@@ -263,7 +213,7 @@ func TestUpdateEnvironmentReviewerSet(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), "Prod/Eu", setting.ReviewerSetOf(tc.reviewers))
+			outcome, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), setting.ReviewerSetOf(tc.reviewers))
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("UpdateEnvironmentReviewerSet() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
@@ -300,7 +250,7 @@ func TestUpdateEnvironmentReviewerSetPanicsOnRuleWithoutReviewers(t *testing.T) 
 			t.Errorf("server received %d requests, want 0", n)
 		}
 	}()
-	_, _ = c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), "production", ruleWithoutReviewers)
+	_, _ = c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), destination("production"), ruleWithoutReviewers)
 }
 
 // TestUpdateEnvironmentReviewerSetErrorNamesTheOperation は、担当者の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
@@ -309,7 +259,7 @@ func TestUpdateEnvironmentReviewerSetPanicsOnRuleWithoutReviewers(t *testing.T) 
 func TestUpdateEnvironmentReviewerSetErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu", setting.ReviewerSetOf(nil))
+	_, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.ReviewerSetOf(nil))
 	if err == nil || !strings.HasPrefix(err.Error(), `set required reviewers of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
@@ -339,7 +289,7 @@ func TestUpdateEnvironmentPreventSelfReview(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "owner/repo"), "Prod/Eu", tc.prevent)
+			outcome, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.prevent)
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("UpdateEnvironmentPreventSelfReview() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
@@ -366,7 +316,7 @@ func TestUpdateEnvironmentPreventSelfReview(t *testing.T) {
 func TestUpdateEnvironmentPreventSelfReviewErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu", true)
+	_, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), true)
 	if err == nil || !strings.HasPrefix(err.Error(), `set prevent_self_review of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
@@ -396,7 +346,7 @@ func TestUpdateEnvironmentWaitTimer(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "owner/repo"), "Prod/Eu", tc.minutes)
+			outcome, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.minutes)
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("UpdateEnvironmentWaitTimer() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
@@ -423,7 +373,7 @@ func TestUpdateEnvironmentWaitTimer(t *testing.T) {
 func TestUpdateEnvironmentWaitTimerErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu", 30)
+	_, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), 30)
 	if err == nil || !strings.HasPrefix(err.Error(), `set wait_timer of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
@@ -477,7 +427,7 @@ func TestUpdateEnvironmentOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "example/project-a"), "Prod/Eu")
+			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"))
 			if outcome != tc.wantOutcome || err == nil {
 				t.Fatalf("CreateEnvironment() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
@@ -504,7 +454,7 @@ func TestUpdateEnvironmentResponseWithUnknownValues(t *testing.T) {
 	}
 	t.Run("a created pattern of an unknown type succeeds", func(t *testing.T) {
 		c := respond(githubtest.DeploymentPatternBody{ID: 5, Name: "release/*", Type: "commit"}.JSON())
-		outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), "production", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
+		outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
 		if err != nil || outcome != UpdateSucceeded {
 			t.Errorf("AddDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
@@ -513,7 +463,7 @@ func TestUpdateEnvironmentResponseWithUnknownValues(t *testing.T) {
 		c := respond(githubtest.EnvironmentBody{
 			ID: 7, Name: "production", RequiredReviewers: &githubtest.RequiredReviewersBody{Reviewers: []githubtest.ReviewerBody{{Type: "Bot", ID: 9}}},
 		}.JSON())
-		outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), "production")
+		outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), destination("production"))
 		if err != nil || outcome != UpdateSucceeded {
 			t.Errorf("CreateEnvironment() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
@@ -546,7 +496,7 @@ func TestAddDeploymentPattern(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.DeploymentPatternBody{ID: 5, Name: "created", Type: "branch"}.JSON()))
 			})
 
-			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), "production", tc.pattern)
+			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("production"), tc.pattern)
 			if err != nil || outcome != UpdateSucceeded {
 				t.Fatalf("AddDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
@@ -639,7 +589,7 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), "production", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
+			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
 			if outcome != tc.wantOutcome || err == nil {
 				t.Fatalf("AddDeploymentPattern() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
@@ -677,7 +627,7 @@ func TestDeleteEnvironment(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "owner/repo"), "Legacy/Eu 100%")
+	outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "owner/repo"), destination("Legacy/Eu 100%"))
 	if err != nil || outcome != UpdateSucceeded {
 		t.Fatalf("DeleteEnvironment() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
@@ -745,7 +695,7 @@ func TestDeleteEnvironmentOutcome(t *testing.T) {
 				tc.respond(t, w)
 			})
 
-			outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "example/project-a"), "legacy")
+			outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "example/project-a"), destination("legacy"))
 			if outcome != tc.wantOutcome || err == nil {
 				t.Fatalf("DeleteEnvironment() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
@@ -777,7 +727,7 @@ func TestRemoveDeploymentPattern(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), "a/b", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "feature/*"}, 67527066)
+	outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("a/b"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "feature/*"}, 67527066)
 	if err != nil || outcome != UpdateSucceeded {
 		t.Fatalf("RemoveDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
@@ -818,7 +768,7 @@ func TestRemoveDeploymentPatternOutcome(t *testing.T) {
 				w.WriteHeader(tc.status)
 			})
 
-			outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), "production", setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, 67527066)
+			outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, 67527066)
 			if outcome != tc.wantOutcome || err == nil {
 				t.Fatalf("RemoveDeploymentPattern() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -244,7 +245,6 @@ func decodeBypassActor(raw json.RawMessage) (setting.BypassActor, []Uninterprete
 }
 
 // decodeBypassActorID は主体の種類ごとに actor_id を読む。DeployKey は ID を持たないため、ID を 0 とする。
-// 主体の種類を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage) (int64, error) {
 	switch actorType {
 	case setting.BypassActorDeployKey:
@@ -255,7 +255,7 @@ func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage)
 	case setting.BypassActorRepositoryRole, setting.BypassActorUser, setting.BypassActorIntegration:
 		return decodeRequired[int64](raw, "bypass_actors.actor_id")
 	}
-	panic(fmt.Sprintf("github: unknown bypass actor type %q", actorType))
+	return invariant.UnhandledCase[int64](actorType), nil
 }
 
 // decodeRulesetRules は rules の要素を応答の順に読む。解釈しない部分を持つ要素は値にしない。
@@ -298,7 +298,6 @@ func decodeRulesetRule(raw json.RawMessage) (setting.RulesetRule, []Uninterprete
 }
 
 // decodeHandledRulesetRule は、reco が解釈するルール型 ruleType の要素 fields を読む。
-// ルール型を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
 	switch ruleType {
 	case setting.RulesetRulePullRequest:
@@ -310,7 +309,7 @@ func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[strin
 	case setting.RulesetRuleRequiredStatusChecks:
 		return decodeRequiredStatusChecksRule(fields)
 	}
-	panic(fmt.Sprintf("github: unknown ruleset rule type %q", ruleType))
+	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil, nil
 }
 
 // decodePullRequestRule は pull_request のルールを読む。GitHub の API で必須の5項目は、欠けると値を作れないため、欠落を契約外の応答とする。

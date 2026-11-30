@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -8,18 +9,28 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeChangeReport は、選択したすべての対象リポジトリの変更結果を、宣言順に表示仕様の apply の形式で書く。
 // 注記は、先に完了した対象リポジトリの変更も GitHub に残るため、すべての対象リポジトリの記録から判定する。
+// 対象リポジトリの変更結果の組み立てが reco の不具合で止まったら、その対象リポジトリだけを内部エラーの行にし、
+// ほかの対象リポジトリの変更結果と注記は書き切って、内部エラーを error で返す。GitHub に適用した変更を示さずに終わらないため。
 func writeChangeReport(w io.Writer, records []repositoryRecord) error {
 	var b strings.Builder
 	var all []changeRecord
+	var reportErr error
 	updated := 0
 	for _, r := range records {
-		writeRepositoryReport(&b, r)
+		var repository strings.Builder
+		if err := invariant.Catch(func() { writeRepositoryReport(&repository, r) }); err != nil {
+			fmt.Fprintf(&b, "  %s\n    %s\n", r.target, reportInternalErrorLine)
+			reportErr = errors.Join(reportErr, fmt.Errorf("show the change result of %s: %w", r.target, err))
+		} else {
+			b.WriteString(repository.String())
+		}
 		all = append(all, r.changes...)
 		if r.result() == repositoryCompleted {
 			updated++
@@ -32,8 +43,15 @@ func writeChangeReport(w io.Writer, records []repositoryRecord) error {
 		b.WriteString("\n" + note + "\n")
 	}
 	_, err := io.WriteString(w, b.String())
-	return err
+	return errors.Join(reportErr, err)
 }
+
+// changeInternalErrorLine と reportInternalErrorLine は、reco の不具合で論理的な設定変更の実行が止まったことと、
+// 対象リポジトリの変更結果を組み立てられなかったことを示す理由の行。不具合の内容は error が示す。
+const (
+	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details"
+	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details"
+)
 
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
 // 先行する対象リポジトリの異常で開始しなかった対象リポジトリは、どの論理的な設定変更も同じ理由の未実行で、
@@ -66,13 +84,18 @@ func writeRepositoryReport(b *strings.Builder, r repositoryRecord) {
 // repositoriesError は、宣言順で最初の完了以外の変更結果を error にする。
 // 停止した対象リポジトリは、その原因が先行する対象リポジトリの記録にあるため error を足さない。
 // 停止した対象リポジトリより前には必ず完了以外を含む対象リポジトリがあり、最初の error で返せば停止の記録に届かない。
-func repositoriesError(records []repositoryRecord) error {
-	for _, r := range records {
-		if err := changesError(r.changes, r.target); err != nil {
-			return err
+// error の文言の組み立てが reco の不具合で止まったら、その内部エラーを返す。更新のあとで止まらず、失敗の終了コードで終えるため。
+func repositoriesError(records []repositoryRecord) (err error) {
+	if caught := invariant.Catch(func() {
+		for _, r := range records {
+			if err = changesError(r.changes, r.target); err != nil {
+				return
+			}
 		}
+	}); caught != nil {
+		return caught
 	}
-	return nil
+	return err
 }
 
 // changesError は、最初の完了以外の変更結果を error にする。
@@ -84,8 +107,8 @@ func changesError(records []changeRecord, target repository.Reference) error {
 		if result == completed {
 			continue
 		}
-		if record.cause != nil {
-			return fmt.Errorf("change %s %s: %w", changeLabel(record.change), resultLabel(result), record.cause)
+		if cause := errors.Join(record.cause, record.internalError); cause != nil {
+			return fmt.Errorf("change %s %s: %w", changeLabel(record.change), resultLabel(result), cause)
 		}
 		return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.change), resultLabel(result), strings.Join(details(record), "; "))
 	}
@@ -116,11 +139,15 @@ func resultLabel(r changeResult) string {
 // details は、完了以外の変更結果の理由を表示の 1 行ずつで返す。
 func details(record changeRecord) []string {
 	var lines []string
-	if record.updateStarted() {
+	switch {
+	case record.updateStarted():
 		lines = append(lines, updateRequestLines(record)...)
 		lines = append(lines, "Desired state: "+confirmationText(record))
-	} else {
+	case len(record.operations) > 0 || record.stoppedByPrecedingAnomaly():
 		lines = append(lines, notAttemptedReason(record))
+	}
+	if record.internalError != nil {
+		lines = append(lines, changeInternalErrorLine)
 	}
 	if cause := possibleCause(record); cause != "" {
 		lines = append(lines, "Possible cause: "+cause)
@@ -182,7 +209,6 @@ func updateRequestLines(record changeRecord) []string {
 // updateRequestLabel は、Update request の行の括弧の中に示す対象を返す。
 // 個別パターンの更新操作は、変える管理設定がまとまりの中で同じため、加えるか取り除くかと要素 patterns で示す。要素は plan と同じ表記にする。
 // それ以外の更新操作は、更新操作の管理の単位の名前で示す。
-// 未定義の種類は不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func updateRequestLabel(operation changeplan.UpdateOperation, patterns []setting.DeploymentPattern) string {
 	switch operation.Kind {
 	case changeplan.SettingUpdate, changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
@@ -198,7 +224,7 @@ func updateRequestLabel(operation changeplan.UpdateOperation, patterns []setting
 	case changeplan.DeploymentPatternRemoval:
 		return "patterns to remove " + setting.DeploymentBranchPolicy{Patterns: patterns}.PatternsString()
 	}
-	panic(fmt.Sprintf("apply: undefined kind %d of an update operation", int(operation.Kind)))
+	return invariant.Violated[string]("apply: undefined kind %d of an update operation", int(operation.Kind))
 }
 
 // changesDeploymentPattern は、operation が個別パターンを一つ加えるか取り除く更新操作かを返す。
@@ -244,7 +270,7 @@ func notAttemptedReason(record changeRecord) string {
 // ただし、後続の更新操作でも、承認時に観測した Environment そのものを基準にした変化は、先行する更新操作が変えるものではないため、承認のあとの変化として示す。
 // 先頭の更新操作が作成の変更では、後続の Environment の基準は先行する作成で、
 // その基準は値ではなく作成した Environment の存在と同一性のため、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
-// 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は不変条件の破れとして panic する。
+// 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は止まる。
 func preconditionText(change changeplan.LogicalChange, index int, o operationRecord) string {
 	switch o.precondition {
 	case preconditionUnconfirmed:
@@ -263,7 +289,7 @@ func preconditionText(change changeplan.LogicalChange, index int, o operationRec
 			return "Precondition: " + o.changedSetting.String() + " is not the value expected after the preceding update"
 		}
 	default:
-		panic(fmt.Sprintf("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String()))
+		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String())
 	}
 }
 
@@ -306,10 +332,10 @@ func confirmationText(record changeRecord) string {
 }
 
 // mismatchedSettingsText は、一致しなかった管理設定の名前を、並びのまま ", " でつないで返す。
-// 不一致の確認結果は期待値と異なる管理設定を必ず伴うため、空なら不変条件の破れとして panic する。
+// 不一致の確認結果は期待値と異なる管理設定を必ず伴うため、空なら止まる。
 func mismatchedSettingsText(units []setting.Unit) string {
 	if len(units) == 0 {
-		panic("apply: desired state does not match without a mismatched setting")
+		return invariant.Violated[string]("apply: desired state does not match without a mismatched setting")
 	}
 	names := make([]string, len(units))
 	for i, unit := range units {
@@ -320,8 +346,7 @@ func mismatchedSettingsText(units []setting.Unit) string {
 
 // unavailableConfirmationText は、期待値と比べる設定が観測不能だったことによる確認失敗の表示を返す。
 // not in effect と not confirmed の分け方は、ドメインモデルの期待状態の確認結果に従う。
-// 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに不変条件の破れとして panic する。
-// 定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
+// 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに止まる。
 func unavailableConfirmationText(u unavailableManagedSetting) string {
 	switch u.reason {
 	case github.UnavailableActionsDisabled:
@@ -355,7 +380,7 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "not in effect (default setup not configured)"
 	}
-	panic(fmt.Sprintf("apply: no confirmation text for unavailable reason %d of %s", int(u.reason), u.unit.String()))
+	return invariant.Violated[string]("apply: no confirmation text for unavailable reason %d of %s", int(u.reason), u.unit.String())
 }
 
 func writeDetails(b *strings.Builder, indent string, lines []string) {

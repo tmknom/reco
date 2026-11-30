@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -15,21 +16,21 @@ type updateRequestFunc func(c *Client, ctx context.Context, reference repository
 
 // Update は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
-// マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら不変条件の破れとして要求を送る前に panic する。
+// マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
 func (c *Client) Update(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
 	request := updateRequestOf(key)
 	if request.send == nil {
-		panic("github: " + string(key) + " has no update request of its own")
+		return invariant.Violated[UpdateOutcome]("github: %s has no update request of its own", key), nil
 	}
 	return request.send(c, ctx, reference, value)
 }
 
 // UpdateMergeMethods は、reference のリポジトリのマージ方式を allowed の値にする更新要求を、一つの PATCH で一度だけ送る。再送はしない。
 // allowed にないマージ方式は送らず、省略したフィールドの保持に依拠する。
-// 空の allowed と、マージ方式でない設定を含む allowed は、不変条件の破れとして要求を送る前に panic する。
+// 空の allowed と、マージ方式でない設定を含む allowed は、要求を送る前に止まる。
 func (c *Client) UpdateMergeMethods(ctx context.Context, reference repository.Reference, allowed map[setting.Key]bool) (UpdateOutcome, error) {
 	if len(allowed) == 0 {
-		panic("github: no merge method to update")
+		return invariant.Violated[UpdateOutcome]("github: no merge method to update"), nil
 	}
 	fields := make(map[string]bool, len(allowed))
 	for key, allow := range allowed {
@@ -40,10 +41,10 @@ func (c *Client) UpdateMergeMethods(ctx context.Context, reference repository.Re
 
 // UpdateCodeScanningDefaultSetup は、reference のリポジトリの CodeQL Default setup の設定を values の値にする更新要求を、一つの PATCH で一度だけ送る。再送はしない。
 // values にない設定は送らず、省略したフィールドの保持に依拠する。送る項目と、正常応答の 200 と 202 の本文を解釈しないことは、Security の設計の更新方式に従う。
-// 空の values と、Default setup でない設定を含む values は、不変条件の破れとして要求を送る前に panic する。
+// 空の values と、Default setup でない設定を含む values は、要求を送る前に止まる。
 func (c *Client) UpdateCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, values map[setting.Key]setting.Value) (UpdateOutcome, error) {
 	if len(values) == 0 {
-		panic("github: no code scanning default setup setting to update")
+		return invariant.Violated[UpdateOutcome]("github: no code scanning default setup setting to update"), nil
 	}
 	fields := make(map[string]any, len(values))
 	for key, value := range values {
@@ -57,7 +58,7 @@ func (c *Client) UpdateCodeScanningDefaultSetup(ctx context.Context, reference r
 		case setting.DefaultSetupThreatModel:
 			fields["threat_model"] = string(value.CodeScanningThreatModel())
 		default:
-			panic("github: " + string(key) + " is not a code scanning default setup setting")
+			return invariant.Violated[UpdateOutcome]("github: %s is not a code scanning default setup setting", key), nil
 		}
 	}
 	status, _, err := c.sendWithBodyLimit(ctx, http.MethodPatch, c.codeScanningDefaultSetupURL(reference), mustMarshalJSON(fields), []int{http.StatusOK, http.StatusAccepted}, maxResponseBytes)
@@ -300,8 +301,6 @@ type updateRequest struct {
 }
 
 // updateRequestOf は、key の設定を変える更新要求を返す。
-// 未定義の設定は、不変条件の破れとして panic する。
-// 定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func updateRequestOf(key setting.Key) updateRequest {
 	switch key {
 	case setting.DeleteBranchOnMerge:
@@ -389,7 +388,7 @@ func updateRequestOf(key setting.Key) updateRequest {
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースの更新要求は宛先に名前か ID が要るため、設定の識別だけで引くこの関数では扱えない。
 	}
-	panic("github: no update request for " + string(key))
+	return invariant.Violated[updateRequest]("github: no update request for %s", key)
 }
 
 // boolUpdate は、真偽値を受ける更新メソッドを、設定の値を受ける更新要求にする。
@@ -407,7 +406,6 @@ func freeFormUpdate(update func(*Client, context.Context, repository.Reference, 
 }
 
 // mergeMethodField は、マージ方式 key の、更新要求の本文のフィールド名を返す。
-// マージ方式でない設定は、不変条件の破れとして panic する。
 func mergeMethodField(key setting.Key) string {
 	switch key {
 	case setting.AllowSquashMerge:
@@ -417,7 +415,7 @@ func mergeMethodField(key setting.Key) string {
 	case setting.AllowRebaseMerge:
 		return "allow_rebase_merge"
 	default:
-		panic("github: " + string(key) + " is not a merge method")
+		return invariant.Violated[string]("github: %s is not a merge method", key)
 	}
 }
 

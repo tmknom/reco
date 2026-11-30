@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 
 	"github.com/tmknom/reco/internal/setting"
@@ -39,10 +40,10 @@ func InterpretedRuleset(id RulesetID, name string, value setting.Ruleset) Rulese
 }
 
 // UninterpretedRuleset は、parts を解釈しなかった Ruleset の観測結果を作る。
-// parts が空なら、解釈しなかったものを示せない観測不能になるため、不変条件の破れとして panic する。
+// parts が空なら、解釈しなかったものを示せない観測不能になるため止まる。
 func UninterpretedRuleset(id RulesetID, name string, parts []UninterpretedPart) Ruleset {
 	if len(parts) == 0 {
-		panic(fmt.Sprintf("github: uninterpreted ruleset %q has no uninterpreted parts", name))
+		return invariant.Violated[Ruleset]("github: uninterpreted ruleset %q has no uninterpreted parts", name)
 	}
 	return Ruleset{ID: id, Name: name, uninterpreted: parts}
 }
@@ -53,18 +54,18 @@ func unreadRuleset(id RulesetID, name string) Ruleset {
 }
 
 // Value は値と真を返す。解釈しない部分を含むときはゼロ値と偽を返し、呼び出し側に値として読む前の確認を強いる。
-// 値を読んでいない Ruleset とゼロ値では、値が空であることとも解釈しない部分を含むこととも取り違えないよう、不変条件の破れとして panic する（ドメインモデルの存在の観測）。
+// 値を読んでいない Ruleset とゼロ値では、値が空であることとも解釈しない部分を含むこととも取り違えないよう止まる（ドメインモデルの存在の観測）。
 func (r Ruleset) Value() (setting.Ruleset, bool) {
 	if !r.interpreted && len(r.uninterpreted) == 0 {
-		panic(fmt.Sprintf("github: the value of ruleset %q was not read in this observation", r.Name))
+		return invariant.Violated[setting.Ruleset]("github: the value of ruleset %q was not read in this observation", r.Name), false
 	}
 	return r.value, r.interpreted
 }
 
-// UninterpretedParts は解釈しなかったものを返す。全体を解釈できた Ruleset とゼロ値では、不変条件の破れとして panic する。
+// UninterpretedParts は解釈しなかったものを返す。全体を解釈できた Ruleset とゼロ値では止まる。
 func (r Ruleset) UninterpretedParts() []UninterpretedPart {
 	if len(r.uninterpreted) == 0 {
-		panic(fmt.Sprintf("github: ruleset %q has no uninterpreted parts", r.Name))
+		return invariant.Violated[[]UninterpretedPart]("github: ruleset %q has no uninterpreted parts", r.Name)
 	}
 	return r.uninterpreted
 }

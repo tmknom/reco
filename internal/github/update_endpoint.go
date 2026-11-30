@@ -1,8 +1,7 @@
 package github
 
 import (
-	"fmt"
-
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -28,7 +27,6 @@ const (
 
 // ObservedSettings は、e で reco が観測する設定を返す。
 // 更新要求を送らない設定も更新操作の影響を受け得るため、更新要求を持つ設定とは別に持つ。
-// 定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
 func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 	switch e {
 	case RepositoryEndpoint:
@@ -64,11 +62,10 @@ func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 	case CodeScanningDefaultSetupEndpoint:
 		return []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
 	}
-	panic(fmt.Sprintf("github: unknown update endpoint %d", e))
+	return invariant.UnhandledCase[[]setting.Key](e)
 }
 
 // UpdateEndpointOf は、key の設定を変える更新要求を受け付ける更新エンドポイントを返す。
-// 未定義の設定は、不変条件の破れとして panic する。
 func UpdateEndpointOf(key setting.Key) UpdateEndpoint {
 	return updateRequestOf(key).endpoint
 }

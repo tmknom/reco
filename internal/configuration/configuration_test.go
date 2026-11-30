@@ -252,7 +252,7 @@ func TestDesiredState_value(t *testing.T) {
 // コンパイルもほかのテストも通るため、期待状態の全フィールドを埋めて数える。
 func TestDesiredState_valueCoversEveryDesiredValue(t *testing.T) {
 	var desired DesiredState
-	declared := fillDesiredValues(reflect.ValueOf(&desired).Elem())
+	declared := fillDesiredValues(t, reflect.ValueOf(&desired).Elem())
 
 	n := 0
 	for _, key := range setting.RepositorySettingUnits() {
@@ -291,7 +291,8 @@ func TestDesiredState_valueOfUnknownSettingPanics(t *testing.T) {
 // fillDesiredValues は、v の中の期待値 (ポインタと一覧のフィールド) をすべて埋め、その数を返す。
 // 列挙値のゼロ値は定義外の値だが、ここでは期待値の有無だけを数える。
 // リポジトリリソースの宣言 (RepositoryVariables、Environments、Rulesets) は value で引かない期待値のため、数えない。
-func fillDesiredValues(v reflect.Value) int {
+func fillDesiredValues(t *testing.T, v reflect.Value) int {
+	t.Helper()
 	n := 0
 	for structField, field := range v.Fields() {
 		if structField.Name == "RepositoryVariables" || structField.Name == "Environments" || structField.Name == "Rulesets" {
@@ -306,9 +307,9 @@ func fillDesiredValues(v reflect.Value) int {
 			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
 			n++
 		case reflect.Struct:
-			n += fillDesiredValues(field)
+			n += fillDesiredValues(t, field)
 		default:
-			panic("unexpected field kind in desired state: " + field.Kind().String())
+			t.Fatalf("unexpected field kind in desired state: %s", field.Kind())
 		}
 	}
 	return n

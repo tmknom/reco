@@ -135,7 +135,7 @@ func TestDeleteEnvironmentVariable(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 
-		outcome, err := c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), "a/b c", mustVariableName(t, "REGION"))
+		outcome, err := c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), destination("a/b c"), mustVariableName(t, "REGION"))
 		if err != nil || outcome != UpdateSucceeded {
 			t.Fatalf("DeleteEnvironmentVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
@@ -150,17 +150,6 @@ func TestDeleteEnvironmentVariable(t *testing.T) {
 		}
 		if _, ok := gotHeader["Content-Type"]; ok {
 			t.Errorf("Content-Type = %q, want none", gotHeader.Get("Content-Type"))
-		}
-	})
-
-	t.Run("unaddressable environment name panics without sending a request", func(t *testing.T) {
-		var received atomic.Int32
-		c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
-		assertPanics(t, func() {
-			_, _ = c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), ".", mustVariableName(t, "REGION"))
-		})
-		if n := received.Load(); n != 0 {
-			t.Errorf("server received %d requests, want 0", n)
 		}
 	})
 }
@@ -235,7 +224,7 @@ func TestCreateEnvironmentVariable(t *testing.T) {
 			_, _ = w.Write([]byte(`{}`))
 		})
 
-		outcome, err := c.CreateEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), "production", mustVariableName(t, "REGION"), "eu")
+		outcome, err := c.CreateEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), destination("production"), mustVariableName(t, "REGION"), "eu")
 		if err != nil || outcome != UpdateSucceeded {
 			t.Fatalf("CreateEnvironmentVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
@@ -244,17 +233,6 @@ func TestCreateEnvironmentVariable(t *testing.T) {
 		}
 		if want := `{"name":"REGION","value":"eu"}`; string(gotBody) != want {
 			t.Errorf("request body = %s, want %s", gotBody, want)
-		}
-	})
-
-	t.Run("unaddressable environment name panics without sending a request", func(t *testing.T) {
-		var received atomic.Int32
-		c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
-		assertPanics(t, func() {
-			_, _ = c.CreateEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), "..", mustVariableName(t, "REGION"), "eu")
-		})
-		if n := received.Load(); n != 0 {
-			t.Errorf("server received %d requests, want 0", n)
 		}
 	})
 }
@@ -270,7 +248,7 @@ func TestUpdateEnvironmentVariableValue(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 
-		outcome, err := c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "owner/repo"), "production", mustVariableName(t, "REGION"), "eu")
+		outcome, err := c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "owner/repo"), destination("production"), mustVariableName(t, "REGION"), "eu")
 		if err != nil || outcome != UpdateSucceeded {
 			t.Fatalf("UpdateEnvironmentVariableValue() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
@@ -279,17 +257,6 @@ func TestUpdateEnvironmentVariableValue(t *testing.T) {
 		}
 		if want := `{"value":"eu"}`; string(gotBody) != want {
 			t.Errorf("request body = %s, want %s", gotBody, want)
-		}
-	})
-
-	t.Run("unaddressable environment name panics without sending a request", func(t *testing.T) {
-		var received atomic.Int32
-		c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
-		assertPanics(t, func() {
-			_, _ = c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "owner/repo"), "..", mustVariableName(t, "REGION"), "eu")
-		})
-		if n := received.Load(); n != 0 {
-			t.Errorf("server received %d requests, want 0", n)
 		}
 	})
 }
@@ -301,13 +268,13 @@ func TestUpdateEnvironmentVariableValue(t *testing.T) {
 func TestEnvironmentVariableUpdateOutcome(t *testing.T) {
 	const value = "s3cr3t-value-eu"
 	create := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.CreateEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), "production", mustVariableName(t, "REGION"), value)
+		return c.CreateEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"), value)
 	}
 	update := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "example/project-a"), "production", mustVariableName(t, "REGION"), value)
+		return c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"), value)
 	}
 	remove := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), "production", mustVariableName(t, "REGION"))
+		return c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"))
 	}
 	cases := []struct {
 		name       string

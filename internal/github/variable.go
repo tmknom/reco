@@ -74,11 +74,11 @@ func (c *Client) observeEnvironmentVariables(ctx context.Context, reference repo
 // observeVariablesOfEnvironment は、name の Environment の Environment Variables の一覧の全ページを読む。
 // パスに組み込めない名前の Environment は、要求を送らずに失敗する。失敗の文言は、どの Environment の変数かを示す。
 func (c *Client) observeVariablesOfEnvironment(ctx context.Context, reference repository.Reference, name string) (Variables, error) {
-	u, ok := c.environmentVariablesURL(reference, name)
+	environment, ok := c.environmentURL(reference, name)
 	if !ok {
 		return Variables{}, fmt.Errorf("variables of environment %q: %w: the name cannot be sent as a path element", name, ErrUnexpectedResponse)
 	}
-	variables, err := c.observeVariables(ctx, u, maxEnvironmentVariablesPages)
+	variables, err := c.observeVariables(ctx, environmentVariablesURL(environment), maxEnvironmentVariablesPages)
 	if err != nil {
 		return Variables{}, fmt.Errorf("variables of environment %q: %w", name, err)
 	}

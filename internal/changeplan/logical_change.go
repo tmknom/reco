@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -144,8 +145,7 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 
 // Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、設定の識別から引けるときだけ、それと真を返す。
 // リポジトリリソースの更新操作は、更新エンドポイントが名前ごとに別で、設定の識別だけでは引けないため偽を返す。
-// 更新要求を持たない設定は UpdateEndpointOf が panic する。
-// 未定義の種類は宛先が決まらないため、不変条件の破れとして panic する。定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
+// 更新要求を持たない設定は UpdateEndpointOf で止まる。
 func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	switch o.Kind {
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
@@ -157,7 +157,7 @@ func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
 		return 0, false
 	}
-	panic(fmt.Sprintf("changeplan: undefined kind %d of an update operation", int(o.Kind)))
+	return invariant.UnhandledCase[github.UpdateEndpoint](o.Kind), false
 }
 
 // LogicalChanges は、選択したすべての対象リポジトリについて、論理的な設定変更を実行順で導く。
@@ -181,11 +181,10 @@ func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
 // 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
 // ポリシー、許可条件の順に二つの更新操作で実現する。
 // マージ方式の変更予定は、最初のマージ方式の位置で一つの論理的な設定変更にまとめる (mergeMethodsChange)。CodeQL Default setup の変更予定も同じく、最初の位置でまとめる (defaultSetupChange)。
-// 対にならない形は、設定宣言の組み合わせの規則と観測の取得条件のどちらかが破れたときにしか生じないため、不変条件の破れとして panic する。
+// 対にならない形は、設定宣言の組み合わせの規則と観測の取得条件のどちらかが破れたときにしか生じないため止まる。
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
-// 設定宣言の組み合わせの規則が破れたときにしか生じないため panic する。
+// 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
-// 導いた更新操作は、承認のあと先行する変更を送ってから止まらないよう、宛先を決められるかを checkUpdateEndpoint で確かめる。
 func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 	for _, s := range r.Settings {
 		if s.IsPlannedChange() && !s.Applicability.IsApplicable() {
@@ -194,7 +193,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 	}
 	_, hasEnabled := r.settingPlanOf(setting.Unit{Key: setting.ActionsEnabled})
 	if _, hasPolicy := r.settingPlanOf(setting.Unit{Key: setting.AllowedActions}); hasEnabled && hasPolicy {
-		panic(fmt.Sprintf("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions))
+		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions), nil
 	}
 	criteria, paired := r.criteriaFollowingPolicy()
 	var changes []LogicalChange
@@ -217,7 +216,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 			continue
 		case s.Unit.Key == setting.SelectedActions && s.Result == NotComparable:
 			if !paired {
-				panic(fmt.Sprintf("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key))
+				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key), nil
 			}
 			continue
 		case s.Unit.Key.Area() == setting.AreaEnvironments:
@@ -253,7 +252,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 		}
 		if targetsSelectedPolicy(s) {
 			if !paired {
-				panic(fmt.Sprintf("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key, setting.SelectedActions))
+				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key, setting.SelectedActions), nil
 			}
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
 			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映したポリシーである
@@ -265,11 +264,24 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 		changes = append(changes, change)
 	}
 	for _, change := range changes {
-		for _, operation := range change.Operations {
-			checkUpdateEndpoint(operation)
-		}
+		checkBeforeApproval(change)
 	}
 	return changes, nil
+}
+
+// checkBeforeApproval は、change を承認の前に、承認のあと先行する変更を送ってから止まらずに実行できる形かを確かめ、できなければ止まる。
+// 期待状態のない論理的な設定変更は更新後に何も確かめずに完了になり、変更前提の基準のない更新操作は何も確かめずに送られるため、
+// apply はどちらも書き込みのあとで止まる。
+func checkBeforeApproval(change LogicalChange) {
+	if len(change.DesiredState) == 0 {
+		invariant.Violated[struct{}]("changeplan: logical change has no desired state to confirm")
+	}
+	for _, operation := range change.Operations {
+		if len(operation.PreconditionBases) == 0 {
+			invariant.Violated[struct{}]("changeplan: %s has no precondition basis to check before the update", operation.Unit.String())
+		}
+		checkUpdateEndpoint(operation)
+	}
 }
 
 // executionOrder は、管理設定の計画を論理的な設定変更の実行順に並べて返す。基本は計画の並び (変更予定の表示順) である。
@@ -394,25 +406,25 @@ func targetsSelectedPolicy(s SettingPlan) bool {
 	return s.Unit.Key == setting.AllowedActions && s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected
 }
 
-// checkUpdateEndpoint は、operation の更新要求の宛先を承認の前に決められるかを確かめ、決められなければ panic する。どれも、承認のあと先行する変更を送ってから止まらないようにするため。
-// マージ方式と Default setup の設定は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、一つの設定の更新操作なら panic する。
+// checkUpdateEndpoint は、operation の更新要求の宛先を承認の前に決められるかを確かめ、決められなければ止まる。どれも、承認のあと先行する変更を送ってから止まらないようにするため。
+// マージ方式と Default setup の設定は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、一つの設定の更新操作なら止まる。
 // Ruleset の値の変更と削除は宛先が計画時に観測した ID で決まるため、AnticipatedRulesetID を引けることを確かめる。
 // Environment の削除は、作り直された Environment と承認の前に示していない値を持つ Environment を消さないよう、checkEnvironmentDeletionBasis で基準を確かめる。
 // Endpoint の戻り値を使わないのは、引けることの検査だけを目的とするため。最後に引くのは、マージ方式の破れを宛先の破れより具体的な理由で示すため。
 func checkUpdateEndpoint(operation UpdateOperation) {
 	switch {
 	case operation.Kind == SettingUpdate && slices.Contains(setting.MergeMethods(), operation.Unit.Key):
-		panic("changeplan: " + operation.Unit.String() + " is a merge method updated on its own")
+		invariant.Violated[struct{}]("changeplan: %s is a merge method updated on its own", operation.Unit.String())
 	case operation.Kind == MergeMethodsUpdate && (len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
 		return !slices.Contains(setting.MergeMethods(), s.Unit.Key)
 	})):
-		panic("changeplan: merge methods update of " + operation.Unit.String() + " does not send only merge methods")
+		invariant.Violated[struct{}]("changeplan: merge methods update of %s does not send only merge methods", operation.Unit.String())
 	case operation.Kind == SettingUpdate && operation.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup:
-		panic("changeplan: " + operation.Unit.String() + " is a default setup setting updated on its own")
+		invariant.Violated[struct{}]("changeplan: %s is a default setup setting updated on its own", operation.Unit.String())
 	case operation.Kind == DefaultSetupUpdate && (len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
 		return s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup
 	})):
-		panic("changeplan: default setup update of " + operation.Unit.String() + " does not send only default setup settings")
+		invariant.Violated[struct{}]("changeplan: default setup update of %s does not send only default setup settings", operation.Unit.String())
 	case operation.Kind == RulesetValueUpdate || operation.Kind == RulesetDeletion:
 		operation.AnticipatedRulesetID()
 	case operation.Kind == EnvironmentDeletion:
@@ -421,13 +433,12 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 	operation.Endpoint()
 }
 
-// checkEnvironmentDeletionBasis は、Environment の削除の更新操作 operation が、自分の管理の単位の基準に、計画時に観測した ID と削除で失われるものを持つかを確かめ、
-// 持たなければ不変条件の破れとして panic する。
+// checkEnvironmentDeletionBasis は、Environment の削除の更新操作 operation が、自分の管理の単位の基準に、計画時に観測した ID と削除で失われるものを持つかを確かめる。
 func checkEnvironmentDeletionBasis(operation UpdateOperation) {
 	for _, basis := range operation.PreconditionBases {
 		if _, ok := basis.AnticipatedEnvironmentIdentity.ID(); ok && basis.Unit.Same(operation.Unit) && basis.AnticipatedEnvironmentLoss != nil {
 			return
 		}
 	}
-	panic("changeplan: deletion of " + operation.Unit.String() + " has no observed ID and loss to check before it is sent")
+	invariant.Violated[struct{}]("changeplan: deletion of %s has no observed ID and loss to check before it is sent", operation.Unit.String())
 }

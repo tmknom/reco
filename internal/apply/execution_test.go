@@ -1931,6 +1931,56 @@ func TestExecuteChanges(t *testing.T) {
 	})
 }
 
+// TestExecuteChanges_InternalError は、承認のあとで reco の不具合で止まった論理的な設定変更を内部エラーとして記録し、
+// 後続の論理的な設定変更に要求を送らないことを確かめる (CLI 仕様の承認後の内部エラー)。
+// 変更前提の基準を持たない更新操作は changeplan が作らないため、その形で不具合を起こす。
+//
+//trace:checks INV-005
+func TestExecuteChanges_InternalError(t *testing.T) {
+	withoutBases := func(change changeplan.LogicalChange) changeplan.LogicalChange {
+		change.Operations[0].PreconditionBases = nil
+		return change
+	}
+
+	t.Run("internal error before any update is recorded and the next change is stopped without a request", func(t *testing.T) {
+		baseURL, server := newSequenceServer(t, okRepository(1, false, false))
+		changes := []changeplan.LogicalChange{withoutBases(deleteBranchOnMergeChange()), allowAutoMergeChange()}
+
+		got := executeChanges(context.Background(), newClient(baseURL), newRepositoryPlan(t), changes, elapsedAtOnce, &updateInterval{})
+
+		if want := []string{"GET"}; !slices.Equal(server.Methods(), want) {
+			t.Errorf("requests = %v, want %v", server.Methods(), want)
+		}
+		if got[0].internalError == nil || len(got[0].operations) != 0 {
+			t.Errorf("records[0] = %+v, want an internal error before any operation", got[0])
+		}
+		if got[1].internalError != nil || len(got[1].operations) != 0 {
+			t.Errorf("records[1] = %+v, want a record stopped by the preceding change", got[1])
+		}
+	})
+
+	t.Run("internal error after a successful update keeps the succeeded update in the record", func(t *testing.T) {
+		baseURL, server := newSequenceServer(t, okRepository(1, false, false), okRepository(1, false, true), okRepository(1, false, true))
+		first, second := deleteBranchOnMergeChange(), withoutBases(allowAutoMergeChange())
+		change := changeplan.LogicalChange{
+			DesiredState: append(first.DesiredState, second.DesiredState...),
+			Operations:   append(first.Operations, second.Operations...),
+		}
+
+		got := executeChanges(context.Background(), newClient(baseURL), newRepositoryPlan(t), []changeplan.LogicalChange{change}, elapsedAtOnce, &updateInterval{})
+
+		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
+			t.Errorf("requests = %v, want %v", server.Methods(), want)
+		}
+		if got[0].internalError == nil {
+			t.Error("records[0].internalError = nil, want an internal error")
+		}
+		if got[0].operation(0).update != github.UpdateSucceeded || got[0].operation(1).started() {
+			t.Errorf("operations = %+v, want the first update succeeded and the second not started", got[0].operations)
+		}
+	})
+}
+
 // TestExecuteRepositories は、対象リポジトリを宣言順に実行し、完了以外の変更結果のあとは残りの対象リポジトリへ要求を送らない規則と、
 // 更新要求の間隔を対象リポジトリをまたいで保つ規則を確かめる。
 // 完了以外の種類ごとの変更結果は executeChange のテストが確かめているため、停止の分岐を誤らせる代表だけを使う。
@@ -2348,7 +2398,7 @@ func TestSendUpdate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.response)
 
-			got, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), tc.operation, tc.observed)
+			got, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), mustVerify(t, tc.operation, tc.observed))
 
 			if got != github.UpdateSucceeded || err != nil {
 				t.Errorf("sendUpdate() = %v, %v, want succeeded without an error", got, err)
@@ -2369,26 +2419,26 @@ func TestSendUpdate(t *testing.T) {
 		baseURL, _ := newSequenceServer(t, response{status: http.StatusUnprocessableEntity})
 		operation := creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches).Operations[0]
 
-		_, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), operation, github.ObservationResult{Environments: environments()})
+		_, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), mustVerify(t, operation, github.ObservationResult{Environments: environments()}))
 
 		if err == nil || !strings.HasPrefix(err.Error(), `create environment with deployment branch policy "production" `) {
 			t.Errorf("sendUpdate() error = %v, want it to name the creation", err)
 		}
 	})
 
-	// 変更前提が成立した観測には取り除く個別パターンが必ずあるため、ない形は不変条件の破れになる
+	// 変更前提が成立した観測には取り除く個別パターンが必ずあるため、ない形は不具合になる
 	panicCases := []struct {
 		name      string
 		operation changeplan.UpdateOperation
 		observed  github.ObservationResult
 	}{
 		{
-			name:      "pattern removal without the pattern in the read before the update panics",
+			name:      "pattern removal without the pattern in the read before the update panics without a request",
 			operation: removeMainTag.Operations[0],
 			observed:  github.ObservationResult{Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch}, 20))},
 		},
 		{
-			name: "undefined kind of an update operation panics",
+			name: "undefined kind of an update operation panics without a request",
 			operation: func() changeplan.UpdateOperation {
 				o := toSelectedPatterns.Operations[1]
 				o.Kind = changeplan.DefaultSetupUpdate + 1
@@ -2400,6 +2450,7 @@ func TestSendUpdate(t *testing.T) {
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t)
+			update := mustVerify(t, tc.operation, tc.observed)
 			defer func() {
 				if recover() == nil {
 					t.Error("sendUpdate() did not panic")
@@ -2408,32 +2459,29 @@ func TestSendUpdate(t *testing.T) {
 					t.Errorf("requests = %v, want none", server.RequestLines())
 				}
 			}()
-			_, _ = sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), tc.operation, tc.observed)
+			_, _ = sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), update)
 		})
 	}
 }
 
-// TestEnvironmentDestination は、Environment の更新要求の宛先の綴りを確かめる。
+// TestVerifyUpdate は、変更前提が成立しなかった更新操作を送れる形にしないことを確かめる。成立した更新操作は TestSendUpdate が mustVerify を通して送る。
 //
-//trace:checks INV-001 INV-004
-func TestEnvironmentDestination(t *testing.T) {
-	cases := []struct {
-		name     string
-		declared string
-		existing []github.Environment
-		want     string
-	}{
-		{name: "existing environment is addressed by the observed spelling", declared: "production", existing: []github.Environment{observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll)}, want: "Production"},
-		{name: "absent environment is addressed by the declared spelling", declared: "Production", existing: []github.Environment{observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll)}, want: "Production"},
+//trace:checks INV-004
+func TestVerifyUpdate(t *testing.T) {
+	checked := operationRecord{precondition: preconditionCurrentValueChanged, changedSetting: setting.Unit{Key: setting.AllowAutoMerge}}
+	if _, ok := verifyUpdate(allowAutoMergeChange().Operations[0], github.ObservationResult{}, checked); ok {
+		t.Error("verifyUpdate() = true, want false")
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{Environments: environments(tc.existing...)}
-			if got := environmentDestination(mustEnvironmentName(t, tc.declared), observed); got != tc.want {
-				t.Errorf("environmentDestination() = %q, want %q", got, tc.want)
-			}
-		})
+}
+
+// mustVerify は、変更前提が成立したものとして operation を observed で送れる形にする。
+func mustVerify(t *testing.T, operation changeplan.UpdateOperation, observed github.ObservationResult) verifiedUpdate {
+	t.Helper()
+	v, ok := verifyUpdate(operation, observed, operationRecord{precondition: preconditionHolds})
+	if !ok {
+		t.Fatalf("verifyUpdate(%+v) = false, want true", operation)
 	}
+	return v
 }
 
 // TestExecuteChange_Environments は、Environment の作成と方式の変更について、更新直前の観測、更新要求、更新後の確認のつなぎ目を確かめる。

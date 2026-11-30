@@ -2,8 +2,9 @@
 package setting
 
 import (
-	"fmt"
 	"strings"
+
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 // Key は設定の識別。リポジトリ設定では、値を表示にそのまま使い、管理の単位 (RepositorySettingUnits) では YAML 設定仕様のキーのパスと一致する。
@@ -116,8 +117,7 @@ func (k Key) HasEnvironmentName() bool {
 	return area == AreaEnvironments || area == AreaEnvironmentVariables
 }
 
-// Area は、k が属する設定の領域を返す。未知の設定は不変条件の破れとして panic する。
-// 定数を足して case を足し忘れたことを lint の exhaustive が検出するよう、default を置かない。
+// Area は、k が属する設定の領域を返す。
 func (k Key) Area() Area {
 	switch k {
 	case DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage:
@@ -153,5 +153,5 @@ func (k Key) Area() Area {
 	case RulesetResource:
 		return AreaRulesets
 	}
-	panic(fmt.Sprintf("unknown setting %q", k))
+	return invariant.UnhandledCase[Area](k)
 }
