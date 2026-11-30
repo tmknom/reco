@@ -459,6 +459,26 @@ func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
 }
 
 //trace:checks FR-004
+func TestObservationResult_SettingOfTopics(t *testing.T) {
+	cases := []struct {
+		name   string
+		topics SettingObservation[[]string]
+		want   SettingObservation[setting.Value]
+	}{
+		{name: "returned topics are observed in the returned order", topics: Observed([]string{"go", "cli"}), want: Observed(setting.TopicsValue([]string{"go", "cli"}))},
+		{name: "topics not returned stay unavailable for the same reason", topics: Unavailable[[]string](UnavailableNotReturned), want: Unavailable[setting.Value](UnavailableNotReturned)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := ObservationResult{General: General{Topics: tc.topics}}
+			if got := observed.Setting(setting.Unit{Key: setting.Topics}); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Setting() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004
 func TestObservationResult_SettingOfMergeMessages(t *testing.T) {
 	squash := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
 	merge := setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}

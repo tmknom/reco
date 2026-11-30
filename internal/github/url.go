@@ -154,6 +154,12 @@ func (c *Client) automatedSecurityFixesURL(reference repository.Reference) *url.
 	return u
 }
 
+func (c *Client) topicsURL(reference repository.Reference) *url.URL {
+	u := c.repositoryURL(reference)
+	u.Path += "/topics"
+	return u
+}
+
 func (c *Client) privateVulnerabilityReportingURL(reference repository.Reference) *url.URL {
 	u := c.repositoryURL(reference)
 	u.Path += "/private-vulnerability-reporting"

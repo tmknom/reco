@@ -31,6 +31,7 @@ func writeGeneral(b *strings.Builder, g github.General) {
 	writeWebCommitSignoffRequired(b, g.WebCommitSignoffRequired)
 	// 説明と Homepage は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする
 	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n", quote(g.Description), quote(g.Homepage))
+	writeTopics(b, g.Topics)
 	writeUndeclarableGeneral(b, g)
 }
 
@@ -55,31 +56,30 @@ func writeWebCommitSignoffRequired(b *strings.Builder, o github.SettingObservati
 	b.WriteString("      # web_commit_signoff_required: " + notReturnedText + "\n")
 }
 
-// writeUndeclarableGeneral は、general のうち設定宣言がまだ受け付けない設定を、未知のキーとして読ませないよう、案内の行に続けて YAML のコメントで書く。
-// Topic の名前は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値がコメントの外に出ないようにする。
-func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
-	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
-	writeUndeclarableTopics(b, g.Topics)
-	b.WriteString(undeclarableBoolLine("is_template", g.IsTemplate))
-	b.WriteString(undeclarableBoolLine("has_pull_requests", g.HasPullRequests))
-	writeUndeclarablePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
-}
-
-// writeUndeclarableTopics は、コメントにした topics を書く。
-func writeUndeclarableTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
+// writeTopics は topics を、GitHub が返した順のまま書く。値が返らなかったときの示し方は表示仕様の show が定める。
+// Topic の名前は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする。
+func writeTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
 	topics, ok := o.Value()
 	switch {
 	case !ok:
 		requireNotReturned("topics", o.UnavailableReason())
 		b.WriteString("      # topics: " + notReturnedText + "\n")
 	case len(topics) == 0:
-		b.WriteString("      # topics: []\n")
+		b.WriteString("      topics: []\n")
 	default:
-		b.WriteString("      # topics:\n")
+		b.WriteString("      topics:\n")
 		for _, topic := range topics {
-			fmt.Fprintf(b, "      #   - %s\n", quote(topic))
+			fmt.Fprintf(b, "        - %s\n", quote(topic))
 		}
 	}
+}
+
+// writeUndeclarableGeneral は、general のうち設定宣言がまだ受け付けない設定を、未知のキーとして読ませないよう、案内の行に続けて YAML のコメントで書く。
+func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
+	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
+	b.WriteString(undeclarableBoolLine("is_template", g.IsTemplate))
+	b.WriteString(undeclarableBoolLine("has_pull_requests", g.HasPullRequests))
+	writeUndeclarablePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
 }
 
 // undeclarableBoolLine は、コメントにした真偽値の設定 key の行を返す。

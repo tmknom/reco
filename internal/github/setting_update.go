@@ -2,8 +2,10 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
@@ -109,6 +111,35 @@ func (c *Client) updateDescription(ctx context.Context, reference repository.Ref
 // updateHomepage は reference のリポジトリの homepage を text に更新する。未設定にする更新は updateDescription と同じく空文字列を送る。
 func (c *Client) updateHomepage(ctx context.Context, reference repository.Reference, text string) (UpdateOutcome, error) {
 	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"homepage": text}))
+}
+
+// updateTopics は reference のリポジトリの Topics の全体を topics に置き換える。
+// Topics の名前は PATCH の本文では変わらないため、専用の更新エンドポイントへ送る (General の設計の更新方式)。空の topics も null にせず空の配列で送る。
+// 正常応答の 200 は Topics の表現を返すため、本文が names の配列を持つことを更新の契約とし、値は比べない。
+func (c *Client) updateTopics(ctx context.Context, reference repository.Reference, topics []string) (UpdateOutcome, error) {
+	status, data, err := c.send(ctx, http.MethodPut, c.topicsURL(reference), mustMarshalJSON(map[string][]string{"names": nonNil(topics)}), http.StatusOK)
+	if err == nil {
+		err = decodeTopicsUpdateResponse(data)
+	}
+	return describeUpdateOutcome("update topics", reference, status, err)
+}
+
+// decodeTopicsUpdateResponse は、Topics の更新要求の 200 の本文が更新の契約に適合するかを確かめる。
+// 要素を *string で受けるのは、null の要素を空文字列の名前と読まないためである。
+func decodeTopicsUpdateResponse(data []byte) error {
+	var body struct {
+		Names *[]*string `json:"names"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+	}
+	if body.Names == nil {
+		return fmt.Errorf("%w: missing fields: names", ErrUnexpectedResponse)
+	}
+	if slices.Contains(*body.Names, nil) {
+		return fmt.Errorf("%w: null element in names", ErrUnexpectedResponse)
+	}
+	return nil
 }
 
 // updateSquashMergeCommitDefault は reference のリポジトリの squash merge のマージメッセージを d に更新する。
@@ -329,6 +360,10 @@ func updateRequestOf(key setting.Key) updateRequest {
 		return updateRequest{RepositoryEndpoint, freeFormUpdate((*Client).updateDescription)}
 	case setting.Homepage:
 		return updateRequest{RepositoryEndpoint, freeFormUpdate((*Client).updateHomepage)}
+	case setting.Topics:
+		return updateRequest{TopicsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+			return c.updateTopics(ctx, reference, value.Topics())
+		}}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
 	case setting.ActionsEnabled:

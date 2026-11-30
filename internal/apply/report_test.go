@@ -36,7 +36,7 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		// 知らない値も、宣言が効いていないのではなく reco が確かめられなかったことを表す
 		{name: "unknown value is not confirmed whatever the setting", unit: setting.Unit{Key: setting.AllowedActions}, reason: github.UnavailableUnknownValue, want: "not confirmed (GitHub returned a value that reco does not know)"},
 		// 返らなかった値も、宣言が効いていないのではなく reco が確かめられなかったことを表す
-		{name: "web_commit_signoff_required not returned is not confirmed", unit: setting.Unit{Key: setting.WebCommitSignoffRequired}, reason: github.UnavailableNotReturned, want: "not confirmed (GitHub did not return the value)"},
+		{name: "value not returned is not confirmed whatever the setting", unit: setting.Unit{Key: setting.Topics}, reason: github.UnavailableNotReturned, want: "not confirmed (GitHub did not return the value)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,7 +54,6 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		{name: "undefined reason panics", u: unavailableManagedSetting{unit: ruleset}},
 		{name: "undetermined name of a setting without a name panics", u: unavailableManagedSetting{unit: setting.Unit{Key: setting.AllowAutoMerge}, reason: github.UnavailableNameUndetermined}},
 		{name: "uninterpreted parts of a setting other than a ruleset panic", u: unavailableManagedSetting{unit: variable, reason: github.UnavailableUninterpretedParts}},
-		{name: "value not returned of a setting other than web_commit_signoff_required panics", u: unavailableManagedSetting{unit: setting.Unit{Key: setting.SquashMergeCommit}, reason: github.UnavailableNotReturned}},
 	}
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -13,7 +13,8 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteGeneral(t *testing.T) {
-	// withUndeclarable は、宣言を受け付けない4設定を観測値にする。4設定の行の書き方は TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
+	// withUndeclarable は、Topics と宣言を受け付けない3設定を観測値にする。
+	// 行の書き方は TestWriteTopics と TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
 	withUndeclarable := func(g github.General) github.General {
 		g.Topics = github.Observed([]string{})
 		g.IsTemplate = github.Observed(false)
@@ -21,8 +22,8 @@ func TestWriteGeneral(t *testing.T) {
 		g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
 		return g
 	}
-	const undeclarableLines = "      # reco does not accept these general settings in the configuration file yet\n" +
-		"      # topics: []\n" +
+	const undeclarableLines = "      topics: []\n" +
+		"      # reco does not accept these general settings in the configuration file yet\n" +
 		"      # is_template: false\n" +
 		"      # has_pull_requests: true\n" +
 		"      # pull_request_creation_policy: all\n"
@@ -180,10 +181,76 @@ func TestWriteGeneral(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
+func TestWriteTopics(t *testing.T) {
+	cases := []struct {
+		name   string
+		topics github.SettingObservation[[]string]
+		want   string
+	}{
+		{
+			name:   "topics are shown as a sequence of quoted names in the returned order",
+			topics: github.Observed([]string{"github", "cli"}),
+			want:   "      topics:\n        - \"github\"\n        - \"cli\"\n",
+		},
+		{
+			name:   "empty topics are shown as an empty sequence",
+			topics: github.Observed([]string{}),
+			want:   "      topics: []\n",
+		},
+		{
+			name:   "topics not returned are unavailable as a comment",
+			topics: github.Unavailable[[]string](github.UnavailableNotReturned),
+			want:   "      # topics: unavailable (GitHub did not return the value)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeTopics(&b, tc.topics)
+			if got := b.String(); got != tc.want {
+				t.Errorf("writeTopics() =\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+
+	// 観測が作らない理由を、別の理由の文言で黙って示さない
+	t.Run("topics unavailable as an unknown value panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("writeTopics() did not panic")
+			}
+		}()
+		writeTopics(&strings.Builder{}, github.Unavailable[[]string](github.UnavailableUnknownValue))
+	})
+}
+
+// Topics の名前は、設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えない。
+//
+//trace:checks FR-004 QR-002
+func TestWriteTopics_TextReadsBack(t *testing.T) {
+	// 改行のあとにキーを模した行を続ける
+	names := []string{"a\n      is_template: false", "b"}
+	var b strings.Builder
+	writeTopics(&b, github.Observed(names))
+	if lines := strings.Count(b.String(), "\n"); lines != 3 {
+		t.Errorf("writeTopics() wrote %d lines, want 3:\n%s", lines, b.String())
+	}
+	var got struct {
+		Topics     []string `yaml:"topics"`
+		IsTemplate *bool    `yaml:"is_template"`
+	}
+	if err := yaml.Unmarshal([]byte(b.String()), &got); err != nil {
+		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, b.String())
+	}
+	if !reflect.DeepEqual(got.Topics, names) || got.IsTemplate != nil {
+		t.Errorf("read back = %+v, want topics %q and no is_template", got, names)
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestWriteUndeclarableGeneral(t *testing.T) {
 	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
 	observed := github.General{
-		Topics:     github.Observed([]string{"github", "cli"}),
 		IsTemplate: github.Observed(true), HasPullRequests: github.Observed(false),
 		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
 	}
@@ -194,32 +261,9 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 		want     string
 	}{
 		{
-			name:     "every setting is a comment after the guide line, with topics in the returned order",
+			name:     "every setting is a comment after the guide line",
 			makeCase: func(*github.General) {},
 			want: guide +
-				"      # topics:\n" +
-				"      #   - \"github\"\n" +
-				"      #   - \"cli\"\n" +
-				"      # is_template: true\n" +
-				"      # has_pull_requests: false\n" +
-				"      # pull_request_creation_policy: collaborators_only\n",
-		},
-		{
-			name: "empty topics are shown as an empty sequence",
-			makeCase: func(g *github.General) {
-				g.Topics = github.Observed([]string{})
-			},
-			want: guide +
-				"      # topics: []\n" +
-				"      # is_template: true\n" +
-				"      # has_pull_requests: false\n" +
-				"      # pull_request_creation_policy: collaborators_only\n",
-		},
-		{
-			name:     "topics not returned is unavailable on its own line",
-			makeCase: func(g *github.General) { g.Topics = github.Unavailable[[]string](github.UnavailableNotReturned) },
-			want: guide +
-				"      # topics: unavailable (GitHub did not return the value)\n" +
 				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: collaborators_only\n",
@@ -228,9 +272,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 			name:     "is_template not returned is unavailable on its own line",
 			makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableNotReturned) },
 			want: guide +
-				"      # topics:\n" +
-				"      #   - \"github\"\n" +
-				"      #   - \"cli\"\n" +
 				"      # is_template: unavailable (GitHub did not return the value)\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: collaborators_only\n",
@@ -241,9 +282,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned)
 			},
 			want: guide +
-				"      # topics:\n" +
-				"      #   - \"github\"\n" +
-				"      #   - \"cli\"\n" +
 				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
@@ -254,9 +292,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue)
 			},
 			want: guide +
-				"      # topics:\n" +
-				"      #   - \"github\"\n" +
-				"      #   - \"cli\"\n" +
 				"      # is_template: true\n" +
 				"      # has_pull_requests: false\n" +
 				"      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
@@ -279,7 +314,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 		name     string
 		makeCase func(*github.General)
 	}{
-		{name: "topics unavailable as an unknown value panics", makeCase: func(g *github.General) { g.Topics = github.Unavailable[[]string](github.UnavailableUnknownValue) }},
 		{name: "is_template unavailable as an unknown value panics", makeCase: func(g *github.General) { g.IsTemplate = github.Unavailable[bool](github.UnavailableUnknownValue) }},
 		{
 			name: "pull_request_creation_policy unavailable because the repository is private panics",
@@ -299,46 +333,6 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 			tc.makeCase(&g)
 			writeUndeclarableGeneral(&strings.Builder{}, g)
 		})
-	}
-}
-
-// uncomment は、宣言を受け付けない設定の行から案内の行を除き、各行の "# " を外して YAML の文書にする。
-func uncomment(text string) string {
-	var lines []string
-	for line := range strings.Lines(text) {
-		if strings.Contains(line, "reco does not accept") {
-			continue
-		}
-		lines = append(lines, strings.Replace(line, "# ", "", 1))
-	}
-	return strings.Join(lines, "")
-}
-
-// 文字列の値は、"# " を外せば設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えない。
-//
-//trace:checks FR-004
-func TestWriteUndeclarableGeneral_TextReadsBack(t *testing.T) {
-	g := github.General{
-		// 改行のあとにキーを模した行を続ける
-		Topics:                    github.Observed([]string{"a\n      # is_template: false"}),
-		IsTemplate:                github.Observed(true),
-		HasPullRequests:           github.Observed(true),
-		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyAll),
-	}
-	var b strings.Builder
-	writeUndeclarableGeneral(&b, g)
-	if lines := strings.Count(b.String(), "\n"); lines != 6 {
-		t.Errorf("writeUndeclarableGeneral() wrote %d lines, want 6:\n%s", lines, b.String())
-	}
-	var got struct {
-		Topics     []string `yaml:"topics"`
-		IsTemplate bool     `yaml:"is_template"`
-	}
-	if err := yaml.Unmarshal([]byte(uncomment(b.String())), &got); err != nil {
-		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, uncomment(b.String()))
-	}
-	if !reflect.DeepEqual(got.Topics, []string{"a\n      # is_template: false"}) || !got.IsTemplate {
-		t.Errorf("read back = %+v, want topics %q and is_template true", got, []string{"a\n      # is_template: false"})
 	}
 }
 

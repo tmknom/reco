@@ -143,6 +143,7 @@ GitHub が要素ごとに作成と削除のエンドポイントを持つかは�
 | `mode` の値 `protected_branches` | `protected_branches: true` | フィールド名（5.2節） |
 | `mode` の値 `selected` | `custom_branch_policies: true` | 公式ドキュメントの選択肢は「No restriction」「Protected branches only」「Selected branches and tags」で、`custom_branch_policies` は選択肢に現れず、API の名前から選択肢を特定しにくい（2.2節）。`selected` は選択肢「Selected branches and tags」の語 |
 | `general.description` と `general.homepage` の値 `""` | `null`（`homepage` は `""` も） | 自由な文字列の設定の「値がない」状態は、名前のある値を与えず空文字列で書く（5.2節） |
+| `general.topics` | 更新の本文の `names`（エンドポイント `PUT /repos/{owner}/{repo}/topics`）、リポジトリの取得の応答の `topics` | 同じ値がリポジトリの取得の応答の `topics` に現れるため、`topics.names` のまとまりを作らず `general` の直下に置いた（3章）。API の二つの名前のうち、機能名「Topics」に近い `topics` を使う（2.1節）。値は値の一覧（6.2節） |
 | `environments[].deployment_branch_policy.patterns` | 一覧の応答の `branch_policies`（エンドポイント `deployment-branch-policies`） | `branch_policies` は設定画面と機能の説明文書に現れず、機能の説明文書は要素を「名前のパターン」と呼び、REST API のドキュメントも要素を「name pattern」と説明する（2.2節）。`patterns` はその語から取った |
 | `repositories`、`repositories[].name` | 対応するキーはない。`name` の値の `OWNER/REPO` は、リポジトリの取得の応答の `full_name` に当たる | 宣言の対象を表す reco 固有の概念のキー（4章）。`name` は、ほかの一覧の要素を指す `name` と同じ語にそろえた（4章） |
 

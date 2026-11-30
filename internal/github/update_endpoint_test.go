@@ -60,6 +60,14 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 		}
 	})
 
+	// Topics の更新はほかの設定を変えないと確かめたため (General の設計の更新方式)、更新の前後で比べる変更対象外の設定を持たない。
+	t.Run("topics endpoint observes only the topics", func(t *testing.T) {
+		want := []setting.Key{setting.Topics}
+		if got := TopicsEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+			t.Errorf("ObservedSettings() = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("default setup endpoint observes the four default setup settings", func(t *testing.T) {
 		want := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
 		if got := CodeScanningDefaultSetupEndpoint.ObservedSettings(); !slices.Equal(got, want) {

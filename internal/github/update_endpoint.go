@@ -23,6 +23,7 @@ const (
 	DependabotSecurityUpdatesEndpoint
 	PrivateVulnerabilityReportingEndpoint
 	CodeScanningDefaultSetupEndpoint
+	TopicsEndpoint
 )
 
 // ObservedSettings は、e で reco が観測する設定を返す。
@@ -61,6 +62,8 @@ func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 		return []setting.Key{setting.PrivateVulnerabilityReportingEnabled}
 	case CodeScanningDefaultSetupEndpoint:
 		return []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
+	case TopicsEndpoint:
+		return []setting.Key{setting.Topics}
 	}
 	return invariant.UnhandledCase[[]setting.Key](e)
 }

@@ -671,6 +671,57 @@ func TestPlannedChangeText_FreeFormSettings(t *testing.T) {
 	}
 }
 
+// Topics の変更予定の行を確かめる。値を別の行に示し、外す名前と足す名前を表示仕様の集合の差分の形で添える。
+//
+//trace:checks FR-005 QR-002
+func TestPlannedChangeText_Topics(t *testing.T) {
+	topics := func(observed github.SettingObservation[setting.Value], desired []string, result changeplan.ReconciliationResult, applicability changeplan.Applicability) changeplan.SettingPlan {
+		return changeplan.SettingPlan{Unit: setting.Unit{Key: setting.Topics}, Observed: observed, Desired: setting.TopicsValue(desired), Result: result, Applicability: applicability}
+	}
+	cases := []struct {
+		name string
+		s    changeplan.SettingPlan
+		want string
+	}{
+		{
+			name: "topics update shows the removed names in the current order and the added names in the desired order",
+			s:    topics(github.Observed(setting.TopicsValue([]string{"go", "cli", "yaml"})), []string{"yaml", "reco", "go", "api"}, changeplan.Mismatch, changeplan.Applicable()),
+			want: "  general.topics:\n    [\"go\", \"cli\", \"yaml\"]\n    -> [\"yaml\", \"reco\", \"go\", \"api\"]\n" +
+				"    Topics to remove: [\"cli\"]\n    Topics to add: [\"reco\", \"api\"]\n",
+		},
+		{
+			name: "removing every topic shows every current name to remove",
+			s:    topics(github.Observed(setting.TopicsValue([]string{"go", "cli"})), []string{}, changeplan.Mismatch, changeplan.Applicable()),
+			want: "  general.topics:\n    [\"go\", \"cli\"]\n    -> []\n    Topics to remove: [\"go\", \"cli\"]\n",
+		},
+		{
+			name: "adding to no topics shows only the names to add",
+			s:    topics(github.Observed(setting.TopicsValue([]string{})), []string{"go"}, changeplan.Mismatch, changeplan.Applicable()),
+			want: "  general.topics:\n    []\n    -> [\"go\"]\n    Topics to add: [\"go\"]\n",
+		},
+		{
+			name: "a newline in an observed name is escaped and cannot forge a planned change",
+			s:    topics(github.Observed(setting.TopicsValue([]string{"x\n  general.allow_auto_merge: false -> true"})), []string{}, changeplan.Mismatch, changeplan.Applicable()),
+			want: "  general.topics:\n    [\"x\\n  general.allow_auto_merge: false -> true\"]\n    -> []\n" +
+				"    Topics to remove: [\"x\\n  general.allow_auto_merge: false -> true\"]\n",
+		},
+		{
+			name: "topics not returned show no names to remove or add",
+			s: topics(github.Unavailable[setting.Value](github.UnavailableNotReturned), []string{"go"}, changeplan.NotComparable,
+				changeplan.NotApplicable(changeplan.NotApplicableNotReturned)),
+			want: "  general.topics:\n    (not returned)\n    -> [\"go\"]\n" +
+				"    Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := PlannedChangeText(tc.s); got != tc.want {
+				t.Errorf("PlannedChangeText() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Repository Variable の変更予定の行を確かめる。作成と削除の absent の置き方は表示仕様に従う。
 //
 //trace:checks FR-005 FR-007 QR-002
