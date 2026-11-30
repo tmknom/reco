@@ -107,6 +107,11 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 			want:   func(v *setting.Ruleset) { v.Enforcement = setting.RulesetEnforcementDisabled },
 		},
 		{
+			name:   "tag target is read without checking the patterns and rules against it",
+			change: func(b map[string]any) { b["target"] = "tag" },
+			want:   func(v *setting.Ruleset) { v.Target = setting.RulesetTargetTag },
+		},
+		{
 			name:   "empty conditions have no ref_name condition",
 			change: func(b map[string]any) { b["conditions"] = map[string]any{} },
 			want:   func(v *setting.Ruleset) { v.Conditions = setting.RulesetConditions{} },
@@ -287,9 +292,9 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 		want   []UninterpretedPart
 	}{
 		{
-			name:   "target other than branch is uninterpreted",
-			change: func(b map[string]any) { b["target"] = "tag" },
-			want:   []UninterpretedPart{{Kind: UninterpretedTarget, Name: "tag"}},
+			name:   "target other than branch and tag is uninterpreted",
+			change: func(b map[string]any) { b["target"] = "push" },
+			want:   []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}},
 		},
 		{
 			// GitHub が値を足し得る列挙で、足された値の意味を reco は知らないため、失敗にせず解釈しない部分にする
@@ -533,7 +538,7 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			want:   []UninterpretedPart{parameter("automatic_copilot_code_review_enabled")},
 		},
 		{
-			name: "uninterpreted parts are ordered target, enforcement, conditions, bypass actors, rules even when target is not branch",
+			name: "uninterpreted parts are ordered target, enforcement, conditions, bypass actors, rules even when target is uninterpreted",
 			change: func(b map[string]any) {
 				b["target"] = "push"
 				b["enforcement"] = "enforced"
@@ -694,7 +699,7 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "missing strict policy", body: rulesetDetail(t, func(b map[string]any) { delete(statusChecksParameters(b), "strict_required_status_checks_policy") }), errContains: "missing fields: rules.parameters.strict_required_status_checks_policy"},
 		{name: "string strict policy", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["strict_required_status_checks_policy"] = "true" }), errContains: "rules.parameters.strict_required_status_checks_policy"},
 		{name: "contract violation wins over an uninterpreted part in the same response", body: rulesetDetail(t, func(b map[string]any) {
-			b["target"] = "tag"
+			b["target"] = "push"
 			delete(rulesetRule(b, 1), "parameters")
 		}), errContains: "missing fields: rules.parameters"},
 		{name: "contract violation after an uninterpreted element wins", body: rulesetDetail(t, func(b map[string]any) {

@@ -13,7 +13,8 @@ func TestParseRulesetTarget(t *testing.T) {
 		wantOK bool
 	}{
 		{name: "branch is accepted", input: "branch", want: RulesetTargetBranch, wantOK: true},
-		{name: "tag is rejected", input: "tag"},
+		{name: "tag is accepted", input: "tag", want: RulesetTargetTag, wantOK: true},
+		{name: "push is rejected", input: "push"},
 		{name: "different case is rejected", input: "Branch"},
 		{name: "empty string is rejected", input: ""},
 	}

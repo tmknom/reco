@@ -627,7 +627,7 @@ CodeQL の Default setup の設定で気をつけることは次のとおりで�
 
 ## Ruleset
 
-`rulesets` には、ブランチへの操作を制限する Ruleset を、名前ごとに並べます。書いた名前の Ruleset が GitHub 上になければ、`apply` が作成します。あって内容が違えば、`apply` が、書いた内容で Ruleset の全体を置き換えます。`state: absent` を書いた名前の Ruleset は、`apply` が消します。
+`rulesets` には、ブランチかタグへの操作を制限する Ruleset を、名前ごとに並べます。書いた名前の Ruleset が GitHub 上になければ、`apply` が作成します。あって内容が違えば、`apply` が、書いた内容で Ruleset の全体を置き換えます。`state: absent` を書いた名前の Ruleset は、`apply` が消します。
 
 ```yaml
 repositories:
@@ -669,12 +669,12 @@ repositories:
 | キー | 値 | 意味 |
 |---|---|---|
 | `name` | 文字列（必須） | Ruleset の名前 |
-| `target` | `branch`（必須） | Ruleset を適用する対象。ブランチだけを扱う |
+| `target` | `branch` / `tag`（必須） | Ruleset を適用する対象。`branch` はブランチ、`tag` はタグ。Push の Ruleset は扱わない |
 | `enforcement` | `active` / `disabled`（必須） | ルールを強制するか |
-| `conditions.ref_name.include` | パターンの一覧（必須。`[]` 可） | 対象にするブランチ。`~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まるパターン（`refs/heads/release/*` など） |
-| `conditions.ref_name.exclude` | パターンの一覧（必須。`[]` 可） | 対象から外すブランチ |
+| `conditions.ref_name.include` | パターンの一覧（必須。`[]` 可） | 対象にするブランチかタグ。`target: branch` では `~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まるパターン（`refs/heads/release/*` など）。`target: tag` では `~ALL`（すべてのタグ）、`refs/tags/` で始まるパターン（`refs/tags/v*` など） |
+| `conditions.ref_name.exclude` | パターンの一覧（必須。`[]` 可） | 対象から外すブランチかタグ。書けるパターンは `include` と同じ |
 | `bypass_actors` | 要素の一覧（必須。`[]` 可） | ルールを迂回できる主体。`actor_type`、`actor_id`、`bypass_mode` を書く |
-| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする）、`deletion`（ブランチの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）を書ける。同じ `type` は一つだけ |
+| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）を書ける。同じ `type` は一つだけ |
 | `state` | `absent` | その名前の Ruleset がないこと。`name` 以外のキーと同時に書けない |
 
 **Ruleset は、書いた内容がその Ruleset の全体になります**。GitHub 上の Ruleset にあって設定ファイルにないルール、迂回できる主体、パターンは、適用するとなくなります。`plan` は、なくなるものを `Rules to remove:` や `Bypass actors to remove:` の行で示します。
@@ -691,7 +691,24 @@ repositories:
         state: absent
 ```
 
-- 名前は、半角の英数字、空白、記号だけで書き、前後に空白を置かない。大文字と小文字だけが違う名前は同じ Ruleset とみなすため、同じリポジトリに並べられない
+- タグの Ruleset は `target: tag` と書き、パターンを `refs/tags/` で始める。`target: tag` の Ruleset には、`pull_request` のルールも、`bypass_actors` の `bypass_mode: pull_request` も書けない。GitHub が受け付けないため
+
+```yaml
+    rulesets:
+      - name: protect-release-tags
+        target: tag
+        enforcement: active
+        conditions:
+          ref_name:
+            include: ["refs/tags/v*"]
+            exclude: []
+        bypass_actors: []
+        rules:
+          - type: deletion
+          - type: non_fast_forward
+```
+
+- 名前は、半角の英数字、空白、記号だけで書き、前後に空白を置かない。大文字と小文字だけが違う名前は同じ Ruleset とみなすため、同じリポジトリに並べられない。名前はブランチの Ruleset とタグの Ruleset をまたいで一意
 - `bypass_actors` の `actor_type` は `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれか。`bypass_mode` は `always`、`pull_request`、`exempt` のどれかで、省略できない。`RepositoryRole` の `actor_id` は `2`、`4`、`5` のどれかで、ロール名ではなく数値で書く。どの数値がどのロールかは公開されていないため、`show` の表示から書き写す。`DeployKey` には `actor_id` を書かず、`bypass_mode` は `always` だけ
 - `pull_request` と `required_status_checks` の `parameters` には、下の表で必須としたキーをすべて書く
 - `deletion` と `non_fast_forward` には `parameters` を書かない
@@ -733,7 +750,7 @@ repositories:
 - 同じ `context` と `integration_id` の組を二度書けない。同じ `context` でも、`integration_id` の有無や値が違えば別のチェックとして書ける
 - `do_not_enforce_on_create` を省略できないのは、GitHub が、Ruleset のルールを書き換えるときに送らなかった値を `false` に戻すため
 
-GitHub 上にある Ruleset を管理に取り込むときは、`reco show` の `rulesets` の表示から、その Ruleset の要素を設定ファイルに書き写します。表示は設定ファイルと同じキーと値で示すため、書き写したあとの `plan` は、その Ruleset に差分を示しません。ただし、`unavailable` のコメントが付いた Ruleset は取り込めません。`enforcement: evaluate`、`conditions: {}`、`2`・`4`・`5` 以外の `RepositoryRole` のように設定ファイルに書けない値を持つ Ruleset は、そのまま書き写すと設定ファイルの誤りになります。
+GitHub 上にある Ruleset を管理に取り込むときは、`reco show` の `rulesets` の表示から、その Ruleset の要素を設定ファイルに書き写します。表示は設定ファイルと同じキーと値で示すため、書き写したあとの `plan` は、その Ruleset に差分を示しません。ただし、`unavailable` のコメントが付いた Ruleset は取り込めません。`enforcement: evaluate`、`conditions: {}`、`2`・`4`・`5` 以外の `RepositoryRole`、`target: tag` の `~DEFAULT_BRANCH` のように設定ファイルに書けない値を持つ Ruleset は、そのまま書き写すと設定ファイルの誤りになります。
 
 ## 未記載の設定の扱い
 

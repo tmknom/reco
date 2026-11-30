@@ -162,20 +162,33 @@ func TestWriteRulesets(t *testing.T) {
 				"            exclude:\n              - \"c\"\n        bypass_actors: []\n        rules: []\n",
 		},
 		{
+			name: "an interpreted tag ruleset is shown with its target and tag patterns",
+			in: observed(github.InterpretedRuleset(1, "protect-tags", setting.Ruleset{
+				Target:       setting.RulesetTargetTag,
+				Enforcement:  setting.RulesetEnforcementActive,
+				Conditions:   setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"~ALL"}, Exclude: []string{"refs/tags/wip/*"}}},
+				BypassActors: []setting.BypassActor{},
+				Rules:        []setting.RulesetRule{setting.DeletionRule()},
+			})),
+			want: "    rulesets:\n      - name: \"protect-tags\"\n        target: tag\n        enforcement: active\n" +
+				"        conditions:\n          ref_name:\n            include:\n              - \"~ALL\"\n" +
+				"            exclude:\n              - \"refs/tags/wip/*\"\n        bypass_actors: []\n        rules:\n          - type: deletion\n",
+		},
+		{
 			name: "interpreted and uninterpreted rulesets are shown in the listed order",
 			in: observed(
 				github.InterpretedRuleset(1, "first", active(emptyRefName, nil, nil)),
-				github.UninterpretedRuleset(2, "second", []github.UninterpretedPart{{Kind: github.UninterpretedTarget, Name: "tag"}}),
+				github.UninterpretedRuleset(2, "second", []github.UninterpretedPart{{Kind: github.UninterpretedTarget, Name: "push"}}),
 				github.InterpretedRuleset(3, "third", active(emptyRefName, nil, nil)),
 			),
 			want: "    rulesets:\n      - name: \"first\"\n" + emptyBody +
-				"      - name: \"second\"\n" + unavailableLine + "        #   target: \"tag\"\n" +
+				"      - name: \"second\"\n" + unavailableLine + "        #   target: \"push\"\n" +
 				"      - name: \"third\"\n" + emptyBody,
 		},
 		{
 			name: "every kind of uninterpreted part is shown in its line form in the given order",
 			in: observed(github.UninterpretedRuleset(1, "n", []github.UninterpretedPart{
-				{Kind: github.UninterpretedTarget, Name: "tag"},
+				{Kind: github.UninterpretedTarget, Name: "push"},
 				{Kind: github.UninterpretedConditionsKey, Name: "ref_name.extra"},
 				{Kind: github.UninterpretedBypassActorType, Name: "Team"},
 				{Kind: github.UninterpretedBypassMode, Name: "never"},
@@ -185,7 +198,7 @@ func TestWriteRulesets(t *testing.T) {
 				{Kind: github.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
 			})),
 			want: "    rulesets:\n      - name: \"n\"\n" + unavailableLine +
-				"        #   target: \"tag\"\n" +
+				"        #   target: \"push\"\n" +
 				"        #   conditions key: \"ref_name.extra\"\n" +
 				"        #   bypass actor type: \"Team\"\n" +
 				"        #   bypass mode: \"never\"\n" +

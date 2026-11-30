@@ -30,17 +30,22 @@ func (r Ruleset) clone() Ruleset {
 }
 
 // RulesetTarget は、Ruleset が効く対象の種類。値は GitHub REST API の文字列で、表示にもそのまま使う。
-// reco が解釈するのは branch だけで、ほかの種類は値にしない。
+// reco が解釈するのは branch と tag で、push などほかの種類は値にしない。
 type RulesetTarget string
 
-const RulesetTargetBranch RulesetTarget = "branch"
+const (
+	RulesetTargetBranch RulesetTarget = "branch"
+	RulesetTargetTag    RulesetTarget = "tag"
+)
 
 // ParseRulesetTarget は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseRulesetTarget(s string) (RulesetTarget, bool) {
-	if t := RulesetTarget(s); t == RulesetTargetBranch {
+	switch t := RulesetTarget(s); t {
+	case RulesetTargetBranch, RulesetTargetTag:
 		return t, true
+	default:
+		return "", false
 	}
-	return "", false
 }
 
 // RulesetEnforcement は、Ruleset の強制の状態。値は GitHub REST API の文字列で、表示にもそのまま使う。

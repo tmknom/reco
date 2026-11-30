@@ -7,7 +7,7 @@
 | 日本語 | 英語 | 意味 |
 |---|---|---|
 | Rulesets | Rulesets | リポジトリに属する Ruleset からなる設定の領域 |
-| Ruleset | Ruleset | ブランチへの操作を制限する、リポジトリに属するリポジトリリソース。値を持つ種類で、GitHub が ID を付ける。名前はリポジトリの中で、`target` をまたいでも一意である |
+| Ruleset | Ruleset | ブランチかタグへの操作を制限する、リポジトリに属するリポジトリリソース。値を持つ種類で、GitHub が ID を付ける。名前はリポジトリの中で、`target` をまたいでも一意である |
 | Ruleset の値 | Ruleset Value | `target`、`enforcement`、対象の条件、Bypass の集合、ルールの集合の組。名前は値に含めない |
 | 対象の条件 | Conditions | Ruleset が効く ref を、含めるパターン（`include`）と除くパターン（`exclude`）で表す `ref_name` |
 | Bypass | Bypass Actor | Ruleset のルールを迂回できる主体。主体の種類（`actor_type`）、主体の ID（`actor_id`）、迂回の方式（`bypass_mode`）の組 |
@@ -104,7 +104,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 
 | 解釈しなかったもの | 当たる形 |
 |---|---|
-| `target` | `branch` 以外の値。Tag と Push の Ruleset は、対象の条件とルールの意味が違うため |
+| `target` | `branch`、`tag` 以外の値。Push の Ruleset は、対象の条件とルールの意味が違うため |
 | `enforcement` | `disabled`、`active`、`evaluate` 以外の値。GitHub が値を足し得る列挙で（公式の OpenAPI 記述は3値）、足された値の意味を reco は知らないため |
 | 対象の条件のキー | `conditions` の `ref_name` 以外のキー、`ref_name` の `include`・`exclude` 以外のキー |
 | Bypass の主体の種類 | `actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` 以外。この要素のほかの項目は確かめない |
@@ -114,9 +114,11 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 | ルールのキー | 解釈するルール型の要素の、`type`・`parameters` 以外のキー。`deletion` と `non_fast_forward` の `parameters`（`{}` と `null` を含む） |
 | ルールのパラメータ | 下の `pull_request` と `required_status_checks` の表で、解釈しないとするもの |
 
-解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（`bypass_mode`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が `branch` 以外でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
+解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（`bypass_mode`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が解釈しない値でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
 
 `enforcement` の `evaluate`、`conditions: {}`（`ref_name` がない）、`2`・`4`・`5` 以外の `RepositoryRole` の `actor_id`、`include` の重複、同じ主体の Bypass と同じ型のルールの重複は、解釈する値として受け取ったまま読みます。宣言では書けない値ですが、どれも Ruleset の値として意味が定まるためです（ドメインモデルの概念が属する文脈）。
+
+`target` に合わない組み合わせ（`target: tag` の `~DEFAULT_BRANCH`、`target` と違う接頭辞のパターン、`target: tag` の `pull_request` のルールと Bypass の方式）も、解釈する値として受け取ったまま読みます。観測は、パターンの形と、`target` とルール型や Bypass の方式との組み合わせを確かめません。GitHub が作成で拒否する組み合わせもありますが（GitHub Rules API 仕様 5章、6章、7.10）、返ったときも値の全体を示せば、宣言した値へ置き換えるか削除するかを利用者が承認の前に判断できるためです。
 
 `pull_request` のパラメータは次のとおり読みます。`allowed_merge_methods` と `require_extra_approval_for_unattributed_changes` は宣言できるため、定義された値なら値に含めます（解釈する範囲は宣言で受け付ける範囲をすべて含む）。宣言できない `required_reviewers` は、GitHub が取得で既定値つきで返すため（GitHub Rules API 仕様 7.1）、既定値と同じときに限り解釈できたものとし、値に含めません。宣言の7項目だけを送る更新が、`required_reviewers` を既定値にするためです（同 7.1）。
 
@@ -171,6 +173,8 @@ Rulesets に固有の適用不能の条件は、リポジトリが非公開で�
 値が解釈しない部分を含むことと、名前の同一性を判定できないことによる適用不能は、ドメインモデルの照合結果と適用可能性と、照合と変更予定に従います。解釈しない部分による適用不能の理由には、解釈しなかったものを、観測の解釈しない部分の並びで添えます。どちらの適用不能の理由にも、直し方としてその Ruleset を設定宣言から消すことを示します。どちらも GitHub 上の Ruleset によるもので、宣言の値を直しても解消しないためです。`enforcement: evaluate` や `conditions: {}` の Ruleset は、宣言が受け付けない値でも解釈する値のため（観測の解釈しない部分）、照合は Mismatch で、宣言した値へ置き換える変更は適用可能です。
 
 存在しないことを宣言した Ruleset にも、非公開、解釈しない部分、判定できない名前の3つの適用不能が同じく当たります。`enforcement: evaluate` や `conditions: {}` の Ruleset の削除は、消える値の全体を示せるため適用可能です。
+
+宣言と GitHub 上で `target` だけが違う Ruleset も、Mismatch で、値の変更として適用可能です。`target` は同一性ではなく値の項目で（ドメインモデルの管理の単位の形）、GitHub は `PUT` で `target` を変え、`id` を保ちます（GitHub Rules API 仕様 4.2）。`PUT` は値の全体を置き換えるため、元の `target` の対象の条件とルールは残りません。宣言の値は新しい `target` に合うことを入力の検証で確かめているため、別の適用不能の条件は要りません。
 
 宣言の内容から、Pull Request をマージできなくなる設定（承認者のいない個人アカウントのリポジトリで承認数を1以上にするなど）を判定しません。設定の望ましさの評価になるためです（[Constitution](../../CONSTITUTION.md) の Non-Goals）。リポジトリの General で無効にしたマージ方式だけを `allowed_merge_methods` に宣言した場合も同じで、適用可能のまま、注記も添えません。GitHub はこの食い違いをどちら向きにも拒否せず、Ruleset の作成と更新も、General のマージ方式の更新も反映します（GitHub Rules API 仕様 7.1）。General で Pull Request を無効にしたリポジトリで `pull_request` のルールを宣言した場合も同じです。GitHub は、Pull Request を求める Ruleset があるリポジトリでの Pull Request の無効化も、無効のあいだの Ruleset の更新も反映します（[GitHub リポジトリ API 仕様](../../research/repositories.md) 4章）。そのため、Ruleset の変更計画の確認と設定変更は General を読みません。
 
@@ -258,9 +262,12 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 | `allowed_merge_methods` が宣言と順序だけ違う | Match | 並びが違うので更新する |
 | General で `allow_squash_merge` を無効にしたリポジトリで、`allowed_merge_methods: [squash]` を宣言した | 適用可能で、注記も添えない | マージできなくなるので適用不能にする。または、警告を添える |
 | 取得の応答に `bypass_actors` がない | 観測操作の失敗 | Bypass がないとして空集合で読む |
-| `target` が `tag` の Ruleset | 解釈しない部分を含み、値を作らない。存在はするため、名前は示す | 一覧から省く |
+| `target` が `push` の Ruleset | 解釈しない部分を含み、値を作らない。存在はするため、名前は示す | 一覧から省く |
+| `target` が `tag` の Ruleset | 解釈できた値。`show` は値の行で示し、設定ファイルとして読み戻せる | Push と同じく解釈しない部分にする |
 | 一覧が100件を返した | 観測操作の失敗 | 100件をすべての Ruleset とする |
-| 宣言と同じ名前の Tag Ruleset がある | 解釈しない部分を含む観測不能で、適用不能。作成も計画しない（名前は `target` をまたいで一意） | 別の `target` なので Branch Ruleset を作成する。または、`tag` から `branch` へ変える |
+| `target: branch` で宣言した名前の Tag Ruleset がある | Mismatch で適用可能。`target: tag -> branch` と、変わる対象の条件とルールを示し、同じ `id` へ `PUT` を送る | 別の `target` なので Branch Ruleset を作成する。または、種類が違うので適用不能にする |
+| 宣言と同じ名前の Push Ruleset がある | 解釈しない部分を含む観測不能で、適用不能。作成も計画しない（名前は `target` をまたいで一意） | 別の `target` なので作成する。または、`push` から宣言の `target` へ変える |
+| GitHub 上の Tag Ruleset が `~DEFAULT_BRANCH` を持つ | 解釈できた値。宣言した値への置き換えも、削除も適用可能 | 宣言できない値なので適用不能 |
 | GitHub 上に `creation` を持つ Ruleset を、`pull_request` と `deletion` だけで宣言した | 解釈しない部分を含む観測不能で、適用不能 | 宣言にないルールなので外す |
 | GitHub 上のステータスチェックが宣言と順序だけ違う | Match | 並びが違うので更新する |
 | 取得の `integration_id` が `null` | 解釈しない部分を含み、値を作らない | 発行元を限らないチェックと読む |

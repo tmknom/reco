@@ -422,6 +422,9 @@ func TestReconcile_Rulesets(t *testing.T) {
 	desired := setting.RulesetValue(protectRuleset())
 	evaluate := protectRuleset()
 	evaluate.Enforcement = setting.RulesetEnforcementEvaluate
+	tag := protectRuleset()
+	tag.Target = setting.RulesetTargetTag
+	tag.Conditions = setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"refs/tags/v*"}, Exclude: []string{}}}
 	parts := []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "required_status_checks"}}
 	observed := func(rulesets ...github.Ruleset) *github.Rulesets {
 		return &github.Rulesets{Existing: github.Observed(rulesets)}
@@ -449,6 +452,12 @@ func TestReconcile_Rulesets(t *testing.T) {
 			rulesets: observed(github.InterpretedRuleset(1, "protect", evaluate)),
 			desired:  desired,
 			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: Mismatch},
+		},
+		{
+			name:     "ruleset with the same name and another target is the same ruleset with a different value",
+			rulesets: observed(github.InterpretedRuleset(1, "Protect", tag)),
+			desired:  desired,
+			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(tag)), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "ruleset with uninterpreted parts is not comparable and carries the parts and its ID",

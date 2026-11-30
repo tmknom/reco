@@ -113,6 +113,17 @@ func TestEncodeRulesetValueUpdate(t *testing.T) {
 				`"rules":[{"type":"pull_request","parameters":{"required_approving_review_count":1,"dismiss_stale_reviews_on_push":true,"require_code_owner_review":false,"require_last_push_approval":true,"required_review_thread_resolution":false,"allowed_merge_methods":["squash","merge"],"require_extra_approval_for_unattributed_changes":false}},{"type":"deletion"},{"type":"non_fast_forward"},` +
 				`{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"},{"context":"lint","integration_id":15368}],"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false}}]}`,
 		},
+		{
+			name: "sends the tag target and tag patterns as they are",
+			value: setting.Ruleset{
+				Target:       setting.RulesetTargetTag,
+				Enforcement:  setting.RulesetEnforcementActive,
+				Conditions:   setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"refs/tags/v*"}, Exclude: []string{}}},
+				BypassActors: []setting.BypassActor{},
+				Rules:        []setting.RulesetRule{setting.DeletionRule()},
+			},
+			want: `{"target":"tag","enforcement":"active","conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},"bypass_actors":[],"rules":[{"type":"deletion"}]}`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

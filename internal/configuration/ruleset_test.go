@@ -1,6 +1,7 @@
 package configuration
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -75,6 +76,10 @@ func TestDocumentRuleset(t *testing.T) {
 	declaration := func(name string, r setting.Ruleset) RulesetDeclaration {
 		return RulesetDeclaration{Name: mustRulesetName(t, name), Desired: setting.RulesetValue(r)}
 	}
+	tagBase := strings.Replace(with("target: branch", "target: tag"), `include: ["~DEFAULT_BRANCH"]`, "include: [refs/tags/v*]", 1)
+	tagRuleset := baseRuleset()
+	tagRuleset.Target = setting.RulesetTargetTag
+	tagRuleset.Conditions = setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"refs/tags/v*"}, Exclude: []string{}}}
 	const absentBase = "name: legacy\nstate: absent\n"
 	cases := []struct {
 		name       string
@@ -103,7 +108,10 @@ func TestDocumentRuleset(t *testing.T) {
 		{name: "state written twice is rejected as a duplicate key", src: absentBase + "state: absent\n", wantPath: "R", wantReason: `duplicate key "state"`},
 		{name: "non-ASCII name is rejected", src: with("name: protect", "name: Protéct"), wantPath: "R.name", wantReason: `must consist of printable ASCII characters; got "Protéct"`},
 		{name: "number name is rejected", src: with("name: protect", "name: 42"), wantPath: "R.name", wantReason: "must be a string"},
-		{name: "target tag is rejected", src: with("target: branch", "target: tag"), wantPath: "R.target", wantReason: `must be branch; got "tag"`},
+		{name: "target tag is read with a tag pattern", src: tagBase, want: declaration("protect", tagRuleset)},
+		{name: "target tag passes the target to the bypass actors", src: strings.Replace(tagBase, "bypass_mode: always", "bypass_mode: pull_request", 1), wantPath: "R.bypass_actors[0].bypass_mode", wantReason: `when target is "tag"`},
+		{name: "target tag passes the target to the rules", src: strings.Replace(tagBase, "- type: deletion", "- type: pull_request", 1), wantPath: "R.rules[0].type", wantReason: `type "pull_request" is not allowed when target is "tag"`},
+		{name: "target push is rejected", src: with("target: branch", "target: push"), wantPath: "R.target", wantReason: `must be branch or tag; got "push"`},
 		{name: "non-string target is rejected", src: with("target: branch", "target: 1"), wantPath: "R.target", wantReason: "must be a string"},
 		{name: "enforcement evaluate is rejected with the reason for personal accounts", src: with("enforcement: active", "enforcement: evaluate"), wantPath: "R.enforcement", wantReason: `must be active or disabled; got "evaluate"; GitHub rejects evaluate for repositories owned by personal accounts`},
 		{name: "unknown enforcement is rejected", src: with("enforcement: active", "enforcement: strict"), wantPath: "R.enforcement", wantReason: `must be active or disabled; got "strict"`},
@@ -173,7 +181,7 @@ func TestDocumentRuleset_MissingKeyDoesNotSuggestAbsence(t *testing.T) {
 //trace:checks FR-001
 func TestDocumentRulesetErrorOrder(t *testing.T) {
 	const invalid = `name: ""
-target: tag
+target: push
 enforcement: evaluate
 conditions:
   ref_name:
@@ -192,9 +200,9 @@ rules:
 	}{
 		{name: "name is shown before target", src: invalid, wantPath: "R.name"},
 		{name: "target is shown before enforcement", src: strings.Replace(invalid, `name: ""`, "name: protect", 1), wantPath: "R.target"},
-		{name: "enforcement is shown before conditions", src: strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: tag", "target: branch", 1), wantPath: "R.enforcement"},
-		{name: "conditions is shown before bypass_actors", src: strings.Replace(strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: tag", "target: branch", 1), "enforcement: evaluate", "enforcement: active", 1), wantPath: "R.conditions.ref_name.include[0]"},
-		{name: "bypass_actors is shown before rules", src: strings.Replace(strings.Replace(strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: tag", "target: branch", 1), "enforcement: evaluate", "enforcement: active", 1), "include: [main]", "include: []", 1), wantPath: "R.bypass_actors[0].actor_type"},
+		{name: "enforcement is shown before conditions", src: strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: push", "target: branch", 1), wantPath: "R.enforcement"},
+		{name: "conditions is shown before bypass_actors", src: strings.Replace(strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: push", "target: branch", 1), "enforcement: evaluate", "enforcement: active", 1), wantPath: "R.conditions.ref_name.include[0]"},
+		{name: "bypass_actors is shown before rules", src: strings.Replace(strings.Replace(strings.Replace(strings.Replace(invalid, `name: ""`, "name: protect", 1), "target: push", "target: branch", 1), "enforcement: evaluate", "enforcement: active", 1), "include: [main]", "include: []", 1), wantPath: "R.bypass_actors[0].actor_type"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -248,7 +256,7 @@ func TestDocumentRulesetConditions(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.rulesetConditions(doc.root, "C")
+			got, err := doc.rulesetConditions(doc.root, "C", setting.RulesetTargetBranch)
 			if tc.wantPath != "" {
 				if err == nil {
 					t.Fatalf("rulesetConditions() = %+v, want error", got)
@@ -271,33 +279,42 @@ func TestDocumentRulesetConditions(t *testing.T) {
 	}
 }
 
-// TestDocumentRefNamePatterns は、パターンの形と、空・空白の誤りと重複を示す順序を確かめる。
+// TestDocumentRulesetConditions_Target は、include と exclude の両方に target を渡し、target の規則でパターンを読むことを確かめる。
+//
+//trace:checks FR-001
+func TestDocumentRulesetConditions_Target(t *testing.T) {
+	doc := decodeSnippet(t, "ref_name:\n  include: [refs/tags/v*]\n  exclude: [refs/tags/wip/*]\n")
+	got, err := doc.rulesetConditions(doc.root, "C", setting.RulesetTargetTag)
+	if err != nil {
+		t.Fatalf("rulesetConditions() error = %v", err)
+	}
+	want := setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"refs/tags/v*"}, Exclude: []string{"refs/tags/wip/*"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rulesetConditions() = %+v, want %+v", got, want)
+	}
+}
+
+// TestDocumentRefNamePatterns は、パターンの並びを宣言の順のまま読むことと、空・空白の誤り、パターンの形の誤り、重複を示す順序を確かめる。
 //
 //trace:checks FR-001
 func TestDocumentRefNamePatterns(t *testing.T) {
 	cases := []struct {
 		name       string
 		src        string
+		target     setting.RulesetTarget
 		want       []string
 		wantReason string
 	}{
-		{name: "three forms are read in declared order", src: "[\"~DEFAULT_BRANCH\", \"~ALL\", refs/heads/main]\n", want: []string{"~DEFAULT_BRANCH", "~ALL", "refs/heads/main"}},
-		{name: "wildcard pattern under refs/heads/ is accepted", src: "[refs/heads/release/*]\n", want: []string{"refs/heads/release/*"}},
-		{name: "refs/heads/ alone is accepted", src: "[refs/heads/]\n", want: []string{"refs/heads/"}},
-		{name: "branch name without refs/heads/ is rejected", src: "[main]\n", wantReason: `v[0] (line 1, column 2): must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got "main"`},
-		{name: "tag ref is rejected", src: "[refs/tags/v1]\n", wantReason: `v[0] (line 1, column 2): must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got "refs/tags/v1"`},
-		{name: "lowercase default branch keyword is rejected", src: "[\"~default_branch\"]\n", wantReason: `must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got "~default_branch"`},
-		{name: "lowercase all keyword is rejected", src: "[\"~all\"]\n", wantReason: `must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got "~all"`},
-		{name: "uppercase refs prefix is rejected", src: "[Refs/heads/main]\n", wantReason: "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/"},
-		{name: "refs/heads without trailing slash is rejected", src: "[refs/heads]\n", wantReason: "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/"},
-		{name: "empty string is rejected as empty rather than as a wrong form", src: "[\"\"]\n", wantReason: `v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace; got ""`},
-		{name: "wrong form is shown before the duplicate", src: "[a, a]\n", wantReason: `v[0] (line 1, column 2): must be ~DEFAULT_BRANCH`},
-		{name: "duplicate is reported at its own item before a wrong form in a later item", src: "[\"~ALL\", \"~ALL\", main]\n", wantReason: `v[1] (line 1, column 10): duplicate pattern "~ALL"; same as v[0]`},
+		{name: "three forms are read in declared order", src: "[\"~DEFAULT_BRANCH\", \"~ALL\", refs/heads/main]\n", target: setting.RulesetTargetBranch, want: []string{"~DEFAULT_BRANCH", "~ALL", "refs/heads/main"}},
+		{name: "tag patterns are read when the target is tag", src: "[\"~ALL\", refs/tags/v*]\n", target: setting.RulesetTargetTag, want: []string{"~ALL", "refs/tags/v*"}},
+		{name: "empty string is rejected as empty rather than as a wrong form", src: "[\"\"]\n", target: setting.RulesetTargetBranch, wantReason: `v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace; got ""`},
+		{name: "wrong form is shown before the duplicate", src: "[a, a]\n", target: setting.RulesetTargetBranch, wantReason: `v[0] (line 1, column 2): must be ~DEFAULT_BRANCH`},
+		{name: "duplicate is reported at its own item before a wrong form in a later item", src: "[\"~ALL\", \"~ALL\", main]\n", target: setting.RulesetTargetBranch, wantReason: `v[1] (line 1, column 10): duplicate pattern "~ALL"; same as v[0]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.refNamePatterns(doc.root, "v")
+			got, err := doc.refNamePatterns(doc.root, "v", tc.target)
 			if tc.wantReason != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
 					t.Errorf("refNamePatterns() error = %v, want it to contain %q", err, tc.wantReason)
@@ -312,6 +329,68 @@ func TestDocumentRefNamePatterns(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCheckRefNamePattern は、target ごとに宣言で受け付けるパターンの形を確かめる。
+//
+//trace:checks FR-001
+func TestCheckRefNamePattern(t *testing.T) {
+	const branchForm = `must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/ when target is "branch"; got `
+	const tagForm = `must be ~ALL or start with refs/tags/ when target is "tag"; got `
+	cases := []struct {
+		name    string
+		target  setting.RulesetTarget
+		pattern string
+		wantErr string
+	}{
+		{name: "branch accepts ~DEFAULT_BRANCH", target: setting.RulesetTargetBranch, pattern: "~DEFAULT_BRANCH"},
+		{name: "branch accepts ~ALL", target: setting.RulesetTargetBranch, pattern: "~ALL"},
+		{name: "branch accepts a wildcard under refs/heads/", target: setting.RulesetTargetBranch, pattern: "refs/heads/release/*"},
+		{name: "branch accepts refs/heads/ alone", target: setting.RulesetTargetBranch, pattern: "refs/heads/"},
+		{name: "branch rejects a tag ref", target: setting.RulesetTargetBranch, pattern: "refs/tags/v1", wantErr: branchForm + `"refs/tags/v1"`},
+		{name: "branch rejects a name without a prefix", target: setting.RulesetTargetBranch, pattern: "main", wantErr: branchForm + `"main"`},
+		{name: "branch rejects a lowercase default branch keyword", target: setting.RulesetTargetBranch, pattern: "~default_branch", wantErr: branchForm + `"~default_branch"`},
+		{name: "branch rejects a lowercase all keyword", target: setting.RulesetTargetBranch, pattern: "~all", wantErr: branchForm + `"~all"`},
+		{name: "branch rejects an uppercase refs prefix", target: setting.RulesetTargetBranch, pattern: "Refs/heads/main", wantErr: branchForm + `"Refs/heads/main"`},
+		{name: "branch rejects refs/heads without a trailing slash", target: setting.RulesetTargetBranch, pattern: "refs/heads", wantErr: branchForm + `"refs/heads"`},
+		{name: "tag accepts ~ALL", target: setting.RulesetTargetTag, pattern: "~ALL"},
+		{name: "tag accepts a wildcard under refs/tags/", target: setting.RulesetTargetTag, pattern: "refs/tags/v*"},
+		{name: "tag accepts refs/tags/ alone", target: setting.RulesetTargetTag, pattern: "refs/tags/"},
+		{
+			name:    "tag rejects ~DEFAULT_BRANCH with the reason",
+			target:  setting.RulesetTargetTag,
+			pattern: "~DEFAULT_BRANCH",
+			wantErr: tagForm + `"~DEFAULT_BRANCH"; GitHub does not document what ~DEFAULT_BRANCH matches in a tag ruleset`,
+		},
+		{name: "tag rejects a branch ref", target: setting.RulesetTargetTag, pattern: "refs/heads/main", wantErr: tagForm + `"refs/heads/main"`},
+		{name: "tag rejects a name without a prefix", target: setting.RulesetTargetTag, pattern: "v1", wantErr: tagForm + `"v1"`},
+		{name: "tag rejects a lowercase all keyword", target: setting.RulesetTargetTag, pattern: "~all", wantErr: tagForm + `"~all"`},
+		{name: "tag rejects an uppercase refs prefix", target: setting.RulesetTargetTag, pattern: "Refs/Tags/v1", wantErr: tagForm + `"Refs/Tags/v1"`},
+		{name: "tag rejects refs/tags without a trailing slash", target: setting.RulesetTargetTag, pattern: "refs/tags", wantErr: tagForm + `"refs/tags"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkRefNamePattern(tc.target, tc.pattern)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("checkRefNamePattern(%q, %q) error = %v, want nil", tc.target, tc.pattern, err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tc.wantErr {
+				t.Errorf("checkRefNamePattern(%q, %q) error = %v, want %q", tc.target, tc.pattern, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckRefNamePattern_UndefinedTargetPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("checkRefNamePattern() did not panic for an undefined target")
+		}
+	}()
+	_ = checkRefNamePattern(setting.RulesetTarget("push"), "~ALL")
 }
 
 // TestDocumentBypassActors は、Bypass の主体の並びを宣言の順のまま読むことと、同じ主体の重複の拒否を確かめる。
@@ -343,7 +422,7 @@ func TestDocumentBypassActors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.bypassActors(doc.root, "v")
+			got, err := doc.bypassActors(doc.root, "v", setting.RulesetTargetBranch)
 			if tc.wantReason != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
 					t.Errorf("bypassActors() error = %v, want it to contain %q", err, tc.wantReason)
@@ -412,7 +491,7 @@ func TestDocumentBypassActor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.bypassActor(doc.root, "A")
+			got, err := doc.bypassActor(doc.root, "A", setting.RulesetTargetBranch)
 			if tc.wantPath != "" {
 				if err == nil {
 					t.Fatalf("bypassActor() = %+v, want error", got)
@@ -422,6 +501,40 @@ func TestDocumentBypassActor(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), tc.wantReason) {
 					t.Errorf("bypassActor() error = %q, want it to contain %q", err, tc.wantReason)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("bypassActor() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("bypassActor() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDocumentBypassActor_Target は、target: tag の Ruleset で bypass_mode の pull_request を拒否することと、DeployKey の制限より後に示すことを確かめる。
+//
+//trace:checks FR-001
+func TestDocumentBypassActor_Target(t *testing.T) {
+	cases := []struct {
+		name       string
+		src        string
+		want       setting.BypassActor
+		wantReason string
+	}{
+		{name: "exempt mode is read for tag", src: "actor_type: Integration\nactor_id: 1\nbypass_mode: exempt\n", want: setting.BypassActor{ActorType: setting.BypassActorIntegration, ActorID: 1, BypassMode: setting.BypassModeExempt}},
+		{name: "pull_request mode is rejected for tag", src: "actor_type: RepositoryRole\nactor_id: 5\nbypass_mode: pull_request\n", wantReason: `A.bypass_mode (line 3, column 14): must be always or exempt when target is "tag"; got "pull_request"`},
+		{name: "deploy key restriction is shown before the tag restriction", src: "actor_type: DeployKey\nbypass_mode: pull_request\n", wantReason: `A.bypass_mode (line 2, column 14): must be always when actor_type is "DeployKey"; got "pull_request"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.bypassActor(doc.root, "A", setting.RulesetTargetTag)
+			if tc.wantReason != "" {
+				if err == nil || err.Error() != tc.wantReason {
+					t.Errorf("bypassActor() = (%+v, %v), want error %q", got, err, tc.wantReason)
 				}
 				return
 			}
@@ -467,7 +580,7 @@ func TestDocumentRulesetRules(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.rulesetRules(doc.root, "v")
+			got, err := doc.rulesetRules(doc.root, "v", setting.RulesetTargetBranch)
 			if tc.wantReason != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
 					t.Errorf("rulesetRules() error = %v, want it to contain %q", err, tc.wantReason)
@@ -548,7 +661,7 @@ func TestDocumentRulesetRule(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := doc.rulesetRule(doc.root, "R")
+			got, err := doc.rulesetRule(doc.root, "R", setting.RulesetTargetBranch)
 			if tc.wantPath != "" {
 				if err == nil {
 					t.Fatalf("rulesetRule() = %+v, want error", got)
@@ -569,6 +682,64 @@ func TestDocumentRulesetRule(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDocumentRulesetRule_Target は、target に合わないルール型を、type の位置で parameters の有無より先に拒否することを確かめる。
+//
+//trace:checks FR-001
+func TestDocumentRulesetRule_Target(t *testing.T) {
+	cases := []struct {
+		name       string
+		src        string
+		wantReason string
+	}{
+		{name: "pull_request without parameters is rejected for tag before the missing parameters", src: "type: pull_request\n", wantReason: `R.type (line 1, column 7): type "pull_request" is not allowed when target is "tag"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.rulesetRule(doc.root, "R", setting.RulesetTargetTag)
+			if err == nil || err.Error() != tc.wantReason {
+				t.Errorf("rulesetRule() = (%+v, %v), want error %q", got, err, tc.wantReason)
+			}
+		})
+	}
+}
+
+// TestRuleTypeAllowedOnTarget は、target ごとに宣言で書けるルール型を確かめる。
+//
+//trace:checks FR-001
+func TestRuleTypeAllowedOnTarget(t *testing.T) {
+	cases := []struct {
+		ruleType setting.RulesetRuleType
+		target   setting.RulesetTarget
+		want     bool
+	}{
+		{ruleType: setting.RulesetRulePullRequest, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRulePullRequest, target: setting.RulesetTargetTag, want: false},
+		{ruleType: setting.RulesetRuleDeletion, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleDeletion, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleNonFastForward, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleNonFastForward, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleRequiredStatusChecks, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleRequiredStatusChecks, target: setting.RulesetTargetTag, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("%s on %s", tc.ruleType, tc.target), func(t *testing.T) {
+			if got := ruleTypeAllowedOnTarget(tc.ruleType, tc.target); got != tc.want {
+				t.Errorf("ruleTypeAllowedOnTarget(%q, %q) = %t, want %t", tc.ruleType, tc.target, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRuleTypeAllowedOnTarget_UndefinedTypePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("ruleTypeAllowedOnTarget() did not panic for an undefined rule type")
+		}
+	}()
+	_ = ruleTypeAllowedOnTarget(setting.RulesetRuleType("creation"), setting.RulesetTargetBranch)
 }
 
 // TestDocumentRequiredStatusChecksParameters は、required_status_checks のパラメータとチェックの判定を確かめる。

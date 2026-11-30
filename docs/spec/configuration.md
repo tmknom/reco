@@ -787,10 +787,10 @@ GitHub が Dependabot security updates を一時停止していても、設定�
 |---|---|---|---|---|
 | `rulesets` | シーケンス | Ruleset の宣言を1件以上 | 管理する Ruleset の一覧 | なし（要素ごとに定まる） |
 | `rulesets[].name` | 文字列 | 13.1節の名前 | 管理する Ruleset の名前 | Ruleset（リポジトリリソースそのもの） |
-| `rulesets[].target` | 文字列 | `branch` | Ruleset が対象にする ref の種類 | Ruleset（リポジトリリソースそのもの） |
+| `rulesets[].target` | 文字列 | `branch` / `tag` | Ruleset が対象にする ref の種類 | Ruleset（リポジトリリソースそのもの） |
 | `rulesets[].enforcement` | 文字列 | `active` / `disabled` | ルールを強制するか | Ruleset（リポジトリリソースそのもの） |
-| `rulesets[].conditions.ref_name.include` | シーケンス | 13.3節のパターンを0件以上（`[]` 可） | 対象にするブランチのパターン | Ruleset（リポジトリリソースそのもの） |
-| `rulesets[].conditions.ref_name.exclude` | シーケンス | 13.3節のパターンを0件以上（`[]` 可） | 対象から外すブランチのパターン | Ruleset（リポジトリリソースそのもの） |
+| `rulesets[].conditions.ref_name.include` | シーケンス | 13.3節のパターンを0件以上（`[]` 可） | 対象にするブランチかタグのパターン | Ruleset（リポジトリリソースそのもの） |
+| `rulesets[].conditions.ref_name.exclude` | シーケンス | 13.3節のパターンを0件以上（`[]` 可） | 対象から外すブランチかタグのパターン | Ruleset（リポジトリリソースそのもの） |
 | `rulesets[].bypass_actors` | シーケンス | 13.4節の要素を0件以上（`[]` 可） | ルールを Bypass できる主体の全体 | Ruleset（リポジトリリソースそのもの） |
 | `rulesets[].rules` | シーケンス | 13.5節の要素を0件以上（`[]` 可） | Ruleset が強制するルールの全体 | Ruleset（リポジトリリソースそのもの） |
 | `rulesets[].state` | 文字列 | `absent` | その名前の Ruleset が存在しないこと | Ruleset（リポジトリリソースそのもの） |
@@ -821,7 +821,9 @@ ASCII 以外の文字と制御文字を受け付けないのは、GitHub が大�
 
 ### 13.2 `target` と `enforcement`
 
-`target` に書ける値は `branch` だけです。タグと Push の Ruleset は扱いません。
+`target` に書ける値は、ブランチの Ruleset の `branch` と、タグの Ruleset の `tag` です。Push の Ruleset は扱わず、`push` を受け付けません。`target` によって、書けるパターン（13.3節）、Bypass の方式（13.4節）、ルール（13.5節）が変わります。
+
+`target` は同一性ではなく Ruleset の値の項目です（13.1節の名前は `target` をまたいで一意です）。
 
 `enforcement` に書ける値は `active` と `disabled` です。GitHub の値には `evaluate` もありますが、reco は宣言として受け付けません。reco がサポートする個人アカウント所有のリポジトリでは、GitHub が `evaluate` を拒否するためです（[GitHub Rules API 仕様](../research/rules.md) 4.2）。
 
@@ -829,7 +831,16 @@ ASCII 以外の文字と制御文字を受け付けないのは、GitHub が大�
 
 `conditions` は `ref_name` だけを持ち、`ref_name` は `include` と `exclude` の両方を持ちます。どちらも省略できず、`[]` は空集合を明示します。
 
-パターンは、`~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まる文字列のどれかです。大文字小文字を区別し、`~default_branch` や `refs/heads/` のない `main` を受け付けません。GitHub がこれらを拒否し、正規化もしないためです（[GitHub Rules API 仕様](../research/rules.md) 5章）。
+書けるパターンは `target` ごとに次のとおりです。
+
+| `target` | 書けるパターン |
+|---|---|
+| `branch` | `~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まる文字列 |
+| `tag` | `~ALL`（すべてのタグ）、`refs/tags/` で始まる文字列 |
+
+大文字小文字を区別し、`~default_branch` や、接頭辞のない `main` と `v1` を受け付けません。`target` に合わない接頭辞（`target: branch` の `refs/tags/v1`、`target: tag` の `refs/heads/main`）も受け付けません。GitHub がこれらを拒否し、正規化もしないためです（[GitHub Rules API 仕様](../research/rules.md) 5章）。
+
+`target: tag` の `~DEFAULT_BRANCH` は、GitHub が受け付けますが、reco は受け付けません。公式資料がタグの Ruleset での意味を記載しておらず、何に一致するかを利用者が知らないまま適用することになるためです。GitHub 上の Ruleset がこの値を持つときは、`show` が表示しますが、その表示はそのまま設定ファイルに書けません。
 
 空文字列、空白だけの文字列、前後に空白を含む文字列、`null`、文字列以外の要素、同じ一覧の中の同じ文字列の重複は、4.2節の `patterns_allowed` と同じく受け付けません。これらの誤りは、パターンの形の誤りより先に示し、重複はパターンの形の誤りより後に示します。`include` と `exclude` に同じ文字列を書くことはできます。値を自動補完・トリミング・正規化しません。
 
@@ -840,27 +851,41 @@ conditions:
     exclude: []
 ```
 
+`target: tag` の Ruleset の対象の条件は、たとえば次のように書きます。
+
+```yaml
+conditions:
+  ref_name:
+    include: ["refs/tags/v*"]
+    exclude: []
+```
+
 ### 13.4 Bypass
 
 `bypass_actors` の要素は、`actor_type`、`actor_id`、`bypass_mode` を持つマッピングです。受け付ける組は次のとおりです。
 
 | `actor_type` | `actor_id` | `bypass_mode` |
 |---|---|---|
-| `RepositoryRole` | `2`、`4`、`5` のどれか | `always` / `pull_request` / `exempt` |
-| `User` | 正の整数 | `always` / `pull_request` / `exempt` |
-| `Integration` | 正の整数 | `always` / `pull_request` / `exempt` |
+| `RepositoryRole` | `2`、`4`、`5` のどれか | `always` / `pull_request`（`target: branch` だけ） / `exempt` |
+| `User` | 正の整数 | `always` / `pull_request`（`target: branch` だけ） / `exempt` |
+| `Integration` | 正の整数 | `always` / `pull_request`（`target: branch` だけ） / `exempt` |
 | `DeployKey` | 書かない | `always` |
 
 - **`bypass_mode` は必須である**：GitHub の既定値（`always`）に補わない
-- **`RepositoryRole` の ID は数値のまま書く**：ID とロールの対応は公開されておらず、reco は対応を持たない。`show` の表示から書き写せる。`2`・`4`・`5` に限るのは、GitHub がほかの ID を拒否するか、成否の分からない応答を返したためである（[GitHub Rules API 仕様](../research/rules.md) 6章）
+- **`target: tag` の Ruleset では `bypass_mode` に `pull_request` を書けない**：Pull Request でだけ迂回を許す方式はブランチの Ruleset にだけ当てはまり、GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためである（[GitHub Rules API 仕様](../research/rules.md) 6章）
+- **`RepositoryRole` の ID は数値のまま書く**：ID とロールの対応は公開されておらず、reco は対応を持たない。`show` の表示から書き写せる。`2`・`4`・`5` に限るのは、GitHub がほかの ID を拒否するか、成否の分からない応答を返したためである（同 6章）
 - **`Team` と `OrganizationAdmin` は受け付けない**：個人アカウント所有のリポジトリでは GitHub が拒否する（同 6章）
 - **同じ主体を二度書けない**：`actor_type` と `actor_id` が同じ要素を二つ書くと、`bypass_mode` が違っても拒否する。GitHub は先の要素だけを残すため（同 6章）。`DeployKey` は二つ書けない
 
-誤りは、`actor_type`、`actor_id` の有無、`actor_id` の値、`bypass_mode`、同じ主体の重複の順に示します。
+誤りは、`actor_type`、`actor_id` の有無、`actor_id` の値、`bypass_mode`（`DeployKey` の制限、`target: tag` の制限の順）、同じ主体の重複の順に示します。
 
 ### 13.5 ルール
 
-`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` を二つ含む Ruleset を拒否し、`non_fast_forward` を二つ含む Ruleset を黙って一つにまとめて保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4）。誤りは、`type`、`parameters` の有無、`parameters` の中身、同じ `type` の重複の順に示します。
+`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` を二つ含む Ruleset を拒否し、`non_fast_forward` を二つ含む Ruleset を黙って一つにまとめて保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4）。
+
+`pull_request` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためです（同 7.10）。ほかの3つの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion` だけで、ほかの型の説明はブランチの Ruleset について書きます。
+
+誤りは、`type`、`type` と `target` の組み合わせ、`parameters` の有無、`parameters` の中身、同じ `type` の重複の順に示します。
 
 `pull_request` は、マージの前に Pull Request を経ることを求めるルールです。`parameters` は必須で、次のキーを持ちます。ほかのキーは受け付けません。GitHub は未知のキーを黙って捨てるためです（[GitHub Rules API 仕様](../research/rules.md) 7.1）。
 
@@ -882,7 +907,7 @@ conditions:
 
 誤りは、`parameters` のキー、`required_approving_review_count`、4つの真偽値、`allowed_merge_methods`（要素ごとに、値の形、定義された方式であること、同じ方式の重複）、`require_extra_approval_for_unattributed_changes` の順に示します。
 
-`deletion` は、Bypass できる主体にだけ対象のブランチの削除を許すルールです。`non_fast_forward` は、対象のブランチへの Force push を禁じるルールです。どちらも `parameters` を書けません。GitHub は送った `parameters` を黙って捨てるためです（同 7.2、7.4）。
+`deletion` は、Bypass できる主体にだけ対象のブランチかタグの削除を許すルールです。`non_fast_forward` は、対象のブランチへの Force push を禁じるルールです。どちらも `parameters` を書けません。GitHub は送った `parameters` を黙って捨てるためです（同 7.2、7.4）。
 
 `required_status_checks` は、対象のブランチを更新する前に、指定したステータスチェックの成功を求めるルールです。`parameters` は必須で、次のキーを持ちます。ほかのキーは受け付けません。
 
