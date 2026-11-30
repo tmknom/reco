@@ -172,7 +172,7 @@ Rulesets に固有の適用不能の条件は、リポジトリが非公開で�
 
 存在しないことを宣言した Ruleset にも、非公開、解釈しない部分、判定できない名前の3つの適用不能が同じく当たります。`enforcement: evaluate` や `conditions: {}` の Ruleset の削除は、消える値の全体を示せるため適用可能です。
 
-宣言の内容から、Pull Request をマージできなくなる設定（承認者のいない個人アカウントのリポジトリで承認数を1以上にするなど）を判定しません。設定の望ましさの評価になるためです（[Constitution](../../CONSTITUTION.md) の Non-Goals）。リポジトリの General で無効にしたマージ方式だけを `allowed_merge_methods` に宣言した場合も同じで、適用可能のまま、注記も添えません。GitHub はこの食い違いをどちら向きにも拒否せず、Ruleset の作成と更新も、General のマージ方式の更新も反映します（GitHub Rules API 仕様 7.1）。そのため、Ruleset の変更計画の確認と設定変更は General を読みません。
+宣言の内容から、Pull Request をマージできなくなる設定（承認者のいない個人アカウントのリポジトリで承認数を1以上にするなど）を判定しません。設定の望ましさの評価になるためです（[Constitution](../../CONSTITUTION.md) の Non-Goals）。リポジトリの General で無効にしたマージ方式だけを `allowed_merge_methods` に宣言した場合も同じで、適用可能のまま、注記も添えません。GitHub はこの食い違いをどちら向きにも拒否せず、Ruleset の作成と更新も、General のマージ方式の更新も反映します（GitHub Rules API 仕様 7.1）。General で Pull Request を無効にしたリポジトリで `pull_request` のルールを宣言した場合も同じです。GitHub は、Pull Request を求める Ruleset があるリポジトリでの Pull Request の無効化も、無効のあいだの Ruleset の更新も反映します（[GitHub リポジトリ API 仕様](../../research/repositories.md) 4章）。そのため、Ruleset の変更計画の確認と設定変更は General を読みません。
 
 Ruleset の変更予定に、変更に伴う副作用と再開する設定はありません。`PUT` と削除がリポジトリのマージ方式と Branch protection を変えないことを確かめています（GitHub Rules API 仕様 1章、4.2）。宣言にないルールや Bypass がなくなることは、Ruleset という一つの管理設定の値の変更です（ドメインモデルの一覧の全体を宣言する設定との違い）。
 

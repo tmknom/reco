@@ -115,6 +115,10 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return valueObservation(o.General.Topics, setting.TopicsValue)
 	case setting.IsTemplate:
 		return valueObservation(o.General.IsTemplate, setting.BoolValue)
+	case setting.HasPullRequests:
+		return valueObservation(o.General.HasPullRequests, setting.BoolValue)
+	case setting.PullRequestCreation:
+		return valueObservation(o.General.PullRequestCreationPolicy, setting.PullRequestCreationPolicyValue)
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:

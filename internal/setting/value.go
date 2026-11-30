@@ -23,6 +23,7 @@ type Value struct {
 	criteria          SelectedActionsCriteria
 	accessLevel       AccessLevel
 	approvalPolicy    ForkPullRequestApprovalPolicy
+	creationPolicy    PullRequestCreationPolicy
 	conditions        PrivateForkPullRequestWorkflowConditions
 	days              int
 	minutes           int
@@ -52,6 +53,7 @@ const (
 	kindSelectedActionsCriteria
 	kindAccessLevel
 	kindForkPullRequestApprovalPolicy
+	kindPullRequestCreationPolicy
 	kindPrivateForkPullRequestWorkflowConditions
 	kindRetentionDays
 	kindWaitTimer
@@ -103,6 +105,11 @@ func AccessLevelValue(level AccessLevel) Value {
 // ForkPullRequestApprovalPolicyValue は、Fork Pull Request ワークフローの承認ポリシーの値を作る。
 func ForkPullRequestApprovalPolicyValue(policy ForkPullRequestApprovalPolicy) Value {
 	return Value{kind: kindForkPullRequestApprovalPolicy, approvalPolicy: policy}
+}
+
+// PullRequestCreationPolicyValue は、Pull Request の作成制限の値を作る。
+func PullRequestCreationPolicyValue(policy PullRequestCreationPolicy) Value {
+	return Value{kind: kindPullRequestCreationPolicy, creationPolicy: policy}
 }
 
 // PrivateForkPullRequestWorkflowConditionsValue は、非公開リポジトリの Fork Pull Request ワークフローの実行条件の値を作る。
@@ -228,6 +235,7 @@ func (v Value) Equal(other Value) bool {
 		v.criteria.equal(other.criteria) &&
 		v.accessLevel == other.accessLevel &&
 		v.approvalPolicy == other.approvalPolicy &&
+		v.creationPolicy == other.creationPolicy &&
 		v.conditions == other.conditions &&
 		v.days == other.days &&
 		v.minutes == other.minutes &&
@@ -265,6 +273,8 @@ func (v Value) String() string {
 		return string(v.accessLevel)
 	case kindForkPullRequestApprovalPolicy:
 		return string(v.approvalPolicy)
+	case kindPullRequestCreationPolicy:
+		return string(v.creationPolicy)
 	case kindPrivateForkPullRequestWorkflowConditions:
 		return "run_workflows_from_fork_pull_requests: " + strconv.FormatBool(v.conditions.RunWorkflowsFromForkPullRequests) +
 			", send_write_tokens_to_workflows: " + strconv.FormatBool(v.conditions.SendWriteTokensToWorkflows) +
@@ -361,6 +371,12 @@ func (v Value) AccessLevel() AccessLevel {
 func (v Value) ForkPullRequestApprovalPolicy() ForkPullRequestApprovalPolicy {
 	v.requireKind(kindForkPullRequestApprovalPolicy, "a fork pull request approval policy")
 	return v.approvalPolicy
+}
+
+// PullRequestCreationPolicy は、Pull Request の作成制限の値を返す。
+func (v Value) PullRequestCreationPolicy() PullRequestCreationPolicy {
+	v.requireKind(kindPullRequestCreationPolicy, "a pull request creation policy")
+	return v.creationPolicy
 }
 
 // PrivateForkPullRequestWorkflowConditions は、非公開リポジトリの Fork Pull Request ワークフローの実行条件の値を返す。

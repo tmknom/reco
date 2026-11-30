@@ -16,6 +16,7 @@ func TestValue_String(t *testing.T) {
 		{value: AllowedActionsPolicyValue(AllowedActionsSelected), want: "selected"},
 		{value: AccessLevelValue(AccessUser), want: "user"},
 		{value: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalAllExternalContributors), want: "all_external_contributors"},
+		{value: PullRequestCreationPolicyValue(PullRequestCreationPolicyCollaboratorsOnly), want: "collaborators_only"},
 		{value: RetentionDaysValue(30), want: "30"},
 		{value: WaitTimerValue(0), want: "0 minutes"},
 		{value: WaitTimerValue(1), want: "1 minute"},
@@ -79,6 +80,8 @@ func TestValue_Equal(t *testing.T) {
 		{name: "different access levels differ", a: AccessLevelValue(AccessNone), b: AccessLevelValue(AccessUser), equal: false},
 		{name: "same approval policies are equal", a: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalFirstTimeContributors), b: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalFirstTimeContributors), equal: true},
 		{name: "different approval policies differ", a: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalFirstTimeContributors), b: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalAllExternalContributors), equal: false},
+		{name: "same pull request creation policies are equal", a: PullRequestCreationPolicyValue(PullRequestCreationPolicyAll), b: PullRequestCreationPolicyValue(PullRequestCreationPolicyAll), equal: true},
+		{name: "different pull request creation policies differ", a: PullRequestCreationPolicyValue(PullRequestCreationPolicyAll), b: PullRequestCreationPolicyValue(PullRequestCreationPolicyCollaboratorsOnly), equal: false},
 		{name: "same workflow conditions are equal", a: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true}), b: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true}), equal: true},
 		{name: "workflow conditions differing only in approval differ", a: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true}), b: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true}), equal: false},
 		{name: "same retention days are equal", a: RetentionDaysValue(30), b: RetentionDaysValue(30), equal: true},
@@ -240,6 +243,14 @@ func TestValue_ForkPullRequestApprovalPolicy(t *testing.T) {
 	for _, want := range []ForkPullRequestApprovalPolicy{ForkPullRequestApprovalFirstTimeContributorsNewToGitHub, ForkPullRequestApprovalFirstTimeContributors, ForkPullRequestApprovalAllExternalContributors} {
 		if got := ForkPullRequestApprovalPolicyValue(want).ForkPullRequestApprovalPolicy(); got != want {
 			t.Errorf("ForkPullRequestApprovalPolicyValue(%q).ForkPullRequestApprovalPolicy() = %q, want %q", want, got, want)
+		}
+	}
+}
+
+func TestValue_PullRequestCreationPolicy(t *testing.T) {
+	for _, want := range []PullRequestCreationPolicy{PullRequestCreationPolicyAll, PullRequestCreationPolicyCollaboratorsOnly} {
+		if got := PullRequestCreationPolicyValue(want).PullRequestCreationPolicy(); got != want {
+			t.Errorf("PullRequestCreationPolicyValue(%q).PullRequestCreationPolicy() = %q, want %q", want, got, want)
 		}
 	}
 }

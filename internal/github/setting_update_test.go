@@ -83,6 +83,15 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"is_template": true},
 		},
 		{
+			name: "has_pull_requests sends only has_pull_requests", key: setting.HasPullRequests, value: setting.BoolValue(false),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"has_pull_requests": false},
+		},
+		{
+			name: "pull_request_creation_policy sends only pull_request_creation_policy", key: setting.PullRequestCreation,
+			value:       setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"pull_request_creation_policy": "collaborators_only"},
+		},
+		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",

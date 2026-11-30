@@ -1182,6 +1182,35 @@ func TestDocumentGeneral(t *testing.T) {
 			wantReason: "must be true or false",
 		},
 		{
+			name: "has_pull_requests and pull_request_creation_policy are read into their own fields",
+			src:  "has_pull_requests: false\npull_request_creation_policy: collaborators_only\n",
+			want: General{HasPullRequests: new(false), PullRequestCreationPolicy: new(setting.PullRequestCreationPolicyCollaboratorsOnly)},
+		},
+		{
+			name:       "undefined pull_request_creation_policy is rejected naming the accepted values",
+			src:        "pull_request_creation_policy: members_only\n",
+			wantPath:   "P.pull_request_creation_policy",
+			wantReason: `must be all or collaborators_only; got "members_only"`,
+		},
+		{
+			name:       "is_template error is reported before has_pull_requests error",
+			src:        "has_pull_requests: yes\nis_template: yes\n",
+			wantPath:   "P.is_template",
+			wantReason: "must be true or false",
+		},
+		{
+			name:       "has_pull_requests error is reported before pull_request_creation_policy error",
+			src:        "pull_request_creation_policy: x\nhas_pull_requests: yes\n",
+			wantPath:   "P.has_pull_requests",
+			wantReason: "must be true or false",
+		},
+		{
+			name:       "pull_request_creation_policy error is reported before every merge method false",
+			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\npull_request_creation_policy: x\n",
+			wantPath:   "P.pull_request_creation_policy",
+			wantReason: `must be all or collaborators_only; got "x"`,
+		},
+		{
 			name:       "topics error is reported before every merge method false",
 			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\ntopics: [Go]\n",
 			wantPath:   "P.topics[0]",

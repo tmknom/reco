@@ -14,7 +14,7 @@ import (
 //trace:checks FR-004 QR-002
 func TestWriteGeneral(t *testing.T) {
 	// withTrailingSettings は、homepage より後ろに書く設定を観測値にする。
-	// 行の書き方は TestWriteTopics、TestWriteOptionalBool、TestWriteUndeclarableGeneral が確かめ、ここでは書く位置だけを確かめる。
+	// 行の書き方は各 write 関数のテストが確かめ、ここでは書く位置だけを確かめる。
 	withTrailingSettings := func(g github.General) github.General {
 		g.Topics = github.Observed([]string{})
 		g.IsTemplate = github.Observed(false)
@@ -24,9 +24,8 @@ func TestWriteGeneral(t *testing.T) {
 	}
 	const trailingLines = "      topics: []\n" +
 		"      is_template: false\n" +
-		"      # reco does not accept these general settings in the configuration file yet\n" +
-		"      # has_pull_requests: true\n" +
-		"      # pull_request_creation_policy: all\n"
+		"      has_pull_requests: true\n" +
+		"      pull_request_creation_policy: all\n"
 	cases := []struct {
 		name    string
 		general github.General
@@ -270,88 +269,47 @@ func TestWriteTopics_TextReadsBack(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestWriteUndeclarableGeneral(t *testing.T) {
-	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
-	observed := github.General{
-		HasPullRequests:           github.Observed(false),
-		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
-	}
+func TestWritePullRequestCreationPolicy(t *testing.T) {
 	cases := []struct {
-		name string
-		// makeCase は、observed のうちケースの対象の設定だけを書き換える。
-		makeCase func(*github.General)
+		name     string
+		observed github.SettingObservation[setting.PullRequestCreationPolicy]
 		want     string
 	}{
 		{
-			name:     "every setting is a comment after the guide line",
-			makeCase: func(*github.General) {},
-			want: guide +
-				"      # has_pull_requests: false\n" +
-				"      # pull_request_creation_policy: collaborators_only\n",
+			name:     "observed policy is shown as a value line",
+			observed: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
+			want:     "      pull_request_creation_policy: collaborators_only\n",
 		},
 		{
-			name:     "has_pull_requests not returned is unavailable on its own line",
-			makeCase: func(g *github.General) { g.HasPullRequests = github.Unavailable[bool](github.UnavailableNotReturned) },
-			want: guide +
-				"      # has_pull_requests: unavailable (GitHub did not return the value)\n" +
-				"      # pull_request_creation_policy: collaborators_only\n",
+			name:     "policy not returned is unavailable as a comment",
+			observed: github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned),
+			want:     "      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
 		},
 		{
-			name: "pull_request_creation_policy not returned is unavailable as not returned",
-			makeCase: func(g *github.General) {
-				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned)
-			},
-			want: guide +
-				"      # has_pull_requests: false\n" +
-				"      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
-		},
-		{
-			name: "unknown pull_request_creation_policy is unavailable as an unknown value",
-			makeCase: func(g *github.General) {
-				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue)
-			},
-			want: guide +
-				"      # has_pull_requests: false\n" +
-				"      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
+			name:     "unknown policy is unavailable as a comment",
+			observed: github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue),
+			want:     "      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := observed
-			tc.makeCase(&g)
 			var b strings.Builder
-			writeUndeclarableGeneral(&b, g)
+			writePullRequestCreationPolicy(&b, tc.observed)
 			if got := b.String(); got != tc.want {
-				t.Errorf("writeUndeclarableGeneral() =\n%s\nwant\n%s", got, tc.want)
+				t.Errorf("writePullRequestCreationPolicy() =\n%s\nwant\n%s", got, tc.want)
 			}
 		})
 	}
 
 	// 観測が作らない理由を、別の理由の文言で黙って示さない
-	panics := []struct {
-		name     string
-		makeCase func(*github.General)
-	}{
-		{name: "has_pull_requests unavailable as an unknown value panics", makeCase: func(g *github.General) { g.HasPullRequests = github.Unavailable[bool](github.UnavailableUnknownValue) }},
-		{
-			name: "pull_request_creation_policy unavailable because the repository is private panics",
-			makeCase: func(g *github.General) {
-				g.PullRequestCreationPolicy = github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailablePrivateRepository)
-			},
-		},
-	}
-	for _, tc := range panics {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("writeUndeclarableGeneral() did not panic")
-				}
-			}()
-			g := observed
-			tc.makeCase(&g)
-			writeUndeclarableGeneral(&strings.Builder{}, g)
-		})
-	}
+	t.Run("policy unavailable for another reason panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("writePullRequestCreationPolicy() did not panic")
+			}
+		}()
+		writePullRequestCreationPolicy(&strings.Builder{}, github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailablePrivateRepository))
+	})
 }
 
 // 説明と Homepage の値の行は、設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えない。

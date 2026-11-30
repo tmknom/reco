@@ -26,11 +26,14 @@ const (
 	HasProjects Key = "general.has_projects"
 	HasWiki     Key = "general.has_wiki"
 	// WebCommitSignoffRequired は、Web 画面からのコミットに作成者のサインオフを求める設定。コミットの署名を求める設定とは別の設定である。
-	WebCommitSignoffRequired     Key = "general.web_commit_signoff_required"
-	Description                  Key = "general.description"
-	Homepage                     Key = "general.homepage"
-	Topics                       Key = "general.topics"
-	IsTemplate                   Key = "general.is_template"
+	WebCommitSignoffRequired Key = "general.web_commit_signoff_required"
+	Description              Key = "general.description"
+	Homepage                 Key = "general.homepage"
+	Topics                   Key = "general.topics"
+	IsTemplate               Key = "general.is_template"
+	HasPullRequests          Key = "general.has_pull_requests"
+	// PullRequestCreation は、Pull Request の作成制限。値は PullRequestCreationPolicy で表す。
+	PullRequestCreation          Key = "general.pull_request_creation_policy"
 	ActionsEnabled               Key = "actions.permissions.enabled"
 	AllowedActions               Key = "actions.permissions.allowed_actions"
 	SelectedActions              Key = "actions.permissions.selected_actions"
@@ -78,7 +81,7 @@ const (
 // 設定グループは一つの Key で表す。リポジトリリソースに関わる管理の単位は、宣言の名前ごとに決まるため含めない。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func RepositorySettingUnits() []Key {
-	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
+	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, HasPullRequests, PullRequestCreation, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 }
 
 // MergeMethods は、GitHub がすべてを無効にすることを受け付けないマージ方式の管理の単位を、YAML 設定仕様の表の並びで返す。
@@ -122,7 +125,7 @@ func (k Key) HasEnvironmentName() bool {
 // Area は、k が属する設定の領域を返す。
 func (k Key) Area() Area {
 	switch k {
-	case DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate:
+	case DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, HasPullRequests, PullRequestCreation:
 		return AreaGeneral
 	case ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired:
 		return AreaActionsPermissions
