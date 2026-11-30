@@ -867,6 +867,30 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 	})
 
+	t.Run("declared tag ruleset matches the same tag ruleset on GitHub", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			"GET /repos/owner/repo":          githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
+			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 1, Name: "Tags"}}.JSON()),
+			"GET /repos/owner/repo/rulesets/1": githubtest.OK(githubtest.RulesetBody{
+				ID: 1, Name: "Tags", Target: "tag", Enforcement: "active", Include: []string{"~ALL"}, Exclude: []string{"refs/tags/wip/*"},
+				Rules: []string{githubtest.DeletionRuleBody},
+			}.JSON()),
+		}))
+		client := github.New("test-token", github.WithBaseURL(server.URL()))
+		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: tags\n        target: tag\n        enforcement: active\n" +
+			"        conditions:\n          ref_name:\n            include: [\"~ALL\"]\n            exclude: [refs/tags/wip/*]\n" +
+			"        bypass_actors: []\n        rules:\n          - type: deletion\n"
+
+		got, err := Generate(context.Background(), client, file(src), nil)
+		if err != nil {
+			t.Fatalf("Generate() error = %v", err)
+		}
+		want := []planned{{"rulesets.tags", Match, Applicability{}}}
+		if got := plansOf(got); !reflect.DeepEqual(got, want) {
+			t.Errorf("plans = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("ruleset declared absent is read in detail only for the same name and planned as a deletion", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),

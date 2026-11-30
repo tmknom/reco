@@ -71,7 +71,7 @@ func TestRulesetObservation_SettingObservation(t *testing.T) {
 
 //trace:checks FR-004
 func TestRulesetObservation_UninterpretedParts(t *testing.T) {
-	parts := []UninterpretedPart{{Kind: UninterpretedTarget, Name: "tag"}, {Kind: UninterpretedRuleType, Name: "creation"}}
+	parts := []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}, {Kind: UninterpretedRuleType, Name: "creation"}}
 	cases := []struct {
 		name        string
 		observation RulesetObservation

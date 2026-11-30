@@ -178,7 +178,7 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{
 					State: "configured", Languages: []string{"go", "x\n    general:\n      delete_branch_on_merge: false"}, QuerySuite: "extended", ThreatModel: "remote_and_local",
 				}.JSON()),
-				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 10, Name: `protect "main" #1: x`}, {ID: 11, Name: "empty"}}.JSON()),
+				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 10, Name: `protect "main" #1: x`}, {ID: 11, Name: "empty"}, {ID: 12, Name: "tags"}}.JSON()),
 				// 名前とパターンの引用符、#、: も、エスケープした値として読み戻せる。並びは GitHub が返した順のまま
 				"GET /repos/owner/repo/rulesets/10": githubtest.OK(githubtest.RulesetBody{
 					ID: 10, Name: `protect "main" #1: x`, Target: "branch", Enforcement: "active",
@@ -188,6 +188,11 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				}.JSON()),
 				// 空の集合の [] も、設定宣言として読める
 				"GET /repos/owner/repo/rulesets/11": githubtest.OK(githubtest.RulesetBody{ID: 11, Name: "empty", Target: "branch", Enforcement: "disabled", Include: []string{}, Exclude: []string{}}.JSON()),
+				// Tag Ruleset も、target とタグのパターンを設定宣言として読み戻せる
+				"GET /repos/owner/repo/rulesets/12": githubtest.OK(githubtest.RulesetBody{
+					ID: 12, Name: "tags", Target: "tag", Enforcement: "active", Include: []string{"~ALL", "refs/tags/v*"}, Exclude: []string{"refs/tags/wip/*"},
+					Rules: []string{githubtest.DeletionRuleBody},
+				}.JSON()),
 			},
 		},
 		{

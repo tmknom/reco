@@ -174,7 +174,7 @@ func TestCheckRulesetDetail(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "the same id and name is the listed ruleset", detail: InterpretedRuleset(7, "Protect", value)},
-		{name: "an uninterpreted detail with the same id and name is the listed ruleset", detail: UninterpretedRuleset(7, "Protect", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "tag"}})},
+		{name: "an uninterpreted detail with the same id and name is the listed ruleset", detail: UninterpretedRuleset(7, "Protect", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}})},
 		{name: "another id is unexpected response", detail: InterpretedRuleset(8, "Protect", value), wantErr: true},
 		{name: "another name is unexpected response", detail: InterpretedRuleset(7, "Release", value), wantErr: true},
 		{name: "a name that differs only in case is unexpected response", detail: InterpretedRuleset(7, "protect", value), wantErr: true},
@@ -254,14 +254,14 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 	})
 
 	t.Run("a public repository lists rulesets after private vulnerability reporting and reads the details in the list order", func(t *testing.T) {
-		tagged := deletionOnly
-		tagged.ID, tagged.Name, tagged.Target = 1, "a", "tag"
+		pushed := deletionOnly
+		pushed.ID, pushed.Name, pushed.Target = 1, "a", "push"
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
 			repositoryPath:                    githubtest.OK(repositoryBody),
 			privateVulnerabilityReportingPath: githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{}.JSON()),
 			rulesetsPath:                      list(githubtest.RulesetSummaryBody{ID: 2, Name: "b"}, githubtest.RulesetSummaryBody{ID: 1, Name: "a"}),
 			rulesetsPath + "/2":               detail(2, "b"),
-			rulesetsPath + "/1":               githubtest.OK(tagged.JSON()),
+			rulesetsPath + "/1":               githubtest.OK(pushed.JSON()),
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
@@ -278,7 +278,7 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}
 		want := &Rulesets{Existing: Observed([]Ruleset{
 			InterpretedRuleset(2, "b", value),
-			UninterpretedRuleset(1, "a", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "tag"}}),
+			UninterpretedRuleset(1, "a", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}}),
 		})}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
 			t.Errorf("ObserveRepository().Rulesets = %+v, want %+v", observed.Rulesets, want)

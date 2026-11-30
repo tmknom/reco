@@ -21,7 +21,7 @@ type UninterpretedKind int
 
 // ゼロ値を定義済みの種類と取り違えないよう 1 から始める。
 const (
-	// UninterpretedTarget は、branch 以外の target の値。
+	// UninterpretedTarget は、branch と tag 以外の target の値。
 	UninterpretedTarget UninterpretedKind = iota + 1
 	// UninterpretedEnforcement は、disabled、active、evaluate 以外の enforcement の値。GitHub が値を足し得る列挙で、足された値の意味を reco は知らない。
 	UninterpretedEnforcement

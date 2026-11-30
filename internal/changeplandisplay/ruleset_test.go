@@ -148,7 +148,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			name: "value update with every kind of change shows each kind of line in a fixed order",
 			s: update(
 				setting.Ruleset{
-					Target: setting.RulesetTarget("tag"), Enforcement: setting.RulesetEnforcementEvaluate,
+					Target: setting.RulesetTargetTag, Enforcement: setting.RulesetEnforcementEvaluate,
 					Conditions:   refName([]string{"refs/heads/main"}, []string{"refs/heads/tmp"}),
 					BypassActors: []setting.BypassActor{actor(setting.BypassActorUser, 1, setting.BypassModeAlways), role(5, setting.BypassModeAlways)},
 					Rules:        []setting.RulesetRule{pullRequest(setting.PullRequestParameters{})},
@@ -177,7 +177,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			name: "conditions without ref_name is shown after enforcement and before the patterns to add",
 			s: update(
 				setting.Ruleset{
-					Target: setting.RulesetTarget("tag"), Enforcement: setting.RulesetEnforcementDisabled,
+					Target: setting.RulesetTargetTag, Enforcement: setting.RulesetEnforcementDisabled,
 					BypassActors: []setting.BypassActor{role(5, setting.BypassModeAlways)}, Rules: []setting.RulesetRule{deletion},
 				},
 				with(func(r *setting.Ruleset) {

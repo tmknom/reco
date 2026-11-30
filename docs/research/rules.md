@@ -182,6 +182,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 >
 > - 特別な値：`~DEFAULT_BRANCH` と `~ALL` は、送ったとおりに保存され、取得で返った。`~default_branch` は `422` を返し、`errors` は `["Invalid target patterns: '~default_branch'"]` だった
 > - `refs/heads/` のない名前：`include` の `reco-check-001`、`exclude` の `reco-check-x` は、どちらも `422`（`Invalid target patterns: '...'`）を返し、正規化されなかった
+> - `refs/tags/` の名前：`include` の `refs/tags/reco-check-017-*` は `422`（`Invalid target patterns: 'refs/tags/reco-check-017-*'`）を返した
 > - 空の配列：`include: []` と `exclude: []` は `200` を返し、どちらも `[]` で保存された
 > - `exclude` の欠落：`ref_name` に `include` だけを送ると `422` を返し、`errors` は ``["Missing required parameter `exclude`"]`` だった
 > - `conditions: {}`：`200` を返し、`conditions` は `{}` で保存された
@@ -192,6 +193,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 >
 > - `refs/tags/` の名前：`include` の `refs/tags/reco-check-014-*` は `201` で作成され、送ったとおりに保存された。作成、取得、`include`・`exclude` と `rules` を変える更新、削除は、`target: branch` と同じ応答（`201`、`200`、`200`、`204`）だった
 > - 特別な値：`~ALL` と `~DEFAULT_BRANCH` は、どちらも `201` で保存された
+> - `~ALL` の一致：`include: ["~ALL"]` と `deletion` を持ち、Bypass のない `active` の Ruleset があると、`refs/tags/reco-check-all-1` の削除（`DELETE .../git/refs/tags/...`）は `422`（`Repository rule violations found` と `Cannot delete this tag`）だった。同じ Ruleset の `include` を一致しない `refs/tags/reco-check-none-*` に変えると、削除は `204` だった。作成と取得の応答の本文は、`target` の値のほかは `target: branch` と同じ形だった
 > - 接頭辞のない名前と `refs/heads/` の名前：`reco-check-014-*` と `refs/heads/reco-check-014-*` は、どちらも `422`（`Invalid target patterns: '...'`）だった
 > - `conditions: {}`：`201` で、`{}` のまま保存された
 
@@ -221,6 +223,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - `User`：トークンの所有者の ID は `200` で保存された
 > - `Team` と `OrganizationAdmin`：`Team` は `422`（`Actor  team must be part of the ruleset source or owner organization` ほか）、`OrganizationAdmin` は `actor_id` の有無によらず `422`（`ruleset source must be in an organization`）だった
 > - `bypass_mode`：`RepositoryRole` の `pull_request` と `exempt` は `200` で保存された。`bypass_mode` を省略すると `always` で保存された
+> - `target: tag` の `bypass_mode`：`RepositoryRole`（`5`）の `pull_request` を持つ `target: tag` の Ruleset の作成は `422`（`bypass mode must not be 'PULL_REQUEST' for tag rulesets`）だった。同じ主体の `exempt` は `201` で、送ったとおりに保存された
 > - 重複：同じ `actor_type` と `actor_id` の要素を二つ送ると、`bypass_mode` が同じでも違っても `200` を返し、先の要素だけを保存した
 > - 順序：3つの要素は、送った順のまま返った（1例）。`RepositoryRole`（`5`）、`DeployKey` の順で作成した Ruleset の取得は、`DeployKey`、`RepositoryRole` の順で返した（1例）。送った順を保つとは限らない
 
@@ -458,6 +461,7 @@ Push の権限を持つ利用者に、対象の ref への Force push を禁じ�
 >
 > - 受け付けた：`deletion`、`non_fast_forward`、`creation`、`update`、`required_signatures`、`required_linear_history`、`required_status_checks`、`required_deployments`
 > - 拒否した：`pull_request` と `code_scanning` は `422`（`Invalid rule '<type>': `）だった。`tag_name_pattern` は 7.9 の利用条件で拒否され、`target` による違いは確かめられなかった
+> - `required_status_checks` のパラメータ：`strict_required_status_checks_policy: true` と `do_not_enforce_on_create: true` を持つ `target: tag` の作成は `201` で、どちらも送ったとおりに保存された。タグに対してどう効くかは確かめていない
 
 | Relationship | Target | Target Type |
 |---|---|---|

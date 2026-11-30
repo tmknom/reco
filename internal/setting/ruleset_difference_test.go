@@ -50,7 +50,7 @@ func TestRuleset_DifferenceTo(t *testing.T) {
 		{
 			name: "different target is a target change",
 			from: newTestRuleset(),
-			to:   newTestRuleset(withTarget("tag")),
+			to:   newTestRuleset(withTarget(RulesetTargetTag)),
 			want: RulesetDifference{TargetChanged: true},
 		},
 		{

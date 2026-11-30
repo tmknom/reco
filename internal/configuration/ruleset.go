@@ -70,19 +70,19 @@ func (d document) ruleset(n *yaml.Node, path string) (RulesetDeclaration, error)
 		return RulesetDeclaration{}, err
 	}
 	var ruleset setting.Ruleset
-	if ruleset.Target, err = enumValue(d, entries["target"], path+".target", setting.ParseRulesetTarget, "branch"); err != nil {
+	if ruleset.Target, err = enumValue(d, entries["target"], path+".target", setting.ParseRulesetTarget, "branch or tag"); err != nil {
 		return RulesetDeclaration{}, err
 	}
 	if ruleset.Enforcement, err = d.rulesetEnforcement(entries["enforcement"], path+".enforcement"); err != nil {
 		return RulesetDeclaration{}, err
 	}
-	if ruleset.Conditions, err = d.rulesetConditions(entries["conditions"], path+".conditions"); err != nil {
+	if ruleset.Conditions, err = d.rulesetConditions(entries["conditions"], path+".conditions", ruleset.Target); err != nil {
 		return RulesetDeclaration{}, err
 	}
-	if ruleset.BypassActors, err = d.bypassActors(entries["bypass_actors"], path+".bypass_actors"); err != nil {
+	if ruleset.BypassActors, err = d.bypassActors(entries["bypass_actors"], path+".bypass_actors", ruleset.Target); err != nil {
 		return RulesetDeclaration{}, err
 	}
-	if ruleset.Rules, err = d.rulesetRules(entries["rules"], path+".rules"); err != nil {
+	if ruleset.Rules, err = d.rulesetRules(entries["rules"], path+".rules", ruleset.Target); err != nil {
 		return RulesetDeclaration{}, err
 	}
 	return RulesetDeclaration{Name: rulesetName, Desired: setting.RulesetValue(ruleset)}, nil
@@ -105,7 +105,7 @@ func (d document) rulesetEnforcement(n *yaml.Node, path string) (setting.Ruleset
 }
 
 // rulesetConditions は、ref_name だけを持つ対象の条件を読む。ref_name は include と exclude の両方を持つ。
-func (d document) rulesetConditions(n *yaml.Node, path string) (setting.RulesetConditions, error) {
+func (d document) rulesetConditions(n *yaml.Node, path string, target setting.RulesetTarget) (setting.RulesetConditions, error) {
 	entries, err := d.mappingEntries(n, path, []string{"ref_name"}, nil)
 	if err != nil {
 		return setting.RulesetConditions{}, err
@@ -115,24 +115,24 @@ func (d document) rulesetConditions(n *yaml.Node, path string) (setting.RulesetC
 	if err != nil {
 		return setting.RulesetConditions{}, err
 	}
-	include, err := d.refNamePatterns(refName["include"], refNamePath+".include")
+	include, err := d.refNamePatterns(refName["include"], refNamePath+".include", target)
 	if err != nil {
 		return setting.RulesetConditions{}, err
 	}
-	exclude, err := d.refNamePatterns(refName["exclude"], refNamePath+".exclude")
+	exclude, err := d.refNamePatterns(refName["exclude"], refNamePath+".exclude", target)
 	if err != nil {
 		return setting.RulesetConditions{}, err
 	}
 	return setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: include, Exclude: exclude}}, nil
 }
 
-// refNamePatterns は、ブランチのパターンの並びを宣言の順のまま返す。
+// refNamePatterns は、target の Ruleset の ref_name のパターンの並びを宣言の順のまま返す。
 // 空や前後の空白、重複の規則は patterns_allowed と同じで、パターンの形の誤りは空や前後の空白より後、重複より先に示す。
 // パターンは大文字小文字を区別して比べる。
-func (d document) refNamePatterns(n *yaml.Node, path string) ([]string, error) {
+func (d document) refNamePatterns(n *yaml.Node, path string, target setting.RulesetTarget) ([]string, error) {
 	return d.uniqueStrings(n, path, "pattern", func(item *yaml.Node, itemPath, pattern string) error {
-		if pattern != "~DEFAULT_BRANCH" && pattern != "~ALL" && !strings.HasPrefix(pattern, "refs/heads/") {
-			return invalid(item, itemPath, "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/; got %q", pattern)
+		if err := checkRefNamePattern(target, pattern); err != nil {
+			return invalid(item, itemPath, "%v", err)
 		}
 		return nil
 	})
@@ -140,7 +140,7 @@ func (d document) refNamePatterns(n *yaml.Node, path string) ([]string, error) {
 
 // bypassActors は、Bypass の主体の並びを宣言の順のまま読む。空のシーケンスは「主体なし」の期待値で、空でも nil にしない。
 // actor_type と actor_id が同じ主体は、bypass_mode が違っても一つに限る。DeployKey は actor_id を持たないため、二つ書けない。
-func (d document) bypassActors(n *yaml.Node, path string) ([]setting.BypassActor, error) {
+func (d document) bypassActors(n *yaml.Node, path string, target setting.RulesetTarget) ([]setting.BypassActor, error) {
 	items, err := d.sequenceContent(n, path)
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (d document) bypassActors(n *yaml.Node, path string) ([]setting.BypassActor
 	actors := make([]setting.BypassActor, 0, len(items))
 	for i, item := range items {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		actor, err := d.bypassActor(item, itemPath)
+		actor, err := d.bypassActor(item, itemPath, target)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +162,8 @@ func (d document) bypassActors(n *yaml.Node, path string) ([]setting.BypassActor
 
 // bypassActor は、Bypass の主体 1 件を読む。
 // 判定は、キーの集合、actor_type、actor_id の有無の組み合わせ、actor_id の値、bypass_mode の順に行う。
-func (d document) bypassActor(n *yaml.Node, path string) (setting.BypassActor, error) {
+// bypass_mode は、DeployKey の制限を target の制限より先に示す。DeployKey の制限は target によらず、より狭いため。
+func (d document) bypassActor(n *yaml.Node, path string, target setting.RulesetTarget) (setting.BypassActor, error) {
 	entries, err := d.mappingEntries(n, path, []string{"actor_type", "bypass_mode"}, []string{"actor_id"})
 	if err != nil {
 		return setting.BypassActor{}, err
@@ -189,8 +190,11 @@ func (d document) bypassActor(n *yaml.Node, path string) (setting.BypassActor, e
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
-	if actorType == setting.BypassActorDeployKey && mode != setting.BypassModeAlways {
+	switch {
+	case actorType == setting.BypassActorDeployKey && mode != setting.BypassModeAlways:
 		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, `must be always when actor_type is "DeployKey"; got %q`, mode)
+	case target == setting.RulesetTargetTag && mode == setting.BypassModePullRequest:
+		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, "must be always or exempt when target is %q; got %q", target, mode)
 	}
 	return setting.BypassActor{ActorType: actorType, ActorID: actorID, BypassMode: mode}, nil
 }
@@ -221,7 +225,7 @@ func bypassActorLabel(actor setting.BypassActor) string {
 
 // rulesetRules は、ルールの並びを宣言の順のまま読む。空のシーケンスは「ルールなし」の期待値で、空でも nil にしない。
 // 同じ type のルールは、parameters が違っても一つに限る。
-func (d document) rulesetRules(n *yaml.Node, path string) ([]setting.RulesetRule, error) {
+func (d document) rulesetRules(n *yaml.Node, path string, target setting.RulesetTarget) ([]setting.RulesetRule, error) {
 	items, err := d.sequenceContent(n, path)
 	if err != nil {
 		return nil, err
@@ -229,7 +233,7 @@ func (d document) rulesetRules(n *yaml.Node, path string) ([]setting.RulesetRule
 	rules := make([]setting.RulesetRule, 0, len(items))
 	for i, item := range items {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		rule, err := d.rulesetRule(item, itemPath)
+		rule, err := d.rulesetRule(item, itemPath, target)
 		if err != nil {
 			return nil, err
 		}
@@ -242,15 +246,20 @@ func (d document) rulesetRules(n *yaml.Node, path string) ([]setting.RulesetRule
 }
 
 // rulesetRule は、ルール 1 件を読む。deletion と non_fast_forward は parameters を持てず、pull_request と required_status_checks は parameters を必須とする。
-// 判定は、type、parameters の有無の組み合わせ、parameters の中身の順に行う。
-func (d document) rulesetRule(n *yaml.Node, path string) (setting.RulesetRule, error) {
+// 判定は、type、type と target の組み合わせ、parameters の有無の組み合わせ、parameters の中身の順に行う。
+// target に合わない型は parameters を直しても解消しないため、parameters より先に示す。
+func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetTarget) (setting.RulesetRule, error) {
 	entries, err := d.mappingEntries(n, path, []string{"type"}, []string{"parameters"})
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
-	ruleType, err := enumValue(d, entries["type"], path+".type", setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, or non_fast_forward")
+	typePath := path + ".type"
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, or non_fast_forward")
 	if err != nil {
 		return setting.RulesetRule{}, err
+	}
+	if !ruleTypeAllowedOnTarget(ruleType, target) {
+		return setting.RulesetRule{}, invalid(entries["type"], typePath, "type %q is not allowed when target is %q", ruleType, target)
 	}
 	parametersNode, hasParameters := entries["parameters"]
 	parametersPath := path + ".parameters"
@@ -435,4 +444,36 @@ func statusCheckLabel(check setting.StatusCheck) string {
 		return strconv.Quote(check.Context)
 	}
 	return fmt.Sprintf("%q with integration_id %d", check.Context, check.IntegrationID)
+}
+
+// checkRefNamePattern は、target の Ruleset の宣言が pattern を受け付けないとき、その理由を返す。
+// tag の ~DEFAULT_BRANCH は show が表示し得る値のため、書き写した利用者に拒否の理由を添える。
+func checkRefNamePattern(target setting.RulesetTarget, pattern string) error {
+	switch target {
+	case setting.RulesetTargetBranch:
+		if pattern != "~DEFAULT_BRANCH" && pattern != "~ALL" && !strings.HasPrefix(pattern, "refs/heads/") {
+			return fmt.Errorf("must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/ when target is %q; got %q", target, pattern)
+		}
+		return nil
+	case setting.RulesetTargetTag:
+		switch {
+		case pattern == "~DEFAULT_BRANCH":
+			return fmt.Errorf("must be ~ALL or start with refs/tags/ when target is %q; got %q; GitHub does not document what ~DEFAULT_BRANCH matches in a tag ruleset", target, pattern)
+		case pattern != "~ALL" && !strings.HasPrefix(pattern, "refs/tags/"):
+			return fmt.Errorf("must be ~ALL or start with refs/tags/ when target is %q; got %q", target, pattern)
+		}
+		return nil
+	}
+	return invariant.UnhandledCase[error](target)
+}
+
+// ruleTypeAllowedOnTarget は、ルール型 ruleType を target の Ruleset の宣言に書けるかを返す。
+func ruleTypeAllowedOnTarget(ruleType setting.RulesetRuleType, target setting.RulesetTarget) bool {
+	switch ruleType {
+	case setting.RulesetRulePullRequest:
+		return target == setting.RulesetTargetBranch
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks:
+		return true
+	}
+	return invariant.UnhandledCase[bool](ruleType)
 }
