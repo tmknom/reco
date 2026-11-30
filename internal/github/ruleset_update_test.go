@@ -153,6 +153,16 @@ func TestEncodeRulesetRule(t *testing.T) {
 			rule: setting.RequiredStatusChecksRule(setting.RequiredStatusChecksParameters{StrictRequiredStatusChecksPolicy: true}),
 			want: `{"type":"required_status_checks","parameters":{"required_status_checks":[],"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false}}`,
 		},
+		{
+			name: "required_signatures is sent with its type only",
+			rule: setting.RequiredSignaturesRule(),
+			want: `{"type":"required_signatures"}`,
+		},
+		{
+			name: "required_linear_history is sent with its type only",
+			rule: setting.RequiredLinearHistoryRule(),
+			want: `{"type":"required_linear_history"}`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

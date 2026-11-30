@@ -134,7 +134,7 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、Wiki は使えません。
 
-`web_commit_signoff_required` は、コミットの署名を求める設定（Ruleset の署名付きコミットを求めるルールなど）とは別の設定で、`true` にしてもコミットの署名は求められません。
+`web_commit_signoff_required` は、コミットの署名を求める設定とは別の設定で、`true` にしてもコミットの署名は求められません。コミットの署名を求めるには、Ruleset に `required_signatures` のルールを書きます（[Ruleset](#ruleset)）。
 
 ### リポジトリの説明と Homepage
 
@@ -674,7 +674,7 @@ repositories:
 | `conditions.ref_name.include` | パターンの一覧（必須。`[]` 可） | 対象にするブランチかタグ。`target: branch` では `~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まるパターン（`refs/heads/release/*` など）。`target: tag` では `~ALL`（すべてのタグ）、`refs/tags/` で始まるパターン（`refs/tags/v*` など） |
 | `conditions.ref_name.exclude` | パターンの一覧（必須。`[]` 可） | 対象から外すブランチかタグ。書けるパターンは `include` と同じ |
 | `bypass_actors` | 要素の一覧（必須。`[]` 可） | ルールを迂回できる主体。`actor_type`、`actor_id`、`bypass_mode` を書く |
-| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）を書ける。同じ `type` は一つだけ |
+| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）、`required_signatures`（検証済みの署名のあるコミットだけを Push できる）、`required_linear_history`（Merge commit を Push できない）を書ける。同じ `type` は一つだけ |
 | `state` | `absent` | その名前の Ruleset がないこと。`name` 以外のキーと同時に書けない |
 
 **Ruleset は、書いた内容がその Ruleset の全体になります**。GitHub 上の Ruleset にあって設定ファイルにないルール、迂回できる主体、パターンは、適用するとなくなります。`plan` は、なくなるものを `Rules to remove:` や `Bypass actors to remove:` の行で示します。
@@ -711,7 +711,7 @@ repositories:
 - 名前は、半角の英数字、空白、記号だけで書き、前後に空白を置かない。大文字と小文字だけが違う名前は同じ Ruleset とみなすため、同じリポジトリに並べられない。名前はブランチの Ruleset とタグの Ruleset をまたいで一意
 - `bypass_actors` の `actor_type` は `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれか。`bypass_mode` は `always`、`pull_request`、`exempt` のどれかで、省略できない。`RepositoryRole` の `actor_id` は `2`、`4`、`5` のどれかで、ロール名ではなく数値で書く。どの数値がどのロールかは公開されていないため、`show` の表示から書き写す。`DeployKey` には `actor_id` を書かず、`bypass_mode` は `always` だけ
 - `pull_request` と `required_status_checks` の `parameters` には、下の表で必須としたキーをすべて書く
-- `deletion` と `non_fast_forward` には `parameters` を書かない
+- `deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history` には `parameters` を書かない
 - 一覧の要素の順序は問わない。並びだけが違っても変更にならない
 - 非公開リポジトリには書けない。書くと `plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る
 - GitHub 上に、半角の英数字、空白、記号以外の文字（`é` など）を含む名前の Ruleset があると、そのリポジトリにまだない名前の Ruleset は作成できない。GitHub がその名前を書いた名前と同じとみなすかを reco が判断できないため、`plan` は `(existence unknown)` と `Applicability: not applicable` を示す。GitHub 上にすでにある Ruleset の名前を書いた場合は、内容を比べられる

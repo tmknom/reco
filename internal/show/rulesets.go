@@ -74,7 +74,7 @@ func writeRulesetRule(b *strings.Builder, rule setting.RulesetRule) {
 	case setting.RulesetRulePullRequest:
 		writePullRequestRule(b, rule.PullRequest())
 		return
-	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward:
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
 		fmt.Fprintf(b, "          - type: %s\n", rule.Type())
 		return
 	case setting.RulesetRuleRequiredStatusChecks:

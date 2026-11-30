@@ -262,6 +262,20 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    Rules to add: [" + pullRequestOfDefaults + "]\n",
 		},
 		{
+			name: "removed required_signatures and added required_linear_history are shown by type only",
+			s: update(
+				with(func(r *setting.Ruleset) {
+					r.Rules = []setting.RulesetRule{deletion, setting.RequiredSignaturesRule()}
+				}),
+				with(func(r *setting.Ruleset) {
+					r.Rules = []setting.RulesetRule{deletion, setting.RequiredLinearHistoryRule()}
+				}),
+			),
+			want: header +
+				"    Rules to remove: [required_signatures]\n" +
+				"    Rules to add: [required_linear_history]\n",
+		},
+		{
 			name: "one changed pull_request parameter shows only that parameter",
 			s: update(
 				with(func(r *setting.Ruleset) {

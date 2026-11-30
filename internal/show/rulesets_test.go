@@ -144,6 +144,18 @@ func TestWriteRulesets(t *testing.T) {
 				"              strict_required_status_checks_policy: false\n              do_not_enforce_on_create: true\n",
 		},
 		{
+			name: "required_signatures and required_linear_history are shown by type only",
+			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+				setting.RequiredSignaturesRule(),
+				setting.RequiredLinearHistoryRule(),
+			}))),
+			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
+				"        conditions:\n          ref_name:\n            include: []\n            exclude: []\n        bypass_actors: []\n" +
+				"        rules:\n" +
+				"          - type: required_signatures\n" +
+				"          - type: required_linear_history\n",
+		},
+		{
 			name: "conditions without ref_name is shown as an empty mapping",
 			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n        conditions: {}\n        bypass_actors: []\n        rules: []\n",

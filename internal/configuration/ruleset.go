@@ -245,7 +245,7 @@ func (d document) rulesetRules(n *yaml.Node, path string, target setting.Ruleset
 	return rules, nil
 }
 
-// rulesetRule は、ルール 1 件を読む。deletion と non_fast_forward は parameters を持てず、pull_request と required_status_checks は parameters を必須とする。
+// rulesetRule は、ルール 1 件を読む。
 // 判定は、type、type と target の組み合わせ、parameters の有無の組み合わせ、parameters の中身の順に行う。
 // target に合わない型は parameters を直しても解消しないため、parameters より先に示す。
 func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetTarget) (setting.RulesetRule, error) {
@@ -254,7 +254,7 @@ func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetT
 		return setting.RulesetRule{}, err
 	}
 	typePath := path + ".type"
-	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, or non_fast_forward")
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, or required_linear_history")
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
@@ -281,6 +281,10 @@ func (d document) typedRulesetRule(ruleType setting.RulesetRuleType, parametersN
 		return setting.DeletionRule(), nil
 	case setting.RulesetRuleNonFastForward:
 		return setting.NonFastForwardRule(), nil
+	case setting.RulesetRuleRequiredSignatures:
+		return setting.RequiredSignaturesRule(), nil
+	case setting.RulesetRuleRequiredLinearHistory:
+		return setting.RequiredLinearHistoryRule(), nil
 	case setting.RulesetRulePullRequest:
 		parameters, err := d.pullRequestParameters(parametersNode, parametersPath)
 		if err != nil {
@@ -472,7 +476,8 @@ func ruleTypeAllowedOnTarget(ruleType setting.RulesetRuleType, target setting.Ru
 	switch ruleType {
 	case setting.RulesetRulePullRequest:
 		return target == setting.RulesetTargetBranch
-	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks:
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks,
+		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
 		return true
 	}
 	return invariant.UnhandledCase[bool](ruleType)

@@ -109,6 +109,8 @@ func TestParseRulesetRuleType(t *testing.T) {
 		{name: "deletion is accepted", input: "deletion", want: RulesetRuleDeletion, wantOK: true},
 		{name: "required_status_checks is accepted", input: "required_status_checks", want: RulesetRuleRequiredStatusChecks, wantOK: true},
 		{name: "non_fast_forward is accepted", input: "non_fast_forward", want: RulesetRuleNonFastForward, wantOK: true},
+		{name: "required_signatures is accepted", input: "required_signatures", want: RulesetRuleRequiredSignatures, wantOK: true},
+		{name: "required_linear_history is accepted", input: "required_linear_history", want: RulesetRuleRequiredLinearHistory, wantOK: true},
 		{name: "rule type reco does not interpret is rejected", input: "creation"},
 		{name: "empty string is rejected", input: ""},
 	}
@@ -162,6 +164,8 @@ func TestRulesetRuleType_HasParameters(t *testing.T) {
 		{ruleType: RulesetRuleRequiredStatusChecks, want: true},
 		{ruleType: RulesetRuleDeletion, want: false},
 		{ruleType: RulesetRuleNonFastForward, want: false},
+		{ruleType: RulesetRuleRequiredSignatures, want: false},
+		{ruleType: RulesetRuleRequiredLinearHistory, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.ruleType), func(t *testing.T) {
@@ -251,6 +255,16 @@ func TestRulesetRule(t *testing.T) {
 		again := rule.RequiredStatusChecks()
 		if again.RequiredStatusChecks[0].Context != "test" {
 			t.Errorf("RequiredStatusChecks() = %+v, want the parameters given at construction", again)
+		}
+	})
+	t.Run("required_signatures rule has its type", func(t *testing.T) {
+		if got := RequiredSignaturesRule().Type(); got != RulesetRuleRequiredSignatures {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleRequiredSignatures)
+		}
+	})
+	t.Run("required_linear_history rule has its type", func(t *testing.T) {
+		if got := RequiredLinearHistoryRule().Type(); got != RulesetRuleRequiredLinearHistory {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleRequiredLinearHistory)
 		}
 	})
 	t.Run("parameters of a rule other than pull_request panic", func(t *testing.T) {

@@ -112,6 +112,15 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 			want:   func(v *setting.Ruleset) { v.Target = setting.RulesetTargetTag },
 		},
 		{
+			name: "required_signatures and required_linear_history are read by type only",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "required_signatures"}, map[string]any{"type": "required_linear_history"}}
+			},
+			want: func(v *setting.Ruleset) {
+				v.Rules = []setting.RulesetRule{setting.RequiredSignaturesRule(), setting.RequiredLinearHistoryRule()}
+			},
+		},
+		{
 			name:   "empty conditions have no ref_name condition",
 			change: func(b map[string]any) { b["conditions"] = map[string]any{} },
 			want:   func(v *setting.Ruleset) { v.Conditions = setting.RulesetConditions{} },
@@ -367,6 +376,20 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: nonFastForward, Name: "parameters"}},
 		},
 		{
+			name: "empty parameters of required_signatures are uninterpreted as a rule key",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "required_signatures", "parameters": map[string]any{}}}
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredSignatures, Name: "parameters"}},
+		},
+		{
+			name: "null parameters of required_linear_history are uninterpreted as a rule key",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "required_linear_history", "parameters": nil}}
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredLinearHistory, Name: "parameters"}},
+		},
+		{
 			name:   "unread required_status_checks rule key is uninterpreted with the rule type",
 			change: func(b map[string]any) { rulesetRule(b, 3)["ruleset_source"] = "x" },
 			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: statusChecks, Name: "ruleset_source"}},
@@ -557,12 +580,12 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 		{
 			name: "array elements are ordered as in the response",
 			change: func(b map[string]any) {
-				b["rules"] = []any{map[string]any{"type": "update"}, map[string]any{"type": "creation"}, map[string]any{"type": "required_signatures"}}
+				b["rules"] = []any{map[string]any{"type": "update"}, map[string]any{"type": "creation"}, map[string]any{"type": "merge_queue"}}
 			},
 			want: []UninterpretedPart{
 				{Kind: UninterpretedRuleType, Name: "update"},
 				{Kind: UninterpretedRuleType, Name: "creation"},
-				{Kind: UninterpretedRuleType, Name: "required_signatures"},
+				{Kind: UninterpretedRuleType, Name: "merge_queue"},
 			},
 		},
 		{
