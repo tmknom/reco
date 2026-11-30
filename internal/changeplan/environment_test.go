@@ -72,10 +72,10 @@ func TestDeploymentBranchPolicyOperationsIgnoresPatternsOfAnotherMode(t *testing
 //trace:checks INV-001 INV-004 FR-011
 func TestEnvironmentDeletionOf(t *testing.T) {
 	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")}
-	loss := &EnvironmentLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}}
+	loss := &EnvironmentDeletionLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}}
 	deletion := SettingPlan{
 		Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7),
-		Result: Mismatch, Applicability: Applicable(), EnvironmentLoss: loss,
+		Result: Mismatch, Applicability: Applicable(), EnvironmentDeletionLoss: loss,
 	}
 
 	got := environmentDeletionOf(deletion)
@@ -84,7 +84,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 		Operations: []UpdateOperation{{
 			Kind: EnvironmentDeletion, Unit: unit,
 			PreconditionBases: []PreconditionBasis{{
-				Unit: unit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentLoss: loss,
+				Unit: unit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentDeletionLoss: loss,
 			}},
 		}},
 	}
@@ -94,7 +94,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 
 	t.Run("deletion without what it loses panics", func(t *testing.T) {
 		withoutLoss := deletion
-		withoutLoss.EnvironmentLoss = nil
+		withoutLoss.EnvironmentDeletionLoss = nil
 		defer func() {
 			if recover() == nil {
 				t.Error("environmentDeletionOf() did not panic")

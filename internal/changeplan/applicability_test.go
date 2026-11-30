@@ -269,8 +269,8 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
 	uninterpreted := github.UninterpretedPart{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}
 	// deletion は、削除で失われるもの loss と解釈しなかったもの parts を持つ削除の変更予定
-	deletion := func(loss *EnvironmentLoss, parts ...github.UninterpretedPart) SettingPlan {
-		return SettingPlan{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentLoss: loss, UninterpretedParts: parts}
+	deletion := func(loss *EnvironmentDeletionLoss, parts ...github.UninterpretedPart) SettingPlan {
+		return SettingPlan{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss, UninterpretedParts: parts}
 	}
 	withUnknownRule := github.Environment{ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotected()}
 	withUnknownRule.UninterpretedProtectionRules = []github.UninterpretedPart{uninterpreted}
@@ -280,7 +280,7 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 		in   SettingPlan
 		want Applicability
 	}{
-		{name: "deletion that can show what it loses is applicable", in: deletion(&EnvironmentLoss{}), want: Applicable()},
+		{name: "deletion that can show what it loses is applicable", in: deletion(&EnvironmentDeletionLoss{}), want: Applicable()},
 		{
 			name: "deletion without the loss with uninterpreted parts is not applicable because of the uninterpreted parts",
 			in:   deletion(nil, uninterpreted), want: NotApplicable(NotApplicableUninterpretedParts),

@@ -200,11 +200,11 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 
 // unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、
 // 適用不能の理由と真を返す。削除の変更予定でない計画と、失われる値を示せる削除では偽を返す。
-// 示せるかは reconcile が入れた削除で失われるもの (s.EnvironmentLoss) で決め、観測を引き直さない。同じ観測から二度導いて判断を食い違わせないため。
+// 示せるかは reconcile が入れた削除で失われるもの (s.EnvironmentDeletionLoss) で決め、観測を引き直さない。同じ観測から二度導いて判断を食い違わせないため。
 // 理由は、解釈しなかったもの (s.UninterpretedParts) があれば解釈しない部分、なければ知らない値にする。
 // 失われる値は、知らない種類の保護ルールがなければ、知らない値のときだけ観測不能になるため。
 func unshowableDeletedValue(s SettingPlan) (NotApplicableReason, bool) {
-	if !s.IsEnvironmentDeletion() || s.EnvironmentLoss != nil {
+	if !s.IsEnvironmentDeletion() || s.EnvironmentDeletionLoss != nil {
 		return 0, false
 	}
 	if len(s.UninterpretedParts) > 0 {

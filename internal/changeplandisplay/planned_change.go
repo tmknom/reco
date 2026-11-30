@@ -257,9 +257,9 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
 		return defaultSetupDiscardedText("threat_model", effect.Observed)
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
-		return "GitHub also deletes the environment variables " + environmentVariablesText(sideEffectEnvironmentLoss(s).Variables)
+		return "GitHub also deletes the environment variables " + environmentVariablesText(sideEffectEnvironmentDeletionLoss(s).Variables)
 	case changeplan.SideEffectEnvironmentSecretsDeleted:
-		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentLoss(s).Secrets) + " (reco cannot read their values)"
+		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentDeletionLoss(s).Secrets) + " (reco cannot read their values)"
 	}
 	return invariant.UnhandledCase[string](effect.Kind)
 }
@@ -277,13 +277,13 @@ func defaultSetupDiscardedText(name string, observed github.SettingObservation[s
 	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
 }
 
-// sideEffectEnvironmentLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
+// sideEffectEnvironmentDeletionLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
 // 持たない計画の副作用は、一覧を示せないため止まる。
-func sideEffectEnvironmentLoss(s changeplan.SettingPlan) changeplan.EnvironmentLoss {
-	if s.EnvironmentLoss == nil {
-		return invariant.Violated[changeplan.EnvironmentLoss]("changeplandisplay: %s has an environment side effect without the environment loss", s.Unit.String())
+func sideEffectEnvironmentDeletionLoss(s changeplan.SettingPlan) changeplan.EnvironmentDeletionLoss {
+	if s.EnvironmentDeletionLoss == nil {
+		return invariant.Violated[changeplan.EnvironmentDeletionLoss]("changeplandisplay: %s has an environment side effect without the environment deletion loss", s.Unit.String())
 	}
-	return *s.EnvironmentLoss
+	return *s.EnvironmentDeletionLoss
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。

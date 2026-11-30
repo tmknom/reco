@@ -819,16 +819,16 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		{
 			name:     "existing environment declared absent under a name differing in letter case is a mismatch with its ID and what the deletion loses",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
-			observed: []github.Environment{readForDeletion(existing("Production", all.Mode), []github.Variable{{Name: "REGION", Value: "eu"}}, deletionSecret)},
+			observed: []github.Environment{readForDeletionLoss(existing("Production", all.Mode), []github.Variable{{Name: "REGION", Value: "eu"}}, deletionSecret)},
 			want: []SettingPlan{{
 				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7), Result: Mismatch,
-				EnvironmentLoss: &EnvironmentLoss{DeletedValue: allDeletedValue, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}, Secrets: []github.EnvironmentSecret{deletionSecret}},
+				EnvironmentDeletionLoss: &EnvironmentDeletionLoss{DeletedValue: allDeletedValue, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}, Secrets: []github.EnvironmentSecret{deletionSecret}},
 			}},
 		},
 		{
 			name:     "existing environment declared absent with an unknown protection rule is a mismatch with the uninterpreted parts and without what the deletion loses",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
-			observed: []github.Environment{readForDeletion(withUnknownRule(existing("production", all.Mode)), nil)},
+			observed: []github.Environment{readForDeletionLoss(withUnknownRule(existing("production", all.Mode)), nil)},
 			want: []SettingPlan{{
 				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7), Result: Mismatch,
 				UninterpretedParts: unknownRules,

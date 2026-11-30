@@ -294,7 +294,7 @@ func observationAreas(change changeplan.LogicalChange) []setting.Area {
 // Environment の削除の宛先は、変更前提で削除で失われるものを比べるため、変数と Secret の一覧まで読む Environment に名指す。
 func observationResourcesBeforeUpdate(change changeplan.LogicalChange) github.NamedResources {
 	named := namedResourcesOf(comparedUnits(change))
-	named.EnvironmentsReadForDeletion = environmentDeletionDestinations(change)
+	named.EnvironmentsReadForDeletionLoss = environmentDeletionDestinations(change)
 	return named
 }
 

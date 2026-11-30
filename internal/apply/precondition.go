@@ -75,7 +75,7 @@ func matchesAnticipatedValue(anticipated changeplan.AnticipatedValue, current gi
 // matchesAnticipatedEnvironment は、Environment そのものの基準 basis が、更新直前に引いた観測結果 current と同じかを返す。
 // 存在はリポジトリ設定と同じ判定で比べる。判定できない名前が現れた観測は、存在しないことを意味しないため、存在しないと予定した基準と同じにならない。
 // 存在すると予定したときは、さらに同じ実体かを確かめる。同じ名前で作り直された Environment は、承認した変更の相手ではないため、ID が違えば同じとしない。
-// 綴りは比べない。中の設定は、削除の基準でだけ、承認の前に示した削除で失われるものとして、存在と同じ観測で比べる (matchesAnticipatedEnvironmentLoss)。
+// 綴りは比べない。中の設定は、削除の基準でだけ、承認の前に示した削除で失われるものとして、存在と同じ観測で比べる (matchesAnticipatedEnvironmentDeletionLoss)。
 // 削除は中の設定ごと Environment を消し、承認のあとに変わった中身を示さないまま失わせるためである。ほかの基準では比べない。
 // 同じ論理的な設定変更が作成した Environment は、作成に続く最初の更新操作では ID の基準がまだなく (created がゼロ値)、存在だけで足りる。
 // 承認の時点で ID が定まらないため。それより後の更新操作では、created の ID と比べる。
@@ -91,7 +91,7 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 	if anticipated.Equal(setting.Present()) && !hasID && !basis.AnticipatedEnvironmentIdentity.IsCreatedByPrecedingOperation() {
 		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
-	if basis.AnticipatedEnvironmentLoss != nil && !hasID {
+	if basis.AnticipatedEnvironmentDeletionLoss != nil && !hasID {
 		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.Existence()) {
@@ -105,18 +105,18 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 		if existing.ID != id {
 			return false
 		}
-		return basis.AnticipatedEnvironmentLoss == nil || matchesAnticipatedEnvironmentLoss(*basis.AnticipatedEnvironmentLoss, existing)
+		return basis.AnticipatedEnvironmentDeletionLoss == nil || matchesAnticipatedEnvironmentDeletionLoss(*basis.AnticipatedEnvironmentDeletionLoss, existing)
 	}
 	base, hasBase := created.Existing()
 	return !hasBase || existing.ID == base.ID
 }
 
-// matchesAnticipatedEnvironmentLoss は、承認の前に示した削除で失われるもの anticipated が、更新直前に引いた Environment current と同じかを返す。
+// matchesAnticipatedEnvironmentDeletionLoss は、承認の前に示した削除で失われるもの anticipated が、更新直前に引いた Environment current と同じかを返す。
 // 失われる値は照合と同じ判定で比べる。承認のあとに知らない種類の保護ルールか知らない値が現れて失われる値を示せなくなった Environment は、同じとしない。
 // 変数と Secret の一覧は、件数が同じで、予定したどの要素にも同じ要素が現在の一覧にあれば同じとする。並びは GitHub の返す順で、承認の意味を持たないため比べない。
 // 変数は名前と値を、Secret は名前と updated_at の文字列を比べる。Secret は値を読めないため、登録し直されたことを updated_at で見分ける。
 // 変数か Secret の一覧を読んでいない Environment では止まる。読んでいない一覧を空として比べると、承認のあとに足されたものごと消すため。
-func matchesAnticipatedEnvironmentLoss(anticipated changeplan.EnvironmentLoss, current github.Environment) bool {
+func matchesAnticipatedEnvironmentDeletionLoss(anticipated changeplan.EnvironmentDeletionLoss, current github.Environment) bool {
 	if current.Variables == nil || current.Secrets == nil {
 		return invariant.Violated[bool]("apply: environment %q is checked for its deletion without its variables and secrets read", current.Name)
 	}

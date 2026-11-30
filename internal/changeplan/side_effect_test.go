@@ -304,23 +304,23 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	variablesDeleted, secretsDeleted := SideEffect{Kind: SideEffectEnvironmentVariablesDeleted}, SideEffect{Kind: SideEffectEnvironmentSecretsDeleted}
-	deletion := func(loss *EnvironmentLoss) SettingPlan {
-		return SettingPlan{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentLoss: loss}
+	deletion := func(loss *EnvironmentDeletionLoss) SettingPlan {
+		return SettingPlan{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
 	}
 	cases := []struct {
 		name string
 		plan SettingPlan
 		want []SideEffect
 	}{
-		{name: "deletion losing only variables deletes the variables", plan: deletion(&EnvironmentLoss{Variables: variables}), want: []SideEffect{variablesDeleted}},
-		{name: "deletion losing only secrets deletes the secrets", plan: deletion(&EnvironmentLoss{Secrets: secrets}), want: []SideEffect{secretsDeleted}},
-		{name: "deletion losing both deletes the variables and then the secrets", plan: deletion(&EnvironmentLoss{Variables: variables, Secrets: secrets}), want: []SideEffect{variablesDeleted, secretsDeleted}},
-		{name: "deletion losing neither has no side effect", plan: deletion(&EnvironmentLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}})},
+		{name: "deletion losing only variables deletes the variables", plan: deletion(&EnvironmentDeletionLoss{Variables: variables}), want: []SideEffect{variablesDeleted}},
+		{name: "deletion losing only secrets deletes the secrets", plan: deletion(&EnvironmentDeletionLoss{Secrets: secrets}), want: []SideEffect{secretsDeleted}},
+		{name: "deletion losing both deletes the variables and then the secrets", plan: deletion(&EnvironmentDeletionLoss{Variables: variables, Secrets: secrets}), want: []SideEffect{variablesDeleted, secretsDeleted}},
+		{name: "deletion losing neither has no side effect", plan: deletion(&EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}})},
 		{name: "deletion that is not applicable has no loss and no side effect", plan: deletion(nil)},
 	}
-	// 変数と Secret を読んだ観測を渡し、副作用を観測からではなく計画の EnvironmentLoss から決めることを確かめる
+	// 変数と Secret を読んだ観測を渡し、副作用を観測からではなく計画の EnvironmentDeletionLoss から決めることを確かめる
 	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{
-		readForDeletion(github.Environment{Name: "production", Protection: unprotected()}, variables, secrets...),
+		readForDeletionLoss(github.Environment{Name: "production", Protection: unprotected()}, variables, secrets...),
 	}}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -439,7 +439,7 @@ func TestSideEffectKind_ObservedSetting(t *testing.T) {
 		{kind: SideEffectDefaultSetupThreatModelDiscarded, want: setting.DefaultSetupThreatModel, wantOK: true},
 		{kind: SideEffectDependencyGraphEnabled, wantOK: false},
 		{kind: SideEffectDependencyGraphDisabled, wantOK: false},
-		// 一緒に消える変数と Secret は設定の識別を持たず、変更前提では AnticipatedEnvironmentLoss で確かめる
+		// 一緒に消える変数と Secret は設定の識別を持たず、変更前提では AnticipatedEnvironmentDeletionLoss で確かめる
 		{kind: SideEffectEnvironmentVariablesDeleted, wantOK: false},
 		{kind: SideEffectEnvironmentSecretsDeleted, wantOK: false},
 	}

@@ -438,7 +438,7 @@ func environmentDeletionChange(t *testing.T, name string, approved github.Enviro
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
 		EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
-		EnvironmentLoss: &changeplan.EnvironmentLoss{DeletedValue: deletedValue, Variables: approved.Variables.Existing, Secrets: approved.Secrets.Existing},
+		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: approved.Variables.Existing, Secrets: approved.Secrets.Existing},
 	}))
 }
 

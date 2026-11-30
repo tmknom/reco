@@ -673,13 +673,13 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		if len(settings) != 2 || !settings[0].IsEnvironmentDeletion() || !settings[0].Applicability.IsApplicable() || settings[1].Result != Match {
 			t.Fatalf("Settings = %+v, want an applicable deletion of legacy and a match of staging", settings)
 		}
-		wantLoss := &EnvironmentLoss{
+		wantLoss := &EnvironmentDeletionLoss{
 			DeletedValue: setting.EnvironmentDeletedValue{DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}, ReviewerSet: setting.ReviewerSetOfRule(nil)},
 			Variables:    []github.Variable{{Name: "REGION", Value: "eu"}},
 			Secrets:      []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}},
 		}
-		if !reflect.DeepEqual(settings[0].EnvironmentLoss, wantLoss) {
-			t.Errorf("EnvironmentLoss = %+v, want %+v", settings[0].EnvironmentLoss, wantLoss)
+		if !reflect.DeepEqual(settings[0].EnvironmentDeletionLoss, wantLoss) {
+			t.Errorf("EnvironmentDeletionLoss = %+v, want %+v", settings[0].EnvironmentDeletionLoss, wantLoss)
 		}
 		wantEffects := []SideEffect{{Kind: SideEffectEnvironmentVariablesDeleted}, {Kind: SideEffectEnvironmentSecretsDeleted}}
 		if !reflect.DeepEqual(settings[0].SideEffects, wantEffects) {

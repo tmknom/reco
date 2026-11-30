@@ -109,7 +109,7 @@ func (k Key) CorrespondingMergeMethod() (Key, bool) {
 	}
 }
 
-// DeclaredKeyName は、k の設定を宣言する (宣言を受け付けない設定では、受け付けたときに宣言する)、設定ファイルの最も内側のキーを返す。
+// DeclaredKeyName は、k の設定を宣言する、設定ファイルの最も内側のキーを返す。
 // Key の値は YAML 設定仕様のキーのパスを表すため、パスの最後の要素がそのキーになる。リポジトリリソースの形では、その種類を並べるキー (rulesets など) を返す。
 func (k Key) DeclaredKeyName() string {
 	path := string(k)
