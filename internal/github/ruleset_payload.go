@@ -306,6 +306,10 @@ func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[strin
 		return setting.DeletionRule(), ruleKeyParts(fields, ruleType, "type"), nil
 	case setting.RulesetRuleNonFastForward:
 		return setting.NonFastForwardRule(), ruleKeyParts(fields, ruleType, "type"), nil
+	case setting.RulesetRuleRequiredSignatures:
+		return setting.RequiredSignaturesRule(), ruleKeyParts(fields, ruleType, "type"), nil
+	case setting.RulesetRuleRequiredLinearHistory:
+		return setting.RequiredLinearHistoryRule(), ruleKeyParts(fields, ruleType, "type"), nil
 	case setting.RulesetRuleRequiredStatusChecks:
 		return decodeRequiredStatusChecksRule(fields)
 	}

@@ -118,7 +118,7 @@ func TestDocumentRuleset(t *testing.T) {
 		{name: "non-string enforcement is rejected", src: with("enforcement: active", "enforcement: true"), wantPath: "R.enforcement", wantReason: "must be a string"},
 		{name: "invalid conditions is rejected at conditions", src: with("exclude: []", "exclude: [main]"), wantPath: "R.conditions.ref_name.exclude[0]", wantReason: "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/"},
 		{name: "invalid bypass_actors is rejected at bypass_actors", src: with("actor_id: 5", "actor_id: 3"), wantPath: "R.bypass_actors[0].actor_id", wantReason: "must be 2, 4, or 5"},
-		{name: "invalid rules is rejected at rules", src: with("- type: deletion", "- type: creation"), wantPath: "R.rules[0].type", wantReason: "must be pull_request, deletion, required_status_checks, or non_fast_forward"},
+		{name: "invalid rules is rejected at rules", src: with("- type: deletion", "- type: creation"), wantPath: "R.rules[0].type", wantReason: `got "creation"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -575,7 +575,7 @@ func TestDocumentRulesetRules(t *testing.T) {
 		},
 		{name: "null is rejected", src: "~\n", wantReason: "must not be null"},
 		{name: "mapping is rejected as not a sequence", src: "type: deletion\n", wantReason: "must be a sequence"},
-		{name: "invalid rule is rejected at its index", src: deletionItem + "- type: creation\n", wantReason: `v[1].type (line 2, column 9): must be pull_request, deletion, required_status_checks, or non_fast_forward; got "creation"`},
+		{name: "invalid rule is rejected at its index", src: deletionItem + "- type: creation\n", wantReason: `v[1].type (line 2, column 9): must be pull_request`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -626,11 +626,14 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "required_review_thread_resolution true is read into its own field", src: with("required_review_thread_resolution: false", "required_review_thread_resolution: true"), want: parameters(func(p *setting.PullRequestParameters) { p.RequiredReviewThreadResolution = true })},
 		{name: "missing type is rejected", src: "parameters: {}\n", wantPath: "R", wantReason: `missing key "type"`},
 		{name: "unknown key is rejected", src: "type: deletion\nname: x\n", wantPath: "R", wantReason: `unknown key "name"; expected type, parameters`},
-		{name: "unsupported type is rejected", src: "type: creation\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, or non_fast_forward; got "creation"`},
+		{name: "unsupported type is rejected", src: "type: creation\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, or required_linear_history; got "creation"`},
 		{name: "non-string type is rejected", src: "type: 1\n", wantPath: "R.type", wantReason: "must be a string"},
 		{name: "deletion with parameters is rejected", src: "type: deletion\nparameters:\n  a: 1\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "deletion"`},
 		{name: "non_fast_forward without parameters is read", src: "type: non_fast_forward\n", want: setting.NonFastForwardRule()},
 		{name: "non_fast_forward with parameters is rejected", src: "type: non_fast_forward\nparameters: {}\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "non_fast_forward"`},
+		{name: "required_signatures without parameters is read", src: "type: required_signatures\n", want: setting.RequiredSignaturesRule()},
+		{name: "required_signatures with null parameters is rejected", src: "type: required_signatures\nparameters:\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "required_signatures"`},
+		{name: "required_linear_history without parameters is read", src: "type: required_linear_history\n", want: setting.RequiredLinearHistoryRule()},
 		{
 			name: "required_status_checks with parameters is read",
 			src:  "type: required_status_checks\nparameters:\n  required_status_checks: []\n  strict_required_status_checks_policy: true\n  do_not_enforce_on_create: false\n",
@@ -655,7 +658,7 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "non-boolean require_code_owner_review is rejected", src: with("require_code_owner_review: false", "require_code_owner_review: yes"), wantPath: "R.parameters.require_code_owner_review", wantReason: "must be true or false"},
 		{name: "non-boolean require_last_push_approval is rejected", src: with("require_last_push_approval: false", "require_last_push_approval: 1"), wantPath: "R.parameters.require_last_push_approval", wantReason: "must be true or false"},
 		{name: "non-boolean required_review_thread_resolution is rejected", src: with("required_review_thread_resolution: false", "required_review_thread_resolution: 0"), wantPath: "R.parameters.required_review_thread_resolution", wantReason: "must be true or false"},
-		{name: "type error is shown before the parameters combination", src: "type: other\nparameters: {}\n", wantPath: "R.type", wantReason: "must be pull_request, deletion, required_status_checks, or non_fast_forward"},
+		{name: "type error is shown before the parameters combination", src: "type: other\nparameters: {}\n", wantPath: "R.type", wantReason: `got "other"`},
 		{name: "count is checked before the booleans", src: strings.Replace(with("count: 1", "count: 11"), "dismiss_stale_reviews_on_push: false", "dismiss_stale_reviews_on_push: maybe", 1), wantPath: "R.parameters.required_approving_review_count", wantReason: "from 0 to 10"},
 	}
 	for _, tc := range cases {
@@ -723,6 +726,10 @@ func TestRuleTypeAllowedOnTarget(t *testing.T) {
 		{ruleType: setting.RulesetRuleNonFastForward, target: setting.RulesetTargetTag, want: true},
 		{ruleType: setting.RulesetRuleRequiredStatusChecks, target: setting.RulesetTargetBranch, want: true},
 		{ruleType: setting.RulesetRuleRequiredStatusChecks, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleRequiredSignatures, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleRequiredSignatures, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleRequiredLinearHistory, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleRequiredLinearHistory, target: setting.RulesetTargetTag, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s on %s", tc.ruleType, tc.target), func(t *testing.T) {

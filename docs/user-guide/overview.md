@@ -90,7 +90,7 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか（公開リポジトリだけ） | 「Advanced Security」ページの「Private vulnerability reporting」の項目 | `security.private_vulnerability_reporting` |
 | CodeQL の Code scanning を、GitHub が構成を決める Default setup で構成するか（公開リポジトリだけ） | 「Advanced Security」ページの「CodeQL analysis」の行 | `security.code_scanning_default_setup.state` |
 | Default setup が解析する言語、Query suite、Threat model（公開リポジトリだけ） | 「CodeQL analysis」の行の「View CodeQL configuration」で開く画面の「Languages」の欄と、「Scan settings」の欄の「Query suite」と「Threat model」の行 | `security.code_scanning_default_setup.languages`、`.query_suite`、`.threat_model` |
-| ブランチかタグを保護する Ruleset の内容（対象のブランチかタグ、強制するか、迂回できる主体、Pull Request を経ることを必須にするか、ブランチかタグの削除を制限するか、成功を必須にするステータスチェック、Force push を制限するか）（公開リポジトリだけ） | 「Rulesets」ページ | `rulesets` |
+| ブランチかタグを保護する Ruleset の内容（対象のブランチかタグ、強制するか、迂回できる主体、Pull Request を経ることを必須にするか、ブランチかタグの削除を制限するか、成功を必須にするステータスチェック、Force push を制限するか、コミットの署名を必須にするか、線形の履歴を必須にするか）（公開リポジトリだけ） | 「Rulesets」ページ | `rulesets` |
 
 ## References
 
