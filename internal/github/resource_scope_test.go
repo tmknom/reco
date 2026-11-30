@@ -233,7 +233,7 @@ func TestResourceScope_IncludesEnvironment(t *testing.T) {
 		{
 			// 削除で失われる値は個別パターンを含むため、使う側が Environments に名指さなくても読む
 			name:     "an environment named only for reading what its deletion loses is included",
-			scope:    scopeOfNamed(NamedResources{EnvironmentsReadForDeletion: []setting.EnvironmentName{mustEnvironmentName(t, "production")}}),
+			scope:    scopeOfNamed(NamedResources{EnvironmentsReadForDeletionLoss: []setting.EnvironmentName{mustEnvironmentName(t, "production")}}),
 			observed: "Production",
 			want:     true,
 		},
@@ -254,12 +254,12 @@ func TestResourceScope_IncludesEnvironment(t *testing.T) {
 
 //trace:checks FR-004 INV-001
 func TestResourceScope_IncludesEnvironmentDeletion(t *testing.T) {
-	readForDeletion := func(names ...string) resourceScope {
+	readForDeletionLoss := func(names ...string) resourceScope {
 		environments := make([]setting.EnvironmentName, len(names))
 		for i, name := range names {
 			environments[i] = mustEnvironmentName(t, name)
 		}
-		return scopeOfNamed(NamedResources{EnvironmentsReadForDeletion: environments})
+		return scopeOfNamed(NamedResources{EnvironmentsReadForDeletionLoss: environments})
 	}
 	cases := []struct {
 		name     string
@@ -267,9 +267,9 @@ func TestResourceScope_IncludesEnvironmentDeletion(t *testing.T) {
 		observed string
 		want     bool
 	}{
-		{name: "a name that differs only in ASCII case is included", scope: readForDeletion("qa", "legacy"), observed: "Legacy", want: true},
-		{name: "a different name is not included", scope: readForDeletion("legacy"), observed: "staging"},
-		{name: "a name whose identity cannot be determined is not included", scope: readForDeletion("cafe"), observed: "café"},
+		{name: "a name that differs only in ASCII case is included", scope: readForDeletionLoss("qa", "legacy"), observed: "Legacy", want: true},
+		{name: "a different name is not included", scope: readForDeletionLoss("legacy"), observed: "staging"},
+		{name: "a name whose identity cannot be determined is not included", scope: readForDeletionLoss("cafe"), observed: "café"},
 		// show は allResources で全 Environment を読むが、Secret の要求は送らない
 		{name: "all resources include no name", scope: allResources(), observed: "legacy"},
 		{
@@ -280,18 +280,18 @@ func TestResourceScope_IncludesEnvironmentDeletion(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.scope.includesEnvironmentDeletion(tc.observed); got != tc.want {
-				t.Errorf("includesEnvironmentDeletion(%q) = %v, want %v", tc.observed, got, tc.want)
+			if got := tc.scope.includesEnvironmentDeletionLoss(tc.observed); got != tc.want {
+				t.Errorf("includesEnvironmentDeletionLoss(%q) = %v, want %v", tc.observed, got, tc.want)
 			}
 		})
 	}
 }
 
-// TestObserveRepositoryForNamedResources_EnvironmentDeletions は、削除で失われるものまで読む範囲の Environment にだけ、
+// TestObserveRepositoryForNamedResources_EnvironmentDeletionLosses は、削除で失われるものまで読む範囲の Environment にだけ、
 // 個別パターンのあとに変数と Secret を読み、変数を二度読まないつなぎ目を確かめる。
 //
 //trace:checks FR-004 INV-001
-func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
+func TestObserveRepositoryForNamedResources_EnvironmentDeletionLosses(t *testing.T) {
 	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
 	noPatterns := githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON())
 	noVariables := githubtest.OK(githubtest.VariablesBody{}.JSON())
@@ -306,10 +306,10 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 
 	cases := []struct {
 		name string
-		// environments は Environments に名指す名前で、readForDeletion は EnvironmentsReadForDeletion に名指す名前。
-		environments    []string
-		readForDeletion []string
-		areas           []setting.Area
+		// environments は Environments に名指す名前で、readForDeletionLoss は EnvironmentsReadForDeletionLoss に名指す名前。
+		environments        []string
+		readForDeletionLoss []string
+		areas               []setting.Area
 		// routes は、送ってよい要求の応答。範囲の外の Environment の応答も置き、送れば要求の並びの比較で検出する。
 		routes       map[string]githubtest.Response
 		wantRequests []string
@@ -318,10 +318,10 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 	}{
 		{
 			// legacy を Environments に名指さず、削除で失われるものまで読む範囲から個別パターンも読むことを確かめる
-			name:            "variables and secrets of the environment read for deletion follow its deployment patterns",
-			environments:    []string{"staging"},
-			readForDeletion: []string{"legacy"},
-			areas:           []setting.Area{setting.AreaEnvironments},
+			name:                "variables and secrets of the environment read for deletion follow its deployment patterns",
+			environments:        []string{"staging"},
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments},
 			routes: map[string]githubtest.Response{
 				environmentsPath:         twoEnvironments,
 				policiesPath("Legacy"):   noPatterns,
@@ -337,9 +337,9 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 			wantRead: []string{"Legacy"},
 		},
 		{
-			name:            "an environment read for deletion that is not in the list gets no request",
-			readForDeletion: []string{"legacy"},
-			areas:           []setting.Area{setting.AreaEnvironments},
+			name:                "an environment read for deletion that is not in the list gets no request",
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments},
 			routes: map[string]githubtest.Response{
 				environmentsPath:         list(githubtest.EnvironmentBody{ID: 2, Name: "staging"}),
 				variablesPath("staging"): noVariables,
@@ -348,10 +348,10 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 			wantRequests: []string{repositoryPath + "?", environmentsPath + firstPage},
 		},
 		{
-			name:            "variables already read for the environment variables area are not read again",
-			environments:    []string{"staging"},
-			readForDeletion: []string{"legacy"},
-			areas:           []setting.Area{setting.AreaEnvironments, setting.AreaEnvironmentVariables},
+			name:                "variables already read for the environment variables area are not read again",
+			environments:        []string{"staging"},
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments, setting.AreaEnvironmentVariables},
 			routes: map[string]githubtest.Response{
 				environmentsPath:         twoEnvironments,
 				policiesPath("Legacy"):   noPatterns,
@@ -368,11 +368,11 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 			wantRead: []string{"Legacy"},
 		},
 		{
-			name:            "no area of environments reads no secrets",
-			readForDeletion: []string{"legacy"},
-			areas:           nil,
-			routes:          map[string]githubtest.Response{},
-			wantRequests:    []string{repositoryPath + "?"},
+			name:                "no area of environments reads no secrets",
+			readForDeletionLoss: []string{"legacy"},
+			areas:               nil,
+			routes:              map[string]githubtest.Response{},
+			wantRequests:        []string{repositoryPath + "?"},
 		},
 	}
 	for _, tc := range cases {
@@ -387,7 +387,7 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletions(t *testing.T) {
 				}
 				return parsed
 			}
-			named := NamedResources{Environments: names(tc.environments), EnvironmentsReadForDeletion: names(tc.readForDeletion)}
+			named := NamedResources{Environments: names(tc.environments), EnvironmentsReadForDeletionLoss: names(tc.readForDeletionLoss)}
 
 			observed, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"), named, tc.areas...)
 			if err != nil {
@@ -451,7 +451,7 @@ func TestObserveRepositoryForNamedResources_EnvironmentDeletionFailure(t *testin
 			legacy := []setting.EnvironmentName{mustEnvironmentName(t, "legacy")}
 
 			_, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"),
-				NamedResources{EnvironmentsReadForDeletion: legacy}, setting.AreaEnvironments)
+				NamedResources{EnvironmentsReadForDeletionLoss: legacy}, setting.AreaEnvironments)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("ObserveRepositoryForNamedResources() error = %v, want %v", err, tc.wantErr)
 			}

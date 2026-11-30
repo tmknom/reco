@@ -101,8 +101,8 @@ type PreconditionBasis struct {
 	AnticipatedEnvironmentIdentity EnvironmentIdentity
 	// AnticipatedRulesetIdentity は、Ruleset が存在すると予定したときに、存在と値に加えて確かめる同一性の基準。ほかではゼロ値。
 	AnticipatedRulesetIdentity RulesetIdentity
-	// AnticipatedEnvironmentLoss は、Environment の削除の基準でだけ持つ、承認の前に示した削除で失われるもの。ほかでは nil。
-	AnticipatedEnvironmentLoss *EnvironmentLoss
+	// AnticipatedEnvironmentDeletionLoss は、Environment の削除の基準でだけ持つ、承認の前に示した削除で失われるもの。ほかでは nil。
+	AnticipatedEnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
 
 // Units は、c が変える管理設定の管理の単位を、期待状態の並びで返す。
@@ -394,7 +394,7 @@ func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
 	return units
 }
 
-// relatedUnit は、変更予定 s が影響する設定の形 key を、設定の識別 (setting.Unit) にして返す。宣言を受け付けない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
+// relatedUnit は、変更予定 s が影響する設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
 func relatedUnit(s SettingPlan, key setting.Key) setting.Unit {
 	if key.HasEnvironmentName() {
 		return setting.Unit{Key: key, Environment: s.Unit.Environment}
@@ -436,7 +436,7 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 // checkEnvironmentDeletionBasis は、Environment の削除の更新操作 operation が、自分の管理の単位の基準に、計画時に観測した ID と削除で失われるものを持つかを確かめる。
 func checkEnvironmentDeletionBasis(operation UpdateOperation) {
 	for _, basis := range operation.PreconditionBases {
-		if _, ok := basis.AnticipatedEnvironmentIdentity.ID(); ok && basis.Unit.Same(operation.Unit) && basis.AnticipatedEnvironmentLoss != nil {
+		if _, ok := basis.AnticipatedEnvironmentIdentity.ID(); ok && basis.Unit.Same(operation.Unit) && basis.AnticipatedEnvironmentDeletionLoss != nil {
 			return
 		}
 	}

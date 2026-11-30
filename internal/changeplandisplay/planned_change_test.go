@@ -617,7 +617,7 @@ func TestSideEffectText_EnvironmentSideEffectWithoutLossPanics(t *testing.T) {
 		func() {
 			defer func() {
 				if recover() == nil {
-					t.Errorf("sideEffectText() did not panic for kind %d without the environment loss", int(kind))
+					t.Errorf("sideEffectText() did not panic for kind %d without the environment deletion loss", int(kind))
 				}
 			}()
 			_ = sideEffectText(withoutLoss, changeplan.SideEffect{Kind: kind})

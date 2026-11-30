@@ -17,7 +17,7 @@ import (
 
 // TestRun_EnvironmentDeletion は、存在しないことを宣言した Environment の削除を、計画の生成から変更結果まで通したつなぎ目を確かめる。
 // 更新直前の観測で削除で失われるものまで読んで基準と比べ、成立したときだけ DELETE を一度送り、成功応答だけで完了にせず更新後の観測で存在しないと確かめる。
-// 失われるものの比べ方は TestMatchesAnticipatedEnvironmentLoss、宛先は TestSendUpdate、期待状態の確認は TestConfirmDesiredState_EnvironmentDeletion が確かめている。
+// 失われるものの比べ方は TestMatchesAnticipatedEnvironmentDeletionLoss、宛先は TestSendUpdate、期待状態の確認は TestConfirmDesiredState_EnvironmentDeletion が確かめている。
 //
 //trace:checks INV-001 INV-004 INV-005 FR-010 FR-011 FR-012 FR-013
 func TestRun_EnvironmentDeletion(t *testing.T) {

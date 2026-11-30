@@ -1347,7 +1347,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentDeletion(t *testing.T) {
 	deletion := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: legacy}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
 		EnvironmentIdentity: ObservedEnvironmentIdentity(3), Result: Mismatch, Applicability: Applicable(),
-		EnvironmentLoss: &EnvironmentLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}},
+		EnvironmentDeletionLoss: &EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}},
 	}
 	creation := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
 	stagingExistence := SettingPlan{
@@ -1839,7 +1839,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 	defaultSetupState := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}
 	defaultSetupLanguages := configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Desired: setting.CodeScanningLanguagesValue([]string{"go"})}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	loss := &EnvironmentLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}}
+	loss := &EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}}
 	// environmentDeletion は、production の削除の更新操作で、基準を bases にしたもの。
 	environmentDeletion := func(bases ...PreconditionBasis) UpdateOperation {
 		return UpdateOperation{Kind: EnvironmentDeletion, Unit: productionUnit, PreconditionBases: bases}
@@ -1852,7 +1852,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		{
 			name: "environment deletion based on an observed ID and what it loses passes",
 			operation: environmentDeletion(PreconditionBasis{
-				Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentLoss: loss,
+				Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentDeletionLoss: loss,
 			}),
 		},
 		{name: "setting update with an update endpoint passes", operation: UpdateOperation{Kind: SettingUpdate, Unit: autoMerge.Unit, Value: autoMerge.Desired}},
@@ -1894,7 +1894,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		// 承認のあとに作り直された Environment か、示していない値を持つ Environment を消さないため、どちらの基準も欠かせない
 		{
 			name:      "environment deletion without an observed ID panics",
-			operation: environmentDeletion(PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentLoss: loss}),
+			operation: environmentDeletion(PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentDeletionLoss: loss}),
 		},
 		{
 			name: "environment deletion without what it loses panics",
@@ -1906,7 +1906,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 			name: "environment deletion whose bases are of another environment panics",
 			operation: environmentDeletion(PreconditionBasis{
 				Unit:             setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "staging")},
-				AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentLoss: loss,
+				AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentDeletionLoss: loss,
 			}),
 		},
 		{name: "setting without an update request panics", operation: UpdateOperation{Kind: SettingUpdate, Unit: setting.Unit{Key: "general.unknown"}}},

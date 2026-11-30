@@ -311,7 +311,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 			name: "loss shown at approval without an ID panics even if the created environment exists",
 			basis: func() changeplan.PreconditionBasis {
 				b := createdBasis
-				b.AnticipatedEnvironmentLoss = &changeplan.EnvironmentLoss{}
+				b.AnticipatedEnvironmentDeletionLoss = &changeplan.EnvironmentDeletionLoss{}
 				return b
 			}(),
 			current: []github.Environment{approved},
@@ -320,7 +320,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 			name: "loss shown at approval with absence panics even if still absent",
 			basis: func() changeplan.PreconditionBasis {
 				b := absentBasis
-				b.AnticipatedEnvironmentLoss = &changeplan.EnvironmentLoss{}
+				b.AnticipatedEnvironmentDeletionLoss = &changeplan.EnvironmentDeletionLoss{}
 				return b
 			}(),
 		},
@@ -337,11 +337,11 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	}
 }
 
-// TestMatchesAnticipatedEnvironmentLoss は、承認の前に示した削除で失われるもの（失われる値、変数の一覧、Secret の一覧）が、更新直前に引いた Environment と同じかの規則を確かめる。
+// TestMatchesAnticipatedEnvironmentDeletionLoss は、承認の前に示した削除で失われるもの（失われる値、変数の一覧、Secret の一覧）が、更新直前に引いた Environment と同じかの規則を確かめる。
 // 失われる値の項目ごとの比べ方は setting の EnvironmentDeletedValue.Equal、観測不能の理由の導き方は github の Environment.DeletedValue が確かめる。
 //
 //trace:checks INV-001 INV-004 FR-010
-func TestMatchesAnticipatedEnvironmentLoss(t *testing.T) {
+func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 	region := github.Variable{Name: "REGION", Value: "ap-northeast-1"}
 	tier := github.Variable{Name: "TIER", Value: "1"}
 	deployKey := github.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}
@@ -444,8 +444,8 @@ func TestMatchesAnticipatedEnvironmentLoss(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := matchesAnticipatedEnvironmentLoss(lossOf(t, tc.approved), tc.current); got != tc.want {
-				t.Errorf("matchesAnticipatedEnvironmentLoss() = %v, want %v", got, tc.want)
+			if got := matchesAnticipatedEnvironmentDeletionLoss(lossOf(t, tc.approved), tc.current); got != tc.want {
+				t.Errorf("matchesAnticipatedEnvironmentDeletionLoss() = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -469,16 +469,16 @@ func TestMatchesAnticipatedEnvironmentLoss(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("matchesAnticipatedEnvironmentLoss() did not panic")
+					t.Error("matchesAnticipatedEnvironmentDeletionLoss() did not panic")
 				}
 			}()
-			matchesAnticipatedEnvironmentLoss(lossOf(t, empty()), tc.current)
+			matchesAnticipatedEnvironmentDeletionLoss(lossOf(t, empty()), tc.current)
 		})
 	}
 }
 
 // TestMatchesPreconditionBasis_EnvironmentDeletion は、Environment の削除の基準が、存在と ID に加えて、承認の前に示した削除で失われるものを比べる規則を確かめる。
-// 失われるものの比べ方は TestMatchesAnticipatedEnvironmentLoss が確かめる。
+// 失われるものの比べ方は TestMatchesAnticipatedEnvironmentDeletionLoss が確かめる。
 //
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesPreconditionBasis_EnvironmentDeletion(t *testing.T) {
@@ -1052,11 +1052,11 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 }
 
 // lossOf は、削除で失われるものまで読んだ観測 e から、changeplan と同じく削除で失われるものを作る。
-func lossOf(t *testing.T, e github.Environment) changeplan.EnvironmentLoss {
+func lossOf(t *testing.T, e github.Environment) changeplan.EnvironmentDeletionLoss {
 	t.Helper()
 	deletedValue, ok := e.DeletedValue().Value()
 	if !ok {
 		t.Fatalf("deleted value of %q is unavailable, want an observed value", e.Name)
 	}
-	return changeplan.EnvironmentLoss{DeletedValue: deletedValue, Variables: e.Variables.Existing, Secrets: e.Secrets.Existing}
+	return changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: e.Variables.Existing, Secrets: e.Secrets.Existing}
 }

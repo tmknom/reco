@@ -60,8 +60,8 @@ type SettingPlan struct {
 	// その解釈しなかったものを観測の並びで持つ。ほかの計画では nil。
 	// 観測結果に伴うもので、適用可能性の判断の産物ではないため、Applicability ではなくここに置く。
 	UninterpretedParts []github.UninterpretedPart
-	// EnvironmentLoss は、失われる値の全体を示せる Environment の削除の変更予定でだけ持つ。ほかの計画では nil。
-	EnvironmentLoss *EnvironmentLoss
+	// EnvironmentDeletionLoss は、失われる値の全体を示せる Environment の削除の変更予定でだけ持つ。ほかの計画では nil。
+	EnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
 
 // Generate は、selection で選んだ対象の変更計画を生成する。selection が nil なら宣言された全リポジトリを選ぶ。
@@ -180,9 +180,9 @@ func (s SettingPlan) IsPlannedChange() bool {
 // generateRepositoryPlan は、一つの対象リポジトリを計画時に観測し、リポジトリの計画を生成する。
 func generateRepositoryPlan(ctx context.Context, client *github.Client, target configuration.RepositoryDeclaration) (RepositoryPlan, error) {
 	named := github.NamedResources{
-		Environments:                managedEnvironments(target.DesiredState),
-		EnvironmentsReadForDeletion: environmentsDeclaredAbsent(target.DesiredState),
-		Rulesets:                    managedRulesets(target.DesiredState),
+		Environments:                    managedEnvironments(target.DesiredState),
+		EnvironmentsReadForDeletionLoss: environmentsDeclaredAbsent(target.DesiredState),
+		Rulesets:                        managedRulesets(target.DesiredState),
 	}
 	observed, err := client.ObserveRepositoryForNamedResources(ctx, target.Reference, named, managedAreas(target.DesiredState)...)
 	if err != nil {

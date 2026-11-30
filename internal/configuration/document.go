@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/tmknom/reco/internal/setting"
 )
 
 // document は、唯一の YAML 文書の根ノードと、ノードの位置から文字を引くためのソースの行。
@@ -144,11 +142,6 @@ func (d document) sequenceContent(n *yaml.Node, path string) ([]*yaml.Node, erro
 	return n.Content, nil
 }
 
-// patternsAllowedValue は、許可パターンの並びを宣言の順のまま返す。
-func (d document) patternsAllowedValue(n *yaml.Node, path string) ([]string, error) {
-	return d.uniqueStrings(n, path, "pattern", func(*yaml.Node, string, string) error { return nil })
-}
-
 // uniqueStrings は、要素が文字列のシーケンスを宣言の順のまま返す。noun は重複の誤りで要素を呼ぶ名前である。
 // 空のシーケンスは「要素なし」の期待値で、省略 (nil) と区別するため、空でも nil にしない。
 // yaml.Node.Value はエスケープを解釈した後の文字列のため、重複はそのまま比べる。
@@ -217,37 +210,6 @@ func isDecimalInteger(s string) bool {
 		return true
 	}
 	return s != "" && s[0] != '0' && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
-}
-
-// accessLevelValue は、取り得る値のうち宣言で受け付ける none と user だけを受理する。
-// organization は show が表示し得る値のため、そのまま書いた利用者に拒否の理由を添える。
-func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLevel, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	switch level, _ := setting.ParseAccessLevel(s); level {
-	case setting.AccessNone, setting.AccessUser:
-		return level, nil
-	case setting.AccessOrganization:
-		return "", invalid(n, path, "must be none or user; got %q; organization is for organization-owned repositories, which reco does not support", s)
-	}
-	return "", invalid(n, path, "must be none or user; got %q", s)
-}
-
-// languagesValue は、CodeQL Default setup が解析する言語を宣言の順のまま返す。要素の規則は patterns_allowed と同じである。
-// 言語の名前は検証せず、GitHub が受け付けない名前は GitHub の拒否に委ねる。
-// 空の一覧は、構成の検証の実行中に GitHub が返す空の一覧と区別できず完了を確かめられないため拒否する (YAML 設定仕様の Security)。
-// 空の一覧は要素の誤りを持たないため、要素の誤りのあとに確かめても示す誤りは変わらない。
-func (d document) languagesValue(n *yaml.Node, path string) ([]string, error) {
-	languages, err := d.uniqueStrings(n, path, "language", func(*yaml.Node, string, string) error { return nil })
-	if err != nil {
-		return nil, err
-	}
-	if len(languages) == 0 {
-		return nil, invalid(n, path, "must not be empty")
-	}
-	return languages, nil
 }
 
 func (d document) stringValue(n *yaml.Node, path string) (string, error) {

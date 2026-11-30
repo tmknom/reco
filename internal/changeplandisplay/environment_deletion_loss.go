@@ -14,10 +14,10 @@ import (
 // 値の表記は、同じ設定の変更予定の現在値と同じにする。
 // 失われる値を持たない計画は空を返す。
 func environmentDeletedValueLines(s changeplan.SettingPlan) string {
-	if s.EnvironmentLoss == nil {
+	if s.EnvironmentDeletionLoss == nil {
 		return ""
 	}
-	v := s.EnvironmentLoss.DeletedValue
+	v := s.EnvironmentDeletionLoss.DeletedValue
 	return fmt.Sprintf("    deployment_branch_policy: %s\n    reviewers: %s\n    prevent_self_review: %s\n    wait_timer: %s\n    can_admins_bypass: %s\n",
 		setting.DeploymentBranchPolicyValue(v.DeploymentBranchPolicy).String(), setting.ReviewerSetValue(v.ReviewerSet).String(),
 		setting.BoolValue(v.PreventSelfReview).String(), setting.WaitTimerValue(v.WaitTimer).String(), setting.BoolValue(v.CanAdminsBypass).String())

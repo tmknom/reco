@@ -8,12 +8,12 @@ import (
 
 // resourceScope は、一回の観測でリポジトリリソースごとの読み取りを送るリポジトリリソースの範囲。
 // Environment では個別パターンと変数の一覧、Ruleset では値の詳細の読み取りを、範囲にあるリポジトリリソースにだけ送る。
-// environmentDeletions は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment で、all に含めない。
+// environmentDeletionLosses は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment で、all に含めない。
 type resourceScope struct {
-	all                  bool
-	environments         []setting.EnvironmentName
-	environmentDeletions []setting.EnvironmentName
-	rulesets             []setting.RulesetName
+	all                       bool
+	environments              []setting.EnvironmentName
+	environmentDeletionLosses []setting.EnvironmentName
+	rulesets                  []setting.RulesetName
 }
 
 // allResources は、一覧のすべてのリポジトリリソースを範囲とする。
@@ -25,9 +25,9 @@ func allResources() resourceScope {
 // 削除で失われるものまで読む Environment は、削除で失われる値が個別パターンを含むため、個別パターンと変数を読む範囲にも入れる。
 func scopeOfNamed(named NamedResources) resourceScope {
 	return resourceScope{
-		environments:         slices.Concat(named.Environments, named.EnvironmentsReadForDeletion),
-		environmentDeletions: named.EnvironmentsReadForDeletion,
-		rulesets:             named.Rulesets,
+		environments:              slices.Concat(named.Environments, named.EnvironmentsReadForDeletionLoss),
+		environmentDeletionLosses: named.EnvironmentsReadForDeletionLoss,
+		rulesets:                  named.Rulesets,
 	}
 }
 
@@ -43,11 +43,11 @@ func (s resourceScope) includesEnvironment(observed string) bool {
 	})
 }
 
-// includesEnvironmentDeletion は、一覧の綴り observed の Environment が、削除で失われるものまで読む範囲にあるかを返す。
+// includesEnvironmentDeletionLoss は、一覧の綴り observed の Environment が、削除で失われるものまで読む範囲にあるかを返す。
 // all を見ないのは、一覧のすべてを読む状態確認（show）に Secret の要求を送らせないためである。
 // 比較は includesEnvironment と同じく、Environments.Lookup と同じ比較で「同じ」のときだけ含める。
-func (s resourceScope) includesEnvironmentDeletion(observed string) bool {
-	return slices.ContainsFunc(s.environmentDeletions, func(name setting.EnvironmentName) bool {
+func (s resourceScope) includesEnvironmentDeletionLoss(observed string) bool {
+	return slices.ContainsFunc(s.environmentDeletionLosses, func(name setting.EnvironmentName) bool {
 		return name.Compare(observed) == setting.NameSame
 	})
 }

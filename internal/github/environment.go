@@ -178,13 +178,13 @@ func (c *Client) observeEnvironments(ctx context.Context, reference repository.R
 	return Environments{Existing: existing}, nil
 }
 
-// observeEnvironmentDeletions は、environments の並びで、削除で失われるものまで読む scope の範囲にある Environment ごとに、
+// observeEnvironmentDeletionLosses は、environments の並びで、削除で失われるものまで読む scope の範囲にある Environment ごとに、
 // 変数をまだ読んでいなければ変数の一覧を、続けて Secret の一覧を読み、その Environment に入れる。
 // environments は同じ観測で一覧から読んだ Environment に限る。範囲にあっても一覧にない名前には要求を送らない。
-func (c *Client) observeEnvironmentDeletions(ctx context.Context, reference repository.Reference, environments []Environment, scope resourceScope) error {
+func (c *Client) observeEnvironmentDeletionLosses(ctx context.Context, reference repository.Reference, environments []Environment, scope resourceScope) error {
 	for i := range environments {
 		e := &environments[i]
-		if !scope.includesEnvironmentDeletion(e.Name) {
+		if !scope.includesEnvironmentDeletionLoss(e.Name) {
 			continue
 		}
 		if e.Variables == nil {

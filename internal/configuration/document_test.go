@@ -2,14 +2,11 @@ package configuration
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/tmknom/reco/internal/setting"
 )
 
 // TestDocumentDeclaredAbsence は、state の値が文字列の absent に完全一致したときだけ存在しないことの宣言として受理することを確かめる。
@@ -336,131 +333,6 @@ func TestDocumentIntValue(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("intValue() = %d, want %d", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentAccessLevelValue(t *testing.T) {
-	cases := []struct {
-		name    string
-		src     string
-		want    setting.AccessLevel
-		wantErr string
-	}{
-		{name: "none is accepted", src: "none\n", want: setting.AccessNone},
-		{name: "user is accepted", src: "user\n", want: setting.AccessUser},
-		{name: "organization is rejected with the reason it cannot be declared", src: "organization\n", wantErr: `must be none or user; got "organization"; organization is for organization-owned repositories, which reco does not support`},
-		{name: "undefined enterprise is rejected", src: "enterprise\n", wantErr: `must be none or user; got "enterprise"`},
-		{name: "boolean true is rejected as not a string", src: "true\n", wantErr: "must be a string"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.accessLevelValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("accessLevelValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("accessLevelValue() error = %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("accessLevelValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestDocumentLanguagesValue は、解析する言語の要素の規則を確かめる。要素の規則は patterns_allowed と同じで、空の一覧と重複を拒否し、言語の名前は検証しない (YAML 設定仕様の Security)。
-//
-//trace:checks FR-001
-func TestDocumentLanguagesValue(t *testing.T) {
-	cases := []struct {
-		name     string
-		src      string
-		want     []string
-		wantPath string
-		wantErr  string
-	}{
-		{name: "languages are read in the declared order", src: "[go, actions]\n", want: []string{"go", "actions"}},
-		{name: "a language outside GitHub's list is accepted", src: "[rust]\n", want: []string{"rust"}},
-		{name: "an empty sequence is rejected", src: "[]\n", wantPath: "v", wantErr: "must not be empty"},
-		{name: "a scalar is rejected as not a sequence", src: "go\n", wantPath: "v", wantErr: "must be a sequence"},
-		{name: "a non-string element is rejected", src: "[1]\n", wantPath: "v[0]", wantErr: "must be a string"},
-		{name: "a null element is rejected", src: "[null]\n", wantPath: "v[0]", wantErr: "must not be null"},
-		{name: "an empty string is rejected", src: "[\"\"]\n", wantPath: "v[0]", wantErr: "must not be empty or have leading or trailing whitespace"},
-		{name: "leading whitespace is rejected", src: "[\" go\"]\n", wantPath: "v[0]", wantErr: "must not be empty or have leading or trailing whitespace"},
-		{name: "a duplicate language is rejected pointing at the first one", src: "[go, actions, go]\n", wantPath: "v[2]", wantErr: `duplicate language "go"; same as v[0]`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.languagesValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.HasPrefix(err.Error(), tc.wantPath+" (") {
-					t.Errorf("languagesValue() error = %v, want it to start with %q and contain %q", err, tc.wantPath+" (", tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("languagesValue() error = %v", err)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("languagesValue() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-001
-func TestDocumentPatternsAllowedValue(t *testing.T) {
-	cases := []struct {
-		name    string
-		src     string
-		want    []string
-		wantErr string
-	}{
-		{name: "two items are read in declared order", src: "[b/*, a/*]\n", want: []string{"b/*", "a/*"}},
-		{name: "one item is read", src: "[a/*]\n", want: []string{"a/*"}},
-		{name: "empty sequence is read as non-nil empty", src: "[]\n", want: []string{}},
-		{name: "items differing only in letter case are not duplicates", src: "[a/*, A/*]\n", want: []string{"a/*", "A/*"}},
-		{name: "item with inner space is accepted", src: "[\"a b\"]\n", want: []string{"a b"}},
-		{name: "null is rejected", src: "~\n", wantErr: "must not be null"},
-		{name: "string is rejected as not a sequence", src: "a/*\n", wantErr: "must be a sequence"},
-		{name: "mapping is rejected as not a sequence", src: "{a: 1}\n", wantErr: "must be a sequence"},
-		{name: "empty string item is rejected", src: "[a/*, \"\"]\n", wantErr: `v[1] (line 1, column 7): must not be empty or have leading or trailing whitespace; got ""`},
-		{name: "whitespace-only item is rejected", src: "[\" \"]\n", wantErr: `v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace; got " "`},
-		{name: "item with leading space is rejected", src: "[\" a\"]\n", wantErr: `v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace; got " a"`},
-		{name: "item with trailing space is rejected", src: "[\"a \"]\n", wantErr: `v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace; got "a "`},
-		{name: "item wrapped in no-break spaces is rejected", src: "[\"\\u00A0a\\u00A0\"]\n", wantErr: "v[0] (line 1, column 2): must not be empty or have leading or trailing whitespace"},
-		{name: "null item is rejected", src: "[a/*, null]\n", wantErr: "v[1] (line 1, column 7): must not be null"},
-		{name: "number item is rejected", src: "[a/*, 1]\n", wantErr: "v[1] (line 1, column 7): must be a string"},
-		{name: "boolean item is rejected", src: "[a/*, true]\n", wantErr: "v[1] (line 1, column 7): must be a string"},
-		{name: "nested sequence item is rejected", src: "[a/*, [b/*]]\n", wantErr: "v[1] (line 1, column 7): must be a string"},
-		{name: "mapping item is rejected", src: "[a/*, {b: c}]\n", wantErr: "v[1] (line 1, column 7): must be a string"},
-		{name: "tagged item is rejected", src: "[a/*, !!str b/*]\n", wantErr: "v[1] (line 1, column 7): explicit tags are not allowed"},
-		{name: "duplicate item is rejected naming the earlier index", src: "[a/*, b/*, a/*]\n", wantErr: `v[2] (line 1, column 12): duplicate pattern "a/*"; same as v[0]`},
-		{name: "item differing only in escape notation is rejected as a duplicate", src: "[\"a\", \"\\x61\"]\n", wantErr: `v[1] (line 1, column 7): duplicate pattern "a"; same as v[0]`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := decodeSnippet(t, tc.src)
-			got, err := doc.patternsAllowedValue(doc.root, "v")
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Errorf("patternsAllowedValue() error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("patternsAllowedValue() error = %v", err)
-			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("patternsAllowedValue() = %#v, want %#v", got, tc.want)
 			}
 		})
 	}

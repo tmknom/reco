@@ -8,12 +8,12 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentLoss, applicability changeplan.Applicability) changeplan.SettingPlan {
+func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionLoss, applicability changeplan.Applicability) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
 		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
 		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
-		Result: changeplan.Mismatch, Applicability: applicability, EnvironmentLoss: loss,
+		Result: changeplan.Mismatch, Applicability: applicability, EnvironmentDeletionLoss: loss,
 	}
 }
 
@@ -54,13 +54,13 @@ func TestEnvironmentDeletedValueLines(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := environmentDeletionPlan(t, &changeplan.EnvironmentLoss{DeletedValue: tc.value}, changeplan.Applicable())
+			s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: tc.value}, changeplan.Applicable())
 			if got := environmentDeletedValueLines(s); got != tc.want {
 				t.Errorf("environmentDeletedValueLines() = %q, want %q", got, tc.want)
 			}
 		})
 	}
-	t.Run("a plan without the environment loss returns nothing", func(t *testing.T) {
+	t.Run("a plan without the environment deletion loss returns nothing", func(t *testing.T) {
 		if got := environmentDeletedValueLines(environmentDeletionPlan(t, nil, changeplan.Applicable())); got != "" {
 			t.Errorf("environmentDeletedValueLines() = %q, want empty", got)
 		}
@@ -83,7 +83,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	parts := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}, {Kind: github.UninterpretedProtectionRuleType, Name: "a\"b"}}
 
 	t.Run("deletion shows the lost values then the side effects in order", func(t *testing.T) {
-		s := environmentDeletionPlan(t, &changeplan.EnvironmentLoss{DeletedValue: deleted, Variables: variables, Secrets: secrets}, changeplan.Applicable())
+		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted, Variables: variables, Secrets: secrets}, changeplan.Applicable())
 		s.SideEffects = []changeplan.SideEffect{variablesEffect, secretsEffect}
 		want := "  environments.legacy: present -> absent\n" + valueLines +
 			"    Side effect: GitHub also deletes the environment variables \"REGION\": \"ap-northeast-1\", \"NOTE\": \"a\\nb\"\n" +
@@ -93,7 +93,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("deletion with only secrets shows only the secrets side effect", func(t *testing.T) {
-		s := environmentDeletionPlan(t, &changeplan.EnvironmentLoss{DeletedValue: deleted, Secrets: secrets[:1]}, changeplan.Applicable())
+		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted, Secrets: secrets[:1]}, changeplan.Applicable())
 		s.SideEffects = []changeplan.SideEffect{secretsEffect}
 		want := "  environments.legacy: present -> absent\n" + valueLines +
 			"    Side effect: GitHub also deletes the environment secrets \"DEPLOY_KEY\" (reco cannot read their values)\n"
@@ -102,7 +102,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("deletion of an environment without variables and secrets shows no side effect", func(t *testing.T) {
-		s := environmentDeletionPlan(t, &changeplan.EnvironmentLoss{DeletedValue: deleted}, changeplan.Applicable())
+		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted}, changeplan.Applicable())
 		want := "  environments.legacy: present -> absent\n" + valueLines
 		if got := PlannedChangeText(s); got != want {
 			t.Errorf("PlannedChangeText() = %q, want %q", got, want)

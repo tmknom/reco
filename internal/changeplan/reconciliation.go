@@ -31,7 +31,7 @@ func reconcile(desired configuration.DesiredState, observed github.ObservationRe
 		plan.EnvironmentIdentity = environmentIdentityOf(managed.Unit, observed)
 		plan.RulesetIdentity = rulesetIdentityOf(managed.Unit, observed)
 		plan.UninterpretedParts = uninterpretedPartsOf(managed.Unit, managed.Desired, observed)
-		plan.EnvironmentLoss = environmentLossOf(managed.Unit, managed.Desired, observed)
+		plan.EnvironmentDeletionLoss = environmentDeletionLossOf(managed.Unit, managed.Desired, observed)
 		settings = append(settings, plan)
 	}
 	slices.SortStableFunc(settings, func(a, b SettingPlan) int { return cmp.Compare(planOrderArea(a.Unit.Key), planOrderArea(b.Unit.Key)) })
@@ -86,7 +86,7 @@ func managedRulesets(desired configuration.DesiredState) []setting.RulesetName {
 }
 
 // environmentsDeclaredAbsent は、管理範囲内の管理設定のうち、存在しないことを期待値にした Environment の名前を、管理設定の列挙の並びで返す。
-// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (environmentLossOf) を作る Environment は必ず変数と Secret まで読まれる。
+// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (environmentDeletionLossOf) を作る Environment は必ず変数と Secret まで読まれる。
 func environmentsDeclaredAbsent(desired configuration.DesiredState) []setting.EnvironmentName {
 	var names []setting.EnvironmentName
 	for _, managed := range desired.ManagedSettings() {

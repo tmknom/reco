@@ -72,9 +72,9 @@ type General struct {
 // NamedResources は、観測を使う側が名指したリポジトリリソースの名前を種類ごとに持つ。リポジトリリソースごとの読み取りを送る範囲を決める。
 type NamedResources struct {
 	Environments []setting.EnvironmentName
-	// EnvironmentsReadForDeletion は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment。Environments に名指したときと同じ読み取りも送る。
-	EnvironmentsReadForDeletion []setting.EnvironmentName
-	Rulesets                    []setting.RulesetName
+	// EnvironmentsReadForDeletionLoss は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment。Environments に名指したときと同じ読み取りも送る。
+	EnvironmentsReadForDeletionLoss []setting.EnvironmentName
+	Rulesets                        []setting.RulesetName
 }
 
 // Setting は、管理の単位 unit の設定の観測結果を返す。取得条件を持たない設定は、常に観測値になる。
@@ -289,7 +289,7 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		}
 	}
 	if o.Environments != nil {
-		if err := c.observeEnvironmentDeletions(ctx, reference, o.Environments.Existing, scope); err != nil {
+		if err := c.observeEnvironmentDeletionLosses(ctx, reference, o.Environments.Existing, scope); err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
 	}

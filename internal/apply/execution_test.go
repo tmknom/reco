@@ -345,7 +345,7 @@ func TestObservationResourcesBeforeUpdate(t *testing.T) {
 			// 削除の変更前提が比べる変数と Secret の一覧は、削除で失われるものまで読む Environment にしか読まれない
 			name:   "environment deletion names the environment to read with what its deletion loses",
 			change: environmentDeletionChange(t, "production", deletableEnvironment(7, "production")),
-			want:   github.NamedResources{Environments: []setting.EnvironmentName{production}, EnvironmentsReadForDeletion: []setting.EnvironmentName{production}},
+			want:   github.NamedResources{Environments: []setting.EnvironmentName{production}, EnvironmentsReadForDeletionLoss: []setting.EnvironmentName{production}},
 		},
 		{
 			// どの変更予定にも生じない組。更新操作の宛先の Environment を、期待状態に頼らずに読むことを確かめる

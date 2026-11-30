@@ -48,11 +48,11 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 // 基準は一つで、計画時の存在と ID に加えて、承認の前に示した削除で失われるものを載せる。示した内容と比べる内容を同じ値から取るため。
 // 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judgeApplicability)、ここに届けば止まる。
 func environmentDeletionOf(s SettingPlan) LogicalChange {
-	if s.EnvironmentLoss == nil {
+	if s.EnvironmentDeletionLoss == nil {
 		return invariant.Violated[LogicalChange]("changeplan: deletion of %s has no loss shown before approval", s.Unit.String())
 	}
 	basis := s.existenceBasis()
-	basis.AnticipatedEnvironmentLoss = s.EnvironmentLoss
+	basis.AnticipatedEnvironmentDeletionLoss = s.EnvironmentDeletionLoss
 	return LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
 		Operations:   []UpdateOperation{{Kind: EnvironmentDeletion, Unit: s.Unit, PreconditionBases: []PreconditionBasis{basis}}},
