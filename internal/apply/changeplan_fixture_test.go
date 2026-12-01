@@ -200,7 +200,7 @@ func singleUpdate(key setting.Key, desired setting.Value, bases []changeplan.Pre
 }
 
 // defaultBranchChange は、計画時に approved と観測したデフォルトブランチを desired のブランチにする論理的な設定変更。
-// 基準は changeplan と同じく、計画時の観測値と、宣言したブランチの存在を予定する。
+// 自分の管理の単位の基準は、計画時の観測値と、宣言したブランチの存在を予定する。アーカイブ状態の基準は持たない。
 func defaultBranchChange(approved, desired string) changeplan.LogicalChange {
 	bases := basesOf(setting.DefaultBranch, setting.DefaultBranchValue(approved))
 	bases[0].AnticipatedExistingBranch = desired

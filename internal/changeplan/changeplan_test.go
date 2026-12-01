@@ -1636,7 +1636,10 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{
 			Kind: SettingUpdate, Unit: unit, Value: desired,
-			PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)}},
+			PreconditionBases: []PreconditionBasis{
+				{Unit: setting.Unit{Key: setting.Archived}, AnticipatedValue: AnticipateValue(setting.BoolValue(false))},
+				{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)},
+			},
 		}},
 	}}
 	if !reflect.DeepEqual(changes, wantChanges) {

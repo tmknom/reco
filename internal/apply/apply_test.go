@@ -57,10 +57,16 @@ func TestExecutableChanges(t *testing.T) {
 		if err != nil {
 			t.Fatalf("executableChanges() error = %v", err)
 		}
+		// どのリポジトリもアーカイブしていないため、更新操作はアーカイブしていない状態も予定する
+		notArchived := func(c changeplan.LogicalChange) []changeplan.LogicalChange {
+			basis := changeplan.PreconditionBasis{Unit: setting.Unit{Key: setting.Archived}, AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))}
+			c.Operations[0].PreconditionBases = append([]changeplan.PreconditionBasis{basis}, c.Operations[0].PreconditionBases...)
+			return []changeplan.LogicalChange{c}
+		}
 		want := []repositoryChanges{
-			{plan: p.Repositories[0], changes: []changeplan.LogicalChange{allowedActionsChange()}},
+			{plan: p.Repositories[0], changes: notArchived(allowedActionsChange())},
 			{plan: p.Repositories[1]},
-			{plan: p.Repositories[2], changes: []changeplan.LogicalChange{allowAutoMergeChange()}},
+			{plan: p.Repositories[2], changes: notArchived(allowAutoMergeChange())},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("executableChanges() = %+v, want %+v", got, want)

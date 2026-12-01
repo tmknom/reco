@@ -18,7 +18,7 @@ type updateRequestFunc func(c *Client, ctx context.Context, reference repository
 
 // Update は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
-// マージ方式と Default setup の設定は一つずつ送る経路を持たず (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、アーカイブ状態は送る経路を持たず apply が承認の前に止めるため、渡されたら要求を送る前に止まる。
+// マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
 func (c *Client) Update(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
 	request := updateRequestOf(key)
 	if request.send == nil {
@@ -155,6 +155,11 @@ func (c *Client) updateHasPullRequests(ctx context.Context, reference repository
 // updateDefaultBranch は reference のリポジトリの default_branch を name に更新する。
 func (c *Client) updateDefaultBranch(ctx context.Context, reference repository.Reference, name string) (UpdateOutcome, error) {
 	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"default_branch": name}))
+}
+
+// updateArchived は reference のリポジトリの archived を archived に更新する。
+func (c *Client) updateArchived(ctx context.Context, reference repository.Reference, archived bool) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"archived":%t}`, archived))
 }
 
 // updatePullRequestCreationPolicy は reference のリポジトリの pull_request_creation_policy を policy に更新する。
@@ -346,7 +351,7 @@ func enablementMethod(enabled bool) string {
 
 // updateRequest は、一つの設定を変える更新要求の、送り先の更新エンドポイントと送り方の組。
 // 送る更新要求と比べる設定の範囲を別々の場所で足し忘れないよう、同じ switch から返す。
-// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) と、apply が承認の前に止めるアーカイブ状態では send が nil である。
+// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
 type updateRequest struct {
 	endpoint UpdateEndpoint
 	send     updateRequestFunc
@@ -400,8 +405,7 @@ func updateRequestOf(key setting.Key) updateRequest {
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
 	case setting.Archived:
-		// 送る経路を持たず、apply が承認の前に止める (General の設計の更新方式)。宛先は plan の論理的な設定変更の組み立てに要る
-		return updateRequest{endpoint: RepositoryEndpoint}
+		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateArchived)}
 	case setting.ActionsEnabled:
 		return updateRequest{ActionsPermissionsEndpoint, boolUpdate((*Client).updateActionsEnabled)}
 	case setting.AllowedActions:
