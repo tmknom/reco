@@ -58,7 +58,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 		fmt.Fprintf(&b, "    Note: %s\n", plannedChangeNoteText(note))
 	}
 	if len(s.ResumedSettings) > 0 {
-		fmt.Fprintf(&b, "    Previous settings: %s\n", resumedSettingsText(s.Unit.Key, s.ResumedSettings))
+		fmt.Fprintf(&b, "    Previous settings: %s\n", resumedSettingsText(s.ResumedSettings))
 	}
 	for _, effect := range s.SideEffects {
 		fmt.Fprintf(&b, "    Side effect: %s\n", sideEffectText(s, effect))
@@ -102,8 +102,6 @@ func repositoryStateText(reason github.UnavailableReason) string {
 		return "(not returned)"
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "(default setup not configured)"
-	case github.UnavailableArchivedRepository:
-		return "(archived repository)"
 	}
 	return invariant.UnhandledCase[string](reason)
 }
@@ -129,7 +127,11 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		if key == setting.ForkPullRequestApproval {
 			return "the repository is private; remove " + removalKeyName(key) + ", which applies only to public repositories"
 		}
-		return "the repository is private; remove " + unobservableRepositoryRemovalKeyName(key) + ", which reco manages only on public repositories"
+		// 非公開リポジトリでは Default setup のどの設定も管理しないため、どの設定でもマッピングごと消させる
+		if key.Area() == setting.AreaCodeScanningDefaultSetup {
+			return "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
+		}
+		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableSecretScanningRemainsDisabled:
 		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
@@ -165,16 +167,6 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
-	case changeplan.NotApplicableArchivedRepository:
-		// GitHub が解除のあとに戻す値は解除する前に読めないため、この設定を外して解除だけを先に適用させる
-		name := unobservableRepositoryRemovalKeyName(key)
-		return "the repository is archived; unarchive it first by applying general.archived: false without " + name + ", then run plan again, or remove " + name
-	case changeplan.NotApplicableRepositoryRemainsArchived:
-		removal := "remove " + removalKeyName(key)
-		if key == setting.RulesetResource {
-			removal = "remove this ruleset from the configuration"
-		}
-		return "the repository is archived, and GitHub rejects this change while it is archived; declare general.archived: false to unarchive it, or " + removal
 	}
 	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
 }
@@ -198,15 +190,6 @@ func removalKeyName(key setting.Key) string {
 	}
 }
 
-// unobservableRepositoryRemovalKeyName は、リポジトリの公開範囲かアーカイブ状態のために観測できない設定 key の宣言を消すときに消すキーの名前を返す。
-// このとき Default setup の4設定は同じ理由で観測できず、マッピングの全体を管理できないため、どの設定でもマッピングごと消させる。
-func unobservableRepositoryRemovalKeyName(key setting.Key) string {
-	if key.Area() == setting.AreaCodeScanningDefaultSetup {
-		return "code_scanning_default_setup"
-	}
-	return removalKeyName(key)
-}
-
 // noMergeMethodEnabledText は、更新後に有効なマージ方式が残らない理由を、無効のまま残るマージ方式と、そのどれかを有効にする宣言で返す。
 // 変更予定のマージ方式は宣言されているため、無効のまま残るのは 1 つか 2 つである。
 func noMergeMethodEnabledText(keys []setting.Key) string {
@@ -224,30 +207,23 @@ func noMergeMethodEnabledText(keys []setting.Key) string {
 	return invariant.Violated[string]("changeplandisplay: %d merge methods left disabled", len(names))
 }
 
-// resumedSettingsText は、変更予定の設定 changed が再開させる設定 keys を、Previous settings: の行の文で返す。
+// resumedSettingsText は、再開する設定を、Previous settings: の行の文で返す。
 // 設定の名前は英語の列挙にし、値を示せない理由の代名詞を挙げる設定の数に合わせる。
-func resumedSettingsText(changed setting.Key, keys []setting.Key) string {
+func resumedSettingsText(keys []setting.Key) string {
 	names := make([]string, len(keys))
 	for i, key := range keys {
 		names[i] = key.DeclaredKeyName()
 	}
-	var listed string
+	var listed, unread string
 	switch len(names) {
 	case 1:
-		listed = names[0]
+		listed, unread = names[0], "reco cannot read it while GitHub Actions is disabled"
 	case 2:
-		listed = strings.Join(names, " and ")
+		listed, unread = strings.Join(names, " and "), unreadWhileDisabled
 	default:
-		listed = strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
+		listed, unread = strings.Join(names[:len(names)-1], ", ")+", and "+names[len(names)-1], unreadWhileDisabled
 	}
-	values, pronoun := "values", "them"
-	if len(names) == 1 {
-		values, pronoun = "value", "it"
-	}
-	if changed == setting.Archived {
-		return "GitHub resumes " + listed + " with the " + values + " from before the repository was archived (reco cannot read " + pronoun + " while the repository is archived)"
-	}
-	return "GitHub Actions resumes with " + listed + " kept from before it was disabled (reco cannot read " + pronoun + " while GitHub Actions is disabled)"
+	return "GitHub Actions resumes with " + listed + " kept from before it was disabled (" + unread + ")"
 }
 
 // sideEffectText は、副作用を Side effect: の行の文で返す。
@@ -278,20 +254,10 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
 		}
-		reason := effect.Observed.UnavailableReason()
-		if reason == github.UnavailableArchivedRepository {
-			return "GitHub may also disable secret_scanning_push_protection (reco cannot read it while the repository is archived)"
+		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
+			return invariant.Violated[string]("changeplandisplay: push protection side effect is unavailable for an unexpected reason %d", int(reason))
 		}
-		if reason == github.UnavailableUnknownValue {
-			return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
-		}
-		return invariant.Violated[string]("changeplandisplay: push protection side effect is unavailable for an unexpected reason %d", int(reason))
-	case changeplan.SideEffectDependabotAlertsStoppedWhileArchived:
-		return stoppedWhileArchivedText("dependabot_alerts", effect.Observed)
-	case changeplan.SideEffectSecurityUpdatesStoppedWhileArchived:
-		return stoppedWhileArchivedText("dependabot_security_updates", effect.Observed)
-	case changeplan.SideEffectPushProtectionStoppedWhileArchived:
-		return stoppedWhileArchivedText("secret_scanning_push_protection", effect.Observed)
+		return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
 	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
 		return defaultSetupDiscardedText("languages", effect.Observed)
 	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
@@ -304,19 +270,6 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentDeletionLoss(s).Secrets) + " (reco cannot read their values)"
 	}
 	return invariant.UnhandledCase[string](effect.Kind)
-}
-
-// stoppedWhileArchivedText は、アーカイブする変更で、アーカイブのあいだ止まる設定 name の副作用の文を返す。
-// 計画時に有効と観測した値は現在の値として示し、知らない値の観測不能は、値を推測せずに止まる可能性だけを示す。
-// 止まる設定の副作用は、観測値か知らない値の観測不能のどちらかのため、ほかの理由は別の文言で黙って示さないよう止まる。
-func stoppedWhileArchivedText(name string, observed github.SettingObservation[setting.Value]) string {
-	if current, ok := observed.Value(); ok {
-		return "GitHub stops " + name + ", which is currently " + current.String() + ", until the repository is unarchived"
-	}
-	if reason := observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-		return invariant.Violated[string]("changeplandisplay: %s stopped while archived is unavailable for an unexpected reason %d", name, int(reason))
-	}
-	return "GitHub may stop " + name + " until the repository is unarchived (reco does not know its current value)"
 }
 
 // defaultSetupDiscardedText は、Default setup を未構成にする変更で失われる設定 name の副作用の文を返す。

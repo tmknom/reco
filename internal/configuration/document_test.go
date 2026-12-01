@@ -455,13 +455,3 @@ func nodeAt(root *yaml.Node, indexes []int) *yaml.Node {
 	}
 	return n
 }
-
-// TestMappingValue_MissingKeyPanics は、読めたはずのキーがマッピングにないとき、空のノードで埋めずに止まることを確かめる。
-func TestMappingValue_MissingKeyPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("mappingValue() did not panic for a missing key")
-		}
-	}()
-	mappingValue(&yaml.Node{Kind: yaml.MappingNode}, "archived")
-}

@@ -3,12 +3,10 @@ package configuration
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/repository"
-	"github.com/tmknom/reco/internal/setting"
 )
 
 func (d document) declaration() (Declaration, error) {
@@ -83,25 +81,5 @@ func (d document) repositoryDeclaration(n *yaml.Node, path string) (RepositoryDe
 			return RepositoryDeclaration{}, err
 		}
 	}
-	if unobservable := unobservableWhileArchiving(desired); len(unobservable) > 0 {
-		return RepositoryDeclaration{}, invalid(mappingValue(generalNode, "archived"), path+".general.archived",
-			"true cannot be declared with %s; GitHub stops these settings or withholds their values while the repository is archived, so reco cannot confirm them; remove them from security",
-			strings.Join(unobservable, ", "))
-	}
 	return RepositoryDeclaration{Reference: reference, DesiredState: desired}, nil
-}
-
-// unobservableWhileArchiving は、desired が archived: true を宣言しているとき、同時に宣言した、アーカイブのあいだ reco が観測できない設定のキーのパスを、YAML 設定仕様の表の並びで返す。
-// 宣言しても期待値を確かめられず、変更予定が常に適用不能になるため、入力の時点で拒否する (YAML 設定仕様の General)。
-func unobservableWhileArchiving(desired DesiredState) []string {
-	if archived := desired.General.Archived; archived == nil || !*archived {
-		return nil
-	}
-	var keys []string
-	for _, key := range setting.UnobservableWhileArchived() {
-		if _, declared := desired.value(key); declared {
-			keys = append(keys, string(key))
-		}
-	}
-	return keys
 }

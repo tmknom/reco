@@ -77,7 +77,7 @@ reco で変えた設定を元の値に戻すには、設定ファイルにその
 
 消しても、GitHub の値はその時点のまま変わりません。値を戻してから管理をやめたいときは、先に元の値を書いて `apply` し、そのあとで消します。
 
-使い終えたリポジトリをアーカイブするときは、`general` に `archived: true` を書いて `apply` します。同じ設定ファイルに書いたほかの変更を先に適用してから、最後にアーカイブします。アーカイブしたあとは、`archived: false` を書いて解除するまで、`topics` 以外の `general` の設定と Ruleset の変更を適用できません（[Configuration](configuration.md) のアーカイブ）。
+使い終えたリポジトリをアーカイブするときは、GitHub の設定画面か `gh repo archive` でアーカイブし、設定ファイルからそのリポジトリを消します。reco はアーカイブ済みのリポジトリを扱わず、設定ファイルに残すと `plan` と `apply` がエラー終了します。ほかのリポジトリだけを対象にするなら `--repo` でも実行できます。
 
 `environments` から要素を消しても、GitHub 上の Environment はそのまま残り、reco が管理しなくなるだけです。reco が作成した Environment も同じです。
 

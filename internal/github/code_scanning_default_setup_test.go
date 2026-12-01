@@ -16,20 +16,17 @@ func TestCodeScanningDefaultSetupUnavailability(t *testing.T) {
 	cases := []struct {
 		name            string
 		private         bool
-		archived        bool
 		wantReason      UnavailableReason
 		wantUnavailable bool
 	}{
 		{name: "private repository is unavailable as private", private: true, wantReason: UnavailablePrivateRepository, wantUnavailable: true},
-		{name: "public archived repository is unavailable as archived", archived: true, wantReason: UnavailableArchivedRepository, wantUnavailable: true},
-		{name: "private archived repository is unavailable as private", private: true, archived: true, wantReason: UnavailablePrivateRepository, wantUnavailable: true},
-		{name: "public repository that is not archived is available"},
+		{name: "public repository is available", private: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := codeScanningDefaultSetupUnavailability(tc.private, tc.archived)
+			reason, unavailable := codeScanningDefaultSetupUnavailability(tc.private)
 			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("codeScanningDefaultSetupUnavailability(%t, %t) = (%v, %t), want (%v, %t)", tc.private, tc.archived, reason, unavailable, tc.wantReason, tc.wantUnavailable)
+				t.Errorf("codeScanningDefaultSetupUnavailability(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
 			}
 		})
 	}
@@ -220,31 +217,6 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 			if r.Body != nil {
 				t.Errorf("request %d has body %v, want no body", i, r.Body)
 			}
-		}
-	})
-
-	t.Run("public archived repository is unavailable without the read request", func(t *testing.T) {
-		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET " + repositoryPath: githubtest.OK(githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true, Admin: true, Archived: true}.JSON()),
-		}))
-		c := New(testToken, WithBaseURL(s.URL()))
-
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaCodeScanningDefaultSetup)
-		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
-		}
-		want := &CodeScanningDefaultSetup{
-			State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailableArchivedRepository),
-			Languages:   Unavailable[[]string](UnavailableArchivedRepository),
-			QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableArchivedRepository),
-			ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableArchivedRepository),
-		}
-		if !reflect.DeepEqual(observed.CodeScanningDefaultSetup, want) {
-			t.Errorf("ObserveRepository().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
-		}
-		wantLines := []string{"GET " + repositoryPath}
-		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
-			t.Errorf("requests = %q, want %q", got, wantLines)
 		}
 	})
 

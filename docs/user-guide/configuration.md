@@ -63,7 +63,7 @@ repositories:
 
 ## リポジトリの一般設定
 
-`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics、テンプレートリポジトリにするか、Pull Request を使えるようにするかと作成できる人、デフォルトブランチ、リポジトリをアーカイブするかを書きます。
+`general` には、Pull Request のマージに関する設定と、Issues・Projects・Wiki を使うか、Web 画面からのコミットにサインオフを求めるか、リポジトリの説明と Homepage、Topics、テンプレートリポジトリにするか、Pull Request を使えるようにするかと作成できる人、デフォルトブランチを書きます。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -84,7 +84,6 @@ repositories:
 | `has_pull_requests` | `true` / `false` | Pull Request を使えるようにするか |
 | `pull_request_creation_policy` | `all` / `collaborators_only` | Pull Request を作成できる人。`all` は全員、`collaborators_only` は共同作業者だけ |
 | `default_branch` | 文字列 | デフォルトブランチにするブランチの名前 |
-| `archived` | `true` / `false` | リポジトリをアーカイブするか。`false` でアーカイブを解除する |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -202,18 +201,6 @@ reco はブランチを作りません。書いたブランチが GitHub 上に�
 - スケジュール（`schedule`）で起動する GitHub Actions のワークフローは、新しいデフォルトブランチで実行される
 
 開いている Pull Request の宛先は変わりません。元のデフォルトブランチを宛先にした Pull Request は、元のブランチを宛先にしたままです。ただし、Dependabot が開いた Pull Request は、Dependabot が宛先を移すことがあります。名前を指定して設定したクラシックのブランチ保護も、元のブランチに残ります。
-
-### アーカイブ
-
-`archived: true` はリポジトリをアーカイブし、`archived: false` はアーカイブを解除します。アーカイブしたリポジトリは読み取り専用になり、GitHub は、リポジトリの一般設定（`general` のうち `topics` 以外）と Ruleset の変更を受け付けません。reco は、書いていないのにアーカイブを解除することはしません。
-
-アーカイブ済みのリポジトリでそれらを変えるときは、同じリポジトリに `archived: false` を書きます。`apply` は、アーカイブの解除をそのリポジトリの最初に行ってから、ほかの設定を変えます。逆に `archived: true` を書くと、ほかの設定を変えてから、最後にアーカイブします。`archived: false` を書かずにそれらを変えようとすると、`plan` が `Plan cannot be applied.` を表示します。`topics`、GitHub Actions の設定、Repository Variables、Environment、`secret_scanning` は、アーカイブしたままでも変えられます。
-
-アーカイブすると、GitHub はリポジトリの push protection、Dependabot alerts、Dependabot security updates を、アーカイブを解除するまで止めます。有効なものがあれば、アーカイブする変更に `Side effect:` の行が付きます。アーカイブを解除すると、GitHub はこれらをアーカイブする前の値に戻し、解除する変更に `Previous settings:` の行が付きます。
-
-`archived: true` と、`dependabot_alerts`、`dependabot_security_updates`、`secret_scanning_push_protection`、`private_vulnerability_reporting`、`code_scanning_default_setup` は、一緒に書けず、設定ファイルのエラーになります。アーカイブのあいだ、GitHub はこれらを止めるか値を返さないため、reco は書いた値になっているかを確かめられません。
-
-解除のあとでほかの設定の変更が失敗しても、リポジトリは解除されたまま残り、reco はアーカイブし直しません。
 
 ## GitHub Actions の設定
 

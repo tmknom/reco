@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -285,7 +286,7 @@ func TestObserveRepositoryAreas(t *testing.T) {
 				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
 				Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
 				IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
-				DefaultBranch: "main", Archived: false,
+				DefaultBranch: "main",
 			}
 			if observed.RepositoryID != 1296269 || !reflect.DeepEqual(observed.General, wantGeneral) {
 				t.Errorf("ObserveRepository() = %+v, want ID 1296269 and General %+v", observed, wantGeneral)
@@ -361,6 +362,61 @@ func TestObserveRepositoryForkPullRequestAndRetentionOrder(t *testing.T) {
 	}
 	if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
 		t.Errorf("requests = %q, want %q", got, wantLines)
+	}
+}
+
+// TestObserveArchivedRepository は、リポジトリの取得でアーカイブ済みと分かれば、選んだ設定の領域と名指したブランチによらず、
+// ほかの要求を送らずに、対象を名指した ErrArchivedRepository で観測を打ち切ることを確かめる。
+//
+//trace:checks FR-004
+func TestObserveArchivedRepository(t *testing.T) {
+	allAreas := []setting.Area{
+		setting.AreaActionsPermissions, setting.AreaWorkflowPermissions, setting.AreaActionsAccess, setting.AreaForkPullRequestApproval,
+		setting.AreaPrivateForkPullRequestWorkflows, setting.AreaRetention, setting.AreaOIDCSubject, setting.AreaRepositoryVariables,
+		setting.AreaEnvironments, setting.AreaEnvironmentVariables, setting.AreaDependabot, setting.AreaSecretScanning,
+		setting.AreaPrivateVulnerabilityReporting, setting.AreaCodeScanningDefaultSetup, setting.AreaRulesets,
+	}
+	cases := []struct {
+		name    string
+		observe func(c *Client, reference repository.Reference) (ObservationResult, error)
+	}{
+		{
+			name: "all areas stop after the repository GET",
+			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
+				return c.ObserveRepository(t.Context(), reference, allAreas...)
+			},
+		},
+		{
+			name: "no area stops after the repository GET",
+			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
+				return c.ObserveRepository(t.Context(), reference)
+			},
+		},
+		{
+			name: "named branch other than the default branch is not read",
+			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
+				return c.ObserveRepositoryForNamedResources(t.Context(), reference, NamedResources{Branch: "develop"}, setting.AreaWorkflowPermissions)
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+				"GET " + repositoryPath: githubtest.OK(githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true, Admin: true, Archived: true, SecretScanning: true}.JSON()),
+			}))
+			c := New(testToken, WithBaseURL(s.URL()))
+
+			_, err := tc.observe(c, mustReference(t, "owner/repo"))
+			if !errors.Is(err, ErrArchivedRepository) {
+				t.Fatalf("observe error = %v, want %v", err, ErrArchivedRepository)
+			}
+			if !strings.Contains(err.Error(), "owner/repo") {
+				t.Errorf("error = %q, want it to name owner/repo", err)
+			}
+			if want := []string{"GET " + repositoryPath}; !reflect.DeepEqual(s.RequestLines(), want) {
+				t.Errorf("requests = %q, want %q", s.RequestLines(), want)
+			}
+		})
 	}
 }
 
@@ -507,15 +563,6 @@ func TestObservationResult_SettingOfDefaultBranch(t *testing.T) {
 }
 
 //trace:checks FR-004
-func TestObservationResult_SettingOfArchived(t *testing.T) {
-	observed := ObservationResult{General: General{Archived: true}}
-	want := Observed(setting.BoolValue(true))
-	if got := observed.Setting(setting.Unit{Key: setting.Archived}); !reflect.DeepEqual(got, want) {
-		t.Errorf("Setting() = %v, want %v", got, want)
-	}
-}
-
-//trace:checks FR-004
 func TestObservationResult_SettingOfTopics(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -578,27 +625,15 @@ func TestObservationResult_SettingOfDependabot(t *testing.T) {
 	}{
 		{
 			name:     "dependabot_alerts returns the observed enablement as a boolean",
-			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
+			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled},
 			key:      setting.DependabotAlerts,
 			want:     Observed(setting.BoolValue(true)),
 		},
 		{
 			name:     "dependabot_security_updates keeps the paused state",
-			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesPaused)},
+			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesPaused},
 			key:      setting.DependabotSecurityUpdates,
 			want:     Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused)),
-		},
-		{
-			name:     "unavailable dependabot_alerts keeps its reason",
-			observed: Dependabot{Alerts: Unavailable[bool](UnavailableArchivedRepository), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
-			key:      setting.DependabotAlerts,
-			want:     Unavailable[setting.Value](UnavailableArchivedRepository),
-		},
-		{
-			name:     "unavailable dependabot_security_updates keeps its reason",
-			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableArchivedRepository)},
-			key:      setting.DependabotSecurityUpdates,
-			want:     Unavailable[setting.Value](UnavailableArchivedRepository),
 		},
 	}
 	for _, tc := range cases {

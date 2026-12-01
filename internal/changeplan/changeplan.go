@@ -30,8 +30,6 @@ type RepositoryPlan struct {
 	// Settings は一致した設定も含む。変更予定とは Result で区別する。
 	// 並びは表示仕様が定める変更予定の表示順。
 	Settings []SettingPlan
-	// ObservedArchived は計画時の観測で得た、Target がアーカイブ済みか。アーカイブ状態を宣言しないときに、アーカイブの遷移を決める (ArchiveTransition)。
-	ObservedArchived bool
 }
 
 // SettingPlan は、一つの管理設定についての計画。
@@ -56,7 +54,7 @@ type SettingPlan struct {
 	SideEffects []SideEffect
 	// SettingsExpectedUnaffected は、副作用を示さなかった設定。変更前提にだけ含める。当たらなければ nil。
 	SettingsExpectedUnaffected []SettingExpectedUnaffected
-	// ResumedSettings は、Actions を有効にする変更予定か、アーカイブを解除する変更予定に添える再開する設定。当たらなければ nil。
+	// ResumedSettings は、Actions を有効にする変更予定に添える再開する設定。当たらなければ nil。
 	ResumedSettings []setting.Key
 	// UninterpretedParts は、値が解釈しない部分を含むことを理由に比較不能な計画と、知らない種類の保護ルールを持つ Environment の削除の変更予定でだけ、
 	// その解釈しなかったものを観測の並びで持つ。ほかの計画では nil。
@@ -191,14 +189,13 @@ func generateRepositoryPlan(ctx context.Context, client *github.Client, target c
 	if err != nil {
 		return RepositoryPlan{}, err
 	}
-	r := RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: reconcile(target.DesiredState, observed), ObservedArchived: observed.General.Archived}
-	transition := r.ArchiveTransition()
-	for i := range r.Settings {
-		r.Settings[i].Applicability = judgeApplicability(r.Settings[i], r.Settings, observed, transition)
-		r.Settings[i].SideEffects, r.Settings[i].SettingsExpectedUnaffected = sideEffects(r.Settings[i], observed, r.Settings, transition)
-		r.Settings[i].ResumedSettings = resumedSettings(r.Settings[i], observed, r.Settings, transition)
+	settings := reconcile(target.DesiredState, observed)
+	for i := range settings {
+		settings[i].Applicability = judgeApplicability(settings[i], settings, observed)
+		settings[i].SideEffects, settings[i].SettingsExpectedUnaffected = sideEffects(settings[i], observed, settings)
+		settings[i].ResumedSettings = resumedSettings(settings[i], settings)
 	}
-	return r, nil
+	return RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: settings}, nil
 }
 
 // declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。

@@ -48,6 +48,8 @@ type repositoryPermissionsPayload struct {
 
 // repositoryAttributes は、リポジトリの応答のうち、decodeRepository が観測結果に変換しない値である。
 type repositoryAttributes struct {
+	// archived は、アーカイブ済みのリポジトリの観測結果を作らないよう、観測を打ち切るかの判定にだけ使う。
+	archived            bool
 	private             bool
 	admin               bool
 	securityAndAnalysis json.RawMessage
@@ -126,6 +128,7 @@ func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, err
 		return ObservationResult{}, repositoryAttributes{}, err
 	}
 	return ObservationResult{RepositoryID: repository.ID(*p.ID), General: general}, repositoryAttributes{
+		archived:            *p.Archived,
 		private:             *p.Private,
 		admin:               p.Permissions != nil && p.Permissions.Admin != nil && *p.Permissions.Admin,
 		securityAndAnalysis: p.SecurityAndAnalysis,
@@ -182,7 +185,6 @@ func decodeGeneral(p repositoryPayload) (General, error) {
 		HasPullRequests:           hasPullRequests,
 		PullRequestCreationPolicy: pullRequestCreationPolicy,
 		DefaultBranch:             *p.DefaultBranch,
-		Archived:                  *p.Archived,
 	}, nil
 }
 

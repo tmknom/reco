@@ -483,95 +483,6 @@ func TestGenerate_DefaultBranch(t *testing.T) {
 	}
 }
 
-// TestGenerate_Archived は、アーカイブする宣言で Dependabot と Secret scanning の領域を読み、止まる設定を副作用として計画に入れることと、
-// 解除する宣言で計画時の観測を再開する設定の判断に渡すことを、観測から計画まで通して確かめる。
-//
-//trace:checks FR-004 FR-006 FR-007 INV-001
-func TestGenerate_Archived(t *testing.T) {
-	file := func(src string) configuration.File {
-		return configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	}
-
-	t.Run("archiving shows the enabled settings it stops", func(t *testing.T) {
-		const src = "repositories:\n  - name: owner/repo\n    general:\n      archived: true\n"
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                          githubtest.OK(githubtest.RepositoryBody{ID: 7, Admin: true, SecretScanning: true, SecretScanningPushProtection: true}.JSON()),
-			"GET /repos/owner/repo/vulnerability-alerts":     {Status: http.StatusNoContent},
-			"GET /repos/owner/repo/automated-security-fixes": githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, file(src), nil)
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		want := []SettingPlan{{
-			Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-			Result: Mismatch, Applicability: Applicable(),
-			SideEffects: []SideEffect{
-				{Kind: SideEffectDependabotAlertsStoppedWhileArchived, Observed: github.Observed(setting.BoolValue(true))},
-				{Kind: SideEffectPushProtectionStoppedWhileArchived, Observed: github.Observed(setting.BoolValue(true))},
-			},
-			SettingsExpectedUnaffected: []SettingExpectedUnaffected{
-				{Key: setting.DependabotSecurityUpdates, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled))},
-			},
-		}}
-		if len(got.Repositories) != 1 || !reflect.DeepEqual(got.Repositories[0].Settings, want) {
-			t.Errorf("Repositories = %+v, want one repository plan with settings %+v", got.Repositories, want)
-		}
-	})
-
-	t.Run("unarchiving a private repository with secret scanning declared does not resume push protection", func(t *testing.T) {
-		const src = "repositories:\n  - name: owner/repo\n    general:\n      has_issues: true\n      archived: false\n    security:\n      secret_scanning: true\n"
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Archived: true, Private: true}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, file(src), nil)
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		want := []SettingPlan{
-			{Unit: setting.Unit{Key: setting.HasIssues}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
-			{
-				Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch, Applicability: Applicable(),
-				ResumedSettings: []setting.Key{setting.DependabotAlerts, setting.DependabotSecurityUpdates},
-			},
-			{
-				Unit: setting.Unit{Key: setting.SecretScanningEnabled}, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository), Desired: setting.BoolValue(true),
-				Result: NotComparable, Applicability: NotApplicable(NotApplicablePrivateRepository),
-			},
-		}
-		if len(got.Repositories) != 1 || !reflect.DeepEqual(got.Repositories[0].Settings, want) {
-			t.Errorf("Repositories = %+v, want one repository plan with settings %+v", got.Repositories, want)
-		}
-	})
-
-	t.Run("archived repository without archived declared remains archived and its general change is not applicable", func(t *testing.T) {
-		const src = "repositories:\n  - name: owner/repo\n    general:\n      has_issues: true\n"
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Archived: true}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, file(src), nil)
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		want := []SettingPlan{{
-			Unit: setting.Unit{Key: setting.HasIssues}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-			Result: Mismatch, Applicability: NotApplicable(NotApplicableRepositoryRemainsArchived),
-		}}
-		if len(got.Repositories) != 1 || !reflect.DeepEqual(got.Repositories[0].Settings, want) {
-			t.Fatalf("Repositories = %+v, want one repository plan with settings %+v", got.Repositories, want)
-		}
-		if transition := got.Repositories[0].ArchiveTransition(); transition != ArchiveTransitionRemainsArchived {
-			t.Errorf("ArchiveTransition() = %d, want %d", transition, ArchiveTransitionRemainsArchived)
-		}
-	})
-}
-
 // TestGenerate_MergeMethods は、無効のまま残るマージ方式が、適用不能の判断とともに管理設定の計画に入ることを確かめる。
 //
 //trace:checks FR-006 INV-001
@@ -1636,10 +1547,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{
 			Kind: SettingUpdate, Unit: unit, Value: desired,
-			PreconditionBases: []PreconditionBasis{
-				{Unit: setting.Unit{Key: setting.Archived}, AnticipatedValue: AnticipateValue(setting.BoolValue(false))},
-				{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)},
-			},
+			PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)}},
 		}},
 	}}
 	if !reflect.DeepEqual(changes, wantChanges) {

@@ -96,14 +96,6 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"default_branch": "release/v1#2"},
 		},
 		{
-			name: "archived true sends only archived", key: setting.Archived, value: setting.BoolValue(true),
-			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"archived": true},
-		},
-		{
-			name: "archived false sends only archived", key: setting.Archived, value: setting.BoolValue(false),
-			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"archived": false},
-		},
-		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",

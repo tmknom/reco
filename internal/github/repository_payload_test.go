@@ -57,9 +57,9 @@ func TestDecodeRepository(t *testing.T) {
 		HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
 		Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
 		IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
-		DefaultBranch: "main", Archived: false,
+		DefaultBranch: "main",
 	}
-	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定、デフォルトブランチ、アーカイブ状態を publicGeneral と違う値にし、フィールドの取り違えを検出する。
+	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定、デフォルトブランチを publicGeneral と違う値にし、フィールドの取り違えを検出する。
 	generalBodyGeneral := publicGeneral
 	generalBodyGeneral.Description = ""
 	generalBodyGeneral.Homepage = "https://example.com/"
@@ -68,7 +68,6 @@ func TestDecodeRepository(t *testing.T) {
 	generalBodyGeneral.HasPullRequests = Observed(false)
 	generalBodyGeneral.PullRequestCreationPolicy = Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)
 	generalBodyGeneral.DefaultBranch = "release/v1"
-	generalBodyGeneral.Archived = true
 	successes := []struct {
 		name        string
 		body        string
@@ -82,14 +81,15 @@ func TestDecodeRepository(t *testing.T) {
 			want:        repositoryAttributes{admin: true, securityAndAnalysis: json.RawMessage(repositorySecurityAndAnalysis)},
 		},
 		{name: "private repository is read with all fields", body: privateRepositoryBody, wantGeneral: publicGeneral, want: repositoryAttributes{private: true, admin: true}},
-		{name: "false permissions.admin is no admin access", body: `{` + general + `, "permissions": {"admin": false, "pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
-		{name: "missing permissions is no admin access", body: `{` + general + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
-		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{}},
+		// general の本文はアーカイブ済みのため、どのケースもアーカイブ状態を観測結果に変換しない値として持つ
+		{name: "false permissions.admin is no admin access", body: `{` + general + `, "permissions": {"admin": false, "pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
+		{name: "missing permissions is no admin access", body: `{` + general + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
+		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
 		{
 			name:        "non-object security_and_analysis is carried undecoded",
 			body:        `{` + general + `, "security_and_analysis": "text"}`,
 			wantGeneral: generalBodyGeneral,
-			want:        repositoryAttributes{securityAndAnalysis: json.RawMessage(`"text"`)},
+			want:        repositoryAttributes{archived: true, securityAndAnalysis: json.RawMessage(`"text"`)},
 		},
 	}
 	for _, tc := range successes {
@@ -159,10 +159,11 @@ func TestDecodeRepository(t *testing.T) {
 		},
 		{name: "non-string merge message is unexpected response", body: `{` + strings.Replace(accepted, `"merge_commit_title": "PR_TITLE"`, `"merge_commit_title": 1`, 1) + `}`},
 		{name: "missing private is unexpected response", body: without("private"), errContains: "private"},
-		// default_branch と archived は公式の仕様で必須のため、欠落をその設定だけの観測不能にしない。default_branch は description と違い null も許さない
+		// default_branch と archived は公式の仕様で必須のため、欠落を観測不能にも既定値にもしない。どちらも description と違い null も許さない
 		{name: "missing default_branch is unexpected response", body: without("default_branch"), errContains: "missing fields: default_branch"},
 		{name: "null default_branch is unexpected response", body: `{` + strings.Replace(accepted, `"default_branch": "main"`, `"default_branch": null`, 1) + `}`, errContains: "missing fields: default_branch"},
 		{name: "missing archived is unexpected response", body: without("archived"), errContains: "missing fields: archived"},
+		{name: "null archived is unexpected response", body: withNull("archived"), errContains: "missing fields: archived"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
 		{name: "non-boolean permissions.admin is unexpected response", body: `{` + accepted + `, "permissions": {"admin": "yes"}}`},
 	}
@@ -202,7 +203,7 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 		HasIssues:                true, HasProjects: true, HasWiki: true, WebCommitSignoffRequired: Observed(true),
 		Description: "d", Homepage: "h", Topics: Observed([]string{"a"}),
 		IsTemplate: Observed(true), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
-		DefaultBranch: "main", Archived: true,
+		DefaultBranch: "main",
 	}
 	unknownSquash := func(g *General) {
 		g.SquashMergeCommitDefault = Unavailable[setting.SquashMergeCommitDefault](UnavailableUnknownValue)

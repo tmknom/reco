@@ -62,11 +62,6 @@ const (
 	NotApplicableAbsentDeploymentEnvironments
 	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
 	NotApplicableDeclaredBranchAbsent
-	// NotApplicableArchivedRepository は、リポジトリがアーカイブ済みで、GitHub がアーカイブのあいだその設定か、その変更の副作用が及ぶ設定を止めているか値を返さず、
-	// 計画時に値を観測できないこと。アーカイブを解除する宣言では解消しない。
-	NotApplicableArchivedRepository
-	// NotApplicableRepositoryRemainsArchived は、リポジトリがアーカイブ済みで、同じリポジトリの期待状態がアーカイブの解除を含まず、GitHub がアーカイブのあいだその設定の更新を拒否すること。
-	NotApplicableRepositoryRemainsArchived
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -131,24 +126,15 @@ func (a Applicability) AbsentEnvironments() []string {
 }
 
 // judgeApplicability は、管理設定の計画 s の観測結果と、同じリポジトリの管理設定の計画 settings の期待値と、
-// 計画時の観測結果 observed (同じ設定の領域の未管理設定の値) と、そのリポジトリのアーカイブの遷移 transition から、変更予定を安全に適用できるかを判断する。
+// 計画時の観測結果 observed (同じ設定の領域の未管理設定の値) から、変更予定を安全に適用できるかを判断する。
 // 不一致は、設定ごとの設計の更新方式で、前提の設定を持つ依存する設定と、削除で失われる値の全体を示せない Environment の削除を除いて追加の条件なしに適用できる。
 // 比較不能は、知らない値の観測不能を設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、ほかは設定ごとの設計の遷移表に挙がる観測不能に限って判断する。
 // 遷移表にない観測不能を適用可能として黙って通さないよう止まる。
-func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.ObservationResult, transition ArchiveTransition) Applicability {
+func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.ObservationResult) Applicability {
 	switch s.Result {
 	case Match:
 		return Applicability{}
 	case Mismatch:
-		// GitHub はアーカイブ済みのリポジトリへのこれらの更新を拒否する。reco は宣言なしにアーカイブを解除しない。解除しなければほかの理由を直しても実行できないため、先に判断する
-		if s.Unit.Key.RejectedWhileArchived() && transition == ArchiveTransitionRemainsArchived {
-			return NotApplicable(NotApplicableRepositoryRemainsArchived)
-		}
-		// 解除で push protection がアーカイブの前の値に戻って観測できるようになり、観測不能のままであることを確かめる変更前提が成り立たない
-		if s.Unit.Key == setting.SecretScanningEnabled && !s.Desired.Bool() && transition == ArchiveTransitionUnarchive &&
-			observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection}).IsUnavailableBecause(github.UnavailableArchivedRepository) {
-			return NotApplicable(NotApplicableArchivedRepository)
-		}
 		// 削除は Environment の中の設定をすべて消すため、失われる値の全体を承認の前に示せなければ適用しない。同じリポジトリのほかの宣言では解消しない
 		if reason, ok := unshowableDeletedValue(s); ok {
 			return NotApplicable(reason)
@@ -235,9 +221,6 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 			s.Unit.Key == setting.ForkPullRequestApproval || s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup):
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePrivateRepository)
-	case reason == github.UnavailableArchivedRepository:
-		// 解除で GitHub が戻す値を計画の時点では観測できず、推測して照合しないため、設定によらず、同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableArchivedRepository)
 	}
 	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %d", s.Unit.String(), int(reason))
 }

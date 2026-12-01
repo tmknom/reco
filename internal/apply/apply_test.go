@@ -57,16 +57,10 @@ func TestExecutableChanges(t *testing.T) {
 		if err != nil {
 			t.Fatalf("executableChanges() error = %v", err)
 		}
-		// どのリポジトリもアーカイブしていないため、更新操作はアーカイブしていない状態も予定する
-		notArchived := func(c changeplan.LogicalChange) []changeplan.LogicalChange {
-			basis := changeplan.PreconditionBasis{Unit: setting.Unit{Key: setting.Archived}, AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))}
-			c.Operations[0].PreconditionBases = append([]changeplan.PreconditionBasis{basis}, c.Operations[0].PreconditionBases...)
-			return []changeplan.LogicalChange{c}
-		}
 		want := []repositoryChanges{
-			{plan: p.Repositories[0], changes: notArchived(allowedActionsChange())},
+			{plan: p.Repositories[0], changes: []changeplan.LogicalChange{allowedActionsChange()}},
 			{plan: p.Repositories[1]},
-			{plan: p.Repositories[2], changes: notArchived(allowAutoMergeChange())},
+			{plan: p.Repositories[2], changes: []changeplan.LogicalChange{allowAutoMergeChange()}},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("executableChanges() = %+v, want %+v", got, want)
@@ -1606,6 +1600,28 @@ func TestRun(t *testing.T) {
 }
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errWrite }
+
+// TestRun_ArchivedAfterApproval は、承認のあとに外部主体がアーカイブしたリポジトリへ、更新要求を送らないことを確かめる。
+// 宣言は、アーカイブのあいだも GitHub が受け付ける Topics の変更にする。GitHub の拒否ではなく、更新直前の観測が送らないことを確かめるため。
+//
+//trace:checks FR-010 INV-004
+func TestRun_ArchivedAfterApproval(t *testing.T) {
+	const source = "repositories:\n  - name: owner/repo\n    general:\n      topics: [go]\n"
+	out, _, server, err := runApproved(t, source, &delayRecorder{},
+		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}})},
+		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}, Archived: true})})
+	if !errors.Is(err, github.ErrArchivedRepository) {
+		t.Fatalf("Run() error = %v, want %v", err, github.ErrArchivedRepository)
+	}
+	if want := []string{getRepository, getRepository}; !slices.Equal(server.RequestLines(), want) {
+		t.Errorf("requests = %v, want %v without the PUT", server.RequestLines(), want)
+	}
+	for _, want := range []string{"owner/repo: not attempted", "Precondition: not confirmed (read failed)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("Out = %q, want it to contain %q", out.String(), want)
+		}
+	}
+}
 
 // actionsPermissionsConfigSource は、allowed_actions だけを policy で宣言する。
 func actionsPermissionsConfigSource(policy string) string {

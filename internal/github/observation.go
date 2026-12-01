@@ -71,7 +71,6 @@ type General struct {
 	HasPullRequests           SettingObservation[bool]
 	PullRequestCreationPolicy SettingObservation[setting.PullRequestCreationPolicy]
 	DefaultBranch             string
-	Archived                  bool
 }
 
 // NamedResources は、観測を使う側が名指したリポジトリリソースの名前を種類ごとに持つ。リポジトリリソースごとの読み取りを送る範囲を決める。
@@ -128,8 +127,6 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return valueObservation(o.General.PullRequestCreationPolicy, setting.PullRequestCreationPolicyValue)
 	case setting.DefaultBranch:
 		return Observed(setting.DefaultBranchValue(o.General.DefaultBranch))
-	case setting.Archived:
-		return Observed(setting.BoolValue(o.General.Archived))
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:
@@ -158,9 +155,9 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		}
 		return Observed(setting.OIDCSubjectCustomizationValue(customization))
 	case setting.DependabotAlerts:
-		return valueObservation(o.Dependabot.Alerts, setting.BoolValue)
+		return Observed(setting.BoolValue(o.Dependabot.Alerts))
 	case setting.DependabotSecurityUpdates:
-		return valueObservation(o.Dependabot.SecurityUpdates, setting.DependabotSecurityUpdatesValue)
+		return Observed(setting.DependabotSecurityUpdatesValue(o.Dependabot.SecurityUpdates))
 	case setting.SecretScanningEnabled:
 		return valueObservation(o.SecretScanning.Enabled, setting.BoolValue)
 	case setting.RepositoryPushProtection:
@@ -219,6 +216,10 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 	if err != nil {
 		return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 	}
+	// 取得は成功しているため fetch の失敗としては示さない
+	if attributes.archived {
+		return ObservationResult{}, fmt.Errorf("repository %s: %w", reference, ErrArchivedRepository)
+	}
 	if branch != "" && branch != o.General.DefaultBranch {
 		existence, err := c.observeNamedBranch(ctx, reference, branch)
 		if err != nil {
@@ -228,7 +229,7 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 	}
 	// Secret scanning はリポジトリの応答から読むため、ほかの要求より先に判定し、失敗は同じ取得の失敗として包む
 	if slices.Contains(areas, setting.AreaSecretScanning) {
-		ss, err := decodeSecretScanning(attributes.private, o.General.Archived, attributes.securityAndAnalysis)
+		ss, err := decodeSecretScanning(attributes.private, attributes.securityAndAnalysis)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 		}
@@ -313,21 +314,21 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		}
 	}
 	if slices.Contains(areas, setting.AreaDependabot) {
-		dependabot, err := c.observeDependabot(ctx, reference, attributes.admin, o.General.Archived)
+		dependabot, err := c.observeDependabot(ctx, reference, attributes.admin)
 		if err != nil {
 			return ObservationResult{}, err
 		}
 		o.Dependabot = &dependabot
 	}
 	if slices.Contains(areas, setting.AreaPrivateVulnerabilityReporting) {
-		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private, o.General.Archived)
+		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch private vulnerability reporting %s: %w", reference, err)
 		}
 		o.PrivateVulnerabilityReporting = &privateVulnerabilityReporting
 	}
 	if slices.Contains(areas, setting.AreaCodeScanningDefaultSetup) {
-		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private, o.General.Archived)
+		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch code scanning default setup %s: %w", reference, err)
 		}

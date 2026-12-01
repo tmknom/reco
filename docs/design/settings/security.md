@@ -7,8 +7,8 @@
 | 日本語 | 英語 | 意味 |
 |---|---|---|
 | Dependabot | Dependabot | Dependabot alerts と Dependabot security updates からなる設定の領域。一方の変更予定の適用可能性と副作用がもう一方の値で決まるため、一回の観測で両方を読み取る |
-| Dependabot alerts | Dependabot Alerts | 依存関係の脆弱性を知らせる Dependabot alerts を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかで、アーカイブ済みのリポジトリでは観測不能になる |
-| Dependabot security updates | Dependabot Security Updates | 脆弱性を修正する Pull Request を Dependabot が作る Dependabot security updates を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかで、アーカイブ済みのリポジトリでは観測不能になる。有効のときは一時停止を伴うことがある |
+| Dependabot alerts | Dependabot Alerts | 依存関係の脆弱性を知らせる Dependabot alerts を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかで、取得条件を持たない |
+| Dependabot security updates | Dependabot Security Updates | 脆弱性を修正する Pull Request を Dependabot が作る Dependabot security updates を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかで、取得条件を持たない。有効のときは一時停止を伴うことがある |
 | 一時停止 | Paused | 有効な Dependabot security updates について、GitHub が更新を止めている状態。GitHub が自動で入れ、利用者が選ぶ値ではない。期待値にならない |
 | Secret scanning | Secret Scanning | Secret scanning の有効状態とリポジトリの push protection からなる設定の領域。どちらもリポジトリの取得の応答に含まれ、この領域のための読み取り要求はない |
 | Secret scanning の有効状態 | Secret Scanning Enabled | リポジトリに push されたシークレットを検出する Secret scanning を、リポジトリで有効にしているかを表す設定。有効か無効のいずれかである |
@@ -37,9 +37,7 @@ Dependabot security updates の一時停止中の値は、有効と同じ値と�
 
 ### Dependabot
 
-Dependabot は、`GET /repos/{owner}/{repo}/vulnerability-alerts` で Dependabot alerts を、`GET /repos/{owner}/{repo}/automated-security-fixes` で Dependabot security updates を、この順に読みます。Dependabot の領域を読む観測は、両方を送るか、どちらも送らないかのどちらかです。
-
-`GET /repos/{owner}/{repo}` の応答の `archived` が真のときは、どちらの要求も送らず、2設定をリポジトリがアーカイブ済みであることを理由とする観測不能とします。GitHub はアーカイブのあいだ、有効だった2設定を止めて取得に無効を返し、解除の直後に元の値へ戻すためです（[GitHub リポジトリ API 仕様](../../research/repositories.md) 11章）。止めている状態は利用者が選んだ値ではなく、観測値にすると、`dependabot_alerts: false` の宣言を一致と判断します。応答を観測値にしないため、要求も送りません。この動作を確かめたのは非公開リポジトリですが、公開範囲では分けません。公式資料が、Dependabot はアーカイブ済みのリポジトリをスキャンしないと公開範囲によらず記載しているためです（同 11章）。
+Dependabot は、`GET /repos/{owner}/{repo}/vulnerability-alerts` で Dependabot alerts を、`GET /repos/{owner}/{repo}/automated-security-fixes` で Dependabot security updates を、この順に読みます。Dependabot の領域を読む観測は必ず両方を送ります。
 
 Dependabot alerts の取得は、値を本文ではなく、要求が成り立ったかどうかで返します。有効なら `204` を、無効なら `404` を返します（[GitHub リポジトリ API 仕様](../../research/repositories.md) 6章）。`404` を無効と読むのは、同じ観測の `GET /repos/{owner}/{repo}` の応答の `permissions.admin` が `true` のときに限ります（[ドメインモデル](../domain.md) の現在状態・観測結果・観測失敗）。公式資料がこの取得に admin read のアクセスを求めており、admin のアクセスを持てば取得そのものは成り立つはずで、残る解釈が無効だけになるためです。本文の `message` は無効のときだけ違いましたが、公式資料の契約ではないため読みません。`permissions.admin` が `false` のときと、`permissions` か `admin` が欠けたときの `404`、`204` と `404` のほかの応答は、観測操作の失敗です。
 
@@ -53,17 +51,15 @@ Secret scanning の2設定は、`GET /repos/{owner}/{repo}` の応答の `securi
 
 応答の `private` が真のときは、`security_and_analysis` を読まずに、二つの設定をリポジトリが非公開であることを理由とする観測不能とします。応答が値を含んでいても読みません。非公開リポジトリへの push protection の更新は `200` のまま値を変えず（[GitHub リポジトリ API 仕様](../../research/repositories.md) 5章）、そこで返る値は比べられる値として扱えないためです。
 
-`private` が偽で `archived` が真のときは、push protection だけを、リポジトリがアーカイブ済みであることを理由とする観測不能とします。GitHub はアーカイブのあいだ、有効だった push protection を `disabled` として返し、解除の直後に元の値へ戻すためです（同 11章）。Secret scanning の有効状態は、アーカイブのあいだも値を保ち、更新も受け付けられたため（同 11章）、観測値のままとします。下の取得契約の判定は、アーカイブ状態によらず行います。
-
 `private` が偽のときは、二つの `status` がそろうことを取得契約とします。`status` は GitHub が値を足し得る列挙として読み（公式の OpenAPI 記述は `enabled` と `disabled`）、reco の知らない文字列なら、その設定だけを、値が知らない値であることを理由とする観測不能にします（[GitHub API 通信の設計](../github-access.md) 2.1節）。二つは別々に判定し、片方が知らない値でも、もう片方は観測値を持ちます。依存する設定と前提の設定は、もう一方の状態によらず観測できるためです（[ドメインモデル](../domain.md) の現在状態・観測結果・観測失敗）。`security_and_analysis` が欠けるか `null` の応答と、`status` が欠けた応答は、取得契約に適合しない応答です。公開リポジトリで `security_and_analysis` が欠けるのは権限の不足であり（第三者の公開リポジトリで確かめた。同 5章）、取得条件として根拠づけられないためです。この判定は、ほかの設定の領域の読み取り要求を送る前に行い、失敗が決まった観測のために要求を送りません。Secret scanning の領域を読まない観測は `security_and_analysis` を解釈せず、その形で失敗しません。General だけを宣言したリポジトリの `plan` を、宣言していない設定の応答の形で失敗させないためです。
 
 ### Private vulnerability reporting
 
-Private vulnerability reporting の有効状態は、`GET /repos/{owner}/{repo}/private-vulnerability-reporting` の本文の `enabled`（boolean）で読みます。この要求は、応答の `private` と `archived` がどちらも偽のときだけ送ります。`private` が真のときは、リポジトリが非公開であることを理由とする観測不能とします。GitHub は非公開リポジトリへのこの取得に、存在しないリポジトリへの応答と区別できない `404` を返すため（[GitHub リポジトリ API 仕様](../../research/repositories.md) 8章）、送れば観測操作の失敗になり、同じ観測のほかの設定も確認できなくなるためです。`private` が偽で `archived` が真のときは、リポジトリがアーカイブ済みであることを理由とする観測不能とします。GitHub はアーカイブ済みの公開リポジトリへのこの取得に `422` を返すためです（同 11章）。本文の文言（`Repository must be public and not archived`）は契約ではないため、`422` の本文では判定しません。両方に当たるときに非公開を理由にするのは、アーカイブを解除しても変わらない理由を示すためです。公開でアーカイブしていないと観測したあとの取得の失敗は、`404` と `422` を含めて観測操作の失敗です。この取得は admin のアクセスを求めず、権限のない第三者の公開リポジトリでも値を返しました（同 8章）。
+Private vulnerability reporting の有効状態は、`GET /repos/{owner}/{repo}/private-vulnerability-reporting` の本文の `enabled`（boolean）で読みます。この要求は、応答の `private` が偽のときだけ送り、真のときはリポジトリが非公開であることを理由とする観測不能とします。GitHub は非公開リポジトリへのこの取得に、存在しないリポジトリへの応答と区別できない `404` を返すため（[GitHub リポジトリ API 仕様](../../research/repositories.md) 8章）、送れば観測操作の失敗になり、同じ観測のほかの設定も確認できなくなるためです。公開と観測したあとの取得の失敗は、`404` と `422` を含めて観測操作の失敗です。この取得は admin のアクセスを求めず、権限のない第三者の公開リポジトリでも値を返しました（同 8章）。
 
 ### CodeQL Default setup
 
-CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/default-setup` の本文の `state`、`languages`、`query_suite`、`threat_model` で読みます。この領域は Private vulnerability reporting のあとに読みます。要求は応答の `private` と `archived` がどちらも偽のときだけ送ります。`private` が真のときは、4設定をリポジトリが非公開であることを理由とする観測不能とします。公式資料は Default setup を使える条件に、公開リポジトリであるか GitHub Code Security が有効であることを挙げ、GitHub Free の非公開リポジトリでは取得が `403` を返したためです（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。`private` が偽で `archived` が真のときは、4設定をリポジトリがアーカイブ済みであることを理由とする観測不能とします。アーカイブ済みの公開リポジトリでは取得が同じ文言の `403` を返し、解除の直後にアーカイブの前の値を返したためです（同 1章）。公式資料は、更新の `403` の条件にアーカイブ済みであることを挙げています（同 1章）。`403` の本文はアーカイブを理由として読めず、非公開リポジトリと同じ文言のため、本文では判定しません。両方に当たるときは、Private vulnerability reporting と同じく非公開を理由にします。GitHub Actions が無効な公開リポジトリでも取得は `200` を返したため、Actions の有効状態は取得条件にしません。構成済みのまま Actions を無効にしたリポジトリでは、GitHub は構成を保ったまま、取得に未構成と同じ形を返します（同 1.1）。reco はこの応答を未構成と区別せず、状態を未構成の観測値とします。取得の本文に二つを区別するフィールドがないためです。公開でアーカイブしていないと観測したあとの失敗は、`403` と `404` を含めて観測操作の失敗です。`403` を Code scanning が有効でないと読み、`404` を未構成と読むことはしません。
+CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/default-setup` の本文の `state`、`languages`、`query_suite`、`threat_model` で読みます。この領域は Private vulnerability reporting のあとに読みます。要求は応答の `private` が偽のときだけ送り、真のときは4設定をリポジトリが非公開であることを理由とする観測不能とします。公式資料は Default setup を使える条件に、公開リポジトリであるか GitHub Code Security が有効であることを挙げ、GitHub Free の非公開リポジトリでは取得が `403` を返したためです（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。GitHub Actions が無効な公開リポジトリでも取得は `200` を返したため、Actions の有効状態は取得条件にしません。構成済みのまま Actions を無効にしたリポジトリでは、GitHub は構成を保ったまま、取得に未構成と同じ形を返します（同 1.1）。reco はこの応答を未構成と区別せず、状態を未構成の観測値とします。取得の本文に二つを区別するフィールドがないためです。公開と観測したあとの失敗は、`403` と `404` を含めて観測操作の失敗です。`403` を Code scanning が有効でないと読み、`404` を未構成と読むことはしません。
 
 取得契約は、`state` がそろい、`state` が `configured` のときは `languages`、`query_suite`、`threat_model` もそろうことです。OpenAPI 記述はどのフィールドも必須としませんが、その記述は `required` の一覧そのものを持たず、実際の応答は未構成、構成済み、構成の途中のどれでも4フィールドを返しました（同 3章）。欠けた応答を省略を許された値の欠落として観測不能にすると、権限の不足のような応答の異常を見逃すため、取得契約に適合しない応答とします。`null` と `languages` の `null` の要素も同じです。型の違う項目は、`state` によらず取得契約に適合しない応答です。下で読まないとする3項目も、応答の本文として解釈するときに型を確かめるためです。
 
@@ -75,19 +71,16 @@ CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/de
 
 `runner_type`、`runner_label`、`schedule`、`updated_at` は読みません。
 
-`show` は、4設定を `security` の最後に示します。状態は `code_scanning_default_setup` の下の `state` の値の行で示し、構成済みのときは続けて3設定を値の行で示します。未構成のときと、`state` が知らない値のときは、3設定の行を示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。状態を観測できないとき（非公開のリポジトリ、アーカイブ済みのリポジトリと、`state` が知らない値のとき）は、示すキーが `state` だけになるため、`code_scanning_default_setup` ごとコメントにし、`state` の値の位置に理由を示します（同 5.2節のコメントにする範囲）。Query suite か Threat model が知らない値のときは、その行だけをコメントにします。言語は1行に一つずつ、引用符で囲んで示します。空の一覧は `languages: []` と示し、構成の検証の実行が終わっていないか、言語のない構成であることを行末のコメントで添えます。宣言は空の一覧を受け付けないため（YAML 設定仕様 12.4節）、この行を含む出力は、そのままでは設定宣言として読めません。表示仕様 5.1節のとおり、観測した値を宣言に合わせて書き換えないためです。GitHub が同じ言語を重ねて返したときも、返したまま示し、同じく設定宣言としては読めません。
-
-`show` は、Security のどの設定も観測不能なとき（非公開でアーカイブ済みのリポジトリ）、`security` ごとコメントにします。値のない `security` のマッピングは、設定宣言として読めないためです（表示仕様 5.2節のコメントにする範囲）。
+`show` は、4設定を `security` の最後に示します。状態は `code_scanning_default_setup` の下の `state` の値の行で示し、構成済みのときは続けて3設定を値の行で示します。未構成のときと、`state` が知らない値のときは、3設定の行を示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。状態を観測できないとき（非公開のリポジトリと、`state` が知らない値のとき）は、示すキーが `state` だけになるため、`code_scanning_default_setup` ごとコメントにし、`state` の値の位置に理由を示します（同 5.2節のコメントにする範囲）。Query suite か Threat model が知らない値のときは、その行だけをコメントにします。言語は1行に一つずつ、引用符で囲んで示します。空の一覧は `languages: []` と示し、構成の検証の実行が終わっていないか、言語のない構成であることを行末のコメントで添えます。宣言は空の一覧を受け付けないため（YAML 設定仕様 12.4節）、この行を含む出力は、そのままでは設定宣言として読めません。表示仕様 5.1節のとおり、観測した値を宣言に合わせて書き換えないためです。GitHub が同じ言語を重ねて返したときも、返したまま示し、同じく設定宣言としては読めません。
 
 ### 取得条件による観測不能
 
 | 取得条件 | 観測不能になる設定 | 根拠 |
 |---|---|---|
 | リポジトリが非公開（`private: true`） | Secret scanning の有効状態、リポジトリの push protection、Private vulnerability reporting の有効状態、CodeQL Default setup の4設定 | Secret scanning は、公式資料が、ユーザーが所有する非公開リポジトリでの利用を Enterprise Managed Users と GitHub Enterprise Server に限り、非公開リポジトリの応答は `admin` が `true` でも `security_and_analysis` を含まない（GitHub リポジトリ API 仕様 5章）。Private vulnerability reporting は、公式資料が公開リポジトリの設定として記載する（同 8章）。CodeQL Default setup は、公式資料が公開リポジトリか GitHub Code Security が有効なリポジトリに限る（GitHub Code scanning API 仕様 1.1） |
-| リポジトリがアーカイブ済み（`archived: true`） | Dependabot alerts、Dependabot security updates、リポジトリの push protection、Private vulnerability reporting の有効状態、CodeQL Default setup の4設定 | GitHub は、アーカイブのあいだ有効だった Dependabot の2設定と push protection を止めて無効を返し、Private vulnerability reporting と Default setup の取得を拒否する。解除の直後には、どれもアーカイブの前の値に戻る（GitHub リポジトリ API 仕様 11章、GitHub Code scanning API 仕様 1章） |
 | Default setup の状態が未構成 | 解析する言語、Query suite、Threat model | 未構成のときの値は、構成として保存された値ではない（GitHub Code scanning API 仕様 3章） |
 
-非公開でアーカイブ済みのリポジトリでは、両方の取得条件に当たる設定は非公開を、アーカイブ済みにだけ当たる Dependabot の2設定はアーカイブ済みを理由にします。
+Dependabot の2設定に、取得条件による観測不能はありません。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -107,12 +100,6 @@ Dependabot と Secret scanning には、一つの設定の更新が別の設定�
 | Dependabot security updates を変える（どちらの向きも） | Dependabot alerts が無効なら `PUT` も `DELETE` も `422` で拒否する | Dependabot alerts が無効で、有効にする宣言がなければ適用不能 |
 | push protection を有効にする | Secret scanning が無効なら `200` を返して値を変えない | Secret scanning が無効で、有効にする宣言がなければ適用不能 |
 | Secret scanning を無効にする | 有効だった push protection も無効にする | 適用可能。push protection を宣言していなければ、その計画時の観測値からの変化を変更に伴う副作用として示す |
-
-アーカイブ済みのリポジトリのために比較不能になった設定は、常に適用不能で、理由はリポジトリがアーカイブ済みであることです。GitHub は、アーカイブのあいだ、確かめたこれらの設定の更新（Dependabot の2設定と push protection を有効にする更新、Private vulnerability reporting を無効にする更新、Default setup の更新）をどれも拒否しました（GitHub リポジトリ API 仕様 11章）。同じ宣言がアーカイブを解除する場合も、適用不能のままにします。[ドメインモデル](../domain.md) の照合結果と適用可能性では、上位の設定を取得条件とする観測不能は上位の設定を変える宣言で解消し得ますが、アーカイブ状態はこれと扱いが違います。計画の時点では解除のあとの値を観測できず、変更予定を作ると、解除で GitHub が戻す値を推測して照合することになるためです。アーカイブ中の観測値を使っても、解除で GitHub が値を戻すため、計画時の観測値と更新直前の観測値が食い違い、変更前提が成り立ちません。直し方は、その設定を外して `general.archived: false` を宣言し、アーカイブの解除を先に適用してから計画し直すか、その設定を宣言から外すことです。非公開リポジトリと同じく、Default setup の設定はどれでも `code_scanning_default_setup` を外すことを示します。4設定は同じ理由で観測できず、マッピングの全体を管理できないためです。
-
-アーカイブ済みのリポジトリでも、Secret scanning の有効状態は観測値を持ち、その変更予定は適用可能です。GitHub がアーカイブのあいだも Secret scanning の更新を受け付けたためです（同 11章）。無効にする変更予定の副作用は、下の Secret scanning の表が定めます。ただし、push protection を宣言せずに Secret scanning を無効にする変更予定は、同じ宣言がアーカイブを解除するとき、適用不能で、理由はリポジトリがアーカイブ済みであることです。解除は最初に実行され（[General の設計](general.md) の論理的な設定変更と更新操作）、push protection はアーカイブの前の値に戻って観測できるようになるため、アーカイブを理由とする観測不能のままであることを確かめる変更前提が、更新直前に必ず成り立たないためです。値を示せないまま、戻った push protection を無効にすることにもなります。
-
-アーカイブする変更予定が、Dependabot の2設定と push protection をアーカイブのあいだ止めることと、解除する変更予定がそれらを再開させることは、[General の設計](general.md) の適用可能性と副作用が定めます。アーカイブのあいだ観測できない5つの設定は、`archived: true` と同時に宣言できません（[YAML 設定仕様](../../spec/configuration.md) 3章）。
 
 前提の設定を無効にする変更を適用可能とし、前提の設定が無効なときの依存する設定の変更を適用不能とする理由は、[アーキテクチャ設計](../architecture.md) 5.4節の方針の適用です。前者で依存する設定と Dependency graph が変わるのは、利用者が宣言した無効化を GitHub が処理した結果で、reco が避ける更新方式はありません。Dependabot alerts を無効のまま Dependency graph を残す手段は設定画面の操作だけで、REST API にはありません（GitHub リポジトリ API 仕様 6章）。後者は、GitHub が前提の設定を自動では有効にしないため、reco が宣言されていない前提の設定を変えなければ実行できません。
 
@@ -161,7 +148,6 @@ push protection を有効にする変更予定の適用不能の直し方は、�
 | 無効にする | 省略 | 有効 | push protection が計画時の観測値から無効になる | 計画時の観測値 |
 | 無効にする | 省略 | 無効 | なし | 計画時の観測値（副作用を示さなかった設定） |
 | 無効にする | 省略 | 知らない値 | push protection が無効になり得る（計画時の値は示せない） | 計画時の観測結果（同じ理由の観測不能のままであること） |
-| 無効にする | 省略 | アーカイブ済みのため観測不能 | push protection が無効になり得る（計画時の値は示せない） | 計画時の観測結果（同じ理由の観測不能のままであること） |
 | 無効にする | 宣言する | 問わない | なし | 含めない。先行する push protection の変更が無効にする |
 
 push protection を有効にする変更の変更前提には、Secret scanning が有効であることを含め、承認時に予定した値は有効です。GitHub が `200` を返して値を変えず、更新操作の結果からは反映されなかったことが分からないためです（[ドメインモデル](../domain.md) の承認と変更前提）。計画時に無効だった場合は、先行する Secret scanning の変更が有効にすることが予定どおりの変化です。push protection を無効にする変更の変更前提には含めません。
@@ -242,7 +228,7 @@ CodeQL Default setup の4設定の変更予定は、対象リポジトリごと�
 
 ## 更新方式
 
-Secret scanning の2設定は、General と同じ `PATCH /repos/{owner}/{repo}` に、`security_and_analysis` の中の変える1項目の `status`（`enabled` か `disabled`）だけを送ります。正常応答は `200` で、本文が取得契約を満たせば成功です。`200` の本文が `security_and_analysis` を含まない場合があるため、本文でこの項目の値を確かめません（[GitHub API 通信の設計](../github-access.md) 3.2節）。1項目だけを送る `PATCH` が、もう一方の項目、`security_and_analysis` のほかの項目、トップレベルの一般設定を変えなかったことを公開リポジトリで確かめており（[GitHub リポジトリ API 仕様](../../research/repositories.md) 5章）、これを部分更新の根拠とします。更新後に更新直前の値と比べるのは、[General の設計](general.md) の更新方式が比べると定める General の設定と、Secret scanning の2設定のうちもう一方（副作用として示した場合を除く）です。もう一方が更新直前と更新後の両方で知らない値なら比べられず、上の部分更新の確認結果を保全の根拠とします。アーカイブ済みの公開リポジトリで Secret scanning を変える更新も、push protection が両方でアーカイブを理由とする観測不能のため比べず、同じ部分更新の確認結果を根拠とします。この確認はアーカイブしていないリポジトリで行ったもので、アーカイブのあいだ `secret_scanning` だけを送る `PATCH` が push protection の保存値を変えないかは確かめていません。片方が知らない値で、もう片方が観測値なら、予期しない変化とします（[ドメインモデル](../domain.md) の変更計画・論理的な設定変更・変更結果）。
+Secret scanning の2設定は、General と同じ `PATCH /repos/{owner}/{repo}` に、`security_and_analysis` の中の変える1項目の `status`（`enabled` か `disabled`）だけを送ります。正常応答は `200` で、本文が取得契約を満たせば成功です。`200` の本文が `security_and_analysis` を含まない場合があるため、本文でこの項目の値を確かめません（[GitHub API 通信の設計](../github-access.md) 3.2節）。1項目だけを送る `PATCH` が、もう一方の項目、`security_and_analysis` のほかの項目、トップレベルの一般設定を変えなかったことを公開リポジトリで確かめており（[GitHub リポジトリ API 仕様](../../research/repositories.md) 5章）、これを部分更新の根拠とします。更新後に更新直前の値と比べるのは、[General の設計](general.md) の更新方式が比べると定める General の設定と、Secret scanning の2設定のうちもう一方（副作用として示した場合を除く）です。もう一方が更新直前と更新後の両方で知らない値なら比べられず、上の部分更新の確認結果を保全の根拠とします。片方が知らない値で、もう片方が観測値なら、予期しない変化とします（[ドメインモデル](../domain.md) の変更計画・論理的な設定変更・変更結果）。
 
 Dependabot alerts（`/repos/{owner}/{repo}/vulnerability-alerts`）、Dependabot security updates（`/repos/{owner}/{repo}/automated-security-fixes`）、Private vulnerability reporting（`/repos/{owner}/{repo}/private-vulnerability-reporting`）は、期待値が `true` なら本文のない `PUT`、`false` なら本文のない `DELETE` を送り、本文のない `204` を正常応答とします。すでに同じ状態でも `204` が返り、直後の取得が更新後の値を返すことを確かめています（GitHub リポジトリ API 仕様 6〜8章）。それぞれの更新エンドポイントで reco が観測する設定はその設定だけのため、更新後に比べる変更対象外の設定はありません。保全の根拠は次の確認結果です。
 
@@ -290,12 +276,7 @@ Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scann
 | リポジトリの push protection を有効にする変更を承認し、更新直前に Secret scanning が無効になっていた | 関係する現在値の変化で、変更前提は不成立。変更結果は未実行 | 変えるのは push protection だけなので、変更前提は成立する |
 | 非公開リポジトリで Private vulnerability reporting の領域を読み取った | 観測不能。理由はリポジトリが非公開であること。読み取り要求は送らない | 取得を送り、「対象が見つからない」を無効と読む |
 | 公開リポジトリで CodeQL Default setup の領域を読み取り、`state` が `not-configured` で、応答が言語と `query_suite` を含んでいた | 状態は未構成の観測値。3項目は未構成を理由とする観測不能で、応答の値を観測値にしない | 応答にあるので観測値とする |
-| 公開でアーカイブしていないと観測したあと、CodeQL Default setup の取得が `403` を返した | 観測操作の失敗 | Code scanning が有効でないと読み、観測不能とする |
-| アーカイブ済みの公開リポジトリで `show` を実行した | Private vulnerability reporting と Default setup の取得を送らず、アーカイブ済みを理由とする観測不能として示す。push protection と Dependabot の2設定も同じ理由で示し、Dependabot の取得も送らない | 取得を送り、`422` か `403` で観測操作の失敗にする。または、アーカイブ中に返る無効を観測値とする |
-| アーカイブしていない公開リポジトリで、Private vulnerability reporting の取得が `422` を返した | 観測操作の失敗。アーカイブ状態は `archived` で判定し、本文の文言で判定しない | 本文の文言からアーカイブ済みと読み、観測不能にする |
-| アーカイブ済みのリポジトリで `dependabot_alerts: false` を宣言し、取得すれば無効が返る状態だった | 比較不能で適用不能。理由はリポジトリがアーカイブ済みであること | 取得が無効を返すので Match |
-| アーカイブ済みの公開リポジトリで、push protection を宣言せずに Secret scanning を無効にすると宣言した | Mismatch で適用可能。push protection が無効になり得ることを、計画時の値を示さずに副作用として示し、変更前提ではアーカイブ済みを理由とする観測不能のままであることを確かめる | push protection を観測できないので副作用を示さない。または、アーカイブ中の `disabled` を観測値として副作用なしとする |
-| アーカイブ済みの公開リポジトリで、`archived: false` を宣言し、push protection を宣言せずに Secret scanning を無効にすると宣言した | Secret scanning の変更予定は適用不能。理由はリポジトリがアーカイブ済みであること | 適用可能として承認を求め、解除のあとに変更前提が成り立たずに未実行で終わる |
+| 公開と観測したあと、CodeQL Default setup の取得が `403` を返した | 観測操作の失敗 | Code scanning が有効でないと読み、観測不能とする |
 | 非公開リポジトリで `code_scanning_default_setup.state` を宣言した | 比較不能で適用不能。理由はリポジトリが非公開であること。読み取り要求は送らない | 取得を送り、`403` を未構成と読んで照合する |
 | 構成済みで Query suite が `extended` のリポジトリで、`state: not-configured` と宣言した | Mismatch で適用可能。解析する言語、Query suite、Threat model が失われることを、計画時の値とともに変更に伴う副作用として示す | 3設定は宣言していないので、変更予定に何も添えない |
 | 未構成のリポジトリで `state: configured` と宣言した | Mismatch で適用可能。副作用はない。応答にある言語や `default` は失われる値ではない | 応答の3設定が既定値に置き換わるので副作用として示す |

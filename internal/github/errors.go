@@ -31,6 +31,10 @@ var (
 	ErrCommunicationFailure = errors.New("communication failed")
 )
 
+// ErrArchivedRepository は、対象のリポジトリがアーカイブ済みのため、reco が観測を打ち切ったことを表す。
+// リポジトリの取得は成功しているため、GitHub への要求が失敗した種類には含めない。
+var ErrArchivedRepository = errors.New("archived repositories are not supported; unarchive it on GitHub to manage it with reco")
+
 // classifyFailure は、要求の正常応答以外の応答を失敗の種類に変換する。
 // Location などのヘッダーと応答本文は、秘密情報を含み得るため文言に入れない。
 func classifyFailure(status int, header http.Header) error {
