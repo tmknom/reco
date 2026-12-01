@@ -11,12 +11,13 @@ import (
 // Applicability は、変更予定 (不一致または比較不能と照合した設定) を安全に変更できるかの判断。
 // ゼロ値は、一致した設定に判断がないことを表し、三つ目の判断ではない。
 // フィールドを公開しないのは、適用不能だけが理由を伴い、理由に添える未管理設定や上限は伴う理由のときだけ持つ状態を、
-// Applicable、NotApplicable、NotApplicableAboveMaximum を通してしか作れなくするため。
+// Applicable、NotApplicable、NotApplicableAboveMaximum、NotApplicableAbsentEnvironments を通してしか作れなくするため。
 type Applicability struct {
-	applicable        bool
-	reason            NotApplicableReason
-	unmanagedSettings []setting.Key
-	maximumAllowed    int
+	applicable         bool
+	reason             NotApplicableReason
+	unmanagedSettings  []setting.Key
+	maximumAllowed     int
+	absentEnvironments []string
 }
 
 // NotApplicableReason は、変更予定が適用不能である理由。文言は表示が決める。
@@ -57,6 +58,8 @@ const (
 	NotApplicableSecretScanningUnknown
 	// NotApplicableDefaultSetupNotConfigured は、CodeQL Default setup が未構成で、同じリポジトリの期待状態が構成済みを含まないこと。
 	NotApplicableDefaultSetupNotConfigured
+	// NotApplicableAbsentDeploymentEnvironments は、Ruleset の required_deployments が、更新の時点に存在しない見込みの Environment を指すこと。存在しない名前を伴う。
+	NotApplicableAbsentDeploymentEnvironments
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -66,10 +69,10 @@ func Applicable() Applicability {
 
 // NotApplicable は、理由 reason による適用不能の判断を返す。unmanagedSettings は、理由に添える、成り立っていない条件に関わる未管理設定。
 // 未管理設定を伴う理由は NotApplicableNoMergeMethodEnabled (無効のまま残るマージ方式) だけで、そのときは一つ以上を伴う。
-// 理由がないか、理由と未管理設定の有無が食い違う判断と、上限を伴う理由は、表示が対処を示せないため止まる。
-// 上限を伴う理由は NotApplicableAboveMaximum で作る。
+// 理由がないか、理由と未管理設定の有無が食い違う判断と、上限か存在しない名前を伴う理由は、表示が対処を示せないため止まる。
+// 上限を伴う理由は NotApplicableAboveMaximum で、存在しない名前を伴う理由は NotApplicableAbsentEnvironments で作る。
 func NotApplicable(reason NotApplicableReason, unmanagedSettings ...setting.Key) Applicability {
-	if reason == 0 || reason == NotApplicableAboveMaximumAllowed ||
+	if reason == 0 || reason == NotApplicableAboveMaximumAllowed || reason == NotApplicableAbsentDeploymentEnvironments ||
 		(reason == NotApplicableNoMergeMethodEnabled) != (len(unmanagedSettings) > 0) {
 		return invariant.Violated[Applicability]("changeplan: not-applicable reason %d with %d unmanaged settings", int(reason), len(unmanagedSettings))
 	}
@@ -79,6 +82,15 @@ func NotApplicable(reason NotApplicableReason, unmanagedSettings ...setting.Key)
 // NotApplicableAboveMaximum は、期待値が計画時に観測した上限 maximum を超えることによる適用不能の判断を返す。
 func NotApplicableAboveMaximum(maximum int) Applicability {
 	return Applicability{reason: NotApplicableAboveMaximumAllowed, maximumAllowed: maximum}
+}
+
+// NotApplicableAbsentEnvironments は、required_deployments が更新の時点に存在しない見込みの Environment の名前 environments を指すことによる適用不能の判断を返す。
+// 名前のない判断は、どの名前を直せばよいかを表示が示せないため止まる。
+func NotApplicableAbsentEnvironments(environments []string) Applicability {
+	if len(environments) == 0 {
+		return invariant.Violated[Applicability]("changeplan: absent deployment environments without names")
+	}
+	return Applicability{reason: NotApplicableAbsentDeploymentEnvironments, absentEnvironments: slices.Clone(environments)}
 }
 
 // IsApplicable は、適用可能と判断したかを返す。
@@ -104,6 +116,11 @@ func (a Applicability) UnmanagedSettings() []setting.Key {
 // MaximumAllowed は、適用不能の理由に添える、計画時に観測した上限を返す。伴わなければ 0 を返す。
 func (a Applicability) MaximumAllowed() int {
 	return a.maximumAllowed
+}
+
+// AbsentEnvironments は、適用不能の理由に添える、存在しない見込みの Environment の名前を返す。伴わなければ nil を返す。
+func (a Applicability) AbsentEnvironments() []string {
+	return slices.Clone(a.absentEnvironments)
 }
 
 // judgeApplicability は、管理設定の計画 s の観測結果と、同じリポジトリの管理設定の計画 settings の期待値と、
@@ -144,6 +161,10 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		}
 		if s.Unit.Key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
 			return NotApplicable(NotApplicableNoReviewers)
+		}
+		// GitHub は存在しない Environment へのデプロイを求める Ruleset の作成と更新を拒否する。reco は宣言されていない Environment を作らない
+		if absent := deploymentEnvironmentsAbsentAtUpdate(s, settings, observed); len(absent) > 0 {
+			return NotApplicableAbsentEnvironments(absent)
 		}
 		return Applicable()
 	case NotComparable:
@@ -261,6 +282,50 @@ func createsEnvironment(settings []SettingPlan, name setting.EnvironmentName) bo
 	return slices.ContainsFunc(settings, func(s SettingPlan) bool {
 		return s.IsEnvironmentCreation() && s.Unit.Environment.EqualFold(name)
 	})
+}
+
+// deploymentEnvironmentsAbsentAtUpdate は、Ruleset の作成か値の変更の変更予定 s の required_deployments がデプロイを求める Environment のうち、
+// 更新の時点に存在しない見込みの名前を、宣言の並びで返す。ほかの変更予定と、すべて存在する見込みのときは nil を返す。
+// observed は、名前を持つ required_deployments を宣言したリポジトリでは Environments の領域を読んでいる (observedAreas)。
+// 存在するとみなす名前と比べ方は、Rulesets の設計の適用可能性と副作用に従う。
+func deploymentEnvironmentsAbsentAtUpdate(s SettingPlan, settings []SettingPlan, observed github.ObservationResult) []string {
+	if s.Unit.Key != setting.RulesetResource || s.IsDeletion() {
+		return nil
+	}
+	required := s.Desired.Ruleset().RequiredDeploymentEnvironments()
+	if len(required) == 0 {
+		return nil
+	}
+	existing := environmentNamesAtUpdate(settings, observed)
+	var absent []string
+	for _, name := range required {
+		if _, ok := existing[name]; !ok {
+			absent = append(absent, name)
+		}
+	}
+	return absent
+}
+
+// environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。
+// 名前の数は reco が制御しない観測値のため、引くたびに走査しないよう集合で返す。
+func environmentNamesAtUpdate(settings []SettingPlan, observed github.ObservationResult) map[string]struct{} {
+	names := make(map[string]struct{}, len(observed.Environments.Existing))
+	for _, e := range observed.Environments.Existing {
+		names[e.Name] = struct{}{}
+	}
+	for _, s := range settings {
+		switch {
+		case s.IsEnvironmentCreation():
+			names[s.Unit.Environment.String()] = struct{}{}
+		case s.IsEnvironmentDeletion():
+			for name := range names {
+				if s.Unit.Environment.Compare(name) == setting.NameSame {
+					delete(names, name)
+				}
+			}
+		}
+	}
+	return names
 }
 
 // enabledAtUpdate は、ある設定を更新する時点で、その更新に有効でなければならない設定 required (前提の設定か、対応するマージ方式) が有効と見込めるかを返す。

@@ -18,6 +18,17 @@ type Ruleset struct {
 	Rules        []RulesetRule
 }
 
+// RequiredDeploymentEnvironments は、required_deployments のルールがデプロイを求める Environment の名前を、ルールの並びのまま返す。
+// required_deployments のルールを持たない値では空を返す。名前のない required_deployments と同じく、存在を確かめる名前がないため。
+func (r Ruleset) RequiredDeploymentEnvironments() []string {
+	for _, rule := range r.Rules {
+		if rule.ruleType == RulesetRuleRequiredDeployments {
+			return slices.Clone(rule.deployments.RequiredDeploymentEnvironments)
+		}
+	}
+	return nil
+}
+
 // clone は、スライスと ref_name の条件を共有しない写しを返す。Value が持つ値を、作った側と読んだ側の書き換えから切り離すため。
 func (r Ruleset) clone() Ruleset {
 	if r.Conditions.RefName != nil {
@@ -139,6 +150,7 @@ type RulesetRule struct {
 	ruleType     RulesetRuleType
 	pullRequest  PullRequestParameters
 	statusChecks RequiredStatusChecksParameters
+	deployments  RequiredDeploymentsParameters
 }
 
 // RulesetRuleType は、reco が解釈するルール型。値は GitHub REST API の文字列で、表示にもそのまま使う。
@@ -153,13 +165,14 @@ const (
 	RulesetRuleRequiredLinearHistory RulesetRuleType = "required_linear_history"
 	RulesetRuleCreation              RulesetRuleType = "creation"
 	RulesetRuleUpdate                RulesetRuleType = "update"
+	RulesetRuleRequiredDeployments   RulesetRuleType = "required_deployments"
 )
 
 // ParseRulesetRuleType は s が reco の解釈するルール型に完全一致するときだけ、その型と真を返す。
 func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 	switch r := RulesetRuleType(s); r {
 	case RulesetRulePullRequest, RulesetRuleDeletion, RulesetRuleRequiredStatusChecks, RulesetRuleNonFastForward,
-		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate:
+		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate, RulesetRuleRequiredDeployments:
 		return r, true
 	default:
 		return "", false
@@ -169,7 +182,7 @@ func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 // HasParameters は、ルール型が parameters を持つかを返す。
 func (t RulesetRuleType) HasParameters() bool {
 	switch t {
-	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks:
+	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks, RulesetRuleRequiredDeployments:
 		return true
 	case RulesetRuleDeletion, RulesetRuleNonFastForward, RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory,
 		RulesetRuleCreation, RulesetRuleUpdate:
@@ -263,6 +276,19 @@ type StatusCheck struct {
 	IntegrationID int64
 }
 
+// RequiredDeploymentsParameters は、required_deployments のルールのパラメータ。
+type RequiredDeploymentsParameters struct {
+	// RequiredDeploymentEnvironments は、デプロイを求める Environment の名前を、受け取った順のまま重複も残して持つ。順は意味を持たないが、表示と更新の本文に使う。
+	// GitHub は Environment の名前と違い綴りの完全一致で比べるため、大文字小文字を区別した文字列で持つ。
+	RequiredDeploymentEnvironments []string
+}
+
+// clone は、スライスを共有しない写しを返す。
+func (p RequiredDeploymentsParameters) clone() RequiredDeploymentsParameters {
+	p.RequiredDeploymentEnvironments = slices.Clone(p.RequiredDeploymentEnvironments)
+	return p
+}
+
 // DeletionRule は、パラメータを持たない deletion のルールを作る。
 func DeletionRule() RulesetRule {
 	return RulesetRule{ruleType: RulesetRuleDeletion}
@@ -298,6 +324,11 @@ func UpdateRule() RulesetRule {
 	return RulesetRule{ruleType: RulesetRuleUpdate}
 }
 
+// RequiredDeploymentsRule は、パラメータ parameters を持つ required_deployments のルールを作る。
+func RequiredDeploymentsRule(parameters RequiredDeploymentsParameters) RulesetRule {
+	return RulesetRule{ruleType: RulesetRuleRequiredDeployments, deployments: parameters.clone()}
+}
+
 // Type はルール型を返す。
 func (r RulesetRule) Type() RulesetRuleType {
 	return r.ruleType
@@ -317,4 +348,12 @@ func (r RulesetRule) RequiredStatusChecks() RequiredStatusChecksParameters {
 		return invariant.Violated[RequiredStatusChecksParameters]("setting: rule %q has no required_status_checks parameters", r.ruleType)
 	}
 	return r.statusChecks.clone()
+}
+
+// RequiredDeployments は required_deployments のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう止まる。
+func (r RulesetRule) RequiredDeployments() RequiredDeploymentsParameters {
+	if r.ruleType != RulesetRuleRequiredDeployments {
+		return invariant.Violated[RequiredDeploymentsParameters]("setting: rule %q has no required_deployments parameters", r.ruleType)
+	}
+	return r.deployments.clone()
 }

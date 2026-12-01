@@ -24,7 +24,7 @@ Ruleset の中身は項目ごとの管理の単位に分けず、値の全体を
 | `target`、`enforcement` | 文字列の一致 |
 | 対象の条件 | `ref_name` があるかないか。あれば `include` と `exclude` を、それぞれ文字列の集合として比べる（順序と重複を問わず、大文字小文字を区別する）。`ref_name` のない値（`conditions: {}`）は、`include` と `exclude` がどちらも空の値とも異なる |
 | Bypass | `actor_type`、`actor_id`、`bypass_mode` の組の集合 |
-| ルール | ルール型とパラメータの値の組の集合。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` は型の一致、`pull_request` と `required_status_checks` は下のとおり |
+| ルール | ルール型とパラメータの値の組の集合。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` は型の一致、`pull_request`、`required_status_checks`、`required_deployments` は下のとおり |
 
 `pull_request` の二つのルールは、次のすべてが同じときに限り同じです。
 
@@ -42,16 +42,18 @@ Ruleset の中身は項目ごとの管理の単位に分けず、値の全体を
 | `strict_required_status_checks_policy` | 真偽値の一致 |
 | `do_not_enforce_on_create` | 真偽値の一致 |
 
+`required_deployments` の二つのルールは、`required_deployment_environments` を Environment の名前の集合として比べ（順序と重複を問わず、大文字小文字を区別した文字列の一致）、同じときに限り同じです。GitHub がこのルールの名前を綴りの完全一致で比べるためです（GitHub Rules API 仕様 7.7）。Environment の名前の比べ方（大文字小文字を区別しない。[Environments の設計](environments.md)）とは違い、`staging` と `Staging` は別の名前です。
+
 宣言の値も観測した値も、どのパラメータも必ず持ちます（宣言は YAML 設定仕様 13.5節）。
 
 - **集合として比べる理由**：GitHub は更新で `rules` の順を保たず、Bypass の順も保つとは限らない（GitHub Rules API 仕様 4.2、6章）。`include` と `exclude` は送った順で返ったが、Ruleset は `include` のどれかに一致し `exclude` のどれにも一致しない ref に効くため、順は意味を持たない（同 5章）
-- **`include`、ステータスチェック、許すマージ方式の重複**：GitHub は `include`、ステータスチェック、`allowed_merge_methods` の重複を残して保存する（同 5章、7.1、7.3）。重複を問わないため、観測の `[a, a]` と宣言の `[a]` は同じ値で、更新しない。どのチェックも必須という意味も、どの方式を許すかという意味も、順序と重複で変わらない
+- **`include`、ステータスチェック、許すマージ方式、デプロイを求める Environment の重複**：GitHub は `include`、ステータスチェック、`allowed_merge_methods`、`required_deployment_environments` の重複を残して保存する（同 5章、7.1、7.3、7.7）。重複を問わないため、観測の `[a, a]` と宣言の `[a]` は同じ値で、更新しない。どのチェックも必須という意味も、どの方式を許すかという意味も、どの Environment へのデプロイを求めるかという意味も、順序と重複で変わらない
 - **Bypass の同じ主体**：`actor_type` と `actor_id` が同じ要素を二つ送ると、GitHub は先の要素だけを残す（同 6章）。観測した値は受け取ったまま比べ、宣言では二つ書けない（YAML 設定仕様 13.4節）
 
 値の変更の変更予定は、変わる部分（[表示仕様](../../spec/output.md) 3.3節）を、要素の出入りに加えて次の組で示します。
 
 - **Bypass の方式だけの違い**：`actor_type` と `actor_id` が同じで `bypass_mode` だけが違う Bypass は、その主体の方式の変更として示す。GitHub は同じ主体の Bypass を一つだけ保存するため（上の「Bypass の同じ主体」）、なくなる Bypass と加わる Bypass に分けると、その主体が迂回できなくなるように読めるため
-- **同じ型のルール**：同じ型のルールどうしは、変わるパラメータと、`required_status_checks` では、なくなるチェックと加わるチェックとして示す。ルールの全体を出入りで示すと、何が変わるかを全パラメータとチェックを見比べて探すことになるため。チェックは `context` で組にせず、`integration_id` だけが違うチェックはなくなるチェックと加わるチェックとして示す。`integration_id` のないチェックは、どの ID を持つチェックとも異なる値のため（上の比べ方）
+- **同じ型のルール**：同じ型のルールどうしは、変わるパラメータと、`required_status_checks` では、なくなるチェックと加わるチェックとして、`required_deployments` では、なくなる Environment の名前と加わる名前として示す。ルールの全体を出入りで示すと、何が変わるかを全パラメータとチェックを見比べて探すことになるため。チェックは `context` で組にせず、`integration_id` だけが違うチェックはなくなるチェックと加わるチェックとして示す。`integration_id` のないチェックは、どの ID を持つチェックとも異なる値のため（上の比べ方）
 - **対象の条件のない現在値**：現在の値が `conditions: {}` なら、`ref_name` が加わることを示す。`ref_name` のない値は、`include` と `exclude` が空の値とも異なり、パターンの出入りだけでは区別できないため
 
 | Relationship | Target | Target Type |
@@ -70,6 +72,8 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 
 一覧の要素は `id` と `name` しか使えません。`conditions`、`rules`、`bypass_actors` を含まないためです（GitHub Rules API 仕様 3.1）。値は、Ruleset ごとに `GET /repos/{owner}/{repo}/rulesets/{ruleset_id}` で読みます。この取得はリポジトリリソースごとの読み取り要求で、範囲は GitHub API 通信の設計 2.4節に従います。状態確認は、一覧のすべての Ruleset に一覧の並びで送ります。変更計画の確認と設定変更は、宣言の名前と同じと判定した Ruleset にだけ送り、同じかどうかを判定できない名前の Ruleset には送りません。詳細の取得は、一覧のすべての要素を読み、名前の重複を確かめてから送ります。
 
+変更計画の確認は、`required_deployment_environments` に名前を1件以上書いた `required_deployments` を、存在を宣言した Ruleset のどれかが持つときに限り、Environments の一覧（[Environments の設計](environments.md) の観測）も読みます。`environments` を宣言していないリポジトリでも読みます。一覧は、その名前の Environment が存在するかを判定するためだけに読み（下の適用可能性と副作用）、Environment ごとの読み取り（個別パターン、変数、Secret）は、`environments` に宣言した Environment のほかには送りません。名前のない `required_deployments` と、`state: absent` の Ruleset では、判定する名前がないため読みません。
+
 一覧の名前の扱いは次のとおりです。
 
 - **一覧の名前の重複**：Unicode の単純な大文字小文字の畳み込みで同じになる名前が二つ以上あれば、取得契約に適合しない応答とする。GitHub は大文字小文字だけが違う名前を同じとみなし、`Ä` と `ä` も同じとみなした（GitHub Rules API 仕様 2章）。二つを同じ Ruleset とみなすはずで、どちらを照合し更新するかが決まらないためである
@@ -86,7 +90,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 - `enforcement`（文字列）
 - `conditions`（オブジェクト）。`ref_name` があれば、オブジェクトで、`include` と `exclude` がどちらも文字列の配列
 - `bypass_actors`（配列）。要素はオブジェクトで、`actor_type` が文字列。`actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれかなら、`bypass_mode` が文字列で、`DeployKey` 以外は `actor_id` が整数、`DeployKey` は `actor_id` が欠けるか `null`。ほかの `actor_type` の要素は、ほかの項目の形が主体の種類ごとに違い得るため、契約に含めない（下の解釈しない部分）
-- `rules`（配列）。要素はオブジェクトで、`type` が文字列。`type` が `pull_request` なら、`parameters` がオブジェクトで、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）がそろう。`type` が `required_status_checks` なら、`parameters` がオブジェクトで、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean
+- `rules`（配列）。要素はオブジェクトで、`type` が文字列。`type` が `pull_request` なら、`parameters` がオブジェクトで、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）がそろう。`type` が `required_status_checks` なら、`parameters` がオブジェクトで、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean。`type` が `required_deployments` なら、`parameters` がオブジェクトで、`required_deployment_environments` が文字列の配列（`null` の要素を含まない）
 
 各項目の扱いの理由は次のとおりです。
 
@@ -94,7 +98,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 - **`rules` の欠落と `null`**：作成で `rules` を省いても `[]` で返った（GitHub Rules API 仕様 4.1）。欠けた応答の意味を根拠づけられない
 - **`conditions` の `null`**：公式のスキーマは `null` を取り得るとするが、`conditions` を送らずに作った Ruleset は `{}` を返した（GitHub Rules API 仕様 5章）。`null` を `{}` と同じと読む根拠がない
 - **`bypass_mode`、`DeployKey` の `actor_id`**：`bypass_mode` は、欠けたときに GitHub の既定値（`always`）で補うと、Bypass の方式を推測で示すことになる。`DeployKey` の `actor_id` は、公式資料が `null` とし、整数を送っても `null` で保存された（GitHub Rules API 仕様 6章）
-- **`pull_request` の GitHub の API で必須の5項目と、`required_status_checks` の必須の項目**：値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
+- **`pull_request` の GitHub の API で必須の5項目と、`required_status_checks` と `required_deployments` の必須の項目**：値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
 
 `id`、`name`、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` のほかのトップレベルのフィールド（`source_type`、`source`、`current_user_can_bypass`、`node_id`、`_links`、`created_at`、`updated_at`、reco の知らないフィールド）は読まず、値にも、解釈しない部分にもしません。Ruleset の値を変える更新で送らないフィールドで、省いても既存の値が残るためです（ドメインモデルの現在状態・観測結果・観測失敗、GitHub Rules API 仕様 4.2）。
 
@@ -110,9 +114,9 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 | Bypass の主体の種類 | `actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` 以外。この要素のほかの項目は確かめない |
 | Bypass の方式 | `bypass_mode` が `always`、`pull_request`、`exempt` 以外 |
 | Bypass のキー | 要素の `actor_type`・`actor_id`・`bypass_mode` 以外のキー |
-| ルール型 | `type` が reco の解釈するルール型（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`）以外。この要素のほかの項目は確かめない |
+| ルール型 | `type` が reco の解釈するルール型（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments`）以外。この要素のほかの項目は確かめない |
 | ルールのキー | 解釈するルール型の要素の、`type`・`parameters` 以外のキー。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` の `parameters`（`{}` と `null` を含む） |
-| ルールのパラメータ | 下の `pull_request` と `required_status_checks` の表で、解釈しないとするもの |
+| ルールのパラメータ | 下の `pull_request` と `required_status_checks` の表で、解釈しないとするもの。`required_deployments` の `required_deployment_environments` 以外のキー |
 
 `update` は、公式資料が `parameters` に `update_allows_fetch_and_merge` を持つとしていますが、reco はパラメータのない型として扱い、`parameters` を持つ `update` を解釈しない部分とします。Fork でない公開リポジトリでは、REST API の取得も GraphQL API も送った値を返さないため（GitHub Rules API 仕様 7.6）、宣言にこの値を持たせても、更新後の観測で確かめられません。Fork のリポジトリでの扱いは確かめていません。そこで GitHub がこの値を返すなら、その値を持つ Ruleset は解釈しない部分を含んで適用不能になり、reco が作成か置き換えをした Ruleset は、更新後の観測が解釈しない部分を含むため確認失敗として報告されます。どちらでも、reco は値を推して読まず、成功とも報告しません。
 
@@ -144,6 +148,8 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 | `strict_required_status_checks_policy` | 値に含める |
 | `do_not_enforce_on_create` | `true` と `false` を値に含める。欠落、`null`、真偽値でない値は解釈しない。取得は常に返したが、`pull_request` の GitHub の API で任意の3項目と同じく、欠落を取得契約に適合しない応答にしない |
 | ほかのキー | 解釈しない |
+
+`required_deployments` の `required_deployment_environments` は、名前を応答の順のまま、重複も、存在しない Environment の名前も、宣言の名前の規則（YAML 設定仕様 13.5節）に合わない名前も受け取ったまま値に含めます。GitHub は、Ruleset が指す Environment を消したあとも、取得でその名前を返し続けるためです（GitHub Rules API 仕様 7.7）。ほかのキーは解釈しません。GitHub は `parameters` の未知のキーを拒否したため（同 7.7）、返ったときの意味を定める根拠がありません。
 
 ### 取得条件による観測不能
 
@@ -180,6 +186,13 @@ Rulesets に固有の適用不能の条件は、リポジトリが非公開で�
 
 宣言の内容から、Pull Request をマージできなくなる設定（承認者のいない個人アカウントのリポジトリで承認数を1以上にするなど）を判定しません。設定の望ましさの評価になるためです（[Constitution](../../CONSTITUTION.md) の Non-Goals）。リポジトリの General で無効にしたマージ方式だけを `allowed_merge_methods` に宣言した場合も同じで、適用可能のまま、注記も添えません。GitHub はこの食い違いをどちら向きにも拒否せず、Ruleset の作成と更新も、General のマージ方式の更新も反映します（GitHub Rules API 仕様 7.1）。General で Squash merge と Rebase merge を無効にしたリポジトリで `required_linear_history` を宣言した場合も同じです。GitHub は、そのリポジトリでのこのルールを持つ Ruleset の作成と `active` への更新も、`active` の Ruleset があるリポジトリでの二つのマージ方式の無効化も反映します（同 7.5）。General で Pull Request を無効にしたリポジトリで `pull_request` のルールを宣言した場合も同じです。GitHub は、Pull Request を求める Ruleset があるリポジトリでの Pull Request の無効化も、無効のあいだの Ruleset の更新も反映します（[GitHub リポジトリ API 仕様](../../research/repositories.md) 4章）。そのため、Ruleset の変更計画の確認と設定変更は General を読みません。
 
+`required_deployments` が、更新の時点に存在しない Environment の名前を持つ Ruleset の作成と値の変更は、適用不能です。GitHub が、存在しない Environment の名前を含む作成と更新を `422` で拒否するためです（GitHub Rules API 仕様 7.7）。reco は宣言されていない Environment を作らないため、Ruleset の宣言だけでは解消しません。更新の時点に存在するとみなす名前は、次の二つです。
+
+- **計画時に観測した名前**：Environments の一覧が返した名前と綴りが完全に一致する名前。GitHub がこのルールの名前を綴りの完全一致で比べるためである。ただし、同じ変更計画が削除する Environment の名前（宣言の名前と同じと判定した観測の名前）は除く。削除は Ruleset の更新より先に実行されるためである
+- **同じ変更計画が作成する Environment の名前**：`environments` の宣言の綴り。作成は Ruleset の更新より先に実行され（論理的な設定変更と更新操作）、GitHub は宣言の綴りで作るためである。`environments` の宣言が、既存の Environment と大文字小文字だけが違う名前を書いた場合は、同じ Environment とみなして作成しないため（Environments の設計）、GitHub 上の綴りは変わらず、観測の名前と比べる
+
+適用不能の理由には、更新の時点に存在しない名前を挙げ、直し方として、その Environment を `environments` に `state: absent` 以外で宣言するか、`required_deployment_environments` から外すことを示します。同じ変更計画が削除する Environment の名前も挙がるため、直し方は削除の宣言をやめる場合を含めます。宣言の値が GitHub 上の値と同じ一覧のままでも、ほかの部分を変える値の変更は適用不能です。GitHub は、Ruleset が指す Environment を消したあとも名前を残し、その名前を含む一覧をそのまま送る更新は受け付けますが、順を変えるか一度外して足し直す更新は `422` で拒否しました（同 7.7）。reco は送る並びを GitHub 上の並びに合わせないため、受け付けられるかを承認の前に決められません。適用不能にすることで、GitHub が受け付けるはずの更新も止めますが、止める向きで、消えた名前を宣言から外せば解消します。存在しないことを宣言した Ruleset の削除は、名前によらず適用可能です。
+
 `creation` と `update` を `active` の Ruleset に宣言した場合も、適用可能のまま、注記も添えません。二つのルールは Bypass を持たない利用者による対象の ref の作成と更新を拒むため（GitHub Rules API 仕様 7.6）、reco の利用者自身が Bypass にいなければ、その利用者の Push も拒否され得ます。それでも、これは宣言された変更そのものの効果で、どの主体を Bypass に置くかの妥当性を評価することになるため、reco は判定しません。
 
 Ruleset の変更予定に、変更に伴う副作用と再開する設定はありません。`PUT` と削除がリポジトリのマージ方式と Branch protection を変えないことを確かめています（GitHub Rules API 仕様 1章、4.2）。宣言にないルールや Bypass がなくなることは、Ruleset という一つの管理設定の値の変更です（ドメインモデルの一覧の全体を宣言する設定との違い）。
@@ -192,7 +205,7 @@ Ruleset の変更予定に、変更に伴う副作用と再開する設定はあ
 
 ## 論理的な設定変更と更新操作
 
-Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からなる一つの論理的な設定変更です。作成は値を一つの要求で設定するため、作成と値の設定を分けません。削除も一つの更新操作です。論理的な設定変更は、Security の論理的な設定変更のあとに、宣言の `rulesets` の並びで実行します。
+Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からなる一つの論理的な設定変更です。作成は値を一つの要求で設定するため、作成と値の設定を分けません。削除も一つの更新操作です。論理的な設定変更は、Security の論理的な設定変更のあとに、宣言の `rulesets` の並びで実行します。この並びでは、Environments の論理的な設定変更（作成と削除）が Ruleset の変更より先に実行されます。`required_deployments` が同じ変更計画で作成する Environment を指すとき、GitHub が Environment のない名前を拒否するため（GitHub Rules API 仕様 7.7）、作成を先に済ませておく必要があります。
 
 | 変更予定 | 更新操作 | 関係する現在値と承認時に予定した値 | 期待状態 |
 |---|---|---|---|
@@ -226,6 +239,7 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 - **`pull_request`**：`parameters` に宣言の7項目を必ず送る。`allowed_merge_methods` は宣言の並びで送る。どれかを送らないと、GitHub がその項目を既定値で保存するため（同 7.1）。`required_reviewers` は送らず、既定値の `[]` で保存される
 - **`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`**：`{"type": "deletion"}` のように `type` だけを送り、`parameters` を持たせない（同 7.2、7.4、7.5、7.6）。`update` も `update_allows_fetch_and_merge` を送らない。GitHub は `parameters` のない `update` を受け付ける（同 7.6）
 - **`required_status_checks`**：`parameters` に、`required_status_checks`（空なら `[]`）、`strict_required_status_checks_policy`、`do_not_enforce_on_create` を必ず送る。`do_not_enforce_on_create` を送らないと、GitHub が `false` で保存するため（同 7.3）。チェックは `context` と、宣言したときだけ `integration_id` を送る。インストールされていない App の `integration_id` は、GitHub が `422` で拒否し（同 7.3）、更新操作の失敗になる
+- **`required_deployments`**：`parameters` に `required_deployment_environments`（空なら `[]`）を必ず宣言の並びで送る。送らないと、GitHub が `[]` で保存するため（同 7.7）
 
 正常応答は `201` で、本文は詳細の取得と同じ形です（同 4.1）。更新の契約は詳細の取得契約で、本文が適合しなければ成否不明とします。解釈しない部分を含む本文は契約に適合する応答として成功とし、作成した値は更新後の観測で確かめます。存在しない `RepositoryRole` の ID に GitHub は `500` を返して変更を反映しませんが（同 1章）、`5xx` の一般の扱いどおり成否不明とします。
 
@@ -240,6 +254,8 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 ### 防げない競合
 
 更新直前の観測と `POST` のあいだに外部主体が同じ名前（大文字小文字だけが違う名前を含む）の Ruleset を作った場合、GitHub は `422` で作成を拒否し、Ruleset を作りません（GitHub Rules API 仕様 2章）。同じ名前の Ruleset が二つになることはなく、作成は更新操作の失敗になります。
+
+計画時の観測と `POST` か `PUT` のあいだに、外部主体が `required_deployments` の指す Environment を消した場合、GitHub は `422` で拒否し（同 7.7）、作成と値の変更は更新操作の失敗になります。更新直前の観測は Environment を読まないため、この変化を変更前提の不成立としては扱わず、`4xx` の一般の扱いどおり要求を送り直しません。
 
 更新直前の観測と `PUT` のあいだに外部主体が Ruleset を変えた場合、`PUT` はその変更も置き換えます。このあいだに Ruleset が消された場合、GitHub は `404` を返し（同 4.2）、値の変更は更新操作の失敗になります。このあいだに名前を変えられた場合は、`id` が変わらないため（同 2章）、`PUT` は宣言にない名前になった Ruleset の値を置き換えます。`PUT` の宛先は `id` でしか示せず、名前を条件にした更新要求がないためです。更新後の観測では宣言の名前の Ruleset が存在しないため、期待状態との不一致で失敗になり、利用者は `plan` でその Ruleset が作成として出ることから気づけます。
 
@@ -274,7 +290,13 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 | 宣言と同じ名前の Push Ruleset がある | 解釈しない部分を含む観測不能で、適用不能。作成も計画しない（名前は `target` をまたいで一意） | 別の `target` なので作成する。または、`push` から宣言の `target` へ変える |
 | GitHub 上の Tag Ruleset が `~DEFAULT_BRANCH` を持つ | 解釈できた値。宣言した値への置き換えも、削除も適用可能 | 宣言できない値なので適用不能 |
 | GitHub 上に `merge_queue` を持つ Ruleset を、`pull_request` と `deletion` だけで宣言した | 解釈しない部分を含む観測不能で、適用不能 | 宣言にないルールなので外す |
-| GitHub 上の `update` が `parameters` に `update_allows_fetch_and_merge` を持つ | 解釈しない部分を含み、値を作らない | 宣言できない値なので無視して `update` と読む。または、`false` と読む || `active` の Ruleset に、Bypass を置かずに `creation` と `update` を宣言した | 適用可能で、注記も添えない | reco の利用者自身も Push できなくなるので適用不能にする。または、警告を添える |
+| GitHub 上の `update` が `parameters` に `update_allows_fetch_and_merge` を持つ | 解釈しない部分を含み、値を作らない | 宣言できない値なので無視して `update` と読む。または、`false` と読む |
+| `active` の Ruleset に、Bypass を置かずに `creation` と `update` を宣言した | 適用可能で、注記も添えない | reco の利用者自身も Push できなくなるので適用不能にする。または、警告を添える |
+| `required_deployment_environments: [staging]` を宣言し、GitHub 上に `staging` の Environment がない | 適用不能。理由に `staging` を挙げる。Environments の一覧は、`environments` を宣言していなくても読む | Environment を作る。または、GitHub に送って `422` で失敗させる |
+| `required_deployment_environments: [staging]` を宣言し、同じリポジトリの `environments` が `staging` を作成する | 適用可能。Environment の作成のあとに Ruleset を作成か変更する | Environment がまだないので適用不能にする |
+| `required_deployment_environments: [Staging]` を宣言し、GitHub 上の Environment は `staging` | 適用不能。理由に `Staging` を挙げる | Environment の名前は大文字小文字を区別しないので、存在するとみなす |
+| GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言もその名前を持ち、`enforcement` だけが違う | 適用不能。理由に消えた名前を挙げる | GitHub 上と同じ一覧を送れば受け付けられるので、適用可能にする |
+| GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言と値が一致する | Match。変更予定がないため適用可能性を判断しない | 存在しない名前を指すので適用不能にする |
 | GitHub 上に `required_signatures` を持つ Ruleset を、それを書かずに宣言した | Mismatch で適用可能。外れるルールとして示し、宣言の値で置き換える | 解釈しない部分として適用不能にする |
 | GitHub 上のステータスチェックが宣言と順序だけ違う | Match | 並びが違うので更新する |
 | 取得の `integration_id` が `null` | 解釈しない部分を含み、値を作らない | 発行元を限らないチェックと読む |

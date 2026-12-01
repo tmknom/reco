@@ -674,7 +674,7 @@ repositories:
 | `conditions.ref_name.include` | パターンの一覧（必須。`[]` 可） | 対象にするブランチかタグ。`target: branch` では `~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まるパターン（`refs/heads/release/*` など）。`target: tag` では `~ALL`（すべてのタグ）、`refs/tags/` で始まるパターン（`refs/tags/v*` など） |
 | `conditions.ref_name.exclude` | パターンの一覧（必須。`[]` 可） | 対象から外すブランチかタグ。書けるパターンは `include` と同じ |
 | `bypass_actors` | 要素の一覧（必須。`[]` 可） | ルールを迂回できる主体。`actor_type`、`actor_id`、`bypass_mode` を書く |
-| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）、`required_signatures`（検証済みの署名のあるコミットだけを Push できる）、`required_linear_history`（Merge commit を Push できない）、`creation`（迂回できる主体だけがブランチかタグを作成できる）、`update`（迂回できる主体だけがブランチかタグを更新できる）を書ける。同じ `type` は一つだけ |
+| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）、`required_signatures`（検証済みの署名のあるコミットだけを Push できる）、`required_linear_history`（Merge commit を Push できない）、`creation`（迂回できる主体だけがブランチかタグを作成できる）、`update`（迂回できる主体だけがブランチかタグを更新できる）、`required_deployments`（Environment へのデプロイの成功を必須にする）を書ける。同じ `type` は一つだけ |
 | `state` | `absent` | その名前の Ruleset がないこと。`name` 以外のキーと同時に書けない |
 
 **Ruleset は、書いた内容がその Ruleset の全体になります**。GitHub 上の Ruleset にあって設定ファイルにないルール、迂回できる主体、パターンは、適用するとなくなります。`plan` は、なくなるものを `Rules to remove:` や `Bypass actors to remove:` の行で示します。
@@ -710,7 +710,7 @@ repositories:
 
 - 名前は、半角の英数字、空白、記号だけで書き、前後に空白を置かない。大文字と小文字だけが違う名前は同じ Ruleset とみなすため、同じリポジトリに並べられない。名前はブランチの Ruleset とタグの Ruleset をまたいで一意
 - `bypass_actors` の `actor_type` は `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれか。`bypass_mode` は `always`、`pull_request`、`exempt` のどれかで、省略できない。`RepositoryRole` の `actor_id` は `2`、`4`、`5` のどれかで、ロール名ではなく数値で書く。どの数値がどのロールかは公開されていないため、`show` の表示から書き写す。`DeployKey` には `actor_id` を書かず、`bypass_mode` は `always` だけ
-- `pull_request` と `required_status_checks` の `parameters` には、下の表で必須としたキーをすべて書く
+- `pull_request`、`required_status_checks`、`required_deployments` の `parameters` には、下の表で必須としたキーをすべて書く
 - `deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` には `parameters` を書かない。`update` の `update_allows_fetch_and_merge` も書けない。GitHub がこの値を取得で返さず、書いても適用後に確かめられないため
 - `creation` と `update` を `enforcement: active` の Ruleset に書くと、`bypass_actors` にない利用者は、リポジトリの所有者も含めて、対象のブランチかタグを `creation` では作成できず、`update` では更新できなくなる。自分の Push まで止めないよう、必要なら自分を含む主体を `bypass_actors` に書く。どちらのルールも、ブランチかタグの削除は止めない（削除を止めるのは `deletion`）
 - 一覧の要素の順序は問わない。並びだけが違っても変更にならない
@@ -751,6 +751,24 @@ repositories:
 - 同じ `context` と `integration_id` の組を二度書けない。同じ `context` でも、`integration_id` の有無や値が違えば別のチェックとして書ける
 - `do_not_enforce_on_create` を省略できないのは、GitHub が、Ruleset のルールを書き換えるときに送らなかった値を `false` に戻すため
 
+`required_deployments` の `parameters` には、次のキーを書きます。
+
+```yaml
+        rules:
+          - type: required_deployments
+            parameters:
+              required_deployment_environments: ["staging"]
+```
+
+| キー | 値 | 意味 |
+|---|---|---|
+| `required_deployment_environments` | Environment の名前の一覧（必須。`[]` 可） | 対象のブランチに Push する前に、デプロイの成功を求める Environment |
+
+- 名前は、GitHub 上の Environment の名前と大文字と小文字まで同じに書く。GitHub がこのルールでは名前を綴りどおりに比べるため。`environments` の名前（大文字と小文字を区別しない）とは比べ方が違う
+- **reco は、ここに書いた名前の Environment を作りません**。GitHub 上にない名前を書くと、`plan` に、ない名前と `Applicability: not applicable` が出る。同じリポジトリの `environments` に書いた Environment は、`apply` が先に作るため書ける
+- GitHub 上で Environment を消しても、その名前は Ruleset に残る。残った名前を書いたままでは、その Ruleset のほかの部分を変える `plan` も `Applicability: not applicable` になる。消した Environment の名前を一覧から外す
+- `[]` は、デプロイを一つも求めないルールになる。`parameters` やこのキーを省略できないのは、GitHub が、Ruleset のルールを書き換えるときに送らなかった値を `[]` に戻すため
+
 GitHub 上にある Ruleset を管理に取り込むときは、`reco show` の `rulesets` の表示から、その Ruleset の要素を設定ファイルに書き写します。表示は設定ファイルと同じキーと値で示すため、書き写したあとの `plan` は、その Ruleset に差分を示しません。ただし、`unavailable` のコメントが付いた Ruleset は取り込めません。`enforcement: evaluate`、`conditions: {}`、`2`・`4`・`5` 以外の `RepositoryRole`、`target: tag` の `~DEFAULT_BRANCH` のように設定ファイルに書けない値を持つ Ruleset は、そのまま書き写すと設定ファイルの誤りになります。
 
 ## 未記載の設定の扱い
@@ -774,7 +792,7 @@ repositories:
 | 一覧 | 一覧から要素を消したとき |
 |---|---|
 | `environments`、`actions.variables`、`environments[].variables`、`rulesets` | 消した要素の Environment、変数、Ruleset は GitHub 上に残る。消すには、要素を消すのではなく `state: absent` を書く |
-| `general.topics`、`selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、`code_scanning_default_setup.languages`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
+| `general.topics`、`selected_actions.patterns_allowed`、`deployment_branch_policy.patterns`、`reviewers`、`oidc_subject.include_claim_keys`、`code_scanning_default_setup.languages`、Ruleset の中の一覧（`include`、`exclude`、`bypass_actors`、`rules`、`allowed_merge_methods`、`required_status_checks`、`required_deployment_environments`） | 書いた一覧が GitHub 上の一覧の全体になるため、消した要素は `apply` で GitHub 上からもなくなる |
 
 ## 複数のリポジトリを並べる
 

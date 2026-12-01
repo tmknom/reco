@@ -62,7 +62,7 @@ func declaredRulesetValueLines(r setting.Ruleset) string {
 func rulesetValueLines(r setting.Ruleset) string {
 	conditions := "    conditions: {}\n"
 	if ref := r.Conditions.RefName; ref != nil {
-		conditions = fmt.Sprintf("    include: %s\n    exclude: %s\n", patternsText(ref.Include), patternsText(ref.Exclude))
+		conditions = fmt.Sprintf("    include: %s\n    exclude: %s\n", quotedStringsText(ref.Include), quotedStringsText(ref.Exclude))
 	}
 	return fmt.Sprintf("    target: %s\n    enforcement: %s\n%s    bypass_actors: %s\n    rules: %s\n",
 		r.Target, r.Enforcement, conditions, bypassActorsText(r.BypassActors), rulesText(r.Rules))
@@ -89,10 +89,10 @@ func rulesetDifferenceLines(observed, desired setting.Ruleset) string {
 		}
 		b.WriteString("    conditions: {} -> ref_name\n")
 	}
-	b.WriteString(elementsLine("Include patterns to remove", d.IncludeRemoved, patternsText))
-	b.WriteString(elementsLine("Include patterns to add", d.IncludeAdded, patternsText))
-	b.WriteString(elementsLine("Exclude patterns to remove", d.ExcludeRemoved, patternsText))
-	b.WriteString(elementsLine("Exclude patterns to add", d.ExcludeAdded, patternsText))
+	b.WriteString(elementsLine("Include patterns to remove", d.IncludeRemoved, quotedStringsText))
+	b.WriteString(elementsLine("Include patterns to add", d.IncludeAdded, quotedStringsText))
+	b.WriteString(elementsLine("Exclude patterns to remove", d.ExcludeRemoved, quotedStringsText))
+	b.WriteString(elementsLine("Exclude patterns to add", d.ExcludeAdded, quotedStringsText))
 	actorsRemoved, actorsAdded, modeChanges := pairChanged(d.BypassActorsRemoved, d.BypassActorsAdded, setting.BypassActor.SameActor)
 	b.WriteString(elementsLine("Bypass actors to remove", actorsRemoved, bypassActorsText))
 	b.WriteString(elementsLine("Bypass actors to add", actorsAdded, bypassActorsText))
@@ -117,6 +117,10 @@ func ruleParameterChangeLines(from, to setting.RulesetRule) string {
 		return fmt.Sprintf("    Rule %s: %s\n", to.Type(), pullRequestParameterChangesText(from.PullRequest(), to.PullRequest()))
 	case setting.RulesetRuleRequiredStatusChecks:
 		return requiredStatusChecksChangeLines(from.RequiredStatusChecks(), to.RequiredStatusChecks())
+	case setting.RulesetRuleRequiredDeployments:
+		d := from.RequiredDeployments().DifferenceTo(to.RequiredDeployments())
+		return elementsLine("Required deployment environments to remove", d.EnvironmentsRemoved, quotedStringsText) +
+			elementsLine("Required deployment environments to add", d.EnvironmentsAdded, quotedStringsText)
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory,
 		setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 	}
@@ -188,15 +192,6 @@ func onlySameIndex[T any](elements []T, e T, same func(T, T) bool) int {
 	return found
 }
 
-// patternsText は、パターンの一覧を、二重引用符で囲んでエスケープした要素の並びで返す。パターンの改行や制御文字が変更計画の行を偽装しないようにするため。
-func patternsText(patterns []string) string {
-	quoted := make([]string, len(patterns))
-	for i, p := range patterns {
-		quoted[i] = strconv.Quote(p)
-	}
-	return "[" + strings.Join(quoted, ", ") + "]"
-}
-
 // bypassActorsText は、Bypass の一覧を、主体と方式の並びで返す。
 func bypassActorsText(actors []setting.BypassActor) string {
 	texts := make([]string, len(actors))
@@ -239,6 +234,8 @@ func ruleText(r setting.RulesetRule) string {
 		p := r.RequiredStatusChecks()
 		return fmt.Sprintf("%s (required_status_checks: %s, strict_required_status_checks_policy: %t, do_not_enforce_on_create: %t)",
 			r.Type(), statusChecksText(p.RequiredStatusChecks), p.StrictRequiredStatusChecksPolicy, p.DoNotEnforceOnCreate)
+	case setting.RulesetRuleRequiredDeployments:
+		return fmt.Sprintf("%s (required_deployment_environments: %s)", r.Type(), quotedStringsText(r.RequiredDeployments().RequiredDeploymentEnvironments))
 	}
 	return invariant.UnhandledCase[string](r.Type())
 }

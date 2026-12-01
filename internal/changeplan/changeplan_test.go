@@ -867,6 +867,72 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 	})
 
+	const requiringStagingSource = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: protect\n        target: branch\n        enforcement: active\n" +
+		"        conditions:\n          ref_name:\n            include: [\"~DEFAULT_BRANCH\"]\n            exclude: []\n" +
+		"        bypass_actors: []\n        rules:\n          - type: required_deployments\n            parameters:\n              required_deployment_environments: [staging, production]\n"
+
+	t.Run("ruleset requiring environments reads only the environment list and is not applicable for an absent name", func(t *testing.T) {
+		selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
+			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
+				{ID: 1, Name: "staging", DeploymentBranchPolicy: selected}, {ID: 2, Name: "Production"},
+			}}.JSON()),
+			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),
+		}))
+		client := github.New("test-token", github.WithBaseURL(server.URL()))
+
+		got, err := Generate(context.Background(), client, file(requiringStagingSource), nil)
+		if err != nil {
+			t.Fatalf("Generate() error = %v", err)
+		}
+		// 宣言していない Environment の個別パターンは、方式が selected でも読まない
+		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments", "GET /repos/owner/repo/rulesets"}; !slices.Equal(server.RequestLines(), want) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
+		}
+		want := []planned{{"rulesets.protect", Mismatch, NotApplicableAbsentEnvironments([]string{"production"})}}
+		if got := plansOf(got); !reflect.DeepEqual(got, want) {
+			t.Errorf("plans = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("environments created by the same plan are created before the ruleset that requires them", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			"GET /repos/owner/repo":              githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
+			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
+			"GET /repos/owner/repo/rulesets":     githubtest.OK(githubtest.RulesetsBody{}.JSON()),
+		}))
+		client := github.New("test-token", github.WithBaseURL(server.URL()))
+		// rulesets を environments より前に書いても、Environment の作成が先になる
+		src := requiringStagingSource + "    environments:\n      - name: staging\n      - name: production\n"
+
+		got, err := Generate(context.Background(), client, file(src), nil)
+		if err != nil {
+			t.Fatalf("Generate() error = %v", err)
+		}
+		want := []planned{
+			{"environments.staging", Mismatch, Applicable()},
+			{"environments.production", Mismatch, Applicable()},
+			{"rulesets.protect", Mismatch, Applicable()},
+		}
+		if got := plansOf(got); !reflect.DeepEqual(got, want) {
+			t.Fatalf("plans = %+v, want %+v", got, want)
+		}
+		changes, err := got.Repositories[0].LogicalChanges()
+		if err != nil {
+			t.Fatalf("LogicalChanges() error = %v", err)
+		}
+		var kinds []UpdateOperationKind
+		for _, c := range changes {
+			for _, o := range c.Operations {
+				kinds = append(kinds, o.Kind)
+			}
+		}
+		if want := []UpdateOperationKind{EnvironmentCreation, EnvironmentCreation, RulesetCreation}; !slices.Equal(kinds, want) {
+			t.Errorf("operation kinds = %v, want %v", kinds, want)
+		}
+	})
+
 	t.Run("declared tag ruleset matches the same tag ruleset on GitHub", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET /repos/owner/repo":          githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),

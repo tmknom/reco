@@ -254,7 +254,7 @@ func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetT
 		return setting.RulesetRule{}, err
 	}
 	typePath := path + ".type"
-	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, or update")
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, or required_deployments")
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
@@ -301,6 +301,12 @@ func (d document) typedRulesetRule(ruleType setting.RulesetRuleType, parametersN
 			return setting.RulesetRule{}, err
 		}
 		return setting.RequiredStatusChecksRule(parameters), nil
+	case setting.RulesetRuleRequiredDeployments:
+		parameters, err := d.requiredDeploymentsParameters(parametersNode, parametersPath)
+		if err != nil {
+			return setting.RulesetRule{}, err
+		}
+		return setting.RequiredDeploymentsRule(parameters), nil
 	}
 	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil
 }
@@ -454,6 +460,25 @@ func statusCheckLabel(check setting.StatusCheck) string {
 	return fmt.Sprintf("%q with integration_id %d", check.Context, check.IntegrationID)
 }
 
+// requiredDeploymentsParameters は、required_deployments のルールの required_deployment_environments を宣言の順のまま読む。
+// 名前が存在するかは設定ファイルだけでは決まらないため、ここでは確かめず、変更計画の適用可能性で判断する。
+func (d document) requiredDeploymentsParameters(n *yaml.Node, path string) (setting.RequiredDeploymentsParameters, error) {
+	entries, err := d.mappingEntries(n, path, []string{"required_deployment_environments"}, nil)
+	if err != nil {
+		return setting.RequiredDeploymentsParameters{}, err
+	}
+	environments, err := d.uniqueStrings(entries["required_deployment_environments"], path+".required_deployment_environments", "environment", func(item *yaml.Node, itemPath, name string) error {
+		if _, err := setting.ParseEnvironmentName(name); err != nil {
+			return invalid(item, itemPath, "%v; got %q", err, name)
+		}
+		return nil
+	})
+	if err != nil {
+		return setting.RequiredDeploymentsParameters{}, err
+	}
+	return setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}, nil
+}
+
 // checkRefNamePattern は、target の Ruleset の宣言が pattern を受け付けないとき、その理由を返す。
 // tag の ~DEFAULT_BRANCH は show が表示し得る値のため、書き写した利用者に拒否の理由を添える。
 func checkRefNamePattern(target setting.RulesetTarget, pattern string) error {
@@ -481,7 +506,8 @@ func ruleTypeAllowedOnTarget(ruleType setting.RulesetRuleType, target setting.Ru
 	case setting.RulesetRulePullRequest:
 		return target == setting.RulesetTargetBranch
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks,
-		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory, setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
+		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory, setting.RulesetRuleCreation, setting.RulesetRuleUpdate,
+		setting.RulesetRuleRequiredDeployments:
 		return true
 	}
 	return invariant.UnhandledCase[bool](ruleType)

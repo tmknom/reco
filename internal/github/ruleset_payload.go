@@ -316,6 +316,8 @@ func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[strin
 		return setting.UpdateRule(), ruleKeyParts(fields, ruleType, "type"), nil
 	case setting.RulesetRuleRequiredStatusChecks:
 		return decodeRequiredStatusChecksRule(fields)
+	case setting.RulesetRuleRequiredDeployments:
+		return decodeRequiredDeploymentsRule(fields)
 	}
 	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil, nil
 }
@@ -451,6 +453,36 @@ func decodeStatusCheck(raw json.RawMessage) (setting.StatusCheck, []string, erro
 		unread = append(unread, "required_status_checks."+key)
 	}
 	return check, unread, nil
+}
+
+// decodeRequiredDeploymentsRule は required_deployments のルールを読む。GitHub の API で必須の required_deployment_environments は、欠けると値を作れないため、欠落を契約外の応答とする。
+// 名前は、存在しない Environment の名前も、宣言が受け付けない名前も、受け取ったまま値に含める（Rulesets の設計の解釈しない部分）。
+// 要素を *string で受けるのは、null の要素を空文字列と読まないため。
+func decodeRequiredDeploymentsRule(fields map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+	if isAbsent(fields["parameters"]) {
+		return setting.RulesetRule{}, nil, fmt.Errorf("%w: missing fields: rules.parameters", ErrUnexpectedResponse)
+	}
+	parameters, err := decodeObject(fields["parameters"], "rules.parameters")
+	if err != nil {
+		return setting.RulesetRule{}, nil, err
+	}
+	const environmentsPath = "rules.parameters.required_deployment_environments"
+	names, err := decodeRequired[[]*string](parameters["required_deployment_environments"], environmentsPath)
+	if err != nil {
+		return setting.RulesetRule{}, nil, err
+	}
+	environments := make([]string, len(names))
+	for i, name := range names {
+		if name == nil {
+			return setting.RulesetRule{}, nil, fmt.Errorf("%w: unsupported value: %s", ErrUnexpectedResponse, environmentsPath)
+		}
+		environments[i] = *name
+	}
+	parts := ruleKeyParts(fields, setting.RulesetRuleRequiredDeployments, "type", "parameters")
+	for _, name := range unreadKeys(parameters, "required_deployment_environments") {
+		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: name})
+	}
+	return setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}), parts, nil
 }
 
 // decodeAllowedMergeMethods は、allowed_merge_methods を応答の順のまま、重複も残して読む。

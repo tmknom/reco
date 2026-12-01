@@ -842,6 +842,75 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 	})
 }
 
+// TestJudgeApplicability_RequiredDeployments は、Ruleset の作成と値の変更を、required_deployments が更新の時点に存在しない Environment を指すときに、
+// その名前を挙げて適用不能とすることを確かめる。存在は綴りの完全一致で判定し、同じ変更計画の作成を足し、削除を除く。
+//
+//trace:checks FR-006 INV-001
+func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
+	unit := rulesetUnit(t, "protect")
+	requiring := func(environments ...string) setting.Value {
+		r := protectRuleset()
+		r.Rules = append(r.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}))
+		return setting.RulesetValue(r)
+	}
+	creation := func(desired setting.Value) SettingPlan {
+		return newSettingPlan(unit, github.Observed(setting.Absent()), desired)
+	}
+	valueChange := func(desired setting.Value) SettingPlan {
+		return newSettingPlan(unit, github.Observed(setting.RulesetValue(protectRuleset())), desired)
+	}
+	environmentPlan := func(name string, observed, desired setting.Value) SettingPlan {
+		return newSettingPlan(setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)}, github.Observed(observed), desired)
+	}
+	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{
+		{ID: 1, Name: "staging", Protection: unprotected()}, {ID: 2, Name: "Legacy", Protection: unprotected()},
+	}}}
+	cases := []struct {
+		name string
+		in   SettingPlan
+		// others は、in と同じリポジトリの計画に並ぶ、in のほかの管理設定の計画。
+		others []SettingPlan
+		want   Applicability
+	}{
+		{name: "creation requiring an observed environment is applicable", in: creation(requiring("staging")), want: Applicable()},
+		{name: "creation requiring no environment is applicable", in: creation(requiring()), want: Applicable()},
+		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableAbsentEnvironments([]string{"Staging"})},
+		{
+			name: "value change lists every absent environment in the declared order", in: valueChange(requiring("qa", "staging", "development")),
+			want: NotApplicableAbsentEnvironments([]string{"qa", "development"}),
+		},
+		{
+			name: "environment created by the same plan exists at the update", in: creation(requiring("production")),
+			others: []SettingPlan{environmentPlan("production", setting.Absent(), setting.Present())}, want: Applicable(),
+		},
+		{
+			name: "environment created by the same plan exists only in its declared spelling", in: creation(requiring("production")),
+			others: []SettingPlan{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableAbsentEnvironments([]string{"production"}),
+		},
+		{
+			// 既存の Legacy と大文字小文字だけが違う宣言は作成にならず、GitHub 上の綴りは Legacy のまま
+			name: "environment declared in another letter case keeps the observed spelling", in: creation(requiring("legacy")),
+			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableAbsentEnvironments([]string{"legacy"}),
+		},
+		{
+			name: "environment deleted by the same plan does not exist at the update", in: valueChange(requiring("Legacy")),
+			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableAbsentEnvironments([]string{"Legacy"}),
+		},
+		{
+			name: "deletion of a ruleset requiring an absent environment is applicable",
+			in:   newSettingPlan(unit, github.Observed(requiring("qa")), setting.Absent()), want: Applicable(),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := append(slices.Clone(tc.others), tc.in)
+			if got := judgeApplicability(tc.in, settings, observed); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -852,6 +921,7 @@ func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 		{name: "no merge method enabled without merge methods left disabled", reason: NotApplicableNoMergeMethodEnabled},
 		{name: "reason without unmanaged settings given unmanaged settings", reason: NotApplicablePublicRepository, unmanaged: []setting.Key{setting.AllowRebaseMerge}},
 		{name: "above the maximum allowed must be built with NotApplicableAboveMaximum", reason: NotApplicableAboveMaximumAllowed},
+		{name: "absent deployment environments must be built with NotApplicableAbsentEnvironments", reason: NotApplicableAbsentDeploymentEnvironments},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -865,6 +935,15 @@ func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 	}
 }
 
+func TestNotApplicableAbsentEnvironments_PanicsWithoutEnvironments(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("NotApplicableAbsentEnvironments() did not panic")
+		}
+	}()
+	_ = NotApplicableAbsentEnvironments(nil)
+}
+
 func TestApplicability(t *testing.T) {
 	cases := []struct {
 		name              string
@@ -874,6 +953,7 @@ func TestApplicability(t *testing.T) {
 		wantReason        NotApplicableReason
 		wantUnmanaged     []setting.Key
 		wantMaximum       int
+		wantEnvironments  []string
 	}{
 		{name: "no judgment is neither applicable nor not applicable", in: Applicability{}},
 		{name: "applicable has no reason", in: Applicable(), wantApplicable: true},
@@ -885,6 +965,10 @@ func TestApplicability(t *testing.T) {
 		{
 			name: "above the maximum has the maximum", in: NotApplicableAboveMaximum(90),
 			wantNotApplicable: true, wantReason: NotApplicableAboveMaximumAllowed, wantMaximum: 90,
+		},
+		{
+			name: "absent deployment environments has the environments", in: NotApplicableAbsentEnvironments([]string{"qa", "development"}),
+			wantNotApplicable: true, wantReason: NotApplicableAbsentDeploymentEnvironments, wantEnvironments: []string{"qa", "development"},
 		},
 	}
 	for _, tc := range cases {
@@ -903,6 +987,9 @@ func TestApplicability(t *testing.T) {
 			}
 			if got := tc.in.MaximumAllowed(); got != tc.wantMaximum {
 				t.Errorf("MaximumAllowed() = %d, want %d", got, tc.wantMaximum)
+			}
+			if got := tc.in.AbsentEnvironments(); !slices.Equal(got, tc.wantEnvironments) {
+				t.Errorf("AbsentEnvironments() = %q, want %q", got, tc.wantEnvironments)
 			}
 		})
 	}
