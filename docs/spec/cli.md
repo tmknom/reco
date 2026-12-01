@@ -74,6 +74,8 @@ $ GH_TOKEN=$(gh auth token) reco plan
 
 Environment に存在しないことを宣言した `plan` と `apply` は、その Environment が存在すれば、宣言を受け付けない種類である Environment Secret の一覧も読みます。`apply` は、承認を得てその Environment を削除します。Secret の一覧の読み取りには、リポジトリの collaborator であることと、personal access token (classic) なら `repo` scope、fine-grained personal access token なら Environments の read の権限が要ります。Environment の削除には、personal access token (classic) なら `repo` scope、fine-grained personal access token なら Administration の write の権限が要ります（[GitHub Actions シークレット API 仕様](../research/actions-secrets.md) 1章、[GitHub デプロイ環境 API 仕様](../research/deployment-environments.md) 1章）。Secret の一覧を読めないトークンでは、Environment の削除を宣言した `plan` と `apply` は観測操作の失敗でエラー終了し、Secret がないとは読みません。fine-grained personal access token での動作は確認していません。
 
+デフォルトブランチを宣言した `plan` と `apply` は、宣言したブランチが今のデフォルトブランチと違えば、そのブランチの存在も読みます（[General の設計](../design/settings/general.md) の観測）。この読み取りには、fine-grained personal access token なら Contents の read の権限が要ります（[GitHub ブランチ API 仕様](../research/branches.md) 1章）。読めないトークンでは観測操作の失敗でエラー終了し、ブランチがないとは読みません。fine-grained personal access token での動作は確認していません。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `alignment` | `FR-003` | Functional Requirement |
@@ -82,6 +84,7 @@ Environment に存在しないことを宣言した `plan` と `apply` は、そ
 | `grounding` | [GitHub リポジトリ API 仕様](../research/repositories.md) | Repository File |
 | `grounding` | [GitHub Actions シークレット API 仕様](../research/actions-secrets.md) | Repository File |
 | `grounding` | [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md) | Repository File |
+| `grounding` | [GitHub ブランチ API 仕様](../research/branches.md) | Repository File |
 
 ## 4. `apply` の承認と実行
 
@@ -127,7 +130,7 @@ Environment に存在しないことを宣言した `plan` と `apply` は、そ
 
 `plan` は、適用不能な変更予定があっても変更計画を最後まで stdout へ表示し、そのあとで適用不能な設定を対象ごとに示すエラーを stderr へ表示します。`apply` で完了しなかった論理的な設定変更があるときは、変更結果のあとに、宣言順で最初に完了しなかった論理的な設定変更のエラーを stderr へ表示します。更新操作の成否が不明になった原因は、このエラーで示します。リポジトリリソースの更新のエラーは、変更結果と同じくリポジトリリソースの名前だけを示し、値と更新要求の本文を示しません（[表示仕様](output.md) 4.2節）。
 
-HTTP リダイレクトには追従しません。読み取り要求では観測操作の失敗、更新要求では成否不明として、対象と HTTP ステータスを示します。`Location` などに含まれる秘密情報は出力しません。更新成功後の再観測がリダイレクトで失敗した場合も、更新の成功と観測の失敗を区別します。
+HTTP リダイレクトには追従しません。読み取り要求では観測操作の失敗、更新要求では成否不明として、対象と HTTP ステータスを示します。ただし、宣言したデフォルトブランチの存在の読み取りは、リダイレクト応答を、名前を変えたブランチの元の名前への応答として、そのブランチが存在しないと読みます（[General の設計](../design/settings/general.md) の観測）。`Location` などに含まれる秘密情報は出力しません。更新成功後の再観測がリダイレクトで失敗した場合も、更新の成功と観測の失敗を区別します。
 
 GitHub は、名前変更前の名前で指定したリポジトリへの要求にリダイレクト応答を返します（[GitHub リポジトリ API 仕様](../research/repositories.md) 2章）。このため、リダイレクト応答のエラーでは、リポジトリが名前変更または移転された可能性と、現在の名前で指定し直すことを案内します。転送先の名前は示しません。ただし、更新エンドポイントが名前変更以外の理由でリダイレクト応答を返すと設定ごとの設計が定めている場合は、名前変更の案内ではなく、その理由を示します。この場合も成否不明であり、成功や変更なしとは扱いません。
 

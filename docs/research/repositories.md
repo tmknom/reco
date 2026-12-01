@@ -413,7 +413,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 
 `GET /repos/{owner}/{repo}` の `default_branch` は必須の文字列です（3章）。`PATCH /repos/{owner}/{repo}` の本文の `default_branch` について、ドキュメントは「Updates the default branch for this repository.」とだけ記載し、受け付けない値と、そのときの応答は記載がありません。
 
-デフォルトブランチの変更のドキュメントは、変更にはリポジトリに2つ以上のブランチがあることと、リポジトリの admin のアクセスが必要だと記載しています。Organization や Enterprise の Ruleset がリポジトリのブランチを対象にしているときは、Organization か Enterprise の管理者が必要とも記載しています。ブランチの解説は、デフォルトブランチを、別のブランチを指定しない限り新しい Pull Request とコードのコミットの base になるブランチとしています。開いている Pull Request の宛先、Ruleset、ブランチ保護、ワークフローが、変更でどうなるかは、どちらのページにも記載がありません。
+デフォルトブランチの変更のドキュメントは、設定画面の「Settings」の「Default branch」の欄で変えると記載し、変更にはリポジトリに2つ以上のブランチがあることと、リポジトリの admin のアクセスが必要だと記載しています。Organization や Enterprise の Ruleset がリポジトリのブランチを対象にしているときは、Organization か Enterprise の管理者が必要とも記載しています。ブランチの解説は、デフォルトブランチを、別のブランチを指定しない限り新しい Pull Request とコードのコミットの base になるブランチとしています。開いている Pull Request の宛先、Ruleset、ブランチ保護、ワークフローが、変更でどうなるかは、どちらのページにも記載がありません。GitHub Actions のワークフローを起動するイベントの資料は、スケジュールで起動するワークフローがデフォルトブランチの最新のコミットで実行されると記載し、デフォルトブランチを変えた利用者を、スケジュールで起動するワークフローが実行されるブランチを変えた者として、そのワークフローの `actor` にすると記載しています。`issues`、`workflow_dispatch` など多くのイベントは、ワークフローのファイルがデフォルトブランチにあるときだけワークフローを起動すると記載しています。
 
 > [!NOTE]
 > 次は、reco の開発者が `repo` scope を持つ personal access token (classic) で実際の動作を確認した事項です。対象は、トークン所有者が Admin ロールを持つ個人アカウント所有の公開リポジトリと非公開リポジトリ（GitHub Free）です。
@@ -433,6 +433,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 | `grounding` | [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository) | External Document |
 | `grounding` | [Changing the default branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/changing-the-default-branch) | External Document |
 | `grounding` | [About branches](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches) | External Document |
+| `grounding` | [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) | External Document |
 
 ## 11. アーカイブ状態
 

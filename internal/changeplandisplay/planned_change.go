@@ -165,6 +165,8 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 	case changeplan.NotApplicableAbsentDeploymentEnvironments:
 		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(s.Applicability.AbsentEnvironments()) +
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
+	case changeplan.NotApplicableDeclaredBranchAbsent:
+		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
 	}
 	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
 }
@@ -298,6 +300,9 @@ func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 		return "Workflows triggered by pull requests from forks can use secrets and variables"
 	case changeplan.NoteOIDCSubjectChanges:
 		return "This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching"
+	case changeplan.NoteDefaultBranchChanges:
+		// 移ると確かめたものと公式資料が記載するものだけを挙げる。開いている Pull Request の宛先は移らないため挙げない (General の設計の適用可能性と副作用)
+		return "New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it"
 	}
 	return invariant.UnhandledCase[string](note)
 }

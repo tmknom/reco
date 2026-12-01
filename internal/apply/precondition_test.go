@@ -84,6 +84,40 @@ func TestCheckPrecondition(t *testing.T) {
 		})
 	}
 
+	// デフォルトブランチの変更は、計画時の観測値に加えて、宣言したブランチの存在を確かめる
+	branchCases := []struct {
+		name        string
+		observed    github.ObservationResult
+		want        preconditionCheck
+		wantChanged setting.Key
+	}{
+		{
+			name:     "default branch unchanged with the declared branch existing holds",
+			observed: github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "main"}, NamedBranch: &github.BranchExistence{Name: "develop", Exists: true}},
+			want:     preconditionHolds,
+		},
+		{
+			name:     "declared branch deleted after the approval is an absent declared branch",
+			observed: github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "main"}, NamedBranch: &github.BranchExistence{Name: "develop", Exists: false}},
+			want:     preconditionDeclaredBranchAbsent,
+		},
+		{
+			// 宣言したブランチと同じ名前に変わっていれば存在を読まないため、存在より先に現在値を比べる
+			name:        "default branch changed to the declared branch is a current value change",
+			observed:    github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "develop"}},
+			want:        preconditionCurrentValueChanged,
+			wantChanged: setting.DefaultBranch,
+		},
+	}
+	for _, tc := range branchCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed := checkPrecondition(1, defaultBranchChange("main", "develop").Operations[0], tc.observed, github.EnvironmentObservation{})
+			if got != tc.want || changed != (setting.Unit{Key: tc.wantChanged}) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got, changed.Key, tc.want, tc.wantChanged)
+			}
+		})
+	}
+
 	// 変更前提の基準が複数並ぶ変更と、承認時に予定した値が観測不能の変更。値の比べ方は TestMatchesAnticipatedValue が確かめる
 	actionsCases := []struct {
 		name   string

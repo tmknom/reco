@@ -60,6 +60,8 @@ const (
 	NotApplicableDefaultSetupNotConfigured
 	// NotApplicableAbsentDeploymentEnvironments は、Ruleset の required_deployments が、更新の時点に存在しない見込みの Environment を指すこと。存在しない名前を伴う。
 	NotApplicableAbsentDeploymentEnvironments
+	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
+	NotApplicableDeclaredBranchAbsent
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -165,6 +167,10 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		// GitHub は存在しない Environment へのデプロイを求める Ruleset の作成と更新を拒否する。reco は宣言されていない Environment を作らない
 		if absent := deploymentEnvironmentsAbsentAtUpdate(s, settings, observed); len(absent) > 0 {
 			return NotApplicableAbsentEnvironments(absent)
+		}
+		// 宣言したブランチがなければ適用不能 (General の設計の適用可能性と副作用)。計画時の観測は、観測値と違う宣言のブランチの存在を読んでいる
+		if s.Unit.Key == setting.DefaultBranch && !observed.NamedBranchExists(s.Desired.DefaultBranch()) {
+			return NotApplicable(NotApplicableDeclaredBranchAbsent)
 		}
 		return Applicable()
 	case NotComparable:

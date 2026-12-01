@@ -40,6 +40,7 @@ type Value struct {
 	variable          string
 	freeForm          string
 	topics            []string
+	defaultBranch     string
 	ruleset           Ruleset
 }
 
@@ -70,6 +71,7 @@ const (
 	kindVariable
 	kindFreeForm
 	kindTopics
+	kindDefaultBranch
 	kindRuleset
 	kindPresent
 	kindAbsent
@@ -203,6 +205,12 @@ func TopicsValue(topics []string) Value {
 	return Value{kind: kindTopics, topics: slices.Clone(topics)}
 }
 
+// DefaultBranchValue は、デフォルトブランチの名前の値を作る。値が自由な文字列の設定と違い、空文字列は未設定を表さない。
+// 観測値は宣言の入力検証を通らない名前でもあり得るため、ここでは検証しない。
+func DefaultBranchValue(name string) Value {
+	return Value{kind: kindDefaultBranch, defaultBranch: name}
+}
+
 // RulesetValue は、Ruleset が存在し、値が r であることを表す値を作る。
 // 呼び出し側があとで書き換えても値が変わらないように、スライスと ref_name の条件を複製して持つ。
 func RulesetValue(r Ruleset) Value {
@@ -252,6 +260,7 @@ func (v Value) Equal(other Value) bool {
 		v.variable == other.variable &&
 		v.freeForm == other.freeForm &&
 		slices.Equal(topicSet(v.topics), topicSet(other.topics)) &&
+		v.defaultBranch == other.defaultBranch &&
 		v.ruleset.equal(other.ruleset)
 }
 
@@ -322,6 +331,9 @@ func (v Value) String() string {
 		return strconv.Quote(v.freeForm)
 	case kindTopics:
 		return topicsString(v.topics)
+	case kindDefaultBranch:
+		// 名前の / や # と、観測値の改行や制御文字を、変更計画の1行のまま区別できるよう引用する
+		return strconv.Quote(v.defaultBranch)
 	case kindPresent:
 		return "present"
 	case kindAbsent:
@@ -481,6 +493,12 @@ func (v Value) VariableValue() string {
 func (v Value) FreeForm() string {
 	v.requireKind(kindFreeForm, "a free-form value")
 	return v.freeForm
+}
+
+// DefaultBranch は、デフォルトブランチの名前を返す。
+func (v Value) DefaultBranch() string {
+	v.requireKind(kindDefaultBranch, "a default branch")
+	return v.defaultBranch
 }
 
 // Topics は、Topics の名前を、保った並びのまま返す。戻り値の書き換えが値に及ばないように、複製を返す。

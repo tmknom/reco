@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
@@ -288,6 +289,8 @@ func preconditionText(change changeplan.LogicalChange, index int, o operationRec
 		default:
 			return "Precondition: " + o.changedSetting.String() + " is not the value expected after the preceding update"
 		}
+	case preconditionDeclaredBranchAbsent:
+		return "Precondition: branch " + strconv.Quote(anticipatedExistingBranchOfOperation(change.Operations[index])) + " does not exist on GitHub"
 	default:
 		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String())
 	}

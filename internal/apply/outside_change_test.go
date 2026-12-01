@@ -454,6 +454,14 @@ func TestOutsideChangesAt(t *testing.T) {
 			},
 		},
 		{
+			name:     "default_branch change does not report its own setting but reports a different archived state",
+			change:   defaultBranchChange("main", "develop"),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "main", Archived: false}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "develop", Archived: true}), SecretScanning: publicSecretScanning(true, true)},
+			want:     []unexpectedOutsideChange{{Setting: "general.archived", Before: "false", After: "true"}},
+		},
+		{
 			name:     "workflow permissions change does not compare default_branch or archived state",
 			change:   defaultWorkflowPermissionsChange(),
 			endpoint: github.WorkflowPermissionsEndpoint,

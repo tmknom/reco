@@ -807,6 +807,29 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 	}
 }
 
+// TestJudgeApplicability_DefaultBranch は、宣言したブランチが計画時に存在しないと観測したデフォルトブランチの変更予定を適用不能にすることを確かめる。
+//
+//trace:checks FR-006
+func TestJudgeApplicability_DefaultBranch(t *testing.T) {
+	plan := newSettingPlan(setting.Unit{Key: setting.DefaultBranch}, github.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
+	cases := []struct {
+		name   string
+		exists bool
+		want   Applicability
+	}{
+		{name: "default branch mismatch with the declared branch existing is applicable", exists: true, want: Applicable()},
+		{name: "default branch mismatch with the declared branch absent is not applicable", exists: false, want: NotApplicable(NotApplicableDeclaredBranchAbsent)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := github.ObservationResult{NamedBranch: &github.BranchExistence{Name: "develop", Exists: tc.exists}}
+			if got := judgeApplicability(plan, []SettingPlan{plan}, observed); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestJudgeApplicability_RetentionDays は、保持日数の期待値を計画時に観測した上限と比べ、上限を超える変更予定を、上限を伴って適用不能にすることを確かめる。
 //
 //trace:checks FR-006

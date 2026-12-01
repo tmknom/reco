@@ -133,6 +133,35 @@ func TestDocumentGeneral(t *testing.T) {
 			wantReason: "must be true or false",
 		},
 		{
+			name: "default_branch is read into its own field",
+			src:  "default_branch: release/v1\n",
+			want: General{DefaultBranch: new("release/v1")},
+		},
+		{
+			name:       "unquoted number default_branch is rejected with the quoted form as the fix",
+			src:        "default_branch: 2026\n",
+			wantPath:   "P.default_branch",
+			wantReason: `must be a string; got 2026; write "2026" in quotes`,
+		},
+		{
+			name:       "invalid default_branch is rejected with the validation reason",
+			src:        "default_branch: refs/heads/main\n",
+			wantPath:   "P.default_branch",
+			wantReason: `must not start with refs/heads/; write "main"`,
+		},
+		{
+			name:       "pull_request_creation_policy error is reported before default_branch error",
+			src:        "default_branch: ''\npull_request_creation_policy: x\n",
+			wantPath:   "P.pull_request_creation_policy",
+			wantReason: `must be all or collaborators_only; got "x"`,
+		},
+		{
+			name:       "default_branch error is reported before every merge method false",
+			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\ndefault_branch: ''\n",
+			wantPath:   "P.default_branch",
+			wantReason: "must not be empty",
+		},
+		{
 			name:       "pull_request_creation_policy error is reported before every merge method false",
 			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\npull_request_creation_policy: x\n",
 			wantPath:   "P.pull_request_creation_policy",

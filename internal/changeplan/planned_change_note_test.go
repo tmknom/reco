@@ -84,6 +84,15 @@ func TestSettingPlan_Notes(t *testing.T) {
 			plan: oidcPlan(oidcDefault(nil), oidcDefault(nil), Match),
 		},
 		{
+			name: "default branch mismatch notes that what relies on the default branch moves",
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Result: Mismatch},
+			want: []PlannedChangeNote{NoteDefaultBranchChanges},
+		},
+		{
+			name: "default branch match notes nothing",
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Result: Match},
+		},
+		{
 			name: "setting other than the conditions notes nothing",
 			plan: SettingPlan{Unit: setting.Unit{Key: setting.CanApprovePullRequestReviews}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 		},

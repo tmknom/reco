@@ -1529,6 +1529,30 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	})
 }
 
+// TestRepositoryPlan_LogicalChangesOfDefaultBranch は、デフォルトブランチの変更の変更前提が、計画時の観測値に加えて、宣言したブランチの存在を予定することを確かめる。
+//
+//trace:checks INV-004
+func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
+	plan := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
+		Result: Mismatch, Applicability: Applicable(),
+	}
+	got, err := RepositoryPlan{Settings: []SettingPlan{plan}}.LogicalChanges()
+	if err != nil {
+		t.Fatalf("LogicalChanges() error = %v", err)
+	}
+	want := []LogicalChange{{
+		DesiredState: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
+		Operations: []UpdateOperation{{
+			Kind: SettingUpdate, Unit: plan.Unit, Value: plan.Desired,
+			PreconditionBases: []PreconditionBasis{{Unit: plan.Unit, AnticipatedValue: AnticipateUnchanged(plan.Observed), AnticipatedExistingBranch: "develop"}},
+		}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+	}
+}
+
 // TestRepositoryPlan_LogicalChangesOfMergeMessages は、マージメッセージの変更予定をそれぞれ一つの論理的な設定変更にし、
 // 対応するマージ方式を無効にする変更予定があるときだけ、マージ方式をまとめた変更より先に実行することを確かめる (General の設計の論理的な設定変更と更新操作)。
 //

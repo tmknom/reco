@@ -62,6 +62,7 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | リポジトリをテンプレートリポジトリにするか | 「Settings」の「Template repository」 | `general.is_template` |
 | Pull Request を有効にするか | 「Features」の欄の「Pull requests」 | `general.has_pull_requests` |
 | Pull Request を作成できる人を全員にするか、共同作業者だけにするか | 「Features」の欄の「Pull requests」の下の「Collaborators only」 | `general.pull_request_creation_policy` |
+| デフォルトブランチ | 「Settings」の「Default branch」 | `general.default_branch` |
 | Actions を有効にするか、無効にするか | 「Actions」の「General」ページの「Actions permissions」の欄 | `actions.permissions.enabled` |
 | 実行を許可する Actions と再利用可能なワークフローの範囲（すべて、ローカルのものだけ、選んだものだけ） | 「Actions」の「General」ページの「Actions permissions」の欄。選んだものだけを許可する選択肢は「Allow *OWNER*, and select non-*OWNER*, actions and reusable workflows」 | `actions.permissions.allowed_actions` |
 | 選んだものだけを許可するときに、GitHub が作った Actions を許可するか | 「Allow actions created by GitHub」 | `actions.permissions.selected_actions.github_owned_allowed` |

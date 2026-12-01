@@ -173,6 +173,7 @@ Environment、Variable、Ruleset のように、一つのリポジトリに名�
 | `general.is_template` | 真偽値 | `true` / `false` | リポジトリをテンプレートリポジトリとして利用できるようにする設定 | 独立 |
 | `general.has_pull_requests` | 真偽値 | `true` / `false` | リポジトリの Pull Request を有効にする設定 | 独立 |
 | `general.pull_request_creation_policy` | 文字列 | `all` / `collaborators_only` | Pull Request を作成できる人を、全員にするか共同作業者だけにするかの設定 | 独立 |
+| `general.default_branch` | 文字列 | ブランチの名前。空文字列、`refs/heads/` で始まる名前、`.`、`..` は不可 | リポジトリのデフォルトブランチ | 独立 |
 
 これらはリポジトリ単位の設定であり、変更しても個々の Pull Request のマージ、ブランチの更新、ブランチの直接削除は行いません。`allow_update_branch` は更新を提案するボタンを表示する設定で、reco も GitHub もブランチを自動では更新しません。
 
@@ -227,6 +228,17 @@ GitHub が更新で受け付けるタイトルと本文の組み合わせは、�
 `is_template` は、ほかの General の設定に関わらない独立した管理の単位です。`true` はリポジトリをテンプレートにする宣言で、reco はテンプレートからリポジトリを作りません。公式資料は、テンプレートリポジトリが Git LFS に格納したファイルを含められないと記載していますが（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）、reco は Git LFS の利用の有無を確かめず、宣言を受け付けます。
 
 `has_pull_requests` と `pull_request_creation_policy` は、それぞれ独立した管理の単位で、片方だけを宣言できます。`has_pull_requests: false` と `pull_request_creation_policy` も同時に宣言できます。GitHub は、Pull Request が無効のあいだも作成制限の更新を受け付けて保持し、有効に戻したあとも残すためです（[GitHub リポジトリ API 仕様](../research/repositories.md) 4章）。`has_pull_requests: false` は Pull Request を無効にする宣言で、reco は既存の Pull Request を閉じることも削除することもしません。`pull_request_creation_policy` は、表の許容値のほかの値を拒否します。GitHub が定義にない値の更新を拒否するためです（同 4章）。
+
+`default_branch` は、ほかの General の設定に関わらない独立した管理の単位です。値はブランチの名前で、GitHub 上の値とは大文字小文字を区別した文字列の完全一致で比べます。GitHub は大文字小文字だけが違う名前を別のブランチとして扱うためです（[GitHub ブランチ API 仕様](../research/branches.md) 1章）。reco はブランチを作らず、削除も名前の変更もしません。
+
+入力検証で拒否するのは、次の形だけです。Git の ref の名前の規則を reco は確かめません。
+
+- **空文字列**：GitHub が更新を拒否する（[GitHub リポジトリ API 仕様](../research/repositories.md) 10章）
+- **`refs/heads/` で始まる名前**：GitHub が更新を拒否する（同 10章）。接頭辞を除いた名前が空でなければ、その名前を直し方として添える
+- **`.` と `..`**：reco はブランチの存在を、名前を一つのパスの要素にした取得で確かめるが、この二つはパスの解決で取り除かれ得て、そのブランチを指せない（RFC 3986 5.2.4）。GitHub も、この二つを送る更新を存在しないブランチとして拒否する（[GitHub ブランチ API 仕様](../research/branches.md) 1章）
+- **文字列でないスカラー（引用符のない数値、真偽値、日付など）**：`description` と同じく、引用符で囲んだ表記を直し方として添える
+
+誤りは、文字列であること、空文字列、`refs/heads/` の接頭辞、`.` と `..` の順に示します。
 
 | Relationship | Target | Target Type |
 |---|---|---|

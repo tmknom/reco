@@ -26,8 +26,13 @@ Admin より下のロールでは、Dependabot alerts、Dependabot security upda
 
 Environment に `state: absent` を書いたリポジトリでは、その Environment が GitHub 上にあれば、`plan` と `apply` が Environment Secret の名前の一覧も読み、`apply` が承認のあとに Environment を消します。Admin ロールを持つアカウントの `gh auth token` のトークンなら、どちらもできます。fine-grained personal access token を渡すときは、Secret の一覧を読むのに Environments の read の権限を、Environment を消すのに Administration の write の権限を与えます。Secret の一覧を読めないトークンでは、`plan` と `apply` はエラーで止まります。
 
+## デフォルトブランチを変えるときの権限
+
+`default_branch` を書いたリポジトリでは、書いたブランチが今のデフォルトブランチと違えば、`plan` と `apply` がそのブランチがあるかを読みます。Admin ロールを持つアカウントの `gh auth token` のトークンなら読めます。fine-grained personal access token を渡すときは、Contents の read の権限を与えます。読めないトークンでは、`plan` と `apply` はエラーで止まります。
+
 ## References
 
-- [CLI 仕様](../spec/cli.md)：トークンの選び方と、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧に要る権限（3章）
+- [CLI 仕様](../spec/cli.md)：トークンの選び方と、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧、ブランチの存在の読み取りに要る権限（3章）
+- [GitHub ブランチ API 仕様](../research/branches.md)：ブランチの取得に要る権限（1章）
 - [GitHub Actions シークレット API 仕様](../research/actions-secrets.md)：Environment Secret の一覧に要る権限（1章）
 - [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md)：Environment の削除に要る権限（1章）

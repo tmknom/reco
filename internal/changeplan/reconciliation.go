@@ -77,6 +77,14 @@ func observedAreas(desired configuration.DesiredState) []setting.Area {
 	return areas
 }
 
+// declaredDefaultBranch は、宣言したデフォルトブランチの名前を返す。宣言していなければ、どのブランチも名指さない空文字列を返す。
+func declaredDefaultBranch(desired configuration.DesiredState) string {
+	if name := desired.General.DefaultBranch; name != nil {
+		return *name
+	}
+	return ""
+}
+
 // managedEnvironments は、管理範囲内の管理設定が名指す Environment の名前を、管理設定の列挙の並びで一度ずつ返す。
 // reconcile と同じ管理設定の列挙から決めるため、照合で引く Environment は必ず読まれる。
 func managedEnvironments(desired configuration.DesiredState) []setting.EnvironmentName {

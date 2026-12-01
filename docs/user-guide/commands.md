@@ -55,8 +55,8 @@ repositories:
       is_template: false
       has_pull_requests: true
       pull_request_creation_policy: all
+      default_branch: "main"
       # reco does not accept these general settings in the configuration file yet
-      # default_branch: "main"
       # archived: false
     actions:
       permissions:
@@ -119,7 +119,7 @@ repositories:
 |---|---|
 | `# <キー>: unavailable (GitHub returned a value that reco does not know)` | GitHub が、reco のまだ知らない値（GitHub が新しく足した選択肢など）をその設定に返したため、その設定を読み取れない。当たるのは、マージ時のコミットメッセージ（`squash_merge_commit`、`merge_commit`）、`allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy`、`secret_scanning`、`secret_scanning_push_protection`、Environment の `deployment_branch_policy` と `reviewers`、CodeQL Default setup の `state`、`query_suite`、`threat_model`、`pull_request_creation_policy`。`state` のときは、`languages`、`query_suite`、`threat_model` を示さない。`access_level`、`approval_policy`、`state` は、`# access:`、`# fork_pr_contributor_approval:`、`# code_scanning_default_setup:` から下がまとめてコメントになる。`allowed_actions` のときは `selected_actions` を示さない。値は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
 | `# web_commit_signoff_required: unavailable (GitHub did not return the value)`、`# topics: unavailable (GitHub did not return the value)`、`# is_template: unavailable (GitHub did not return the value)`、`# has_pull_requests: unavailable (GitHub did not return the value)`、`# pull_request_creation_policy: unavailable (GitHub did not return the value)` | GitHub がこの設定の値を返さなかったため、読み取れない。設定ファイルにそのキーを書くと、`plan` が `Plan cannot be applied.` を表示する。ほかの設定はいつもどおり使える |
-| `# reco does not accept these general settings in the configuration file yet` と、続くコメントの行 | デフォルトブランチ（`default_branch`）と、リポジトリをアーカイブしているか（`archived`）は、いまの reco では設定ファイルに書けない。今の値を確かめるためだけに表示している |
+| `# reco does not accept these general settings in the configuration file yet` と、続くコメントの行 | リポジトリをアーカイブしているか（`archived`）は、いまの reco では設定ファイルに書けない。今の値を確かめるためだけに表示している |
 | `# variables: none` | `actions` の下では Repository Variables が、Environment の下ではその Environment の変数（Environment Variables）が一つもない |
 | `# environments: none` | Environment が一つもない |
 | `# access:` と `#   access_level: unavailable (the repository is public)` | 公開リポジトリのため、`access_level` を読み取れない。この設定は非公開リポジトリにだけ書ける |
@@ -187,7 +187,7 @@ Repositories checked: 1
 | 今の値が `(unknown value)` の変更 | GitHub が、その設定に reco のまだ知らない値を返している。この変更は適用できない |
 | `general.web_commit_signoff_required: (not returned) -> <書いた値>` | GitHub が `web_commit_signoff_required` の値を返していない。この変更は適用できない |
 | `actions.oidc_subject:` の下に、今の値の行と `-> <書いた値>` の行 | OIDC トークンの subject の形の設定。`use_default`、`include_claim_keys`、`use_immutable_subject` をまとめて一つの変更として示す。設定ファイルに `use_immutable_subject` を書いていなければ、どちらの行にも出ない |
-| `Note:` | すぐ上の変更が GitHub 上で何を意味するか。Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ `GITHUB_TOKEN` が渡るようになること、Secrets と Variables が使えるようになることや、OIDC トークンの subject の形が変わり、外部のクラウドなどの信頼の条件と一致しなくなり得ることを示す。変更を止めるものではなく、承認の前に読むための行である |
+| `Note:` | すぐ上の変更が GitHub 上で何を意味するか。Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ `GITHUB_TOKEN` が渡るようになること、Secrets と Variables が使えるようになることや、OIDC トークンの subject の形が変わり、外部のクラウドなどの信頼の条件と一致しなくなり得ること、デフォルトブランチを変えると新しい Pull Request の既定の宛先などが新しいブランチに移ることを示す。変更を止めるものではなく、承認の前に読むための行である |
 | `Side effect:` | この変更に伴って GitHub が消すか変える値 |
 | `security.code_scanning_default_setup.state: configured -> not-configured` の下の3つの `Side effect:` | CodeQL の Default setup を未構成にすると、GitHub が捨てる今の解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）。括弧の中が今の値で、reco の知らない値なら `(reco does not know its current value)` と出る |
 | `security.code_scanning_default_setup.<キー>: (default setup not configured) -> <書いた値>` | CodeQL の Default setup が未構成のため、解析する言語、Query suite、Threat model の今の値がない。同じ設定ファイルに `state: configured` があれば、状態と一緒に一つの要求で構成する。なければ `Applicability: not applicable` が出る |

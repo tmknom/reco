@@ -34,6 +34,7 @@ GitHub は REST API の OpenAPI 3.0 記述を [github/rest-api-description](http
 |---|---|
 | [GitHub REST API 共通仕様](rest-api.md) | リクエストの形式、API バージョン、リダイレクト、失敗応答、レート制限、条件付きリクエスト、認証とトークン |
 | [GitHub リポジトリ API 仕様](repositories.md) | リポジトリの取得・一般設定の更新、デフォルトブランチとアーカイブ状態の取得・更新（アーカイブ済みのリポジトリで拒否される更新と、アーカイブのあいだ止まるセキュリティ機能）、Topics の取得・置き換え、リポジトリの名前と ID、セキュリティ設定（`security_and_analysis`、Dependabot alerts、Dependabot security updates、Private vulnerability reporting）の取得・更新 |
+| [GitHub ブランチ API 仕様](branches.md) | 名前を指定したブランチの取得、存在しないブランチと名前を変えたブランチの元の名前への応答、名前のエンコード |
 | [GitHub Code scanning API 仕様](code-scanning.md) | CodeQL の Default setup の構成の取得・更新、利用できるリポジトリ、Advanced setup との関係、`202` を返した更新が取得に反映される時期 |
 | [GitHub Actions 権限 API 仕様](actions-permissions.md) | Actions permissions・Selected actions・Workflow permissions・リポジトリ外のワークフローからのアクセス・Fork からの Pull Request のワークフローの承認と実行の条件・保持期間の取得・更新、それぞれを利用できる公開範囲 |
 | [GitHub Actions OIDC API 仕様](actions-oidc.md) | リポジトリの OIDC トークンの subject クレームのカスタマイズの取得・設定、subject の形の決まり方、受け付けるクレームの key、immutable subject |

@@ -99,6 +99,7 @@ type General struct {
 	IsTemplate                *bool
 	HasPullRequests           *bool
 	PullRequestCreationPolicy *setting.PullRequestCreationPolicy
+	DefaultBranch             *string
 }
 
 // ActionsPermissions は Actions の実行許可の期待値。nil は期待値の省略で、その設定は管理範囲に含まれない。
@@ -277,6 +278,11 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 	case setting.PullRequestCreation:
 		if policy := d.General.PullRequestCreationPolicy; policy != nil {
 			return setting.PullRequestCreationPolicyValue(*policy), true
+		}
+		return setting.Value{}, false
+	case setting.DefaultBranch:
+		if name := d.General.DefaultBranch; name != nil {
+			return setting.DefaultBranchValue(*name), true
 		}
 		return setting.Value{}, false
 	case setting.ActionsEnabled:

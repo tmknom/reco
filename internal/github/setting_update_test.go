@@ -92,6 +92,10 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"pull_request_creation_policy": "collaborators_only"},
 		},
 		{
+			name: "default_branch sends only default_branch, keeping slash and hash", key: setting.DefaultBranch, value: setting.DefaultBranchValue("release/v1#2"),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"default_branch": "release/v1#2"},
+		},
+		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",

@@ -152,6 +152,11 @@ func (c *Client) updateHasPullRequests(ctx context.Context, reference repository
 	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_pull_requests":%t}`, hasPullRequests))
 }
 
+// updateDefaultBranch は reference のリポジトリの default_branch を name に更新する。
+func (c *Client) updateDefaultBranch(ctx context.Context, reference repository.Reference, name string) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"default_branch": name}))
+}
+
 // updatePullRequestCreationPolicy は reference のリポジトリの pull_request_creation_policy を policy に更新する。
 func (c *Client) updatePullRequestCreationPolicy(ctx context.Context, reference repository.Reference, policy setting.PullRequestCreationPolicy) (UpdateOutcome, error) {
 	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
@@ -387,6 +392,10 @@ func updateRequestOf(key setting.Key) updateRequest {
 	case setting.PullRequestCreation:
 		return updateRequest{RepositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updatePullRequestCreationPolicy(ctx, reference, value.PullRequestCreationPolicy())
+		}}
+	case setting.DefaultBranch:
+		return updateRequest{RepositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+			return c.updateDefaultBranch(ctx, reference, value.DefaultBranch())
 		}}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}

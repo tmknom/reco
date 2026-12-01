@@ -17,6 +17,9 @@ import (
 type ObservationResult struct {
 	RepositoryID repository.ID
 	General      General
+	// NamedBranch は、観測を使う側が名指したブランチの存在で、名指したブランチが観測したデフォルトブランチと違うときだけ持つ。
+	// ほかの観測では nil になる。読んでいない存在を、存在しないことと取り違えさせないため、値型にしない。
+	NamedBranch *BranchExistence
 	// ActionsPermissions、WorkflowPermissions、ActionsAccess は、その設定の領域を選ばなかった観測では nil になる。
 	// 読み取っていない値を false や read として読ませず、観測不能とも取り違えさせないため、値型にしない。
 	ActionsPermissions  *ActionsPermissions
@@ -77,6 +80,8 @@ type NamedResources struct {
 	// EnvironmentsReadForDeletionLoss は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment。Environments に名指したときと同じ読み取りも送る。
 	EnvironmentsReadForDeletionLoss []setting.EnvironmentName
 	Rulesets                        []setting.RulesetName
+	// Branch は、存在を読むブランチの名前。観測したデフォルトブランチと同じなら読まない。空文字列は、どのブランチも名指さないこと。
+	Branch string
 }
 
 // Setting は、管理の単位 unit の設定の観測結果を返す。取得条件を持たない設定は、常に観測値になる。
@@ -121,6 +126,8 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return valueObservation(o.General.HasPullRequests, setting.BoolValue)
 	case setting.PullRequestCreation:
 		return valueObservation(o.General.PullRequestCreationPolicy, setting.PullRequestCreationPolicyValue)
+	case setting.DefaultBranch:
+		return Observed(setting.DefaultBranchValue(o.General.DefaultBranch))
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:
@@ -192,7 +199,7 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 // Environment ごとの読み取りと Ruleset ごとの詳細の読み取りは、一覧のすべての Environment と Ruleset に送る。
 // Environment Secret の一覧は、削除で失われるものを示すためだけに読むため、どの Environment にも送らない。
 func (c *Client) ObserveRepository(ctx context.Context, reference repository.Reference, areas ...setting.Area) (ObservationResult, error) {
-	return c.observe(ctx, reference, allResources(), areas)
+	return c.observe(ctx, reference, allResources(), "", areas)
 }
 
 // ObserveRepositoryForNamedResources は、ObserveRepository と同じく観測し、リポジトリリソースごとの読み取りを、種類ごとに named が名指したどれかと同じ名前のリポジトリリソースに限る。
@@ -200,14 +207,22 @@ func (c *Client) ObserveRepository(ctx context.Context, reference repository.Ref
 // named が削除で失われるものまで読むと名指した Environment には、Environment の一覧を読む観測なら、変数と Secret の一覧も読む。
 // 範囲の外の Ruleset は、存在と ID と名前だけを持ち、値を読んでいない状態になる。
 // どの種類の一覧も、範囲によらず、その設定の領域を選べば読む。
+// named がブランチを名指せば、それが観測したデフォルトブランチと違うときに限り、リポジトリの取得の直後にその存在を読む。
 func (c *Client) ObserveRepositoryForNamedResources(ctx context.Context, reference repository.Reference, named NamedResources, areas ...setting.Area) (ObservationResult, error) {
-	return c.observe(ctx, reference, scopeOfNamed(named), areas)
+	return c.observe(ctx, reference, scopeOfNamed(named), named.Branch, areas)
 }
 
-func (c *Client) observe(ctx context.Context, reference repository.Reference, scope resourceScope, areas []setting.Area) (ObservationResult, error) {
+func (c *Client) observe(ctx context.Context, reference repository.Reference, scope resourceScope, branch string, areas []setting.Area) (ObservationResult, error) {
 	o, attributes, err := c.observeRepository(ctx, reference)
 	if err != nil {
 		return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
+	}
+	if branch != "" && branch != o.General.DefaultBranch {
+		existence, err := c.observeNamedBranch(ctx, reference, branch)
+		if err != nil {
+			return ObservationResult{}, err
+		}
+		o.NamedBranch = &existence
 	}
 	// Secret scanning はリポジトリの応答から読むため、ほかの要求より先に判定し、失敗は同じ取得の失敗として包む
 	if slices.Contains(areas, setting.AreaSecretScanning) {
