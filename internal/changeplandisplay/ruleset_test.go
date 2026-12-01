@@ -65,6 +65,9 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 	rules := func(rules ...setting.RulesetRule) setting.Ruleset {
 		return with(func(r *setting.Ruleset) { r.Rules = rules })
 	}
+	deployments := func(environments ...string) setting.RulesetRule {
+		return setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments})
+	}
 	cases := []struct {
 		name string
 		s    changeplan.SettingPlan
@@ -370,6 +373,37 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			want: "  rulesets.protect: absent -> present\n" +
 				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
 				"    rules: [required_status_checks (required_status_checks: [], strict_required_status_checks_policy: false, do_not_enforce_on_create: false)]\n",
+		},
+		{
+			name: "creation shows required_deployments with quoted environments in the declared order",
+			s: changeplan.SettingPlan{
+				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Desired: setting.RulesetValue(rules(deployments("staging", "a\"b\n"), deployments())),
+				Result:  changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: "  rulesets.protect: absent -> present\n" +
+				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
+				"    rules: [required_deployments (required_deployment_environments: [\"staging\", \"a\\\"b\\n\"]), required_deployments (required_deployment_environments: [])]\n",
+		},
+		{
+			name: "changed environments of required_deployments are shown as removed and added environments",
+			s:    update(rules(deployments("qa", "staging", "qa")), rules(deployments("staging", "production"))),
+			want: header +
+				"    Required deployment environments to remove: [\"qa\"]\n" +
+				"    Required deployment environments to add: [\"production\"]\n",
+		},
+		{
+			name: "creation requiring absent environments shows the absent names and how to fix it",
+			s: changeplan.SettingPlan{
+				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Desired: setting.RulesetValue(rules(deployments("production", "qa"))),
+				Result:  changeplan.Mismatch, Applicability: changeplan.NotApplicableAbsentEnvironments([]string{"production", "qa"}),
+			},
+			want: "  rulesets.protect: absent -> present\n" +
+				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
+				"    rules: [required_deployments (required_deployment_environments: [\"production\", \"qa\"])]\n" +
+				"    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: [\"production\", \"qa\"]; " +
+				"declare them in environments without state: absent, or remove them from required_deployment_environments)\n",
 		},
 		{
 			name: "removed required_status_checks rule is shown with its observed do_not_enforce_on_create",

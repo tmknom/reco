@@ -81,6 +81,9 @@ func writeRulesetRule(b *strings.Builder, rule setting.RulesetRule) {
 	case setting.RulesetRuleRequiredStatusChecks:
 		writeRequiredStatusChecksRule(b, rule.RequiredStatusChecks())
 		return
+	case setting.RulesetRuleRequiredDeployments:
+		writeRequiredDeploymentsRule(b, rule.RequiredDeployments())
+		return
 	}
 	invariant.UnhandledCase[struct{}](rule.Type())
 }
@@ -114,6 +117,20 @@ func writeRequiredStatusChecksRule(b *strings.Builder, p setting.RequiredStatusC
 	}
 	fmt.Fprintf(b, "              strict_required_status_checks_policy: %t\n              do_not_enforce_on_create: %t\n",
 		p.StrictRequiredStatusChecksPolicy, p.DoNotEnforceOnCreate)
+}
+
+// writeRequiredDeploymentsRule は required_deployments のルールを書く。名前は返った順に重複も残して書き、Ruleset の名前と同じく引用符で囲む。
+// 観測の名前は宣言が受け付けない文字も含み得るため、引用符で囲んで行を偽装させない。
+func writeRequiredDeploymentsRule(b *strings.Builder, p setting.RequiredDeploymentsParameters) {
+	b.WriteString("          - type: required_deployments\n            parameters:\n")
+	if len(p.RequiredDeploymentEnvironments) == 0 {
+		b.WriteString("              required_deployment_environments: []\n")
+		return
+	}
+	b.WriteString("              required_deployment_environments:\n")
+	for _, name := range p.RequiredDeploymentEnvironments {
+		fmt.Fprintf(b, "                - %s\n", quote(name))
+	}
 }
 
 // writeRefNamePatterns は ref_name の include か exclude を、空なら [] で、そうでなければ一行に一つずつ書く。

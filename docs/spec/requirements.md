@@ -24,7 +24,7 @@ GitHub 上に実際に存在する設定を現在状態（Current State）、rec
 | GitHub Actions 設定 | GitHub Actions の有効・無効、Actions と再利用可能なワークフローの実行許可範囲および個別の許可条件、Actions のコミット SHA への固定の必須化、ワークフローの `GITHUB_TOKEN` の既定権限、GitHub Actions による Pull Request の作成と承認の許可、リポジトリ外のワークフローからの Actions と再利用可能なワークフローへのアクセス、公開リポジトリで Fork からの Pull Request のワークフローに承認を求める範囲、非公開リポジトリで Fork からの Pull Request のワークフローを実行するかとその条件、チェック、ワークフローの実行、コミットのステータス、Artifact、Log を保持する日数、ワークフローの OIDC トークンの subject クレームのカスタマイズ、Repository Variable の存在と値 |
 | Environments | Environment の存在、Environment へデプロイできるブランチとタグの制限の方式と、個別に指定するブランチとタグのパターン、Environment を使うデプロイジョブの実行を承認できる担当者、デプロイジョブを起動した利用者による承認の禁止、デプロイの待機時間、Environment Variable の存在と値 |
 | セキュリティ設定 | Dependabot alerts の有効・無効、Dependabot security updates の有効・無効、Secret scanning の有効・無効、リポジトリの push protection の有効・無効、Private vulnerability reporting の有効・無効、CodeQL の Code scanning の Default setup を構成済みにするか未構成にするかと、構成済みの Default setup が解析する言語、Query suite、Threat model |
-| Rulesets | Ruleset の存在と、対象のブランチかタグ、強制の状態、Bypass、ルール（Pull Request の必須化、ブランチかタグの削除の制限、必須のステータスチェック、Force push の制限、コミットの署名の必須化、線形の履歴の必須化、ブランチかタグの作成の制限、ブランチかタグの更新の制限） |
+| Rulesets | Ruleset の存在と、対象のブランチかタグ、強制の状態、Bypass、ルール（Pull Request の必須化、ブランチかタグの削除の制限、必須のステータスチェック、Force push の制限、コミットの署名の必須化、線形の履歴の必須化、ブランチかタグの作成の制限、ブランチかタグの更新の制限、必須のデプロイ） |
 
 リポジトリリソースについて reco が行う操作は、次の三つです。どの種類のリポジトリリソースでどの操作を行うかは、種類ごとに示します。
 

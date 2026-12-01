@@ -576,6 +576,11 @@ func TestDocumentRulesetRules(t *testing.T) {
 		{name: "null is rejected", src: "~\n", wantReason: "must not be null"},
 		{name: "mapping is rejected as not a sequence", src: "type: deletion\n", wantReason: "must be a sequence"},
 		{name: "duplicate update is rejected", src: "- type: update\n- type: update\n", wantReason: `duplicate rule type "update"; same as v[0]`},
+		{
+			name:       "duplicate required_deployments is rejected even with different parameters",
+			src:        "- type: required_deployments\n  parameters:\n    required_deployment_environments: [staging]\n- type: required_deployments\n  parameters:\n    required_deployment_environments: [production]\n",
+			wantReason: `duplicate rule type "required_deployments"; same as v[0]`,
+		},
 		{name: "invalid rule is rejected at its index", src: deletionItem + "- type: workflows\n", wantReason: `v[1].type (line 2, column 9): must be pull_request`},
 	}
 	for _, tc := range cases {
@@ -627,7 +632,7 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "required_review_thread_resolution true is read into its own field", src: with("required_review_thread_resolution: false", "required_review_thread_resolution: true"), want: parameters(func(p *setting.PullRequestParameters) { p.RequiredReviewThreadResolution = true })},
 		{name: "missing type is rejected", src: "parameters: {}\n", wantPath: "R", wantReason: `missing key "type"`},
 		{name: "unknown key is rejected", src: "type: deletion\nname: x\n", wantPath: "R", wantReason: `unknown key "name"; expected type, parameters`},
-		{name: "unsupported type is rejected", src: "type: workflows\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, or update; got "workflows"`},
+		{name: "unsupported type is rejected", src: "type: workflows\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, or required_deployments; got "workflows"`},
 		{name: "non-string type is rejected", src: "type: 1\n", wantPath: "R.type", wantReason: "must be a string"},
 		{name: "deletion with parameters is rejected", src: "type: deletion\nparameters:\n  a: 1\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "deletion"`},
 		{name: "non_fast_forward without parameters is read", src: "type: non_fast_forward\n", want: setting.NonFastForwardRule()},
@@ -651,6 +656,18 @@ func TestDocumentRulesetRule(t *testing.T) {
 		},
 		{name: "required_status_checks without parameters is rejected", src: "type: required_status_checks\n", wantPath: "R", wantReason: `type "required_status_checks" requires parameters`},
 		{name: "invalid required_status_checks parameters are rejected at parameters", src: "type: required_status_checks\nparameters:\n  required_status_checks: []\n", wantPath: "R.parameters", wantReason: `missing key "strict_required_status_checks_policy"`},
+		{
+			name: "required_deployments with parameters is read",
+			src:  "type: required_deployments\nparameters:\n  required_deployment_environments: [staging]\n",
+			want: setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"staging"}}),
+		},
+		{name: "required_deployments without parameters is rejected", src: "type: required_deployments\n", wantPath: "R", wantReason: `type "required_deployments" requires parameters`},
+		{
+			name:       "invalid required_deployments parameters are rejected at parameters",
+			src:        "type: required_deployments\nparameters:\n  update_allows_fetch_and_merge: true\n",
+			wantPath:   "R.parameters",
+			wantReason: `unknown key "update_allows_fetch_and_merge"`,
+		},
 		{name: "pull_request without parameters is rejected", src: "type: pull_request\n", wantPath: "R", wantReason: `type "pull_request" requires parameters`},
 		{name: "empty parameters is rejected", src: "type: pull_request\nparameters: {}\n", wantPath: "R.parameters", wantReason: "must not be empty"},
 		{name: "null parameters is rejected", src: "type: pull_request\nparameters:\n", wantPath: "R.parameters", wantReason: "must not be null or empty"},
@@ -744,6 +761,8 @@ func TestRuleTypeAllowedOnTarget(t *testing.T) {
 		{ruleType: setting.RulesetRuleCreation, target: setting.RulesetTargetTag, want: true},
 		{ruleType: setting.RulesetRuleUpdate, target: setting.RulesetTargetBranch, want: true},
 		{ruleType: setting.RulesetRuleUpdate, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleRequiredDeployments, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleRequiredDeployments, target: setting.RulesetTargetTag, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s on %s", tc.ruleType, tc.target), func(t *testing.T) {
@@ -846,6 +865,60 @@ func TestDocumentRequiredStatusChecksParameters(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("requiredStatusChecksParameters() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDocumentRequiredDeploymentsParameters は、required_deployments のパラメータと Environment の名前の判定を確かめる。
+// 拒否のケースは、受理される入力 (base) の条件を 1 つだけ変えて作る。
+//
+//trace:checks FR-001
+func TestDocumentRequiredDeploymentsParameters(t *testing.T) {
+	const base = "required_deployment_environments:\n  - staging\n  - production\n"
+	with := func(old, replacement string) string { return strings.Replace(base, old, replacement, 1) }
+	cases := []struct {
+		name       string
+		src        string
+		want       []string
+		wantPath   string
+		wantReason string
+	}{
+		{name: "environments are read in declared order", src: base, want: []string{"staging", "production"}},
+		{name: "empty environments are read as non-nil empty", src: "required_deployment_environments: []\n", want: []string{}},
+		{name: "names differing only in letter case are read as two names", src: with("production", "Staging"), want: []string{"staging", "Staging"}},
+		{name: "missing environments are rejected", src: "{}\n", wantPath: "P", wantReason: "must not be empty"},
+		{name: "unknown parameter is rejected", src: base + "other: 1\n", wantPath: "P", wantReason: `unknown key "other"; expected required_deployment_environments`},
+		{name: "null environments are rejected", src: "required_deployment_environments:\n", wantPath: "P.required_deployment_environments", wantReason: "must not be null"},
+		{name: "non-sequence environments are rejected", src: "required_deployment_environments: staging\n", wantPath: "P.required_deployment_environments", wantReason: "must be a sequence"},
+		{name: "non-string name is rejected", src: with("production", "1"), wantPath: "P.required_deployment_environments[1]", wantReason: "must be a string"},
+		{name: "empty name is rejected", src: with("production", `""`), wantPath: "P.required_deployment_environments[1]", wantReason: "must not be empty"},
+		{name: "name with a leading space is rejected", src: with("production", `" production"`), wantPath: "P.required_deployment_environments[1]", wantReason: "leading or trailing"},
+		{name: "non-ASCII name is rejected", src: with("production", "prodüction"), wantPath: "P.required_deployment_environments[1]", wantReason: `must consist of printable ASCII characters; got "prodüction"`},
+		{name: "dot name is rejected", src: with("production", `"."`), wantPath: "P.required_deployment_environments[1]", wantReason: `must not be "." or ".."; got "."`},
+		{name: "duplicate name is rejected", src: with("production", "staging"), wantPath: "P.required_deployment_environments[1]", wantReason: `duplicate environment "staging"; same as P.required_deployment_environments[0]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.requiredDeploymentsParameters(doc.root, "P")
+			if tc.wantPath != "" {
+				if err == nil {
+					t.Fatalf("requiredDeploymentsParameters() = %+v, want error", got)
+				}
+				if !strings.HasPrefix(err.Error(), tc.wantPath+" (") {
+					t.Errorf("requiredDeploymentsParameters() error = %q, want it to start with %q", err, tc.wantPath+" (")
+				}
+				if !strings.Contains(err.Error(), tc.wantReason) {
+					t.Errorf("requiredDeploymentsParameters() error = %q, want it to contain %q", err, tc.wantReason)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("requiredDeploymentsParameters() error = %v", err)
+			}
+			if want := (setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: tc.want}); !reflect.DeepEqual(got, want) {
+				t.Errorf("requiredDeploymentsParameters() = %#v, want %#v", got, want)
 			}
 		})
 	}

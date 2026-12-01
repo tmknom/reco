@@ -368,3 +368,61 @@ func TestRequiredStatusChecksDifference_Empty(t *testing.T) {
 		})
 	}
 }
+
+func TestRequiredDeploymentsParameters_DifferenceTo(t *testing.T) {
+	parameters := func(environments ...string) RequiredDeploymentsParameters {
+		return RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}
+	}
+	cases := []struct {
+		name     string
+		from, to RequiredDeploymentsParameters
+		want     RequiredDeploymentsDifference
+	}{
+		{name: "same environments have no difference", from: parameters("staging"), to: parameters("staging")},
+		{name: "environments differing only in order and duplicates have no difference", from: parameters("staging", "production", "production"), to: parameters("production", "staging")},
+		{name: "empty environments have no difference", from: parameters(), to: parameters()},
+		{
+			name: "environments differing only in letter case are removed and added",
+			from: parameters("staging"),
+			to:   parameters("Staging"),
+			want: RequiredDeploymentsDifference{EnvironmentsRemoved: []string{"staging"}, EnvironmentsAdded: []string{"Staging"}},
+		},
+		{
+			name: "removed environments follow the receiver's order once each and added ones the argument's order",
+			from: parameters("qa", "staging", "qa"),
+			to:   parameters("production", "development"),
+			want: RequiredDeploymentsDifference{EnvironmentsRemoved: []string{"qa", "staging"}, EnvironmentsAdded: []string{"production", "development"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.from.DifferenceTo(tc.to)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("DifferenceTo() = %+v, want %+v", got, tc.want)
+			}
+			from, to := newTestRuleset(withRules(RequiredDeploymentsRule(tc.from))), newTestRuleset(withRules(RequiredDeploymentsRule(tc.to)))
+			if eq, empty := from.equal(to), got.Empty(); eq != empty {
+				t.Errorf("rulesets equal() = %t, but parameter difference Empty() = %t", eq, empty)
+			}
+		})
+	}
+}
+
+func TestRequiredDeploymentsDifference_Empty(t *testing.T) {
+	cases := []struct {
+		name       string
+		difference RequiredDeploymentsDifference
+		want       bool
+	}{
+		{name: "zero difference is empty", want: true},
+		{name: "removed environment is not empty", difference: RequiredDeploymentsDifference{EnvironmentsRemoved: []string{"staging"}}},
+		{name: "added environment is not empty", difference: RequiredDeploymentsDifference{EnvironmentsAdded: []string{"staging"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.difference.Empty(); got != tc.want {
+				t.Errorf("Empty() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

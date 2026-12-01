@@ -162,6 +162,9 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		return "GitHub did not return the value; remove " + key.DeclaredKeyName() + " from the configuration"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
+	case changeplan.NotApplicableAbsentDeploymentEnvironments:
+		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(s.Applicability.AbsentEnvironments()) +
+			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	}
 	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
 }

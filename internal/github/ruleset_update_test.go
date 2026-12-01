@@ -154,6 +154,16 @@ func TestEncodeRulesetRule(t *testing.T) {
 			want: `{"type":"required_status_checks","parameters":{"required_status_checks":[],"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false}}`,
 		},
 		{
+			name: "required_deployments is sent with its environments in the declared order",
+			rule: setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"staging", "production"}}),
+			want: `{"type":"required_deployments","parameters":{"required_deployment_environments":["staging","production"]}}`,
+		},
+		{
+			name: "nil deployment environments are sent as an empty array",
+			rule: setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{}),
+			want: `{"type":"required_deployments","parameters":{"required_deployment_environments":[]}}`,
+		},
+		{
 			name: "required_signatures is sent with its type only",
 			rule: setting.RequiredSignaturesRule(),
 			want: `{"type":"required_signatures"}`,

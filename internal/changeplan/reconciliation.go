@@ -61,6 +61,22 @@ func managedAreas(desired configuration.DesiredState) []setting.Area {
 	return areas
 }
 
+// observedAreas は、計画時の観測で読む設定の領域を一度ずつ返す。管理範囲内の管理設定が属する設定の領域 (managedAreas) に、
+// 存在を宣言した Ruleset のどれかが required_deployments に Environment の名前を持つときは、Environments の領域を加える。
+// その名前の Environment が存在するかを適用可能性で判断するためで、environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
+func observedAreas(desired configuration.DesiredState) []setting.Area {
+	areas := managedAreas(desired)
+	if slices.Contains(areas, setting.AreaEnvironments) {
+		return areas
+	}
+	for _, r := range desired.Rulesets {
+		if !r.Desired.Equal(setting.Absent()) && len(r.Desired.Ruleset().RequiredDeploymentEnvironments()) > 0 {
+			return append(areas, setting.AreaEnvironments)
+		}
+	}
+	return areas
+}
+
 // managedEnvironments は、管理範囲内の管理設定が名指す Environment の名前を、管理設定の列挙の並びで一度ずつ返す。
 // reconcile と同じ管理設定の列挙から決めるため、照合で引く Environment は必ず読まれる。
 func managedEnvironments(desired configuration.DesiredState) []setting.EnvironmentName {

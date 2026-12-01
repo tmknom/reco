@@ -304,6 +304,48 @@ func TestManagedAreas(t *testing.T) {
 	}
 }
 
+// TestObservedAreas は、Environment の名前を required_deployments に持つ Ruleset を宣言したときだけ、Environments の領域を一度加えて読むことを確かめる。
+//
+//trace:checks FR-004
+func TestObservedAreas(t *testing.T) {
+	requiring := func(environments ...string) setting.Value {
+		r := protectRuleset()
+		r.Rules = append(r.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}))
+		return setting.RulesetValue(r)
+	}
+	declaring := func(desired setting.Value, environments ...configuration.EnvironmentDeclaration) configuration.DesiredState {
+		return configuration.DesiredState{
+			Environments: environments,
+			Rulesets:     []configuration.RulesetDeclaration{{Name: mustRulesetName(t, "protect"), Desired: desired}},
+		}
+	}
+	cases := []struct {
+		name    string
+		desired configuration.DesiredState
+		want    []setting.Area
+	}{
+		{name: "ruleset without required_deployments reads only rulesets", desired: declaring(setting.RulesetValue(protectRuleset())), want: []setting.Area{setting.AreaRulesets}},
+		{name: "ruleset requiring an environment also reads environments", desired: declaring(requiring("staging")), want: []setting.Area{setting.AreaRulesets, setting.AreaEnvironments}},
+		{name: "ruleset requiring no environment reads only rulesets", desired: declaring(requiring()), want: []setting.Area{setting.AreaRulesets}},
+		{name: "ruleset declared absent reads only rulesets", desired: declaring(setting.Absent()), want: []setting.Area{setting.AreaRulesets}},
+		{
+			name:    "declared environments are read once",
+			desired: declaring(requiring("staging"), configuration.EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging")}),
+			want:    []setting.Area{setting.AreaEnvironments, setting.AreaRulesets},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := observedAreas(tc.desired)
+			slices.Sort(got)
+			slices.Sort(tc.want)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("observedAreas() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004
 func TestManagedEnvironments(t *testing.T) {
 	production, staging, qa := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging"), mustEnvironmentName(t, "qa")

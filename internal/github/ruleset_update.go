@@ -94,6 +94,11 @@ type requiredStatusChecksParametersBody struct {
 	DoNotEnforceOnCreate             bool              `json:"do_not_enforce_on_create"`
 }
 
+// requiredDeploymentsParametersBody は、required_deployments の Environment の名前を、空でも [] で常に送る (Rulesets の設計の更新方式)。
+type requiredDeploymentsParametersBody struct {
+	RequiredDeploymentEnvironments []string `json:"required_deployment_environments"`
+}
+
 // statusCheckBody の IntegrationID は、発行元を限らないチェック (0) では送らない。GitHub は 0 を拒否するため。
 type statusCheckBody struct {
 	Context       string `json:"context"`
@@ -171,6 +176,10 @@ func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 			RequiredStatusChecks:             checks,
 			StrictRequiredStatusChecksPolicy: p.StrictRequiredStatusChecksPolicy,
 			DoNotEnforceOnCreate:             p.DoNotEnforceOnCreate,
+		}}
+	case setting.RulesetRuleRequiredDeployments:
+		return rulesetRuleBody{Type: string(rule.Type()), Parameters: &requiredDeploymentsParametersBody{
+			RequiredDeploymentEnvironments: nonNil(rule.RequiredDeployments().RequiredDeploymentEnvironments),
 		}}
 	}
 	return invariant.UnhandledCase[rulesetRuleBody](rule.Type())

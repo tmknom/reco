@@ -168,6 +168,19 @@ func TestWriteRulesets(t *testing.T) {
 				"          - type: update\n",
 		},
 		{
+			name: "required_deployments is shown with quoted environments in the returned order with duplicates",
+			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+				setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"staging", "a\"b\n", "staging"}}),
+				setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{}}),
+			}))),
+			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
+				"        conditions:\n          ref_name:\n            include: []\n            exclude: []\n        bypass_actors: []\n" +
+				"        rules:\n" +
+				"          - type: required_deployments\n            parameters:\n              required_deployment_environments:\n" +
+				"                - \"staging\"\n                - \"a\\\"b\\n\"\n                - \"staging\"\n" +
+				"          - type: required_deployments\n            parameters:\n              required_deployment_environments: []\n",
+		},
+		{
 			name: "conditions without ref_name is shown as an empty mapping",
 			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n        conditions: {}\n        bypass_actors: []\n        rules: []\n",

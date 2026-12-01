@@ -2,6 +2,7 @@ package setting
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -113,6 +114,7 @@ func TestParseRulesetRuleType(t *testing.T) {
 		{name: "required_linear_history is accepted", input: "required_linear_history", want: RulesetRuleRequiredLinearHistory, wantOK: true},
 		{name: "creation is accepted", input: "creation", want: RulesetRuleCreation, wantOK: true},
 		{name: "update is accepted", input: "update", want: RulesetRuleUpdate, wantOK: true},
+		{name: "required_deployments is accepted", input: "required_deployments", want: RulesetRuleRequiredDeployments, wantOK: true},
 		{name: "rule type reco does not interpret is rejected", input: "workflows"},
 		{name: "empty string is rejected", input: ""},
 	}
@@ -164,6 +166,7 @@ func TestRulesetRuleType_HasParameters(t *testing.T) {
 	}{
 		{ruleType: RulesetRulePullRequest, want: true},
 		{ruleType: RulesetRuleRequiredStatusChecks, want: true},
+		{ruleType: RulesetRuleRequiredDeployments, want: true},
 		{ruleType: RulesetRuleDeletion, want: false},
 		{ruleType: RulesetRuleNonFastForward, want: false},
 		{ruleType: RulesetRuleRequiredSignatures, want: false},
@@ -281,6 +284,27 @@ func TestRulesetRule(t *testing.T) {
 			t.Errorf("Type() = %q, want %q", got, RulesetRuleUpdate)
 		}
 	})
+	t.Run("required_deployments rule has its type and parameters", func(t *testing.T) {
+		parameters := RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"staging", "production"}}
+		rule := RequiredDeploymentsRule(parameters)
+		if got := rule.Type(); got != RulesetRuleRequiredDeployments {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleRequiredDeployments)
+		}
+		if got := rule.RequiredDeployments(); !reflect.DeepEqual(got, parameters) {
+			t.Errorf("RequiredDeployments() = %+v, want %+v", got, parameters)
+		}
+	})
+	t.Run("required_deployments rule does not share its parameters with the caller", func(t *testing.T) {
+		environments := []string{"staging"}
+		rule := RequiredDeploymentsRule(RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments})
+		environments[0] = "changed"
+		got := rule.RequiredDeployments()
+		got.RequiredDeploymentEnvironments[0] = "changed"
+		again := rule.RequiredDeployments()
+		if again.RequiredDeploymentEnvironments[0] != "staging" {
+			t.Errorf("RequiredDeployments() = %+v, want the parameters given at construction", again)
+		}
+	})
 	t.Run("parameters of a rule other than pull_request panic", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
@@ -297,6 +321,35 @@ func TestRulesetRule(t *testing.T) {
 		}()
 		NonFastForwardRule().RequiredStatusChecks()
 	})
+	t.Run("parameters of a rule other than required_deployments panic", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("RequiredDeployments() did not panic")
+			}
+		}()
+		DeletionRule().RequiredDeployments()
+	})
+}
+
+func TestRuleset_RequiredDeploymentEnvironments(t *testing.T) {
+	deployments := func(environments ...string) RulesetRule {
+		return RequiredDeploymentsRule(RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments})
+	}
+	cases := []struct {
+		name    string
+		ruleset Ruleset
+		want    []string
+	}{
+		{name: "ruleset without required_deployments has no environments", ruleset: newTestRuleset(withRules(DeletionRule()))},
+		{name: "required_deployments returns its environments in the given order", ruleset: newTestRuleset(withRules(DeletionRule(), deployments("production", "staging"))), want: []string{"production", "staging"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.ruleset.RequiredDeploymentEnvironments(); !slices.Equal(got, tc.want) {
+				t.Errorf("RequiredDeploymentEnvironments() = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestBypassActor_SameActor(t *testing.T) {

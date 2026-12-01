@@ -881,7 +881,7 @@ conditions:
 
 ### 13.5 ルール
 
-`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` と `creation` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history`、`update` を二つ含む Ruleset を黙って一つにまとめて保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5、7.6）。
+`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` と `creation` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history`、`update` を二つ含む Ruleset を黙って一つにまとめて保存し、`required_deployments` を二つ含む Ruleset を後の要素だけで保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5、7.6、7.7）。
 
 `pull_request` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためです（同 7.10）。ほかの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion`、`creation`、`update` だけで、ほかの型の説明はブランチの Ruleset について書きます。
 
@@ -932,6 +932,21 @@ conditions:
 
 誤りは、`parameters` のキー、`required_status_checks` のチェックごとのキーと値、同じチェックの重複、`strict_required_status_checks_policy`、`do_not_enforce_on_create` の順に示します。チェックの数と `context` の長さは確かめません。上限が確かめられていないためです。
 
+`required_deployments` は、対象のブランチに Push する前に、指定した Environment へのデプロイの成功を求めるルールです。`parameters` は必須で、次のキーだけを持ちます。
+
+| `parameters` のキー | 型 | 許容値 |
+|---|---|---|
+| `required_deployment_environments` | シーケンス | Environment の名前を0件以上（`[]` 可） |
+
+- **`required_deployment_environments` は省略できない**：`rules` を置き換える更新で送らなかった値を、GitHub が `[]` に戻すためである（同 7.7）
+- **`required_deployment_environments` は値の一覧である**：宣言した一覧が適用後の一覧になり、宣言にない名前はなくなる（2.1節）。順序に意味はなく、順序だけが違う宣言は同じ期待値になる。名前を書いても、reco はその Environment を作りも消しもしない
+- **名前は 11.1節の Environment の名前と同じ規則で書く**：ただし、二つの名前は綴りの完全一致で比べ、大文字小文字を区別する。GitHub がこのルールの名前を、存在する Environment の名前と綴りの完全一致で比べるためである（同 7.7）。同じ綴りの名前を二度書けない。集合として比べるため、二つ目は意味を持たない
+- **`[]` は、デプロイを一つも求めないルールの宣言である**：GitHub も受け付けて保存する（同 7.7）
+- **未知のキーは受け付けない**：GitHub も `parameters` の未知のキーを拒否する（同 7.7）
+- **存在しない Environment の名前も入力では拒否しない**：存在するかは設定ファイルだけでは決まらないためである
+
+誤りは、`parameters` のキー、`required_deployment_environments` の名前ごとの値の形と名前の規則、同じ名前の重複の順に示します。
+
 ```yaml
 rules:
   - type: pull_request
@@ -955,6 +970,9 @@ rules:
           integration_id: 15368
       strict_required_status_checks_policy: true
       do_not_enforce_on_create: false
+  - type: required_deployments
+    parameters:
+      required_deployment_environments: ["staging"]
 ```
 
 `rules: []` は、ルールを一つも持たない Ruleset の宣言です。

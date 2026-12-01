@@ -122,6 +122,27 @@ func (p RequiredStatusChecksParameters) DifferenceTo(other RequiredStatusChecksP
 	}
 }
 
+// RequiredDeploymentsDifference は、二つの required_deployments のパラメータのあいだの差。
+type RequiredDeploymentsDifference struct {
+	// EnvironmentsRemoved は元のパラメータの並びで、EnvironmentsAdded は相手のパラメータの並びで、それぞれ重複を除いて持つ。
+	EnvironmentsRemoved []string
+	EnvironmentsAdded   []string
+}
+
+// Empty は、パラメータの差がないことを返す。
+func (d RequiredDeploymentsDifference) Empty() bool {
+	return len(d.EnvironmentsRemoved) == 0 && len(d.EnvironmentsAdded) == 0
+}
+
+// DifferenceTo は、p を other に変えるときのパラメータの差を返す。名前は大文字小文字を区別した集合として比べる。
+// 差が空であることは、二つのルールを同じ値とする判定 (comparisonKey の一致) と同じでなければならない。
+func (p RequiredDeploymentsParameters) DifferenceTo(other RequiredDeploymentsParameters) RequiredDeploymentsDifference {
+	return RequiredDeploymentsDifference{
+		EnvironmentsRemoved: elementsNotIn(p.RequiredDeploymentEnvironments, other.RequiredDeploymentEnvironments, identity),
+		EnvironmentsAdded:   elementsNotIn(other.RequiredDeploymentEnvironments, p.RequiredDeploymentEnvironments, identity),
+	}
+}
+
 // ruleComparisonKey は、二つのルールが同じ値かを決める項目を、比較演算子で比べられる形にしたもの。
 // パラメータのスライスは比較演算子で比べられないため、順序と重複を除いた集合の表記にして持つ。
 type ruleComparisonKey struct {
@@ -136,6 +157,7 @@ type ruleComparisonKey struct {
 	statusChecks                               string
 	strictPolicy                               bool
 	doNotEnforceOnCreate                       bool
+	deploymentEnvironments                     string
 }
 
 // comparisonKey は、r の比較用のキーを返す。
@@ -152,6 +174,7 @@ func (r RulesetRule) comparisonKey() ruleComparisonKey {
 		statusChecks:                               statusCheckSetText(r.statusChecks.RequiredStatusChecks),
 		strictPolicy:                               r.statusChecks.StrictRequiredStatusChecksPolicy,
 		doNotEnforceOnCreate:                       r.statusChecks.DoNotEnforceOnCreate,
+		deploymentEnvironments:                     stringSetText(r.deployments.RequiredDeploymentEnvironments),
 	}
 }
 
@@ -177,6 +200,18 @@ func statusCheckSetText(checks []StatusCheck) string {
 	var b strings.Builder
 	for _, c := range slices.Compact(sorted) {
 		b.WriteString(strconv.Quote(c.Context) + ":" + strconv.FormatInt(c.IntegrationID, 10) + ",")
+	}
+	return b.String()
+}
+
+// stringSetText は、文字列の集合を、並べ替えて重複を除いた一つの文字列にする。
+// 要素は任意の文字を含み得るため、strconv.Quote で囲み、区切りと取り違えないようにする。
+func stringSetText(texts []string) string {
+	sorted := slices.Clone(texts)
+	slices.Sort(sorted)
+	var b strings.Builder
+	for _, t := range slices.Compact(sorted) {
+		b.WriteString(strconv.Quote(t) + ",")
 	}
 	return b.String()
 }

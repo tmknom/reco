@@ -71,6 +71,11 @@ func withStatusChecksParameters(v *setting.Ruleset, edit func(*setting.RequiredS
 	v.Rules[3] = setting.RequiredStatusChecksRule(p)
 }
 
+// appendRequiredDeploymentsRule は、本文の rules の末尾に、parameters を持つ required_deployments のルールの要素を足す。
+func appendRequiredDeploymentsRule(body map[string]any, parameters map[string]any) {
+	body["rules"] = append(body["rules"].([]any), map[string]any{"type": "required_deployments", "parameters": parameters})
+}
+
 func refName(body map[string]any) map[string]any {
 	return body["conditions"].(map[string]any)["ref_name"].(map[string]any)
 }
@@ -227,6 +232,26 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 				withStatusChecksParameters(v, func(p *setting.RequiredStatusChecksParameters) {
 					p.DoNotEnforceOnCreate, p.StrictRequiredStatusChecksPolicy = true, false
 				})
+			},
+		},
+		{
+			name: "deployment environments keep their order, duplicates, letter case, and names the declaration rejects",
+			change: func(b map[string]any) {
+				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{"production", "staging", "staging", " Staging", "prodüction"}})
+			},
+			want: func(v *setting.Ruleset) {
+				v.Rules = append(v.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{
+					RequiredDeploymentEnvironments: []string{"production", "staging", "staging", " Staging", "prodüction"},
+				}))
+			},
+		},
+		{
+			name: "empty deployment environments are read as empty",
+			change: func(b map[string]any) {
+				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{}})
+			},
+			want: func(v *setting.Ruleset) {
+				v.Rules = append(v.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{}}))
 			},
 		},
 		{
@@ -472,6 +497,24 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				statusChecksParameter("required_status_checks.b_key"),
 				statusChecksParameter("a_key"),
 				statusChecksParameter("z_key"),
+			},
+		},
+		{
+			name: "unread required_deployments parameter is uninterpreted",
+			change: func(b map[string]any) {
+				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{"staging"}, "wait_for_success": true})
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "wait_for_success"}},
+		},
+		{
+			name: "unread required_deployments rule key is uninterpreted before its parameters",
+			change: func(b map[string]any) {
+				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{}, "a_key": 1})
+				rulesetRule(b, 4)["ruleset_source"] = "x"
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredDeployments, Name: "ruleset_source"},
+				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "a_key"},
 			},
 		},
 		{
@@ -744,6 +787,22 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "non-string context", body: rulesetDetail(t, func(b map[string]any) { statusCheck(b, 0)["context"] = 1 }), errContains: "rules.parameters.required_status_checks.context"},
 		{name: "missing strict policy", body: rulesetDetail(t, func(b map[string]any) { delete(statusChecksParameters(b), "strict_required_status_checks_policy") }), errContains: "missing fields: rules.parameters.strict_required_status_checks_policy"},
 		{name: "string strict policy", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["strict_required_status_checks_policy"] = "true" }), errContains: "rules.parameters.strict_required_status_checks_policy"},
+		{name: "missing deployment parameters", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments"})
+		}), errContains: "missing fields: rules.parameters"},
+		{name: "array deployment parameters", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments", "parameters": []any{}})
+		}), errContains: "rules.parameters"},
+		{name: "missing deployment environments", body: rulesetDetail(t, func(b map[string]any) { appendRequiredDeploymentsRule(b, map[string]any{}) }), errContains: "missing fields: rules.parameters.required_deployment_environments"},
+		{name: "null deployment environments", body: rulesetDetail(t, func(b map[string]any) {
+			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": nil})
+		}), errContains: "missing fields: rules.parameters.required_deployment_environments"},
+		{name: "null deployment environment", body: rulesetDetail(t, func(b map[string]any) {
+			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{"staging", nil}})
+		}), errContains: "unsupported value: rules.parameters.required_deployment_environments"},
+		{name: "non-string deployment environment", body: rulesetDetail(t, func(b map[string]any) {
+			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{1}})
+		}), errContains: "rules.parameters.required_deployment_environments"},
 		{name: "contract violation wins over an uninterpreted part in the same response", body: rulesetDetail(t, func(b map[string]any) {
 			b["target"] = "push"
 			delete(rulesetRule(b, 1), "parameters")
