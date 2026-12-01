@@ -443,6 +443,31 @@ func TestOutsideChangesAt(t *testing.T) {
 			want:     []unexpectedOutsideChange{{Setting: string(setting.Homepage), Before: `""`, After: `"x"`}},
 		},
 		{
+			name:     "general change reports a different default_branch and archived state",
+			change:   allowAutoMergeChange(),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "main", Archived: false}), SecretScanning: publicSecretScanning(true, true)},
+			after:    github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "release/v1", Archived: true}), SecretScanning: publicSecretScanning(true, true)},
+			want: []unexpectedOutsideChange{
+				{Setting: "general.default_branch", Before: `"main"`, After: `"release/v1"`},
+				{Setting: "general.archived", Before: "false", After: "true"},
+			},
+		},
+		{
+			name:     "workflow permissions change does not compare default_branch or archived state",
+			change:   defaultWorkflowPermissionsChange(),
+			endpoint: github.WorkflowPermissionsEndpoint,
+			before: github.ObservationResult{
+				General:             github.General{DefaultBranch: "main", Archived: false},
+				WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite)},
+			},
+			after: github.ObservationResult{
+				General:             github.General{DefaultBranch: "release/v1", Archived: true},
+				WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionRead)},
+			},
+			want: nil,
+		},
+		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
 			change:   allowAutoMergeChange(),
 			endpoint: github.RepositoryEndpoint,

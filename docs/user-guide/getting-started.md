@@ -47,6 +47,9 @@ repositories:
       is_template: false
       has_pull_requests: true
       pull_request_creation_policy: all
+      # reco does not accept these general settings in the configuration file yet
+      # default_branch: "main"
+      # archived: false
     actions:
       permissions:
         enabled: true

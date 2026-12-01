@@ -18,6 +18,7 @@ import (
 // SecretScanning と SecretScanningPushProtection は、GitHub と同じく公開で admin のアクセスを持つときだけ security_and_analysis に含め、ゼロ値は disabled を表す。
 // Description と Homepage は、空文字列のとき null を書く。GitHub は未設定の説明を null で返すためである。Topics は nil のとき空の配列を書く。
 // PullRequestCreationPolicy は、空文字列のとき all を書く。空文字列は reco が解釈しない値のためである。HasPullRequests のゼロ値は、Pull Request が無効の状態を表す。
+// DefaultBranch は、空文字列のとき main を書く。GitHub は空文字列のデフォルトブランチを受け付けないためである。
 type RepositoryBody struct {
 	ID                           int64
 	AllowAutoMerge               bool
@@ -40,6 +41,8 @@ type RepositoryBody struct {
 	IsTemplate                   bool
 	HasPullRequests              bool
 	PullRequestCreationPolicy    string
+	DefaultBranch                string
+	Archived                     bool
 	Private                      bool
 	Admin                        bool
 	SecretScanning               bool
@@ -238,13 +241,13 @@ func (b RepositoryBody) JSON() string {
 		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, `+
 		`"has_issues": %t, "has_projects": %t, "has_wiki": %t, "web_commit_signoff_required": %t, `+
 		`"description": %s, "homepage": %s, "topics": %s, "is_template": %t, "has_pull_requests": %t, "pull_request_creation_policy": %q, `+
-		`"private": %t, "permissions": {"admin": %t}%s}`,
+		`"default_branch": %q, "archived": %t, "private": %t, "permissions": {"admin": %t}%s}`,
 		b.ID, b.AllowAutoMerge, b.DeleteBranchOnMerge, b.AllowSquashMerge, b.AllowMergeCommit, b.AllowRebaseMerge, b.AllowUpdateBranch,
 		orDefault(b.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"), orDefault(b.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
 		orDefault(b.MergeCommitTitle, "MERGE_MESSAGE"), orDefault(b.MergeCommitMessage, "PR_TITLE"),
 		b.HasIssues, b.HasProjects, b.HasWiki, b.WebCommitSignoffRequired,
 		nullableJSONString(b.Description), nullableJSONString(b.Homepage), jsonStrings(b.Topics), b.IsTemplate, b.HasPullRequests,
-		orDefault(b.PullRequestCreationPolicy, "all"),
+		orDefault(b.PullRequestCreationPolicy, "all"), orDefault(b.DefaultBranch, "main"), b.Archived,
 		b.Private, b.Admin, securityAndAnalysis)
 }
 

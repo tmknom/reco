@@ -20,12 +20,16 @@ func TestWriteGeneral(t *testing.T) {
 		g.IsTemplate = github.Observed(false)
 		g.HasPullRequests = github.Observed(true)
 		g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
+		g.DefaultBranch = "main"
 		return g
 	}
 	const trailingLines = "      topics: []\n" +
 		"      is_template: false\n" +
 		"      has_pull_requests: true\n" +
-		"      pull_request_creation_policy: all\n"
+		"      pull_request_creation_policy: all\n" +
+		"      # reco does not accept these general settings in the configuration file yet\n" +
+		"      # default_branch: \"main\"\n" +
+		"      # archived: false\n"
 	cases := []struct {
 		name    string
 		general github.General
@@ -347,5 +351,56 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 	general := got.Repositories[0].General
 	if general.Description != g.Description || general.Homepage != g.Homepage || general.HasIssues {
 		t.Errorf("read back = %+v, want description %q, homepage %q, and has_issues false", general, g.Description, g.Homepage)
+	}
+}
+
+//trace:checks FR-004 QR-002
+func TestWriteUndeclarableGeneral(t *testing.T) {
+	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
+	cases := []struct {
+		name    string
+		general github.General
+		want    string
+	}{
+		{
+			name:    "archived repository is shown as archived true",
+			general: github.General{DefaultBranch: "develop", Archived: true},
+			want:    guide + "      # default_branch: \"develop\"\n      # archived: true\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeUndeclarableGeneral(&b, tc.general)
+			if got := b.String(); got != tc.want {
+				t.Errorf("writeUndeclarableGeneral() =\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+// デフォルトブランチの名前は、コメントの記号を外せば設定宣言の YAML として元の値に読み戻せ、/ や # を含んでもコメントに読まれない。
+//
+//trace:checks FR-004 QR-002
+func TestWriteUndeclarableGeneral_TextReadsBack(t *testing.T) {
+	// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
+	const name = "#hotfix/v1.0"
+	var b strings.Builder
+	writeUndeclarableGeneral(&b, github.General{DefaultBranch: name, Archived: true})
+	// 案内の行は設定宣言の行ではないため、続く行だけのコメントの記号を外す
+	_, settings, _ := strings.Cut(b.String(), "\n")
+	var uncommented strings.Builder
+	for line := range strings.Lines(settings) {
+		uncommented.WriteString(strings.Replace(line, "# ", "", 1))
+	}
+	var got struct {
+		DefaultBranch string `yaml:"default_branch"`
+		Archived      bool   `yaml:"archived"`
+	}
+	if err := yaml.Unmarshal([]byte(uncommented.String()), &got); err != nil {
+		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, uncommented.String())
+	}
+	if got.DefaultBranch != name || !got.Archived {
+		t.Errorf("read back = %+v, want default_branch %q and archived true", got, name)
 	}
 }

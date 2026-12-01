@@ -421,6 +421,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 > - 取得：Admin ロールの公開・非公開リポジトリでも、Write 以上のロールを持たない第三者の公開リポジトリ（アーカイブ済みのものを含む）でも、`default_branch` は値とともに返った
 > - 更新：存在するブランチの名前を送る `PATCH` は `200` で、応答本文と直後の取得が新しい値を返した。現在の値と同じ名前を送っても `200` だった
 > - 受け付けない値：存在しないブランチ、空文字列、タグの名前、既存のブランチと大文字小文字だけが違う名前は、どれも `422` で、`errors` の要素は `field` が `default_branch`、`code` が `invalid`、`message` が `The branch {name} was not found. Please push that ref first or create it via the Git Data API.` だった。`refs/heads/` で始まる名前は `422` で、`message` は `Sorry, branch names starting with 'refs/heads/' are not allowed.` だった。どの場合も値は変わらなかった
+> - ほかのフィールドを送る `PATCH` の応答本文：`has_issues` だけ（公開）と `has_projects` だけ（非公開）を、保存されている値と同じ値で送った要求の `200` の本文も、`default_branch` と `archived` を含み、値は取得と一致した
 > - 保持：`default_branch` だけを送る `PATCH` は、General のほかの値、`security_and_analysis`、Topics、GitHub Actions の権限と Variables、Environment（デプロイ元パターンを含む）、Ruleset の値を変えず、`updated_at` も変えなかった。ほかの General の値だけを送る `PATCH` は、`default_branch` を変えなかった
 > - Ruleset：`include` に `~DEFAULT_BRANCH` を持つ Ruleset の取得の値は、切り替えの前後で変わらなかった。ブランチに効くルールを返す `GET /repos/{owner}/{repo}/rules/branches/{branch}` では、その Ruleset のルールが新しいデフォルトブランチに効き、元のブランチには効かなくなった。名前で指定したクラシックのブランチ保護は、元のブランチに残った
 > - 開いている Pull Request：元のデフォルトブランチを宛先にして利用者が開いた Pull Request の宛先は、切り替えのあとも変わらなかった。Dependabot が開いた Pull Request は、切り替えの直後に Dependabot が宛先を新しいデフォルトブランチへ変え（Issue のイベントの `base_ref_changed` の `actor` が `dependabot[bot]`）、元に戻すと元のブランチへ戻した。Dependabot の Pull Request のうち1件は宛先が変わらず、理由は確かめていない

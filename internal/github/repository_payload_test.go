@@ -39,6 +39,8 @@ const privateRepositoryBody = `{
 	"is_template": false,
 	"has_pull_requests": true,
 	"pull_request_creation_policy": "all",
+	"default_branch": "main",
+	"archived": false,
 	"permissions": {"admin": true, "push": true, "pull": true}
 }`
 
@@ -47,7 +49,7 @@ func TestDecodeRepository(t *testing.T) {
 	const general = `"id": 1296269, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, ` +
 		`"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", ` +
 		`"has_issues": true, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": false, ` +
-		`"description": null, "homepage": "https://example.com/", "topics": [], "is_template": true, "has_pull_requests": false, "pull_request_creation_policy": "collaborators_only", "private": false`
+		`"description": null, "homepage": "https://example.com/", "topics": [], "is_template": true, "has_pull_requests": false, "pull_request_creation_policy": "collaborators_only", "default_branch": "release/v1", "archived": true, "private": false`
 	publicGeneral := General{
 		AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
 		SquashMergeCommitDefault: Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
@@ -55,8 +57,9 @@ func TestDecodeRepository(t *testing.T) {
 		HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
 		Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
 		IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
+		DefaultBranch: "main", Archived: false,
 	}
-	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定を publicGeneral と違う値にし、フィールドの取り違えを検出する。
+	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定、デフォルトブランチ、アーカイブ状態を publicGeneral と違う値にし、フィールドの取り違えを検出する。
 	generalBodyGeneral := publicGeneral
 	generalBodyGeneral.Description = ""
 	generalBodyGeneral.Homepage = "https://example.com/"
@@ -64,6 +67,8 @@ func TestDecodeRepository(t *testing.T) {
 	generalBodyGeneral.IsTemplate = Observed(true)
 	generalBodyGeneral.HasPullRequests = Observed(false)
 	generalBodyGeneral.PullRequestCreationPolicy = Observed(setting.PullRequestCreationPolicyCollaboratorsOnly)
+	generalBodyGeneral.DefaultBranch = "release/v1"
+	generalBodyGeneral.Archived = true
 	successes := []struct {
 		name        string
 		body        string
@@ -105,7 +110,7 @@ func TestDecodeRepository(t *testing.T) {
 		`"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_update_branch": true, ` +
 		`"squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY", "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY", ` +
 		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, ` +
-		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "private": false`
+		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "default_branch": "main", "archived": true, "private": false`
 	without := func(field string) string {
 		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": `, field), fmt.Sprintf(`"unrelated_%s": `, field), 1) + `}`
 	}
@@ -154,6 +159,10 @@ func TestDecodeRepository(t *testing.T) {
 		},
 		{name: "non-string merge message is unexpected response", body: `{` + strings.Replace(accepted, `"merge_commit_title": "PR_TITLE"`, `"merge_commit_title": 1`, 1) + `}`},
 		{name: "missing private is unexpected response", body: without("private"), errContains: "private"},
+		// default_branch と archived は公式の仕様で必須のため、欠落をその設定だけの観測不能にしない。default_branch は description と違い null も許さない
+		{name: "missing default_branch is unexpected response", body: without("default_branch"), errContains: "missing fields: default_branch"},
+		{name: "null default_branch is unexpected response", body: `{` + strings.Replace(accepted, `"default_branch": "main"`, `"default_branch": null`, 1) + `}`, errContains: "missing fields: default_branch"},
+		{name: "missing archived is unexpected response", body: without("archived"), errContains: "missing fields: archived"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
 		{name: "non-boolean permissions.admin is unexpected response", body: `{` + accepted + `, "permissions": {"admin": "yes"}}`},
 	}
@@ -178,7 +187,7 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 		`"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_update_branch": false, ` +
 		`"squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", ` +
 		`"has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": true, ` +
-		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "private": false`
+		`"description": "d", "homepage": "h", "topics": ["a"], "is_template": true, "has_pull_requests": true, "pull_request_creation_policy": "all", "default_branch": "main", "archived": true, "private": false`
 	// GitHub が将来足し得る値に見立てる。既知の値とどの位置でも一致しない文字列にする
 	withUnknown := func(field, value string) string {
 		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": %q`, field, value), fmt.Sprintf(`"%s": "PR_BODY_AND_COMMITS"`, field), 1) + `}`
@@ -193,6 +202,7 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 		HasIssues:                true, HasProjects: true, HasWiki: true, WebCommitSignoffRequired: Observed(true),
 		Description: "d", Homepage: "h", Topics: Observed([]string{"a"}),
 		IsTemplate: Observed(true), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
+		DefaultBranch: "main", Archived: true,
 	}
 	unknownSquash := func(g *General) {
 		g.SquashMergeCommitDefault = Unavailable[setting.SquashMergeCommitDefault](UnavailableUnknownValue)
@@ -318,6 +328,7 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 			want.IsTemplate = Unavailable[bool](UnavailableNotReturned)
 			want.HasPullRequests = Unavailable[bool](UnavailableNotReturned)
 			want.PullRequestCreationPolicy = Unavailable[setting.PullRequestCreationPolicy](UnavailableNotReturned)
+			want.DefaultBranch = "main"
 			if !reflect.DeepEqual(got.General, want) {
 				t.Errorf("decodeRepository().General = %+v, want %+v", got.General, want)
 			}
@@ -329,7 +340,7 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 func generalBody(allowSquashMerge, allowMergeCommit bool, squashTitle, squashMessage, mergeTitle, mergeMessage, features string) string {
 	return fmt.Sprintf(`{"id": 1, "allow_auto_merge": false, "delete_branch_on_merge": false, `+
 		`"allow_squash_merge": %t, "allow_merge_commit": %t, "allow_rebase_merge": true, "allow_update_branch": false, `+
-		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, %s, "description": null, "homepage": null, "private": false}`,
+		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, %s, "description": null, "homepage": null, "default_branch": "main", "archived": false, "private": false}`,
 		allowSquashMerge, allowMergeCommit, squashTitle, squashMessage, mergeTitle, mergeMessage, features)
 }
 

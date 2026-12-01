@@ -67,6 +67,8 @@ type General struct {
 	IsTemplate                SettingObservation[bool]
 	HasPullRequests           SettingObservation[bool]
 	PullRequestCreationPolicy SettingObservation[setting.PullRequestCreationPolicy]
+	DefaultBranch             string
+	Archived                  bool
 }
 
 // NamedResources は、観測を使う側が名指したリポジトリリソースの名前を種類ごとに持つ。リポジトリリソースごとの読み取りを送る範囲を決める。
