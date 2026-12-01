@@ -35,7 +35,7 @@ func (e UpdateEndpoint) ObservedSettings() []setting.Key {
 			setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
 			setting.SquashMergeCommit, setting.MergeCommit,
 			setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
-			setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch,
+			setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch, setting.Archived,
 			setting.SecretScanningEnabled, setting.RepositoryPushProtection,
 		}
 	case WorkflowPermissionsEndpoint:

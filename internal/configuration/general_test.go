@@ -149,6 +149,20 @@ func TestDocumentGeneral(t *testing.T) {
 			wantPath:   "P.default_branch",
 			wantReason: `must not start with refs/heads/; write "main"`,
 		},
+		{name: "archived true is read into its own field", src: "archived: true\n", want: General{Archived: new(true)}},
+		{name: "archived false is read as unarchiving, not as an omission", src: "archived: false\n", want: General{Archived: new(false)}},
+		{
+			name:       "default_branch error is reported before archived error",
+			src:        "archived: yes\ndefault_branch: ''\n",
+			wantPath:   "P.default_branch",
+			wantReason: "must not be empty",
+		},
+		{
+			name:       "archived error is reported before every merge method false",
+			src:        "allow_squash_merge: false\nallow_merge_commit: false\nallow_rebase_merge: false\narchived: yes\n",
+			wantPath:   "P.archived",
+			wantReason: "must be true or false",
+		},
 		{
 			name:       "pull_request_creation_policy error is reported before default_branch error",
 			src:        "default_branch: ''\npull_request_creation_policy: x\n",

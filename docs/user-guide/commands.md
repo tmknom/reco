@@ -56,8 +56,7 @@ repositories:
       has_pull_requests: true
       pull_request_creation_policy: all
       default_branch: "main"
-      # reco does not accept these general settings in the configuration file yet
-      # archived: false
+      archived: false
     actions:
       permissions:
         enabled: true
@@ -119,7 +118,6 @@ repositories:
 |---|---|
 | `# <キー>: unavailable (GitHub returned a value that reco does not know)` | GitHub が、reco のまだ知らない値（GitHub が新しく足した選択肢など）をその設定に返したため、その設定を読み取れない。当たるのは、マージ時のコミットメッセージ（`squash_merge_commit`、`merge_commit`）、`allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy`、`secret_scanning`、`secret_scanning_push_protection`、Environment の `deployment_branch_policy` と `reviewers`、CodeQL Default setup の `state`、`query_suite`、`threat_model`、`pull_request_creation_policy`。`state` のときは、`languages`、`query_suite`、`threat_model` を示さない。`access_level`、`approval_policy`、`state` は、`# access:`、`# fork_pr_contributor_approval:`、`# code_scanning_default_setup:` から下がまとめてコメントになる。`allowed_actions` のときは `selected_actions` を示さない。値は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
 | `# web_commit_signoff_required: unavailable (GitHub did not return the value)`、`# topics: unavailable (GitHub did not return the value)`、`# is_template: unavailable (GitHub did not return the value)`、`# has_pull_requests: unavailable (GitHub did not return the value)`、`# pull_request_creation_policy: unavailable (GitHub did not return the value)` | GitHub がこの設定の値を返さなかったため、読み取れない。設定ファイルにそのキーを書くと、`plan` が `Plan cannot be applied.` を表示する。ほかの設定はいつもどおり使える |
-| `# reco does not accept these general settings in the configuration file yet` と、続くコメントの行 | リポジトリをアーカイブしているか（`archived`）は、いまの reco では設定ファイルに書けない。今の値を確かめるためだけに表示している |
 | `# variables: none` | `actions` の下では Repository Variables が、Environment の下ではその Environment の変数（Environment Variables）が一つもない |
 | `# environments: none` | Environment が一つもない |
 | `# access:` と `#   access_level: unavailable (the repository is public)` | 公開リポジトリのため、`access_level` を読み取れない。この設定は非公開リポジトリにだけ書ける |
@@ -134,6 +132,7 @@ repositories:
 | `languages: [] # none until the default setup run finishes, or none configured` | CodeQL の Default setup は構成済みだが、解析する言語がない。GitHub が構成の検証を終えるまでのあいだか、言語のない構成のどちらかで、reco には区別できない。設定ファイルには `languages: []` を書けないため、この行は言語を書くか消してから使う |
 | `# code_scanning_default_setup:` と `#   state: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |
 | `# dependabot_alerts: unavailable (the repository is archived)` / `# dependabot_security_updates: unavailable (the repository is archived)` / `# secret_scanning_push_protection: unavailable (the repository is archived)` / `# private_vulnerability_reporting: unavailable (the repository is archived)` / `# code_scanning_default_setup:` と `#   state: unavailable (the repository is archived)` | リポジトリがアーカイブ済みのため、読み取れない。アーカイブを解除すると読み取れる |
+| `# security:` と、続くコメントの行 | 非公開でアーカイブ済みのリポジトリのため、セキュリティの設定をどれも読み取れない。続く行が、設定ごとに読み取れない理由を示す |
 | `# rulesets: none` | Ruleset が一つもない |
 | `# rulesets: unavailable (the repository is private)` | 非公開リポジトリのため、Ruleset を読み取れない |
 | `# unavailable (the ruleset contains parts that reco does not interpret)` | 直前の `- name:` の行の Ruleset が、reco の解釈しない部分（ルール型、キー、パラメータ、reco の知らない `enforcement` の値など）を含む。続くコメントの行が、解釈しなかったものを1行に一つずつ示す |
@@ -192,7 +191,7 @@ Repositories checked: 1
 | `Side effect:` | この変更に伴って GitHub が消すか変える値 |
 | `security.code_scanning_default_setup.state: configured -> not-configured` の下の3つの `Side effect:` | CodeQL の Default setup を未構成にすると、GitHub が捨てる今の解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）。括弧の中が今の値で、reco の知らない値なら `(reco does not know its current value)` と出る |
 | `security.code_scanning_default_setup.<キー>: (default setup not configured) -> <書いた値>` | CodeQL の Default setup が未構成のため、解析する言語、Query suite、Threat model の今の値がない。同じ設定ファイルに `state: configured` があれば、状態と一緒に一つの要求で構成する。なければ `Applicability: not applicable` が出る |
-| `Previous settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること |
+| `Previous settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること。アーカイブを解除すると、Dependabot alerts、Dependabot security updates、リポジトリの push protection が、アーカイブする前の値で再開すること |
 | `Plan:` | 変える予定のリポジトリの数と、変える設定の数 |
 | `Repositories checked:` | 読み取ったリポジトリの数 |
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |

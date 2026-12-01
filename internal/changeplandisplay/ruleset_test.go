@@ -529,6 +529,24 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)\n",
 		},
 		{
+			name: "ruleset deletion on an archived repository shows the reason to unarchive it or remove this ruleset",
+			s: changeplan.SettingPlan{
+				Unit: rulesetUnit(t, "legacy"), Observed: github.Observed(setting.RulesetValue(setting.Ruleset{
+					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled,
+					Conditions: refName([]string{"~ALL"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{},
+				})),
+				Desired: setting.Absent(), Result: changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableRepositoryRemainsArchived),
+			},
+			want: "  rulesets.legacy: present -> absent\n" +
+				"    target: branch\n" +
+				"    enforcement: disabled\n" +
+				"    include: [\"~ALL\"]\n" +
+				"    exclude: []\n" +
+				"    bypass_actors: []\n" +
+				"    rules: []\n" +
+				"    Applicability: not applicable (the repository is archived, and GitHub rejects this change while it is archived; declare general.archived: false to unarchive it, or remove this ruleset from the configuration)\n",
+		},
+		{
 			name: "ruleset of a private repository shows the state, the whole declared value, and the rulesets key to remove",
 			s: changeplan.SettingPlan{
 				Unit: rulesetUnit(t, "protect-default-branch"), Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),

@@ -292,6 +292,7 @@ func checkBeforeApproval(change LogicalChange) {
 // 先に前提の設定を無効にすると、GitHub が依存する設定も無効にし、その変更前提が成り立たなくなるため。
 // 前提の設定がすでに無効で一致しているなら、依存する設定の変更予定は、有効にする向きが適用不能でこの並びまで届かず、
 // 無効にする向きはすでに無効のため変更予定にならない。
+// アーカイブ状態の計画は、ほかのどの移動よりもあとに移し、ほかの移動に位置を動かされないようにする。
 func (r RepositoryPlan) executionOrder() []SettingPlan {
 	ordered := r.Settings
 	for _, d := range setting.Dependencies() {
@@ -303,7 +304,22 @@ func (r RepositoryPlan) executionOrder() []SettingPlan {
 		moved := ordered[dependent]
 		ordered = slices.Insert(slices.Delete(slices.Clone(ordered), dependent, dependent+1), prerequisite, moved)
 	}
-	return moveMergeMessagesBeforeDisabling(ordered)
+	return moveArchivedStateChange(moveMergeMessagesBeforeDisabling(ordered))
+}
+
+// moveArchivedStateChange は、アーカイブ状態の計画を、期待値が解除なら ordered の最初に、アーカイブなら最後に移す (General の設計の論理的な設定変更と更新操作)。
+// 一致した計画も移すが、変更予定がなく論理的な設定変更にならないため、実行順は変わらない。
+func moveArchivedStateChange(ordered []SettingPlan) []SettingPlan {
+	i := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == setting.Archived })
+	if i < 0 {
+		return ordered
+	}
+	change := ordered[i]
+	rest := slices.Delete(slices.Clone(ordered), i, i+1)
+	if change.Desired.Bool() {
+		return append(rest, change)
+	}
+	return slices.Insert(rest, 0, change)
 }
 
 // moveMergeMessagesBeforeDisabling は、対応するマージ方式を無効と宣言したマージメッセージの計画を、最初のマージ方式の計画の直前に、表の並びのまま移す。

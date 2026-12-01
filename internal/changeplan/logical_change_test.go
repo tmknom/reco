@@ -1553,6 +1553,67 @@ func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
 	}
 }
 
+// TestRepositoryPlan_LogicalChangesOfArchived は、アーカイブを解除する変更をその対象リポジトリの論理的な設定変更の最初に、アーカイブする変更を最後に並べ、
+// ほかの変更は表の並びのままにすることを確かめる (General の設計の論理的な設定変更と更新操作)。
+//
+//trace:checks FR-010 INV-001
+func TestRepositoryPlan_LogicalChangesOfArchived(t *testing.T) {
+	boolPlan := func(key setting.Key, observed, desired bool) SettingPlan {
+		return SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: Mismatch, Applicability: Applicable()}
+	}
+	squashMessage := SettingPlan{
+		Unit:     setting.Unit{Key: setting.SquashMergeCommit},
+		Observed: github.Observed(setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages})),
+		Desired:  setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
+		Result:   Mismatch, Applicability: Applicable(),
+	}
+	ruleset := SettingPlan{Unit: rulesetUnit(t, "protect"), Observed: github.Observed(setting.Absent()), Desired: setting.RulesetValue(protectRuleset()), Result: Mismatch, Applicability: Applicable()}
+	matched := SettingPlan{Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}
+	// keys は、論理的な設定変更を、それぞれが最初に変える管理設定で表す。
+	keys := func(changes []LogicalChange) []setting.Key {
+		var got []setting.Key
+		for _, c := range changes {
+			got = append(got, c.DesiredState[0].Unit.Key)
+		}
+		return got
+	}
+	cases := []struct {
+		name     string
+		settings []SettingPlan
+		want     []setting.Key
+	}{
+		{
+			name: "unarchiving runs before every other change, including a merge message moved before the merge methods",
+			settings: []SettingPlan{
+				boolPlan(setting.AllowSquashMerge, true, false), boolPlan(setting.AllowMergeCommit, false, true), squashMessage,
+				boolPlan(setting.HasIssues, false, true), boolPlan(setting.Archived, true, false), boolPlan(setting.SecretScanningEnabled, false, true), ruleset,
+			},
+			want: []setting.Key{setting.Archived, setting.SquashMergeCommit, setting.AllowSquashMerge, setting.HasIssues, setting.SecretScanningEnabled, setting.RulesetResource},
+		},
+		{
+			name:     "archiving runs after every other change, including security settings and rulesets",
+			settings: []SettingPlan{boolPlan(setting.HasIssues, false, true), boolPlan(setting.Archived, false, true), boolPlan(setting.SecretScanningEnabled, true, false), ruleset},
+			want:     []setting.Key{setting.HasIssues, setting.SecretScanningEnabled, setting.RulesetResource, setting.Archived},
+		},
+		{
+			name:     "matched archived state keeps the other changes in the table order",
+			settings: []SettingPlan{boolPlan(setting.HasIssues, false, true), matched, boolPlan(setting.SecretScanningEnabled, false, true)},
+			want:     []setting.Key{setting.HasIssues, setting.SecretScanningEnabled},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
+			if err != nil {
+				t.Fatalf("LogicalChanges() error = %v", err)
+			}
+			if !slices.Equal(keys(got), tc.want) {
+				t.Errorf("LogicalChanges() keys = %v, want %v", keys(got), tc.want)
+			}
+		})
+	}
+}
+
 // TestRepositoryPlan_LogicalChangesOfMergeMessages は、マージメッセージの変更予定をそれぞれ一つの論理的な設定変更にし、
 // 対応するマージ方式を無効にする変更予定があるときだけ、マージ方式をまとめた変更より先に実行することを確かめる (General の設計の論理的な設定変更と更新操作)。
 //

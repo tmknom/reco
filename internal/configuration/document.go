@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 // document は、唯一の YAML 文書の根ノードと、ノードの位置から文字を引くためのソースの行。
@@ -251,6 +253,16 @@ func enumValue[T any](d document, n *yaml.Node, path string, parse func(string) 
 		return zero, invalid(n, path, "must be %s; got %q", alternatives, s)
 	}
 	return v, nil
+}
+
+// mappingValue は、mappingEntries で読めたマッピング n のキー key の値のノードを返す。読めたキーにだけ使い、ないキーでは止まる。
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	for pair := range slices.Chunk(n.Content, 2) {
+		if pair[0].Value == key {
+			return pair[1]
+		}
+	}
+	return invariant.Violated[*yaml.Node]("configuration: %s is not in the mapping", key)
 }
 
 // invalidBool は、真偽値を書くつもりだったと読める表記に限り、拒否の理由に直し方を添える。

@@ -128,6 +128,8 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return valueObservation(o.General.PullRequestCreationPolicy, setting.PullRequestCreationPolicyValue)
 	case setting.DefaultBranch:
 		return Observed(setting.DefaultBranchValue(o.General.DefaultBranch))
+	case setting.Archived:
+		return Observed(setting.BoolValue(o.General.Archived))
 	case setting.ActionsEnabled:
 		return Observed(setting.BoolValue(o.ActionsPermissions.Enabled))
 	case setting.AllowedActions:

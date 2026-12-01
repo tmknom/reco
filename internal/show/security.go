@@ -11,14 +11,32 @@ import (
 )
 
 // writeSecurity は security を書く。
+// どの設定も観測不能でコメントの行だけになるときは、値のないマッピングを残さないよう、security ごとコメントにする (表示仕様のコメントにする範囲)。
 func writeSecurity(b *strings.Builder, d github.Dependabot, s github.SecretScanning, p github.PrivateVulnerabilityReporting, c github.CodeScanningDefaultSetup) {
+	var lines strings.Builder
+	lines.WriteString(visibilityOrArchiveSettingLine("dependabot_alerts", d.Alerts, strconv.FormatBool))
+	lines.WriteString(visibilityOrArchiveSettingLine("dependabot_security_updates", d.SecurityUpdates, securityUpdatesText))
+	lines.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
+	lines.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
+	lines.WriteString(visibilityOrArchiveSettingLine("private_vulnerability_reporting", p.Enabled, strconv.FormatBool))
+	writeCodeScanningDefaultSetup(&lines, c)
+	if !hasValueLine(lines.String()) {
+		b.WriteString("    # security:\n")
+		b.WriteString(strings.ReplaceAll(lines.String(), "      # ", "    #   "))
+		return
+	}
 	b.WriteString("    security:\n")
-	b.WriteString(visibilityOrArchiveSettingLine("dependabot_alerts", d.Alerts, strconv.FormatBool))
-	b.WriteString(visibilityOrArchiveSettingLine("dependabot_security_updates", d.SecurityUpdates, securityUpdatesText))
-	b.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
-	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
-	b.WriteString(visibilityOrArchiveSettingLine("private_vulnerability_reporting", p.Enabled, strconv.FormatBool))
-	writeCodeScanningDefaultSetup(b, c)
+	b.WriteString(lines.String())
+}
+
+// hasValueLine は、行の並び lines が、YAML のコメントでない行を一つでも含むかを返す。
+func hasValueLine(lines string) bool {
+	for line := range strings.Lines(lines) {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			return true
+		}
+	}
+	return false
 }
 
 // securityUpdatesText は Dependabot security updates の値の表示を返す。

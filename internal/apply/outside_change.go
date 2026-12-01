@@ -71,20 +71,6 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 			changes = append(changes, unexpectedOutsideChange{Setting: unit.String(), Before: b, After: a})
 		}
 	}
-	if endpoint == github.RepositoryEndpoint {
-		changes = append(changes, undeclarableGeneralChanges(before.General, after.General)...)
-	}
-	return changes
-}
-
-// undeclarableGeneralChanges は、リポジトリの更新エンドポイントで reco が観測する General の設定のうち、宣言を受け付けない設定について、
-// 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で返す。
-// 管理の単位に当たらず論理的な設定変更が変えることはないため、変更対象外の設定から除くものを確かめずに比べる。
-func undeclarableGeneralChanges(before, after github.General) []unexpectedOutsideChange {
-	var changes []unexpectedOutsideChange
-	if before.Archived != after.Archived {
-		changes = append(changes, unexpectedOutsideChange{Setting: "general.archived", Before: strconv.FormatBool(before.Archived), After: strconv.FormatBool(after.Archived)})
-	}
 	return changes
 }
 

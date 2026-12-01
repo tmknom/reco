@@ -507,6 +507,15 @@ func TestObservationResult_SettingOfDefaultBranch(t *testing.T) {
 }
 
 //trace:checks FR-004
+func TestObservationResult_SettingOfArchived(t *testing.T) {
+	observed := ObservationResult{General: General{Archived: true}}
+	want := Observed(setting.BoolValue(true))
+	if got := observed.Setting(setting.Unit{Key: setting.Archived}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Setting() = %v, want %v", got, want)
+	}
+}
+
+//trace:checks FR-004
 func TestObservationResult_SettingOfTopics(t *testing.T) {
 	cases := []struct {
 		name   string

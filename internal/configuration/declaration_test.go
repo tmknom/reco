@@ -424,6 +424,42 @@ func TestDocumentDeclaration(t *testing.T) {
 			wantPath:   "repositories[1].rulesets[0]",
 			wantReason: `missing key "target"`,
 		},
+		// Archived state
+		{
+			name: "archived true with secret_scanning is accepted, since GitHub keeps it readable while archived",
+			src:  second + "      archived: true\n    security:\n      secret_scanning: true\n",
+			want: Declaration{Repositories: []RepositoryDeclaration{
+				first,
+				{
+					Reference:    mustReference(t, "owner/second"),
+					DesiredState: DesiredState{General: General{AllowAutoMerge: new(false), Archived: new(true)}, SecretScanning: SecretScanning{Enabled: new(true)}},
+				},
+			}},
+		},
+		{
+			name: "archived false with dependabot_alerts is accepted",
+			src:  second + "      archived: false\n    security:\n      dependabot_alerts: true\n",
+			want: Declaration{Repositories: []RepositoryDeclaration{
+				first,
+				{
+					Reference:    mustReference(t, "owner/second"),
+					DesiredState: DesiredState{General: General{AllowAutoMerge: new(false), Archived: new(false)}, Dependabot: Dependabot{Alerts: new(true)}},
+				},
+			}},
+		},
+		{
+			name:     "archived true with settings unreadable while archived is rejected at archived listing them in table order",
+			src:      second + "      archived: true\n    security:\n      code_scanning_default_setup:\n        state: configured\n      private_vulnerability_reporting: true\n      dependabot_alerts: false\n",
+			wantPath: "repositories[1].general.archived",
+			wantReason: "true cannot be declared with security.dependabot_alerts, security.private_vulnerability_reporting, security.code_scanning_default_setup.state; " +
+				"GitHub stops these settings or withholds their values while the repository is archived, so reco cannot confirm them; remove them from security",
+		},
+		{
+			name:       "a ruleset error is reported before the archived combination error",
+			src:        second + "      archived: true\n    security:\n      dependabot_alerts: true\n    rulesets:\n      - name: protect\n",
+			wantPath:   "repositories[1].rulesets[0]",
+			wantReason: `missing key "target"`,
+		},
 		// Actions access
 		{
 			name:       "unknown key in access is rejected",

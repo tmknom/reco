@@ -853,6 +853,92 @@ func TestJudgeApplicability_DefaultBranch(t *testing.T) {
 	}
 }
 
+// TestJudgeApplicability_ArchivedRepository は、計画時にアーカイブ済みのリポジトリで、同じ変更計画がアーカイブを解除しないとき、
+// GitHub が更新を拒否する General (Topics とアーカイブ状態を除く) と Ruleset の変更予定を適用不能にし、解除するときは適用不能にしないことを確かめる (General の設計の適用可能性と副作用)。
+//
+//trace:checks FR-006 INV-001
+func TestJudgeApplicability_ArchivedRepository(t *testing.T) {
+	archived := github.ObservationResult{General: github.General{Archived: true}}
+	unarchives := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
+	keepsArchived := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(true))
+	hasIssues := newSettingPlan(setting.Unit{Key: setting.HasIssues}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
+	topics := newSettingPlan(setting.Unit{Key: setting.Topics}, github.Observed(setting.TopicsValue([]string{"go"})), setting.TopicsValue([]string{"cli"}))
+	ruleset := newSettingPlan(rulesetUnit(t, "protect"), github.Observed(setting.Absent()), setting.RulesetValue(protectRuleset()))
+	rulesetDeletion := newSettingPlan(rulesetUnit(t, "protect"), github.Observed(setting.RulesetValue(protectRuleset())), setting.Absent())
+	defaultBranch := newSettingPlan(setting.Unit{Key: setting.DefaultBranch}, github.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
+	archivedWithBranch := func(exists bool) github.ObservationResult {
+		o := archived
+		o.NamedBranch = &github.BranchExistence{Name: "develop", Exists: exists}
+		return o
+	}
+	cases := []struct {
+		name     string
+		in       SettingPlan
+		settings []SettingPlan
+		observed github.ObservationResult
+		want     Applicability
+	}{
+		{name: "general change on an archived repository without archived declared is not applicable", in: hasIssues, settings: []SettingPlan{hasIssues}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "general change on an archived repository declared to stay archived is not applicable", in: hasIssues, settings: []SettingPlan{hasIssues, keepsArchived}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "general change on an archived repository is applicable when the plan unarchives it", in: hasIssues, settings: []SettingPlan{hasIssues, unarchives}, observed: archived, want: Applicable()},
+		{name: "general change on a repository not archived is applicable", in: hasIssues, settings: []SettingPlan{hasIssues}, observed: github.ObservationResult{}, want: Applicable()},
+		{name: "topics change on an archived repository is applicable, since GitHub accepts it", in: topics, settings: []SettingPlan{topics}, observed: archived, want: Applicable()},
+		{name: "ruleset creation on an archived repository is not applicable", in: ruleset, settings: []SettingPlan{ruleset}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "ruleset deletion on an archived repository is not applicable", in: rulesetDeletion, settings: []SettingPlan{rulesetDeletion}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "ruleset creation on an archived repository is applicable when the plan unarchives it", in: ruleset, settings: []SettingPlan{ruleset, unarchives}, observed: archived, want: Applicable()},
+		{name: "unarchiving is applicable", in: unarchives, settings: []SettingPlan{unarchives}, observed: archived, want: Applicable()},
+		{name: "archived repository is reported before an absent declared branch", in: defaultBranch, settings: []SettingPlan{defaultBranch}, observed: archivedWithBranch(false), want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "absent declared branch is reported when the plan unarchives the repository", in: defaultBranch, settings: []SettingPlan{defaultBranch, unarchives}, observed: archivedWithBranch(false), want: NotApplicable(NotApplicableDeclaredBranchAbsent)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := judgeApplicability(tc.in, tc.settings, tc.observed); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestJudgeApplicability_SecretScanningDisabledWhileUnarchiving は、アーカイブ済みのリポジトリで、push protection を宣言せずに Secret scanning を無効にする変更予定が、
+// 同じ変更計画がアーカイブを解除するときだけ、アーカイブ済みであることを理由に適用不能になることを確かめる (Security の設計の適用可能性と副作用)。
+// 解除で push protection が観測できるようになり、観測不能のままであることを確かめる変更前提が成り立たないため。
+//
+//trace:checks FR-006 INV-001
+func TestJudgeApplicability_SecretScanningDisabledWhileUnarchiving(t *testing.T) {
+	disables := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
+	enables := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
+	unarchives := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
+	archived := github.ObservationResult{
+		General:        github.General{Archived: true},
+		SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableArchivedRepository)},
+	}
+	cases := []struct {
+		name     string
+		in       SettingPlan
+		settings []SettingPlan
+		want     Applicability
+	}{
+		{name: "disabling secret scanning while unarchiving is not applicable", in: disables, settings: []SettingPlan{disables, unarchives}, want: NotApplicable(NotApplicableArchivedRepository)},
+		{name: "disabling secret scanning without unarchiving is applicable", in: disables, settings: []SettingPlan{disables}, want: Applicable()},
+		{name: "enabling secret scanning while unarchiving is applicable", in: enables, settings: []SettingPlan{enables, unarchives}, want: Applicable()},
+	}
+	// show の出力をそのまま宣言にすると、アーカイブしていないリポジトリにも archived: false が一致として並ぶ
+	t.Run("disabling secret scanning with archived false matched on a repository not archived is applicable", func(t *testing.T) {
+		matched := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(false)), setting.BoolValue(false))
+		notArchived := github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}}
+		if got := judgeApplicability(disables, []SettingPlan{disables, matched}, notArchived); !reflect.DeepEqual(got, Applicable()) {
+			t.Errorf("judgeApplicability() = %+v, want %+v", got, Applicable())
+		}
+	})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := judgeApplicability(tc.in, tc.settings, archived); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestJudgeApplicability_RetentionDays は、保持日数の期待値を計画時に観測した上限と比べ、上限を超える変更予定を、上限を伴って適用不能にすることを確かめる。
 //
 //trace:checks FR-006

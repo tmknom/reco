@@ -61,20 +61,33 @@ func managedAreas(desired configuration.DesiredState) []setting.Area {
 	return areas
 }
 
-// observedAreas は、計画時の観測で読む設定の領域を一度ずつ返す。管理範囲内の管理設定が属する設定の領域 (managedAreas) に、
+// observedAreas は、計画時の観測で読む設定の領域を一度ずつ返す。管理範囲内の管理設定が属する設定の領域 (managedAreas) に、次の領域を加える。
 // 存在を宣言した Ruleset のどれかが required_deployments に Environment の名前を持つときは、Environments の領域を加える。
 // その名前の Environment が存在するかを適用可能性で判断するためで、environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
+// アーカイブする宣言では、止まる設定を副作用として示すため、Dependabot と Secret scanning の領域を加える (General の設計の観測)。
 func observedAreas(desired configuration.DesiredState) []setting.Area {
 	areas := managedAreas(desired)
-	if slices.Contains(areas, setting.AreaEnvironments) {
-		return areas
+	if slices.ContainsFunc(desired.Rulesets, requiresDeploymentEnvironments) {
+		areas = appendArea(areas, setting.AreaEnvironments)
 	}
-	for _, r := range desired.Rulesets {
-		if !r.Desired.Equal(setting.Absent()) && len(r.Desired.Ruleset().RequiredDeploymentEnvironments()) > 0 {
-			return append(areas, setting.AreaEnvironments)
-		}
+	if archived := desired.General.Archived; archived != nil && *archived {
+		areas = appendArea(areas, setting.AreaDependabot)
+		areas = appendArea(areas, setting.AreaSecretScanning)
 	}
 	return areas
+}
+
+// requiresDeploymentEnvironments は、Ruleset の宣言 r が、存在することを宣言し、required_deployments に Environment の名前を持つかを返す。
+func requiresDeploymentEnvironments(r configuration.RulesetDeclaration) bool {
+	return !r.Desired.Equal(setting.Absent()) && len(r.Desired.Ruleset().RequiredDeploymentEnvironments()) > 0
+}
+
+// appendArea は、areas に area がなければ加えて返す。
+func appendArea(areas []setting.Area, area setting.Area) []setting.Area {
+	if slices.Contains(areas, area) {
+		return areas
+	}
+	return append(areas, area)
 }
 
 // declaredDefaultBranch は、宣言したデフォルトブランチの名前を返す。宣言していなければ、どのブランチも名指さない空文字列を返す。

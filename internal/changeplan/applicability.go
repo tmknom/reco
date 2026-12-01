@@ -62,8 +62,11 @@ const (
 	NotApplicableAbsentDeploymentEnvironments
 	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
 	NotApplicableDeclaredBranchAbsent
-	// NotApplicableArchivedRepository は、リポジトリがアーカイブ済みで、GitHub がアーカイブのあいだその設定を止めているか値を返さず、計画時に値を観測できないこと。
+	// NotApplicableArchivedRepository は、リポジトリがアーカイブ済みで、GitHub がアーカイブのあいだその設定か、その変更の副作用が及ぶ設定を止めているか値を返さず、
+	// 計画時に値を観測できないこと。アーカイブを解除する宣言では解消しない。
 	NotApplicableArchivedRepository
+	// NotApplicableRepositoryRemainsArchived は、リポジトリがアーカイブ済みで、同じリポジトリの期待状態がアーカイブの解除を含まず、GitHub がアーカイブのあいだその設定の更新を拒否すること。
+	NotApplicableRepositoryRemainsArchived
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -137,6 +140,16 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 	case Match:
 		return Applicability{}
 	case Mismatch:
+		// GitHub はアーカイブ済みのリポジトリへのこれらの更新を拒否する。reco は宣言なしにアーカイブを解除しない。解除しなければほかの理由を直しても実行できないため、先に判断する
+		if s.Unit.Key.RejectedWhileArchived() && remainsArchived(settings, observed) {
+			return NotApplicable(NotApplicableRepositoryRemainsArchived)
+		}
+		// 解除で push protection がアーカイブの前の値に戻って観測できるようになり、観測不能のままであることを確かめる変更前提が成り立たない。
+		// push protection がアーカイブを理由に観測不能なら、リポジトリはアーカイブ済みで、残らないなら解除する
+		if s.Unit.Key == setting.SecretScanningEnabled && !s.Desired.Bool() && !remainsArchived(settings, observed) &&
+			unavailableBecauseArchived(observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection})) {
+			return NotApplicable(NotApplicableArchivedRepository)
+		}
 		// 削除は Environment の中の設定をすべて消すため、失われる値の全体を承認の前に示せなければ適用しない。同じリポジトリのほかの宣言では解消しない
 		if reason, ok := unshowableDeletedValue(s); ok {
 			return NotApplicable(reason)
@@ -243,6 +256,20 @@ func unshowableDeletedValue(s SettingPlan) (NotApplicableReason, bool) {
 		return NotApplicableUninterpretedParts, true
 	}
 	return NotApplicableUnknownValue, true
+}
+
+// remainsArchived は、計画時の観測 observed でアーカイブ済みのリポジトリが、管理設定の計画 settings を適用する時点でもアーカイブ済みかを返す。
+// 解除は最初に実行するため、settings がアーカイブを解除しなければ真になる。
+func remainsArchived(settings []SettingPlan, observed github.ObservationResult) bool {
+	return observed.General.Archived && !slices.ContainsFunc(settings, func(s SettingPlan) bool {
+		return s.Unit.Key == setting.Archived && !s.Desired.Bool()
+	})
+}
+
+// unavailableBecauseArchived は、設定の観測結果 o が、リポジトリがアーカイブ済みであることを理由とする観測不能かを返す。
+func unavailableBecauseArchived(o github.SettingObservation[setting.Value]) bool {
+	_, ok := o.Value()
+	return !ok && o.UnavailableReason() == github.UnavailableArchivedRepository
 }
 
 // expectsActionsEnabled は、管理設定の計画 settings の期待状態が、Actions が有効であることを含むかを返す。

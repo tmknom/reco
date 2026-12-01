@@ -311,7 +311,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableArchivedRepository),
 			},
 			want: "  security.dependabot_alerts: (archived repository) -> false\n" +
-				"    Applicability: not applicable (the repository is archived; unarchive the repository and run plan again, or remove dependabot_alerts)\n",
+				"    Applicability: not applicable (the repository is archived; unarchive it first by applying general.archived: false without dependabot_alerts, then run plan again, or remove dependabot_alerts)\n",
 		},
 		{
 			name: "default setup query suite of an archived repository names the mapping to remove",
@@ -321,7 +321,52 @@ func TestPlannedChangeText(t *testing.T) {
 				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableArchivedRepository),
 			},
 			want: "  security.code_scanning_default_setup.query_suite: (archived repository) -> extended\n" +
-				"    Applicability: not applicable (the repository is archived; unarchive the repository and run plan again, or remove code_scanning_default_setup)\n",
+				"    Applicability: not applicable (the repository is archived; unarchive it first by applying general.archived: false without code_scanning_default_setup, then run plan again, or remove code_scanning_default_setup)\n",
+		},
+		{
+			name: "general change on an archived repository shows the reason to unarchive it or remove its own key",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.HasIssues}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Result: changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableRepositoryRemainsArchived),
+			},
+			want: "  general.has_issues: false -> true\n" +
+				"    Applicability: not applicable (the repository is archived, and GitHub rejects this change while it is archived; declare general.archived: false to unarchive it, or remove has_issues)\n",
+		},
+		{
+			name: "archiving shows the enabled settings it stops with their current values, and one it may stop",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{
+					{Kind: changeplan.SideEffectDependabotAlertsStoppedWhileArchived, Observed: github.Observed(setting.BoolValue(true))},
+					{Kind: changeplan.SideEffectSecurityUpdatesStoppedWhileArchived, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused))},
+					{Kind: changeplan.SideEffectPushProtectionStoppedWhileArchived, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)},
+				},
+			},
+			want: "  general.archived: false -> true\n" +
+				"    Side effect: GitHub stops dependabot_alerts, which is currently true, until the repository is unarchived\n" +
+				"    Side effect: GitHub stops dependabot_security_updates, which is currently true (paused by GitHub), until the repository is unarchived\n" +
+				"    Side effect: GitHub may stop secret_scanning_push_protection until the repository is unarchived (reco does not know its current value)\n",
+		},
+		{
+			name: "unarchiving lists the settings that resume with the values from before archiving",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				ResumedSettings: []setting.Key{setting.DependabotAlerts, setting.DependabotSecurityUpdates, setting.RepositoryPushProtection},
+			},
+			want: "  general.archived: true -> false\n" +
+				"    Previous settings: GitHub resumes dependabot_alerts, dependabot_security_updates, and secret_scanning_push_protection with the values from before the repository was archived (reco cannot read them while the repository is archived)\n",
+		},
+		{
+			name: "unarchiving with one resumed setting refers to it in the singular",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				ResumedSettings: []setting.Key{setting.DependabotSecurityUpdates},
+			},
+			want: "  general.archived: true -> false\n" +
+				"    Previous settings: GitHub resumes dependabot_security_updates with the value from before the repository was archived (reco cannot read it while the repository is archived)\n",
 		},
 		{
 			name: "default setup state mismatch is shown as current -> desired on one line",
@@ -634,6 +679,16 @@ func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.
 		}
 	}()
 	_ = defaultSetupDiscardedText("query_suite", github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured))
+}
+
+// アーカイブで止まる設定の副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。
+func TestStoppedWhileArchivedText_UnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("stoppedWhileArchivedText() did not panic for a setting unavailable because the repository is private")
+		}
+	}()
+	_ = stoppedWhileArchivedText("secret_scanning_push_protection", github.Unavailable[setting.Value](github.UnavailablePrivateRepository))
 }
 
 // push protection の副作用の観測不能は、知らない値かアーカイブ済みに限られ、ほかの理由を知らない値の文言で黙って示さない。
