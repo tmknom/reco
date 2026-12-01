@@ -167,7 +167,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - リポジトリのほかの設定：`pull_request` の `allowed_merge_methods` を `["squash"]` にする更新と、`enforcement` を `active` にして `deletion` だけを送る更新の前後で、`GET /repos/{owner}/{repo}` のマージ方式（`allow_squash_merge`、`allow_merge_commit`、`allow_rebase_merge`）、`allow_auto_merge`、`delete_branch_on_merge`、`allow_update_branch`、マージメッセージの4つのフィールドと、デフォルトブランチの Branch protection の取得の本文は変わらなかった
 > - `name` を除いた全体：`name` を送らず、`target`、`enforcement`、`conditions`、`bypass_actors`（`DeployKey` の `actor_id: null` を含む）、`rules`（必須の5項目だけの `pull_request` と `parameters` のない `deletion`）をすべて送った更新は `200` を返し、`name` と `id` を保ったまま、送った値で置き換えた
 > - 存在しない `ruleset_id`：削除した Ruleset の `id` への更新は `404`（`message` は `Not Found`）を返した
-> - `target` の変更：`target` を `branch` から `tag`（`conditions` を `refs/tags/` の名前に変えて）へ、`tag` から `branch` へ変える更新は、どちらも `200` で反映され、`id` は変わらなかった。`refs/heads/` の名前の `conditions` のまま `tag` に変える更新と、`deletion` と `pull_request` を持つまま `push` に変える更新は `422` だった
+> - `target` の変更：`target` を `branch` から `tag`（`conditions` を `refs/tags/` の名前に変えて）へ、`tag` から `branch` へ変える更新は、どちらも `200` で反映され、`id` は変わらなかった。`tag` から `branch` へ変えながら `target: tag` では受け付けない `code_scanning`（7.10）を足す更新と、`branch` から `tag` へ戻しながら `code_scanning` を外す更新も、どちらも `200` で反映され、`id` は変わらなかった。`refs/heads/` の名前の `conditions` のまま `tag` に変える更新と、`deletion` と `pull_request` を持つまま `push` に変える更新は `422` だった
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -416,7 +416,7 @@ Push の権限を持つ利用者に、対象の ref への Force push を禁じ�
 > 次は、reco の開発者が実際の動作で確認した事項です（GitHub Free の個人アカウントが所有する公開リポジトリで確認）。
 >
 > - 構成されていないリポジトリ：CodeQL の Default setup が未構成で、解析が一つもない（`GET .../code-scanning/analyses` が `404`）リポジトリで、作成と更新は `201` / `200` で保存された
-> - `tool`：GitHub に存在しないツールの名前（`reco-check-014-no-such-tool`）も `200` で保存された。空文字列は `422`（`Expected tool to be present`）だった。大文字小文字だけが違う `CodeQL` と `codeql` は、別の要素として二つとも保存された
+> - `tool`：GitHub に存在しないツールの名前（`reco-check-014-no-such-tool`）も `200` で保存された。空文字列は `422`（`Expected tool to be present`）だった。大文字小文字だけが違う `CodeQL` と `codeql` は、別の要素として二つとも保存された。前後に空白を付けた `" CodeQL "` と、空白だけの `" "` も、送ったまま保存され、取得も送ったままの値を返した
 > - しきい値：定義された値はどれも保存された。定義にない値と、しきい値の欠落は `422`（`Invalid property /rules/0: data matches no possible input.`）だった
 > - 取得の形：要素は3つのフィールドをすべて返した。取得した本文のまま送る `PUT` のあと、取得は `updated_at` を除いて一致した
 > - 空の配列：`code_scanning_tools: []` は `422`（`Please select at least one code scanning tool`）だった

@@ -181,6 +181,25 @@ func TestWriteRulesets(t *testing.T) {
 				"          - type: required_deployments\n            parameters:\n              required_deployment_environments: []\n",
 		},
 		{
+			name: "code_scanning is shown with quoted tools and their thresholds in the returned order with duplicates",
+			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+				setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{
+					{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher},
+					{Tool: "a\"b\n", AlertsThreshold: setting.AlertsThresholdNone, SecurityAlertsThreshold: setting.SecurityAlertsThresholdCritical},
+					{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdAll},
+				}}),
+				setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{}}),
+			}))),
+			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
+				"        conditions:\n          ref_name:\n            include: []\n            exclude: []\n        bypass_actors: []\n" +
+				"        rules:\n" +
+				"          - type: code_scanning\n            parameters:\n              code_scanning_tools:\n" +
+				"                - tool: \"CodeQL\"\n                  alerts_threshold: errors\n                  security_alerts_threshold: high_or_higher\n" +
+				"                - tool: \"a\\\"b\\n\"\n                  alerts_threshold: none\n                  security_alerts_threshold: critical\n" +
+				"                - tool: \"CodeQL\"\n                  alerts_threshold: all\n                  security_alerts_threshold: all\n" +
+				"          - type: code_scanning\n            parameters:\n              code_scanning_tools: []\n",
+		},
+		{
 			name: "conditions without ref_name is shown as an empty mapping",
 			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n        conditions: {}\n        bypass_actors: []\n        rules: []\n",

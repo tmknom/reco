@@ -84,6 +84,9 @@ func writeRulesetRule(b *strings.Builder, rule setting.RulesetRule) {
 	case setting.RulesetRuleRequiredDeployments:
 		writeRequiredDeploymentsRule(b, rule.RequiredDeployments())
 		return
+	case setting.RulesetRuleCodeScanning:
+		writeCodeScanningRule(b, rule.CodeScanning())
+		return
 	}
 	invariant.UnhandledCase[struct{}](rule.Type())
 }
@@ -130,6 +133,21 @@ func writeRequiredDeploymentsRule(b *strings.Builder, p setting.RequiredDeployme
 	b.WriteString("              required_deployment_environments:\n")
 	for _, name := range p.RequiredDeploymentEnvironments {
 		fmt.Fprintf(b, "                - %s\n", quote(name))
+	}
+}
+
+// writeCodeScanningRule は code_scanning のルールを書く。ツールは返った順に重複も残して書き、tool は名前と同じく引用符で囲む。
+// GitHub が返した [] は宣言では書けないが、値を示すため [] のまま書く。
+func writeCodeScanningRule(b *strings.Builder, p setting.CodeScanningParameters) {
+	b.WriteString("          - type: code_scanning\n            parameters:\n")
+	if len(p.CodeScanningTools) == 0 {
+		b.WriteString("              code_scanning_tools: []\n")
+		return
+	}
+	b.WriteString("              code_scanning_tools:\n")
+	for _, t := range p.CodeScanningTools {
+		fmt.Fprintf(b, "                - tool: %s\n                  alerts_threshold: %s\n                  security_alerts_threshold: %s\n",
+			quote(t.Tool), t.AlertsThreshold, t.SecurityAlertsThreshold)
 	}
 }
 

@@ -61,6 +61,7 @@ Code scanning の構成には、GitHub が構成を決める Default setup と�
 > - Advanced setup の解析があるときの更新：公開リポジトリに、ツール名を `CodeQL` とした SARIF を API でアップロードし（`category` は `/language:` で始まらない値）、その状態で `state: configured` を送ると、`202` で受け付けられ、構成も完了した。拒否されなかった
 > - 構成した後の Advanced setup の解析のアップロード：Default setup の構成中に同じ SARIF をアップロードすると、受付は `202` だったが、処理の結果が `failed`（`CodeQL analyses from advanced configurations cannot be processed when the default setup is enabled`）になった
 > - 取得の応答には、Advanced setup の解析やワークフローファイルがあることを示すフィールドがない
+> - Default setup の解析の記録：解析のない公開リポジトリで構成すると、解析の一覧（`GET .../code-scanning/analyses`）に、ツール名（`tool.name`）が `CodeQL`、`category` が `/language:<言語>`（`/language:go`、`/language:actions`）の解析が言語ごとに加わった
 > - CodeQL のワークフローファイルがあるリポジトリでの更新と、ワークフローファイルが変わるかは確かめていない。`workflow` scope を持たないトークンでは、ワークフローファイルを作る要求が `404` になったためである
 
 | Relationship | Target | Target Type |

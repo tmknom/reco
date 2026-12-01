@@ -632,7 +632,7 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "required_review_thread_resolution true is read into its own field", src: with("required_review_thread_resolution: false", "required_review_thread_resolution: true"), want: parameters(func(p *setting.PullRequestParameters) { p.RequiredReviewThreadResolution = true })},
 		{name: "missing type is rejected", src: "parameters: {}\n", wantPath: "R", wantReason: `missing key "type"`},
 		{name: "unknown key is rejected", src: "type: deletion\nname: x\n", wantPath: "R", wantReason: `unknown key "name"; expected type, parameters`},
-		{name: "unsupported type is rejected", src: "type: workflows\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, or required_deployments; got "workflows"`},
+		{name: "unsupported type is rejected", src: "type: workflows\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, required_deployments, or code_scanning; got "workflows"`},
 		{name: "non-string type is rejected", src: "type: 1\n", wantPath: "R.type", wantReason: "must be a string"},
 		{name: "deletion with parameters is rejected", src: "type: deletion\nparameters:\n  a: 1\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "deletion"`},
 		{name: "non_fast_forward without parameters is read", src: "type: non_fast_forward\n", want: setting.NonFastForwardRule()},
@@ -667,6 +667,20 @@ func TestDocumentRulesetRule(t *testing.T) {
 			src:        "type: required_deployments\nparameters:\n  update_allows_fetch_and_merge: true\n",
 			wantPath:   "R.parameters",
 			wantReason: `unknown key "update_allows_fetch_and_merge"`,
+		},
+		{
+			name: "code_scanning with parameters is read",
+			src:  "type: code_scanning\nparameters:\n  code_scanning_tools:\n    - {tool: CodeQL, alerts_threshold: errors, security_alerts_threshold: high_or_higher}\n",
+			want: setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{
+				{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher},
+			}}),
+		},
+		{name: "code_scanning without parameters is rejected", src: "type: code_scanning\n", wantPath: "R", wantReason: `type "code_scanning" requires parameters`},
+		{
+			name:       "invalid code_scanning parameters are rejected at parameters",
+			src:        "type: code_scanning\nparameters:\n  code_scanning_tools: []\n",
+			wantPath:   "R.parameters.code_scanning_tools",
+			wantReason: "must not be empty",
 		},
 		{name: "pull_request without parameters is rejected", src: "type: pull_request\n", wantPath: "R", wantReason: `type "pull_request" requires parameters`},
 		{name: "empty parameters is rejected", src: "type: pull_request\nparameters: {}\n", wantPath: "R.parameters", wantReason: "must not be empty"},
@@ -724,6 +738,7 @@ func TestDocumentRulesetRule_Target(t *testing.T) {
 		wantReason string
 	}{
 		{name: "pull_request without parameters is rejected for tag before the missing parameters", src: "type: pull_request\n", wantReason: `R.type (line 1, column 7): type "pull_request" is not allowed when target is "tag"`},
+		{name: "code_scanning without parameters is rejected for tag before the missing parameters", src: "type: code_scanning\n", wantReason: `R.type (line 1, column 7): type "code_scanning" is not allowed when target is "tag"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -763,6 +778,8 @@ func TestRuleTypeAllowedOnTarget(t *testing.T) {
 		{ruleType: setting.RulesetRuleUpdate, target: setting.RulesetTargetTag, want: true},
 		{ruleType: setting.RulesetRuleRequiredDeployments, target: setting.RulesetTargetBranch, want: true},
 		{ruleType: setting.RulesetRuleRequiredDeployments, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleCodeScanning, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleCodeScanning, target: setting.RulesetTargetTag, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s on %s", tc.ruleType, tc.target), func(t *testing.T) {
@@ -919,6 +936,82 @@ func TestDocumentRequiredDeploymentsParameters(t *testing.T) {
 			}
 			if want := (setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: tc.want}); !reflect.DeepEqual(got, want) {
 				t.Errorf("requiredDeploymentsParameters() = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
+// TestDocumentCodeScanningParameters は、code_scanning のパラメータとツールの判定を確かめる。
+// 拒否のケースは、受理される入力 (base) の条件を 1 つだけ変えて作る。
+//
+//trace:checks FR-001
+func TestDocumentCodeScanningParameters(t *testing.T) {
+	const base = "code_scanning_tools:\n" +
+		"  - tool: CodeQL\n    alerts_threshold: errors\n    security_alerts_threshold: high_or_higher\n" +
+		"  - tool: ESLint\n    alerts_threshold: all\n    security_alerts_threshold: none\n"
+	with := func(old, replacement string) string { return strings.Replace(base, old, replacement, 1) }
+	codeQL := setting.CodeScanningTool{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher}
+	esLint := setting.CodeScanningTool{Tool: "ESLint", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdNone}
+	cases := []struct {
+		name       string
+		src        string
+		want       []setting.CodeScanningTool
+		wantPath   string
+		wantReason string
+	}{
+		{name: "tools are read in declared order", src: base, want: []setting.CodeScanningTool{codeQL, esLint}},
+		{
+			name: "tool is read as written without normalizing spaces or letter case",
+			src:  with("tool: ESLint", `tool: " CodeQl "`),
+			want: []setting.CodeScanningTool{codeQL, {Tool: " CodeQl ", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdNone}},
+		},
+		{name: "missing tools are rejected", src: "{}\n", wantPath: "P", wantReason: "must not be empty"},
+		{name: "unknown parameter is rejected", src: base + "other: 1\n", wantPath: "P", wantReason: `unknown key "other"; expected code_scanning_tools`},
+		{name: "null tools are rejected", src: "code_scanning_tools:\n", wantPath: "P.code_scanning_tools", wantReason: "must not be null"},
+		{name: "non-sequence tools are rejected", src: "code_scanning_tools: CodeQL\n", wantPath: "P.code_scanning_tools", wantReason: "must be a sequence"},
+		{name: "empty tools are rejected", src: "code_scanning_tools: []\n", wantPath: "P.code_scanning_tools", wantReason: "must not be empty; GitHub requires at least one code scanning tool"},
+		{name: "non-mapping tool is rejected", src: "code_scanning_tools: [CodeQL]\n", wantPath: "P.code_scanning_tools[0]", wantReason: "must be a mapping"},
+		{name: "missing tool is rejected", src: with("  - tool: ESLint\n    alerts_threshold", "  - alerts_threshold"), wantPath: "P.code_scanning_tools[1]", wantReason: `missing key "tool"`},
+		{name: "missing alerts_threshold is rejected", src: with("    alerts_threshold: all\n", ""), wantPath: "P.code_scanning_tools[1]", wantReason: `missing key "alerts_threshold"`},
+		{name: "missing security_alerts_threshold is rejected", src: with("    security_alerts_threshold: none\n", ""), wantPath: "P.code_scanning_tools[1]", wantReason: `missing key "security_alerts_threshold"`},
+		{name: "unknown tool key is rejected", src: base + "    category: x\n", wantPath: "P.code_scanning_tools[1]", wantReason: `unknown key "category"; expected tool, alerts_threshold, security_alerts_threshold`},
+		{name: "non-string tool is rejected", src: with("tool: ESLint", "tool: 1"), wantPath: "P.code_scanning_tools[1].tool", wantReason: "must be a string"},
+		{name: "empty tool is rejected", src: with("tool: ESLint", `tool: ""`), wantPath: "P.code_scanning_tools[1].tool", wantReason: "must not be empty"},
+		{name: "undefined alerts_threshold is rejected", src: with("alerts_threshold: all", "alerts_threshold: warnings"), wantPath: "P.code_scanning_tools[1].alerts_threshold", wantReason: `must be none, errors, errors_and_warnings, or all; got "warnings"`},
+		{
+			name:       "undefined security_alerts_threshold is rejected",
+			src:        with("security_alerts_threshold: none", "security_alerts_threshold: high"),
+			wantPath:   "P.code_scanning_tools[1].security_alerts_threshold",
+			wantReason: `must be none, critical, high_or_higher, medium_or_higher, or all; got "high"`,
+		},
+		{name: "duplicate tool is rejected even with different thresholds", src: with("tool: ESLint", "tool: CodeQL"), wantPath: "P.code_scanning_tools[1]", wantReason: `duplicate tool "CodeQL"; same as P.code_scanning_tools[0]`},
+		{
+			name: "tools differing only in letter case are read as two tools",
+			src:  with("tool: ESLint", "tool: codeql"),
+			want: []setting.CodeScanningTool{codeQL, {Tool: "codeql", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdNone}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := doc.codeScanningParameters(doc.root, "P")
+			if tc.wantPath != "" {
+				if err == nil {
+					t.Fatalf("codeScanningParameters() = %+v, want error", got)
+				}
+				if !strings.HasPrefix(err.Error(), tc.wantPath+" (") {
+					t.Errorf("codeScanningParameters() error = %q, want it to start with %q", err, tc.wantPath+" (")
+				}
+				if !strings.Contains(err.Error(), tc.wantReason) {
+					t.Errorf("codeScanningParameters() error = %q, want it to contain %q", err, tc.wantReason)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("codeScanningParameters() error = %v", err)
+			}
+			if want := (setting.CodeScanningParameters{CodeScanningTools: tc.want}); !reflect.DeepEqual(got, want) {
+				t.Errorf("codeScanningParameters() = %#v, want %#v", got, want)
 			}
 		})
 	}

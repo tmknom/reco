@@ -76,6 +76,16 @@ func appendRequiredDeploymentsRule(body map[string]any, parameters map[string]an
 	body["rules"] = append(body["rules"].([]any), map[string]any{"type": "required_deployments", "parameters": parameters})
 }
 
+// appendCodeScanningRule は、本文の rules の末尾に、ツール tools を持つ code_scanning のルールの要素を足す。
+func appendCodeScanningRule(body map[string]any, tools ...any) {
+	body["rules"] = append(body["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": map[string]any{"code_scanning_tools": tools}})
+}
+
+// codeScanningToolItem は、しきい値を errors と high_or_higher にした、tool の名前 name のツールの要素を返す。
+func codeScanningToolItem(name string) map[string]any {
+	return map[string]any{"tool": name, "alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"}
+}
+
 func refName(body map[string]any) map[string]any {
 	return body["conditions"].(map[string]any)["ref_name"].(map[string]any)
 }
@@ -252,6 +262,34 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 			},
 			want: func(v *setting.Ruleset) {
 				v.Rules = append(v.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{}}))
+			},
+		},
+		{
+			name: "code scanning tools keep their order, duplicate tools, letter case, and names the declaration rejects",
+			change: func(b map[string]any) {
+				appendCodeScanningRule(b,
+					map[string]any{"tool": "ESLint", "alerts_threshold": "all", "security_alerts_threshold": "none"},
+					codeScanningToolItem("CodeQL"),
+					map[string]any{"tool": "CodeQL", "alerts_threshold": "errors_and_warnings", "security_alerts_threshold": "medium_or_higher"},
+					map[string]any{"tool": "codeql", "alerts_threshold": "none", "security_alerts_threshold": "critical"},
+					map[string]any{"tool": "", "alerts_threshold": "errors", "security_alerts_threshold": "all"},
+				)
+			},
+			want: func(v *setting.Ruleset) {
+				v.Rules = append(v.Rules, setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{
+					{Tool: "ESLint", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdNone},
+					{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher},
+					{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrorsAndWarnings, SecurityAlertsThreshold: setting.SecurityAlertsThresholdMediumOrHigher},
+					{Tool: "codeql", AlertsThreshold: setting.AlertsThresholdNone, SecurityAlertsThreshold: setting.SecurityAlertsThresholdCritical},
+					{Tool: "", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdAll},
+				}}))
+			},
+		},
+		{
+			name:   "empty code scanning tools are read as empty",
+			change: func(b map[string]any) { appendCodeScanningRule(b, []any{}...) },
+			want: func(v *setting.Ruleset) {
+				v.Rules = append(v.Rules, setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{}}))
 			},
 		},
 		{
@@ -515,6 +553,44 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			want: []UninterpretedPart{
 				{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredDeployments, Name: "ruleset_source"},
 				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "a_key"},
+			},
+		},
+		{
+			name: "undefined alerts threshold is uninterpreted",
+			change: func(b map[string]any) {
+				appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "warnings", "security_alerts_threshold": "high_or_higher"})
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"}},
+		},
+		{
+			name: "undefined security alerts threshold is uninterpreted",
+			change: func(b map[string]any) {
+				appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": "High_or_higher"})
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"}},
+		},
+		{
+			name: "unread code scanning tool key is uninterpreted after its thresholds",
+			change: func(b map[string]any) {
+				tool := map[string]any{"tool": "CodeQL", "alerts_threshold": "warnings", "security_alerts_threshold": "high", "category": "/language:go"}
+				appendCodeScanningRule(b, tool)
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"},
+				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"},
+				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.category"},
+			},
+		},
+		{
+			name: "unread code_scanning rule key and parameter are uninterpreted in that order",
+			change: func(b map[string]any) {
+				appendCodeScanningRule(b, codeScanningToolItem("CodeQL"))
+				rulesetRule(b, 4)["parameters"].(map[string]any)["a_key"] = 1
+				rulesetRule(b, 4)["ruleset_source"] = "x"
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleCodeScanning, Name: "ruleset_source"},
+				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "a_key"},
 			},
 		},
 		{
@@ -803,6 +879,31 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "non-string deployment environment", body: rulesetDetail(t, func(b map[string]any) {
 			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{1}})
 		}), errContains: "rules.parameters.required_deployment_environments"},
+		{name: "missing code scanning parameters", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning"})
+		}), errContains: "missing fields: rules.parameters"},
+		{name: "array code scanning parameters", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": []any{}})
+		}), errContains: "rules.parameters"},
+		{name: "missing code scanning tools", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": map[string]any{}})
+		}), errContains: "missing fields: rules.parameters.code_scanning_tools"},
+		{name: "null code scanning tools", body: rulesetDetail(t, func(b map[string]any) {
+			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": map[string]any{"code_scanning_tools": nil}})
+		}), errContains: "missing fields: rules.parameters.code_scanning_tools"},
+		{name: "null code scanning tool", body: rulesetDetail(t, func(b map[string]any) { appendCodeScanningRule(b, codeScanningToolItem("CodeQL"), nil) }), errContains: "unsupported value: rules.parameters.code_scanning_tools"},
+		{name: "missing tool", body: rulesetDetail(t, func(b map[string]any) {
+			appendCodeScanningRule(b, map[string]any{"alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"})
+		}), errContains: "missing fields: rules.parameters.code_scanning_tools.tool"},
+		{name: "non-string tool", body: rulesetDetail(t, func(b map[string]any) {
+			appendCodeScanningRule(b, map[string]any{"tool": 1, "alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"})
+		}), errContains: "rules.parameters.code_scanning_tools.tool"},
+		{name: "missing alerts threshold", body: rulesetDetail(t, func(b map[string]any) {
+			appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "security_alerts_threshold": "high_or_higher"})
+		}), errContains: "missing fields: rules.parameters.code_scanning_tools.alerts_threshold"},
+		{name: "null security alerts threshold", body: rulesetDetail(t, func(b map[string]any) {
+			appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": nil})
+		}), errContains: "missing fields: rules.parameters.code_scanning_tools.security_alerts_threshold"},
 		{name: "contract violation wins over an uninterpreted part in the same response", body: rulesetDetail(t, func(b map[string]any) {
 			b["target"] = "push"
 			delete(rulesetRule(b, 1), "parameters")

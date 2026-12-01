@@ -254,7 +254,7 @@ func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetT
 		return setting.RulesetRule{}, err
 	}
 	typePath := path + ".type"
-	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, or required_deployments")
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, required_deployments, or code_scanning")
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
@@ -307,6 +307,12 @@ func (d document) typedRulesetRule(ruleType setting.RulesetRuleType, parametersN
 			return setting.RulesetRule{}, err
 		}
 		return setting.RequiredDeploymentsRule(parameters), nil
+	case setting.RulesetRuleCodeScanning:
+		parameters, err := d.codeScanningParameters(parametersNode, parametersPath)
+		if err != nil {
+			return setting.RulesetRule{}, err
+		}
+		return setting.CodeScanningRule(parameters), nil
 	}
 	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil
 }
@@ -479,6 +485,63 @@ func (d document) requiredDeploymentsParameters(n *yaml.Node, path string) (sett
 	return setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}, nil
 }
 
+// codeScanningParameters は、code_scanning のルールの code_scanning_tools を宣言の順のまま読む。
+// 判定は、キーの集合、ツールの件数、ツールごとのキーと値、同じ tool の重複の順に行う。
+func (d document) codeScanningParameters(n *yaml.Node, path string) (setting.CodeScanningParameters, error) {
+	entries, err := d.mappingEntries(n, path, []string{"code_scanning_tools"}, nil)
+	if err != nil {
+		return setting.CodeScanningParameters{}, err
+	}
+	toolsPath := path + ".code_scanning_tools"
+	items, err := d.sequenceContent(entries["code_scanning_tools"], toolsPath)
+	if err != nil {
+		return setting.CodeScanningParameters{}, err
+	}
+	if len(items) == 0 {
+		return setting.CodeScanningParameters{}, invalid(entries["code_scanning_tools"], toolsPath, "must not be empty; GitHub requires at least one code scanning tool")
+	}
+	tools := make([]setting.CodeScanningTool, 0, len(items))
+	for i, item := range items {
+		itemPath := fmt.Sprintf("%s[%d]", toolsPath, i)
+		tool, err := d.codeScanningTool(item, itemPath)
+		if err != nil {
+			return setting.CodeScanningParameters{}, err
+		}
+		if j := slices.IndexFunc(tools, func(seen setting.CodeScanningTool) bool { return seen.Tool == tool.Tool }); j >= 0 {
+			return setting.CodeScanningParameters{}, invalid(item, itemPath, "duplicate tool %q; same as %s[%d]", tool.Tool, toolsPath, j)
+		}
+		tools = append(tools, tool)
+	}
+	return setting.CodeScanningParameters{CodeScanningTools: tools}, nil
+}
+
+// codeScanningTool は、ツール 1 件を読む。tool は空文字列だけを拒否し、前後の空白も大文字小文字も書いたとおりに持つ。
+// GitHub が送ったとおりに保存するため、正規化すると宣言と観測が食い違う。
+func (d document) codeScanningTool(n *yaml.Node, path string) (setting.CodeScanningTool, error) {
+	entries, err := d.mappingEntries(n, path, []string{"tool", "alerts_threshold", "security_alerts_threshold"}, nil)
+	if err != nil {
+		return setting.CodeScanningTool{}, err
+	}
+	toolPath := path + ".tool"
+	name, err := d.stringValue(entries["tool"], toolPath)
+	if err != nil {
+		return setting.CodeScanningTool{}, err
+	}
+	if name == "" {
+		return setting.CodeScanningTool{}, invalid(entries["tool"], toolPath, "must not be empty")
+	}
+	alerts, err := enumValue(d, entries["alerts_threshold"], path+".alerts_threshold", setting.ParseAlertsThreshold, "none, errors, errors_and_warnings, or all")
+	if err != nil {
+		return setting.CodeScanningTool{}, err
+	}
+	securityAlerts, err := enumValue(d, entries["security_alerts_threshold"], path+".security_alerts_threshold", setting.ParseSecurityAlertsThreshold,
+		"none, critical, high_or_higher, medium_or_higher, or all")
+	if err != nil {
+		return setting.CodeScanningTool{}, err
+	}
+	return setting.CodeScanningTool{Tool: name, AlertsThreshold: alerts, SecurityAlertsThreshold: securityAlerts}, nil
+}
+
 // checkRefNamePattern は、target の Ruleset の宣言が pattern を受け付けないとき、その理由を返す。
 // tag の ~DEFAULT_BRANCH は show が表示し得る値のため、書き写した利用者に拒否の理由を添える。
 func checkRefNamePattern(target setting.RulesetTarget, pattern string) error {
@@ -503,7 +566,7 @@ func checkRefNamePattern(target setting.RulesetTarget, pattern string) error {
 // ruleTypeAllowedOnTarget は、ルール型 ruleType を target の Ruleset の宣言に書けるかを返す。
 func ruleTypeAllowedOnTarget(ruleType setting.RulesetRuleType, target setting.RulesetTarget) bool {
 	switch ruleType {
-	case setting.RulesetRulePullRequest:
+	case setting.RulesetRulePullRequest, setting.RulesetRuleCodeScanning:
 		return target == setting.RulesetTargetBranch
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks,
 		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory, setting.RulesetRuleCreation, setting.RulesetRuleUpdate,

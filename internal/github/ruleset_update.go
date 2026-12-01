@@ -99,6 +99,17 @@ type requiredDeploymentsParametersBody struct {
 	RequiredDeploymentEnvironments []string `json:"required_deployment_environments"`
 }
 
+// codeScanningParametersBody は、code_scanning のツールを常に送る。送らないと GitHub が CodeQL の既定のツールで保存するため (Rulesets の設計の更新方式)。
+type codeScanningParametersBody struct {
+	CodeScanningTools []codeScanningToolBody `json:"code_scanning_tools"`
+}
+
+type codeScanningToolBody struct {
+	Tool                    string `json:"tool"`
+	AlertsThreshold         string `json:"alerts_threshold"`
+	SecurityAlertsThreshold string `json:"security_alerts_threshold"`
+}
+
 // statusCheckBody の IntegrationID は、発行元を限らないチェック (0) では送らない。GitHub は 0 を拒否するため。
 type statusCheckBody struct {
 	Context       string `json:"context"`
@@ -181,6 +192,13 @@ func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 		return rulesetRuleBody{Type: string(rule.Type()), Parameters: &requiredDeploymentsParametersBody{
 			RequiredDeploymentEnvironments: nonNil(rule.RequiredDeployments().RequiredDeploymentEnvironments),
 		}}
+	case setting.RulesetRuleCodeScanning:
+		tools := rule.CodeScanning().CodeScanningTools
+		bodies := make([]codeScanningToolBody, len(tools))
+		for i, t := range tools {
+			bodies[i] = codeScanningToolBody{Tool: t.Tool, AlertsThreshold: string(t.AlertsThreshold), SecurityAlertsThreshold: string(t.SecurityAlertsThreshold)}
+		}
+		return rulesetRuleBody{Type: string(rule.Type()), Parameters: &codeScanningParametersBody{CodeScanningTools: bodies}}
 	}
 	return invariant.UnhandledCase[rulesetRuleBody](rule.Type())
 }
