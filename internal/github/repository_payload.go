@@ -33,6 +33,8 @@ type repositoryPayload struct {
 	IsTemplate                json.RawMessage `json:"is_template"`
 	HasPullRequests           json.RawMessage `json:"has_pull_requests"`
 	PullRequestCreationPolicy json.RawMessage `json:"pull_request_creation_policy"`
+	DefaultBranch             *string         `json:"default_branch"`
+	Archived                  *bool           `json:"archived"`
 	Private                   *bool           `json:"private"`
 	// Permissions は Dependabot の領域を読まない観測では使わないため、取得契約に含めず、欠落と null を許す。
 	Permissions *repositoryPermissionsPayload `json:"permissions"`
@@ -107,6 +109,12 @@ func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, err
 	if p.Homepage == nil {
 		missing = append(missing, "homepage")
 	}
+	if p.DefaultBranch == nil {
+		missing = append(missing, "default_branch")
+	}
+	if p.Archived == nil {
+		missing = append(missing, "archived")
+	}
 	if p.Private == nil {
 		missing = append(missing, "private")
 	}
@@ -173,6 +181,8 @@ func decodeGeneral(p repositoryPayload) (General, error) {
 		IsTemplate:                isTemplate,
 		HasPullRequests:           hasPullRequests,
 		PullRequestCreationPolicy: pullRequestCreationPolicy,
+		DefaultBranch:             *p.DefaultBranch,
+		Archived:                  *p.Archived,
 	}, nil
 }
 

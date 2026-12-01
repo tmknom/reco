@@ -40,6 +40,8 @@ const repositoryBody = `{
 	"is_template": false,
 	"has_pull_requests": true,
 	"pull_request_creation_policy": "all",
+	"default_branch": "main",
+	"archived": false,
 	"permissions": {"admin": true, "push": true, "pull": true},
 	"security_and_analysis": ` + repositorySecurityAndAnalysis + `
 }`
