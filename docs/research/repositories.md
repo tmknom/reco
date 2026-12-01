@@ -440,7 +440,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 
 `GET /repos/{owner}/{repo}` の `archived` は必須の boolean です（3章）。`PATCH /repos/{owner}/{repo}` の本文の `archived` は、リポジトリをアーカイブするかを指定し、`false` はアーカイブ済みのリポジトリのアーカイブを解除すると記載されています。
 
-アーカイブのドキュメントは、アーカイブしたリポジトリがすべての利用者にとって読み取り専用になると記載しています。読み取り専用になるものとして挙げているのは、Issue、Pull Request、コード、ラベル、マイルストーン、Projects、Wiki、リリース、コミット、タグ、ブランチ、リアクション、Code scanning のアラート、コメント、権限です。共同作業者と Team の追加と削除はできず、アクセスできる利用者は Fork と Star だけができます。変更するには先にアーカイブを解除する必要があり、アーカイブの前に Issue と Pull Request を閉じ、README と説明を更新するよう勧めています。GitHub Secret Protection の利用者は、アーカイブ済みのリポジトリで Secret scanning を有効にできると記載しています。Dependabot alerts のドキュメントは、Dependabot がアーカイブ済みのリポジトリをスキャンしないと記載しています。Code scanning の Default setup の更新は、アーカイブ済みのリポジトリで `403` を返すと記載されています（[GitHub Code scanning API 仕様](code-scanning.md) 1章）。
+アーカイブのドキュメントは、アーカイブしたリポジトリがすべての利用者にとって読み取り専用になると記載しています。読み取り専用になるものとして挙げているのは、Issue、Pull Request、コード、ラベル、マイルストーン、Projects、Wiki、リリース、コミット、タグ、ブランチ、リアクション、Code scanning のアラート、コメント、権限です。共同作業者と Team の追加と削除はできず、アクセスできる利用者は Fork と Star だけができます。変更するには先にアーカイブを解除する必要があり、アーカイブの前に Issue と Pull Request を閉じ、README と説明を更新するよう勧めています。設定画面では、「Settings」の「Danger Zone」の欄の「Archive this repository」からアーカイブすると記載しています。GitHub Secret Protection の利用者は、アーカイブ済みのリポジトリで Secret scanning を有効にできると記載しています。Dependabot alerts のドキュメントは、Dependabot がアーカイブ済みのリポジトリをスキャンしないと記載しています。Code scanning の Default setup の更新は、アーカイブ済みのリポジトリで `403` を返すと記載されています（[GitHub Code scanning API 仕様](code-scanning.md) 1章）。
 
 リポジトリの設定の更新のうち、アーカイブ済みのリポジトリでどれを拒否するかと、アーカイブと解除がリポジトリの設定の値を変えるかは、記載がありません。
 

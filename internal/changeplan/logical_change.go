@@ -180,6 +180,18 @@ func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
 
 // LogicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
 // 適用可能でない変更予定があれば、承認の対象にしないため error にする。
+// アーカイブ状態の基準は、管理設定ごとではなく対象リポジトリのアーカイブの遷移で決まるため、管理設定ごとに導いて承認の前の確認を通したあとで全体に足す。
+func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
+	changes, err := r.logicalChangesOfSettings()
+	if err != nil {
+		return nil, err
+	}
+	prependArchivedStateBasis(changes, r.ArchiveTransition())
+	return changes, nil
+}
+
+// logicalChangesOfSettings は、LogicalChanges のうち、管理設定ごとの論理的な設定変更を導いて承認の前に確かめる (checkBeforeApproval) 部分。
+// アーカイブ状態の基準を足す前に確かめるのは、自分の値の基準を持たない更新操作が、アーカイブ状態の基準だけで確認を通らないようにするため。
 // 副作用を伴う変更予定の更新操作は、副作用として提示した設定のうち reco が観測するものを必ず基準に載せる (sideEffectBases)。載せずに受け付けると承認の前に示していない値を失わせ得るため。
 // 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
 // ポリシー、許可条件の順に二つの更新操作で実現する。
@@ -188,7 +200,7 @@ func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
-func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
+func (r RepositoryPlan) logicalChangesOfSettings() ([]LogicalChange, error) {
 	for _, s := range r.Settings {
 		if s.IsPlannedChange() && !s.Applicability.IsApplicable() {
 			return nil, fmt.Errorf("%s: %s cannot be applied", r.Target, s.Unit.String())
@@ -270,6 +282,22 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 		checkBeforeApproval(change)
 	}
 	return changes, nil
+}
+
+// prependArchivedStateBasis は、changes のうちアーカイブ状態を変えない更新操作の変更前提の先頭に、アーカイブ状態の基準を足す。
+// 予定する値と先頭に置く理由は、General の設計の論理的な設定変更と更新操作が定める。
+func prependArchivedStateBasis(changes []LogicalChange, transition ArchiveTransition) {
+	basis := PreconditionBasis{
+		Unit:             setting.Unit{Key: setting.Archived},
+		AnticipatedValue: AnticipateValue(setting.BoolValue(transition == ArchiveTransitionRemainsArchived)),
+	}
+	for _, change := range changes {
+		for i := range change.Operations {
+			if operation := &change.Operations[i]; operation.Unit.Key != setting.Archived {
+				operation.PreconditionBases = append([]PreconditionBasis{basis}, operation.PreconditionBases...)
+			}
+		}
+	}
 }
 
 // checkBeforeApproval は、change を承認の前に、承認のあと先行する変更を送ってから止まらずに実行できる形かを確かめ、できなければ止まる。

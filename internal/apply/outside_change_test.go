@@ -462,6 +462,17 @@ func TestOutsideChangesAt(t *testing.T) {
 			want:     []unexpectedOutsideChange{{Setting: "general.archived", Before: "false", After: "true"}},
 		},
 		{
+			name:     "archiving does not report its own setting or the push protection stopped while archived",
+			change:   singleUpdate(setting.Archived, setting.BoolValue(true), basesOf(setting.Archived, setting.BoolValue(false))),
+			endpoint: github.RepositoryEndpoint,
+			before:   github.ObservationResult{General: observedGeneral(github.General{Archived: false}), SecretScanning: publicSecretScanning(true, true)},
+			after: github.ObservationResult{
+				General:        observedGeneral(github.General{Archived: true}),
+				SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableArchivedRepository)},
+			},
+			want: nil,
+		},
+		{
 			name:     "workflow permissions change does not compare default_branch or archived state",
 			change:   defaultWorkflowPermissionsChange(),
 			endpoint: github.WorkflowPermissionsEndpoint,

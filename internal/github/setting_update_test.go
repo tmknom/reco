@@ -96,6 +96,14 @@ func TestClientUpdate(t *testing.T) {
 			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"default_branch": "release/v1#2"},
 		},
 		{
+			name: "archived true sends only archived", key: setting.Archived, value: setting.BoolValue(true),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"archived": true},
+		},
+		{
+			name: "archived false sends only archived", key: setting.Archived, value: setting.BoolValue(false),
+			wantRequest: "PATCH /repos/owner/repo", wantBody: map[string]any{"archived": false},
+		},
+		{
 			name: "squash_merge_commit sends only the squash merge title and message", key: setting.SquashMergeCommit,
 			value:       setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 			wantRequest: "PATCH /repos/owner/repo",
@@ -261,19 +269,6 @@ func TestClientUpdate(t *testing.T) {
 			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
 		})
 	}
-
-	// アーカイブ状態の更新要求は送らず、apply が承認の前に止める (General の設計の更新方式)。
-	t.Run(string(setting.Archived)+" panics before sending a request", func(t *testing.T) {
-		defer func() {
-			if message, ok := recover().(string); !ok || !strings.Contains(message, string(setting.Archived)) {
-				t.Errorf("Update(%q) did not panic naming the setting", setting.Archived)
-			}
-		}()
-		c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-			t.Errorf("Update() sent a request for %q", setting.Archived)
-		})
-		_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), setting.Archived, setting.BoolValue(true))
-	})
 
 	// Default setup の4設定は UpdateCodeScanningDefaultSetup がまとめて送るため、一つだけを送る経路を持たない。
 	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {

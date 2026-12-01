@@ -213,8 +213,7 @@ reco はブランチを作りません。書いたブランチが GitHub 上に�
 
 `archived: true` と、`dependabot_alerts`、`dependabot_security_updates`、`secret_scanning_push_protection`、`private_vulnerability_reporting`、`code_scanning_default_setup` は、一緒に書けず、設定ファイルのエラーになります。アーカイブのあいだ、GitHub はこれらを止めるか値を返さないため、reco は書いた値になっているかを確かめられません。
 
-> [!NOTE]
-> 今の reco の `apply` は、アーカイブとアーカイブの解除を実行できません。`archived` の変更がある変更計画では、承認を求めずにエラーで終わり、何も変えません。`plan` で変更を確かめることはできます。
+解除のあとでほかの設定の変更が失敗しても、リポジトリは解除されたまま残り、reco はアーカイブし直しません。
 
 ## GitHub Actions の設定
 
