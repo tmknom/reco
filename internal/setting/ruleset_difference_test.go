@@ -426,3 +426,89 @@ func TestRequiredDeploymentsDifference_Empty(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeScanningParameters_DifferenceTo(t *testing.T) {
+	codeQL := CodeScanningTool{Tool: "CodeQL", AlertsThreshold: AlertsThresholdErrors, SecurityAlertsThreshold: SecurityAlertsThresholdHighOrHigher}
+	with := func(edit func(*CodeScanningTool)) CodeScanningTool {
+		tool := codeQL
+		edit(&tool)
+		return tool
+	}
+	lowerCase := with(func(c *CodeScanningTool) { c.Tool = "codeql" })
+	allAlerts := with(func(c *CodeScanningTool) { c.AlertsThreshold = AlertsThresholdAll })
+	criticalOnly := with(func(c *CodeScanningTool) { c.SecurityAlertsThreshold = SecurityAlertsThresholdCritical })
+	other := with(func(c *CodeScanningTool) { c.Tool = "ESLint" })
+	parameters := func(tools ...CodeScanningTool) CodeScanningParameters {
+		return CodeScanningParameters{CodeScanningTools: tools}
+	}
+	cases := []struct {
+		name     string
+		from, to CodeScanningParameters
+		want     CodeScanningDifference
+	}{
+		{name: "same tools have no difference", from: parameters(codeQL), to: parameters(codeQL)},
+		{name: "tools differing only in order and duplicates have no difference", from: parameters(codeQL, other, codeQL), to: parameters(other, codeQL)},
+		{
+			name: "same tool with different thresholds differing only in order and duplicates has no difference",
+			from: parameters(codeQL, criticalOnly, allAlerts, codeQL),
+			to:   parameters(allAlerts, criticalOnly, codeQL),
+		},
+		{name: "empty tools have no difference", from: parameters(), to: parameters()},
+		{
+			name: "tools differing only in letter case are removed and added",
+			from: parameters(codeQL),
+			to:   parameters(lowerCase),
+			want: CodeScanningDifference{ToolsRemoved: []CodeScanningTool{codeQL}, ToolsAdded: []CodeScanningTool{lowerCase}},
+		},
+		{
+			name: "tool differing only in alerts_threshold is removed and added",
+			from: parameters(codeQL),
+			to:   parameters(allAlerts),
+			want: CodeScanningDifference{ToolsRemoved: []CodeScanningTool{codeQL}, ToolsAdded: []CodeScanningTool{allAlerts}},
+		},
+		{
+			name: "tool differing only in security_alerts_threshold is removed and added",
+			from: parameters(codeQL),
+			to:   parameters(criticalOnly),
+			want: CodeScanningDifference{ToolsRemoved: []CodeScanningTool{codeQL}, ToolsAdded: []CodeScanningTool{criticalOnly}},
+		},
+		{
+			name: "removed tools follow the receiver's order once each and added ones the argument's order",
+			from: parameters(other, codeQL, other),
+			to:   parameters(criticalOnly, allAlerts),
+			want: CodeScanningDifference{ToolsRemoved: []CodeScanningTool{other, codeQL}, ToolsAdded: []CodeScanningTool{criticalOnly, allAlerts}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.from.DifferenceTo(tc.to)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("DifferenceTo() = %+v, want %+v", got, tc.want)
+			}
+			from, to := newTestRuleset(withRules(CodeScanningRule(tc.from))), newTestRuleset(withRules(CodeScanningRule(tc.to)))
+			if eq, empty := from.equal(to), got.Empty(); eq != empty {
+				t.Errorf("rulesets equal() = %t, but parameter difference Empty() = %t", eq, empty)
+			}
+		})
+	}
+}
+
+func TestCodeScanningDifference_Empty(t *testing.T) {
+	codeQL := CodeScanningTool{Tool: "CodeQL", AlertsThreshold: AlertsThresholdErrors, SecurityAlertsThreshold: SecurityAlertsThresholdHighOrHigher}
+	cases := []struct {
+		name       string
+		difference CodeScanningDifference
+		want       bool
+	}{
+		{name: "zero difference is empty", want: true},
+		{name: "removed tool is not empty", difference: CodeScanningDifference{ToolsRemoved: []CodeScanningTool{codeQL}}},
+		{name: "added tool is not empty", difference: CodeScanningDifference{ToolsAdded: []CodeScanningTool{codeQL}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.difference.Empty(); got != tc.want {
+				t.Errorf("Empty() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

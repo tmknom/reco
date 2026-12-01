@@ -151,6 +151,7 @@ type RulesetRule struct {
 	pullRequest  PullRequestParameters
 	statusChecks RequiredStatusChecksParameters
 	deployments  RequiredDeploymentsParameters
+	codeScanning CodeScanningParameters
 }
 
 // RulesetRuleType は、reco が解釈するルール型。値は GitHub REST API の文字列で、表示にもそのまま使う。
@@ -166,13 +167,15 @@ const (
 	RulesetRuleCreation              RulesetRuleType = "creation"
 	RulesetRuleUpdate                RulesetRuleType = "update"
 	RulesetRuleRequiredDeployments   RulesetRuleType = "required_deployments"
+	RulesetRuleCodeScanning          RulesetRuleType = "code_scanning"
 )
 
 // ParseRulesetRuleType は s が reco の解釈するルール型に完全一致するときだけ、その型と真を返す。
 func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 	switch r := RulesetRuleType(s); r {
 	case RulesetRulePullRequest, RulesetRuleDeletion, RulesetRuleRequiredStatusChecks, RulesetRuleNonFastForward,
-		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate, RulesetRuleRequiredDeployments:
+		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate, RulesetRuleRequiredDeployments,
+		RulesetRuleCodeScanning:
 		return r, true
 	default:
 		return "", false
@@ -182,7 +185,7 @@ func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 // HasParameters は、ルール型が parameters を持つかを返す。
 func (t RulesetRuleType) HasParameters() bool {
 	switch t {
-	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks, RulesetRuleRequiredDeployments:
+	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks, RulesetRuleRequiredDeployments, RulesetRuleCodeScanning:
 		return true
 	case RulesetRuleDeletion, RulesetRuleNonFastForward, RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory,
 		RulesetRuleCreation, RulesetRuleUpdate:
@@ -289,6 +292,68 @@ func (p RequiredDeploymentsParameters) clone() RequiredDeploymentsParameters {
 	return p
 }
 
+// CodeScanningParameters は、code_scanning のルールのパラメータ。
+type CodeScanningParameters struct {
+	// CodeScanningTools は、結果を求めるツールを、受け取った順のまま重複も残して持つ。順は意味を持たないが、表示と更新の本文に使う。
+	CodeScanningTools []CodeScanningTool
+}
+
+// clone は、スライスを共有しない写しを返す。
+func (p CodeScanningParameters) clone() CodeScanningParameters {
+	p.CodeScanningTools = slices.Clone(p.CodeScanningTools)
+	return p
+}
+
+// CodeScanningTool は、code_scanning のルールが結果を求めるツールと、ref の更新を止める結果の重大度。
+type CodeScanningTool struct {
+	// Tool は、GitHub が送ったとおりに保存し、大文字小文字だけが違う名前も別のツールとして保存するため、正規化せずに持つ。
+	Tool                    string
+	AlertsThreshold         AlertsThreshold
+	SecurityAlertsThreshold SecurityAlertsThreshold
+}
+
+// AlertsThreshold は、アラートを出す結果のうち ref の更新を止める重大度。値は GitHub REST API の文字列で、表示にもそのまま使う。
+type AlertsThreshold string
+
+const (
+	AlertsThresholdNone              AlertsThreshold = "none"
+	AlertsThresholdErrors            AlertsThreshold = "errors"
+	AlertsThresholdErrorsAndWarnings AlertsThreshold = "errors_and_warnings"
+	AlertsThresholdAll               AlertsThreshold = "all"
+)
+
+// ParseAlertsThreshold は s が定義された値に完全一致するときだけ、その値と真を返す。
+func ParseAlertsThreshold(s string) (AlertsThreshold, bool) {
+	switch a := AlertsThreshold(s); a {
+	case AlertsThresholdNone, AlertsThresholdErrors, AlertsThresholdErrorsAndWarnings, AlertsThresholdAll:
+		return a, true
+	default:
+		return "", false
+	}
+}
+
+// SecurityAlertsThreshold は、セキュリティアラートを出す結果のうち ref の更新を止める重大度。値は GitHub REST API の文字列で、表示にもそのまま使う。
+type SecurityAlertsThreshold string
+
+const (
+	SecurityAlertsThresholdNone           SecurityAlertsThreshold = "none"
+	SecurityAlertsThresholdCritical       SecurityAlertsThreshold = "critical"
+	SecurityAlertsThresholdHighOrHigher   SecurityAlertsThreshold = "high_or_higher"
+	SecurityAlertsThresholdMediumOrHigher SecurityAlertsThreshold = "medium_or_higher"
+	SecurityAlertsThresholdAll            SecurityAlertsThreshold = "all"
+)
+
+// ParseSecurityAlertsThreshold は s が定義された値に完全一致するときだけ、その値と真を返す。
+func ParseSecurityAlertsThreshold(s string) (SecurityAlertsThreshold, bool) {
+	switch a := SecurityAlertsThreshold(s); a {
+	case SecurityAlertsThresholdNone, SecurityAlertsThresholdCritical, SecurityAlertsThresholdHighOrHigher, SecurityAlertsThresholdMediumOrHigher,
+		SecurityAlertsThresholdAll:
+		return a, true
+	default:
+		return "", false
+	}
+}
+
 // DeletionRule は、パラメータを持たない deletion のルールを作る。
 func DeletionRule() RulesetRule {
 	return RulesetRule{ruleType: RulesetRuleDeletion}
@@ -329,6 +394,20 @@ func RequiredDeploymentsRule(parameters RequiredDeploymentsParameters) RulesetRu
 	return RulesetRule{ruleType: RulesetRuleRequiredDeployments, deployments: parameters.clone()}
 }
 
+// CodeScanningRule は、パラメータ parameters を持つ code_scanning のルールを作る。
+// 定義にないしきい値は、宣言も観測も作らないため、受け付けずに止まる。通すと、引用符で囲まずに示す表示が変更計画の行を偽装し得る。
+func CodeScanningRule(parameters CodeScanningParameters) RulesetRule {
+	for _, tool := range parameters.CodeScanningTools {
+		if _, ok := ParseAlertsThreshold(string(tool.AlertsThreshold)); !ok {
+			return invariant.Violated[RulesetRule]("setting: code_scanning rule with undefined alerts_threshold %q", tool.AlertsThreshold)
+		}
+		if _, ok := ParseSecurityAlertsThreshold(string(tool.SecurityAlertsThreshold)); !ok {
+			return invariant.Violated[RulesetRule]("setting: code_scanning rule with undefined security_alerts_threshold %q", tool.SecurityAlertsThreshold)
+		}
+	}
+	return RulesetRule{ruleType: RulesetRuleCodeScanning, codeScanning: parameters.clone()}
+}
+
 // Type はルール型を返す。
 func (r RulesetRule) Type() RulesetRuleType {
 	return r.ruleType
@@ -356,4 +435,12 @@ func (r RulesetRule) RequiredDeployments() RequiredDeploymentsParameters {
 		return invariant.Violated[RequiredDeploymentsParameters]("setting: rule %q has no required_deployments parameters", r.ruleType)
 	}
 	return r.deployments.clone()
+}
+
+// CodeScanning は code_scanning のルールのパラメータの写しを返す。ほかの型のルールでは、ゼロ値をパラメータとして読ませないよう止まる。
+func (r RulesetRule) CodeScanning() CodeScanningParameters {
+	if r.ruleType != RulesetRuleCodeScanning {
+		return invariant.Violated[CodeScanningParameters]("setting: rule %q has no code_scanning parameters", r.ruleType)
+	}
+	return r.codeScanning.clone()
 }

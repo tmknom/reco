@@ -318,6 +318,8 @@ func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[strin
 		return decodeRequiredStatusChecksRule(fields)
 	case setting.RulesetRuleRequiredDeployments:
 		return decodeRequiredDeploymentsRule(fields)
+	case setting.RulesetRuleCodeScanning:
+		return decodeCodeScanningRule(fields)
 	}
 	return invariant.UnhandledCase[setting.RulesetRule](ruleType), nil, nil
 }
@@ -483,6 +485,78 @@ func decodeRequiredDeploymentsRule(fields map[string]json.RawMessage) (setting.R
 		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: name})
 	}
 	return setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}), parts, nil
+}
+
+// decodeCodeScanningRule は code_scanning のルールを読む。GitHub の API で必須の項目は、欠けると値を作れないため、欠落を契約外の応答とする。
+// 宣言できる2つのしきい値は、定義にない値のときだけ解釈しない部分とする（Rulesets の設計の解釈しない部分）。
+func decodeCodeScanningRule(fields map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+	if isAbsent(fields["parameters"]) {
+		return setting.RulesetRule{}, nil, fmt.Errorf("%w: missing fields: rules.parameters", ErrUnexpectedResponse)
+	}
+	parameters, err := decodeObject(fields["parameters"], "rules.parameters")
+	if err != nil {
+		return setting.RulesetRule{}, nil, err
+	}
+	items, err := decodeRequired[[]json.RawMessage](parameters["code_scanning_tools"], "rules.parameters.code_scanning_tools")
+	if err != nil {
+		return setting.RulesetRule{}, nil, err
+	}
+	tools := make([]setting.CodeScanningTool, len(items))
+	var unread []string
+	for i, item := range items {
+		tool, toolUnread, err := decodeCodeScanningTool(item)
+		if err != nil {
+			return setting.RulesetRule{}, nil, err
+		}
+		tools[i] = tool
+		unread = append(unread, toolUnread...)
+	}
+	unread = append(unread, unreadKeys(parameters, "code_scanning_tools")...)
+	parts := ruleKeyParts(fields, setting.RulesetRuleCodeScanning, "type", "parameters")
+	for _, name := range unread {
+		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: name})
+	}
+	// 定義にないしきい値を持つツールでルールを作ると CodeScanningRule の不変条件を破るため、解釈しない部分があればルールを作らない
+	if len(parts) > 0 {
+		return setting.RulesetRule{}, parts, nil
+	}
+	return setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: tools}), nil, nil
+}
+
+// decodeCodeScanningTool は、ツールの一つの要素を読み、解釈しなかったパラメータの名前を、alerts_threshold、security_alerts_threshold、読まないキーの名前の順で返す。
+// 解釈しなかったものの名前は、required_status_checks のチェックと同じく、code_scanning_tools の中と分かる名前にする。
+// tool は、存在しないツールの名前も、GitHub が作成で拒否する空文字列も受け取ったまま読む。どれも値として意味が定まるため（Rulesets の設計の解釈しない部分）。
+func decodeCodeScanningTool(raw json.RawMessage) (setting.CodeScanningTool, []string, error) {
+	const toolsPath = "rules.parameters.code_scanning_tools"
+	fields, err := decodeObject(raw, toolsPath)
+	if err != nil {
+		return setting.CodeScanningTool{}, nil, err
+	}
+	name, err := decodeRequired[string](fields["tool"], toolsPath+".tool")
+	if err != nil {
+		return setting.CodeScanningTool{}, nil, err
+	}
+	rawAlerts, err := decodeRequired[string](fields["alerts_threshold"], toolsPath+".alerts_threshold")
+	if err != nil {
+		return setting.CodeScanningTool{}, nil, err
+	}
+	rawSecurityAlerts, err := decodeRequired[string](fields["security_alerts_threshold"], toolsPath+".security_alerts_threshold")
+	if err != nil {
+		return setting.CodeScanningTool{}, nil, err
+	}
+	var unread []string
+	alerts, ok := setting.ParseAlertsThreshold(rawAlerts)
+	if !ok {
+		unread = append(unread, "code_scanning_tools.alerts_threshold")
+	}
+	securityAlerts, ok := setting.ParseSecurityAlertsThreshold(rawSecurityAlerts)
+	if !ok {
+		unread = append(unread, "code_scanning_tools.security_alerts_threshold")
+	}
+	for _, key := range unreadKeys(fields, "tool", "alerts_threshold", "security_alerts_threshold") {
+		unread = append(unread, "code_scanning_tools."+key)
+	}
+	return setting.CodeScanningTool{Tool: name, AlertsThreshold: alerts, SecurityAlertsThreshold: securityAlerts}, unread, nil
 }
 
 // decodeAllowedMergeMethods は、allowed_merge_methods を応答の順のまま、重複も残して読む。

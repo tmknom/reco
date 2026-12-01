@@ -159,6 +159,16 @@ func TestEncodeRulesetRule(t *testing.T) {
 			want: `{"type":"required_deployments","parameters":{"required_deployment_environments":["staging","production"]}}`,
 		},
 		{
+			name: "code_scanning is sent with its tools and both thresholds in the declared order",
+			rule: setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{
+				{Tool: "ESLint", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdNone},
+				{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher},
+			}}),
+			want: `{"type":"code_scanning","parameters":{"code_scanning_tools":[` +
+				`{"tool":"ESLint","alerts_threshold":"all","security_alerts_threshold":"none"},` +
+				`{"tool":"CodeQL","alerts_threshold":"errors","security_alerts_threshold":"high_or_higher"}]}}`,
+		},
+		{
 			name: "nil deployment environments are sent as an empty array",
 			rule: setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{}),
 			want: `{"type":"required_deployments","parameters":{"required_deployment_environments":[]}}`,

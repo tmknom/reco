@@ -143,6 +143,27 @@ func (p RequiredDeploymentsParameters) DifferenceTo(other RequiredDeploymentsPar
 	}
 }
 
+// CodeScanningDifference は、二つの code_scanning のパラメータのあいだの差。
+type CodeScanningDifference struct {
+	// ToolsRemoved は元のパラメータの並びで、ToolsAdded は相手のパラメータの並びで、それぞれ重複を除いて持つ。
+	ToolsRemoved []CodeScanningTool
+	ToolsAdded   []CodeScanningTool
+}
+
+// Empty は、パラメータの差がないことを返す。
+func (d CodeScanningDifference) Empty() bool {
+	return len(d.ToolsRemoved) == 0 && len(d.ToolsAdded) == 0
+}
+
+// DifferenceTo は、p を other に変えるときのパラメータの差を返す。ツールは tool と2つのしきい値の組の集合として比べる。
+// 差が空であることは、二つのルールを同じ値とする判定 (comparisonKey の一致) と同じでなければならない。
+func (p CodeScanningParameters) DifferenceTo(other CodeScanningParameters) CodeScanningDifference {
+	return CodeScanningDifference{
+		ToolsRemoved: elementsNotIn(p.CodeScanningTools, other.CodeScanningTools, identity),
+		ToolsAdded:   elementsNotIn(other.CodeScanningTools, p.CodeScanningTools, identity),
+	}
+}
+
 // ruleComparisonKey は、二つのルールが同じ値かを決める項目を、比較演算子で比べられる形にしたもの。
 // パラメータのスライスは比較演算子で比べられないため、順序と重複を除いた集合の表記にして持つ。
 type ruleComparisonKey struct {
@@ -158,6 +179,7 @@ type ruleComparisonKey struct {
 	strictPolicy                               bool
 	doNotEnforceOnCreate                       bool
 	deploymentEnvironments                     string
+	codeScanningTools                          string
 }
 
 // comparisonKey は、r の比較用のキーを返す。
@@ -175,6 +197,7 @@ func (r RulesetRule) comparisonKey() ruleComparisonKey {
 		strictPolicy:                               r.statusChecks.StrictRequiredStatusChecksPolicy,
 		doNotEnforceOnCreate:                       r.statusChecks.DoNotEnforceOnCreate,
 		deploymentEnvironments:                     stringSetText(r.deployments.RequiredDeploymentEnvironments),
+		codeScanningTools:                          codeScanningToolSetText(r.codeScanning.CodeScanningTools),
 	}
 }
 
@@ -200,6 +223,21 @@ func statusCheckSetText(checks []StatusCheck) string {
 	var b strings.Builder
 	for _, c := range slices.Compact(sorted) {
 		b.WriteString(strconv.Quote(c.Context) + ":" + strconv.FormatInt(c.IntegrationID, 10) + ",")
+	}
+	return b.String()
+}
+
+// codeScanningToolSetText は、ツールの集合を、並べ替えて重複を除いた一つの文字列にする。
+// tool は任意の文字を含み得るため、strconv.Quote で囲み、区切りと取り違えないようにする。しきい値は定義された値だけで、区切りを含まない。
+func codeScanningToolSetText(tools []CodeScanningTool) string {
+	sorted := slices.Clone(tools)
+	slices.SortFunc(sorted, func(a, b CodeScanningTool) int {
+		return cmp.Or(strings.Compare(a.Tool, b.Tool), strings.Compare(string(a.AlertsThreshold), string(b.AlertsThreshold)),
+			strings.Compare(string(a.SecurityAlertsThreshold), string(b.SecurityAlertsThreshold)))
+	})
+	var b strings.Builder
+	for _, t := range slices.Compact(sorted) {
+		b.WriteString(strconv.Quote(t.Tool) + ":" + string(t.AlertsThreshold) + ":" + string(t.SecurityAlertsThreshold) + ",")
 	}
 	return b.String()
 }

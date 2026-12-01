@@ -24,7 +24,7 @@ Ruleset の中身は項目ごとの管理の単位に分けず、値の全体を
 | `target`、`enforcement` | 文字列の一致 |
 | 対象の条件 | `ref_name` があるかないか。あれば `include` と `exclude` を、それぞれ文字列の集合として比べる（順序と重複を問わず、大文字小文字を区別する）。`ref_name` のない値（`conditions: {}`）は、`include` と `exclude` がどちらも空の値とも異なる |
 | Bypass | `actor_type`、`actor_id`、`bypass_mode` の組の集合 |
-| ルール | ルール型とパラメータの値の組の集合。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` は型の一致、`pull_request`、`required_status_checks`、`required_deployments` は下のとおり |
+| ルール | ルール型とパラメータの値の組の集合。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` は型の一致、`pull_request`、`required_status_checks`、`required_deployments`、`code_scanning` は下のとおり |
 
 `pull_request` の二つのルールは、次のすべてが同じときに限り同じです。
 
@@ -44,16 +44,19 @@ Ruleset の中身は項目ごとの管理の単位に分けず、値の全体を
 
 `required_deployments` の二つのルールは、`required_deployment_environments` を Environment の名前の集合として比べ（順序と重複を問わず、大文字小文字を区別した文字列の一致）、同じときに限り同じです。GitHub がこのルールの名前を綴りの完全一致で比べるためです（GitHub Rules API 仕様 7.7）。Environment の名前の比べ方（大文字小文字を区別しない。[Environments の設計](environments.md)）とは違い、`staging` と `Staging` は別の名前です。
 
+`code_scanning` の二つのルールは、`code_scanning_tools` を `tool`、`alerts_threshold`、`security_alerts_threshold` の組の集合として比べ（順序と重複を問わず、`tool` は大文字小文字を区別した文字列の一致）、同じときに限り同じです。GitHub が `tool` を送ったとおりに保存し、`CodeQL` と `codeql` を別の要素として保存するためです（GitHub Rules API 仕様 7.8）。
+
 宣言の値も観測した値も、どのパラメータも必ず持ちます（宣言は YAML 設定仕様 13.5節）。
 
 - **集合として比べる理由**：GitHub は更新で `rules` の順を保たず、Bypass の順も保つとは限らない（GitHub Rules API 仕様 4.2、6章）。`include` と `exclude` は送った順で返ったが、Ruleset は `include` のどれかに一致し `exclude` のどれにも一致しない ref に効くため、順は意味を持たない（同 5章）
-- **`include`、ステータスチェック、許すマージ方式、デプロイを求める Environment の重複**：GitHub は `include`、ステータスチェック、`allowed_merge_methods`、`required_deployment_environments` の重複を残して保存する（同 5章、7.1、7.3、7.7）。重複を問わないため、観測の `[a, a]` と宣言の `[a]` は同じ値で、更新しない。どのチェックも必須という意味も、どの方式を許すかという意味も、どの Environment へのデプロイを求めるかという意味も、順序と重複で変わらない
+- **`include`、ステータスチェック、許すマージ方式、デプロイを求める Environment、結果を求めるツールの重複**：GitHub は `include`、ステータスチェック、`allowed_merge_methods`、`required_deployment_environments`、`code_scanning_tools` の重複を残して保存する（同 5章、7.1、7.3、7.7、7.8）。重複を問わないため、観測の `[a, a]` と宣言の `[a]` は同じ値で、更新しない。どのチェックも必須という意味も、どの方式を許すかという意味も、どの Environment へのデプロイを求めるかという意味も、どのツールのどのしきい値を求めるかという意味も、順序と重複で変わらない
+- **同じ `tool` で、しきい値の違うツール**：GitHub は二つのまま保存する（同 7.8）。観測した値は受け取ったまま、別の組として比べる。宣言では二つ書けない（YAML 設定仕様 13.5節）ため、そうした観測の値は宣言と一致せず、宣言の値で置き換える
 - **Bypass の同じ主体**：`actor_type` と `actor_id` が同じ要素を二つ送ると、GitHub は先の要素だけを残す（同 6章）。観測した値は受け取ったまま比べ、宣言では二つ書けない（YAML 設定仕様 13.4節）
 
 値の変更の変更予定は、変わる部分（[表示仕様](../../spec/output.md) 3.3節）を、要素の出入りに加えて次の組で示します。
 
 - **Bypass の方式だけの違い**：`actor_type` と `actor_id` が同じで `bypass_mode` だけが違う Bypass は、その主体の方式の変更として示す。GitHub は同じ主体の Bypass を一つだけ保存するため（上の「Bypass の同じ主体」）、なくなる Bypass と加わる Bypass に分けると、その主体が迂回できなくなるように読めるため
-- **同じ型のルール**：同じ型のルールどうしは、変わるパラメータと、`required_status_checks` では、なくなるチェックと加わるチェックとして、`required_deployments` では、なくなる Environment の名前と加わる名前として示す。ルールの全体を出入りで示すと、何が変わるかを全パラメータとチェックを見比べて探すことになるため。チェックは `context` で組にせず、`integration_id` だけが違うチェックはなくなるチェックと加わるチェックとして示す。`integration_id` のないチェックは、どの ID を持つチェックとも異なる値のため（上の比べ方）
+- **同じ型のルール**：同じ型のルールどうしは、変わるパラメータと、`required_status_checks` では、なくなるチェックと加わるチェックとして、`required_deployments` では、なくなる Environment の名前と加わる名前として、`code_scanning` では、なくなるツールと加わるツールとして示す。ルールの全体を出入りで示すと、何が変わるかを全パラメータとチェックを見比べて探すことになるため。チェックは `context` で組にせず、`integration_id` だけが違うチェックはなくなるチェックと加わるチェックとして示す。`integration_id` のないチェックは、どの ID を持つチェックとも異なる値のため（上の比べ方）。ツールも `tool` で組にせず、しきい値だけが違うツールはなくなるツールと加わるツールとして示す。観測の値は同じ `tool` のツールを二つ以上持ち得て（上の「同じ `tool` で、しきい値の違うツール」）、どれがどれに変わるかを reco が決めることになるため
 - **対象の条件のない現在値**：現在の値が `conditions: {}` なら、`ref_name` が加わることを示す。`ref_name` のない値は、`include` と `exclude` が空の値とも異なり、パターンの出入りだけでは区別できないため
 
 | Relationship | Target | Target Type |
@@ -90,7 +93,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 - `enforcement`（文字列）
 - `conditions`（オブジェクト）。`ref_name` があれば、オブジェクトで、`include` と `exclude` がどちらも文字列の配列
 - `bypass_actors`（配列）。要素はオブジェクトで、`actor_type` が文字列。`actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれかなら、`bypass_mode` が文字列で、`DeployKey` 以外は `actor_id` が整数、`DeployKey` は `actor_id` が欠けるか `null`。ほかの `actor_type` の要素は、ほかの項目の形が主体の種類ごとに違い得るため、契約に含めない（下の解釈しない部分）
-- `rules`（配列）。要素はオブジェクトで、`type` が文字列。`type` が `pull_request` なら、`parameters` がオブジェクトで、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）がそろう。`type` が `required_status_checks` なら、`parameters` がオブジェクトで、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean。`type` が `required_deployments` なら、`parameters` がオブジェクトで、`required_deployment_environments` が文字列の配列（`null` の要素を含まない）
+- `rules`（配列）。要素はオブジェクトで、`type` が文字列。`type` が `pull_request` なら、`parameters` がオブジェクトで、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）がそろう。`type` が `required_status_checks` なら、`parameters` がオブジェクトで、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean。`type` が `required_deployments` なら、`parameters` がオブジェクトで、`required_deployment_environments` が文字列の配列（`null` の要素を含まない）。`type` が `code_scanning` なら、`parameters` がオブジェクトで、`code_scanning_tools` が配列、その要素がオブジェクトで、`tool`、`alerts_threshold`、`security_alerts_threshold` がどれも文字列
 
 各項目の扱いの理由は次のとおりです。
 
@@ -98,7 +101,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 - **`rules` の欠落と `null`**：作成で `rules` を省いても `[]` で返った（GitHub Rules API 仕様 4.1）。欠けた応答の意味を根拠づけられない
 - **`conditions` の `null`**：公式のスキーマは `null` を取り得るとするが、`conditions` を送らずに作った Ruleset は `{}` を返した（GitHub Rules API 仕様 5章）。`null` を `{}` と同じと読む根拠がない
 - **`bypass_mode`、`DeployKey` の `actor_id`**：`bypass_mode` は、欠けたときに GitHub の既定値（`always`）で補うと、Bypass の方式を推測で示すことになる。`DeployKey` の `actor_id` は、公式資料が `null` とし、整数を送っても `null` で保存された（GitHub Rules API 仕様 6章）
-- **`pull_request` の GitHub の API で必須の5項目と、`required_status_checks` と `required_deployments` の必須の項目**：値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
+- **`pull_request` の GitHub の API で必須の5項目と、`required_status_checks`、`required_deployments`、`code_scanning` の必須の項目**：値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
 
 `id`、`name`、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` のほかのトップレベルのフィールド（`source_type`、`source`、`current_user_can_bypass`、`node_id`、`_links`、`created_at`、`updated_at`、reco の知らないフィールド）は読まず、値にも、解釈しない部分にもしません。Ruleset の値を変える更新で送らないフィールドで、省いても既存の値が残るためです（ドメインモデルの現在状態・観測結果・観測失敗、GitHub Rules API 仕様 4.2）。
 
@@ -114,17 +117,17 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 | Bypass の主体の種類 | `actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` 以外。この要素のほかの項目は確かめない |
 | Bypass の方式 | `bypass_mode` が `always`、`pull_request`、`exempt` 以外 |
 | Bypass のキー | 要素の `actor_type`・`actor_id`・`bypass_mode` 以外のキー |
-| ルール型 | `type` が reco の解釈するルール型（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments`）以外。この要素のほかの項目は確かめない |
+| ルール型 | `type` が reco の解釈するルール型（`pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments`、`code_scanning`）以外。この要素のほかの項目は確かめない |
 | ルールのキー | 解釈するルール型の要素の、`type`・`parameters` 以外のキー。`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` の `parameters`（`{}` と `null` を含む） |
-| ルールのパラメータ | 下の `pull_request` と `required_status_checks` の表で、解釈しないとするもの。`required_deployments` の `required_deployment_environments` 以外のキー |
+| ルールのパラメータ | 下の `pull_request`、`required_status_checks`、`code_scanning` の表で、解釈しないとするもの。`required_deployments` の `required_deployment_environments` 以外のキー |
 
 `update` は、公式資料が `parameters` に `update_allows_fetch_and_merge` を持つとしていますが、reco はパラメータのない型として扱い、`parameters` を持つ `update` を解釈しない部分とします。Fork でない公開リポジトリでは、REST API の取得も GraphQL API も送った値を返さないため（GitHub Rules API 仕様 7.6）、宣言にこの値を持たせても、更新後の観測で確かめられません。Fork のリポジトリでの扱いは確かめていません。そこで GitHub がこの値を返すなら、その値を持つ Ruleset は解釈しない部分を含んで適用不能になり、reco が作成か置き換えをした Ruleset は、更新後の観測が解釈しない部分を含むため確認失敗として報告されます。どちらでも、reco は値を推して読まず、成功とも報告しません。
 
-解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（`bypass_mode`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が解釈しない値でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
+解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（`bypass_mode`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`、`code_scanning` の2つのしきい値）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が解釈しない値でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
 
 `enforcement` の `evaluate`、`conditions: {}`（`ref_name` がない）、`2`・`4`・`5` 以外の `RepositoryRole` の `actor_id`、`include` の重複、同じ主体の Bypass と同じ型のルールの重複は、解釈する値として受け取ったまま読みます。宣言では書けない値ですが、どれも Ruleset の値として意味が定まるためです（ドメインモデルの概念が属する文脈）。
 
-`target` に合わない組み合わせ（`target: tag` の `~DEFAULT_BRANCH`、`target` と違う接頭辞のパターン、`target: tag` の `pull_request` のルールと Bypass の方式）も、解釈する値として受け取ったまま読みます。観測は、パターンの形と、`target` とルール型や Bypass の方式との組み合わせを確かめません。GitHub が作成で拒否する組み合わせもありますが（GitHub Rules API 仕様 5章、6章、7.10）、返ったときも値の全体を示せば、宣言した値へ置き換えるか削除するかを利用者が承認の前に判断できるためです。
+`target` に合わない組み合わせ（`target: tag` の `~DEFAULT_BRANCH`、`target` と違う接頭辞のパターン、`target: tag` の `pull_request` と `code_scanning` のルールと Bypass の方式）も、解釈する値として受け取ったまま読みます。観測は、パターンの形と、`target` とルール型や Bypass の方式との組み合わせを確かめません。GitHub が作成で拒否する組み合わせもありますが（GitHub Rules API 仕様 5章、6章、7.10）、返ったときも値の全体を示せば、宣言した値へ置き換えるか削除するかを利用者が承認の前に判断できるためです。
 
 `pull_request` のパラメータは次のとおり読みます。`allowed_merge_methods` と `require_extra_approval_for_unattributed_changes` は宣言できるため、定義された値なら値に含めます（解釈する範囲は宣言で受け付ける範囲をすべて含む）。宣言できない `required_reviewers` は、GitHub が取得で既定値つきで返すため（GitHub Rules API 仕様 7.1）、既定値と同じときに限り解釈できたものとし、値に含めません。宣言の7項目だけを送る更新が、`required_reviewers` を既定値にするためです（同 7.1）。
 
@@ -150,6 +153,16 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 | ほかのキー | 解釈しない |
 
 `required_deployments` の `required_deployment_environments` は、名前を応答の順のまま、重複も、存在しない Environment の名前も、宣言の名前の規則（YAML 設定仕様 13.5節）に合わない名前も受け取ったまま値に含めます。GitHub は、Ruleset が指す Environment を消したあとも、取得でその名前を返し続けるためです（GitHub Rules API 仕様 7.7）。ほかのキーは解釈しません。GitHub は `parameters` の未知のキーを拒否したため（同 7.7）、返ったときの意味を定める根拠がありません。
+
+`code_scanning` のパラメータは次のとおり読みます。2つのしきい値は宣言できるため、定義された値なら値に含めます（解釈する範囲は宣言で受け付ける範囲をすべて含む）。
+
+| パラメータ | 扱い |
+|---|---|
+| `code_scanning_tools` | 値に含める。ツールを応答の順のまま、同じ `tool` のツールも、`[]` も、空文字列の `tool` も受け取ったまま読む。宣言では書けないが、どれも Ruleset の値として意味が定まるため |
+| ツールの `tool` | 値に含める。存在しないツールの名前も受け取ったまま読む。GitHub が名前を確かめずに保存するため（GitHub Rules API 仕様 7.8） |
+| ツールの `alerts_threshold`、`security_alerts_threshold` | 定義された値（YAML 設定仕様 13.5節）なら値に含める。定義にない値は解釈しない（`code_scanning_tools.alerts_threshold`、`code_scanning_tools.security_alerts_threshold`）。GitHub は定義にない値を拒否したため（同 7.8）、返ったときの意味を定める根拠がない |
+| ツールのほかのキー | 解釈しない（`code_scanning_tools.<キー>`）。GitHub がツールの未知のキーを拒否したため（同 7.8） |
+| ほかのキー | 解釈しない |
 
 ### 取得条件による観測不能
 
@@ -192,6 +205,8 @@ Rulesets に固有の適用不能の条件は、リポジトリが非公開で�
 - **同じ変更計画が作成する Environment の名前**：`environments` の宣言の綴り。作成は Ruleset の更新より先に実行され（論理的な設定変更と更新操作）、GitHub は宣言の綴りで作るためである。`environments` の宣言が、既存の Environment と大文字小文字だけが違う名前を書いた場合は、同じ Environment とみなして作成しないため（Environments の設計）、GitHub 上の綴りは変わらず、観測の名前と比べる
 
 適用不能の理由には、更新の時点に存在しない名前を挙げ、直し方として、その Environment を `environments` に `state: absent` 以外で宣言するか、`required_deployment_environments` から外すことを示します。同じ変更計画が削除する Environment の名前も挙がるため、直し方は削除の宣言をやめる場合を含めます。宣言の値が GitHub 上の値と同じ一覧のままでも、ほかの部分を変える値の変更は適用不能です。GitHub は、Ruleset が指す Environment を消したあとも名前を残し、その名前を含む一覧をそのまま送る更新は受け付けますが、順を変えるか一度外して足し直す更新は `422` で拒否しました（同 7.7）。reco は送る並びを GitHub 上の並びに合わせないため、受け付けられるかを承認の前に決められません。適用不能にすることで、GitHub が受け付けるはずの更新も止めますが、止める向きで、消えた名前を宣言から外せば解消します。存在しないことを宣言した Ruleset の削除は、名前によらず適用可能です。
+
+`code_scanning` を宣言した Ruleset は、リポジトリで Code scanning が構成されているかによらず適用可能です。GitHub は、CodeQL の Default setup が未構成で解析が一つもないリポジトリでも、このルールを持つ Ruleset の作成と更新を受け付けるためです（GitHub Rules API 仕様 7.8）。そのため、Ruleset の変更計画の確認と設定変更は、Default setup の状態（[Security の設計](security.md)）を読みません。`tool` に GitHub 上にないツールの名前を書いた宣言も、GitHub が名前を確かめずに保存するため（同 7.8）、適用可能のまま注記も添えません。どちらの場合も、このルールが求める結果がそろわず、対象のブランチを更新できなくなることがありますが、それは宣言された変更そのものの効果で、解析が走り結果がしきい値を満たすかは reco の確かめる範囲の外です。
 
 `creation` と `update` を `active` の Ruleset に宣言した場合も、適用可能のまま、注記も添えません。二つのルールは Bypass を持たない利用者による対象の ref の作成と更新を拒むため（GitHub Rules API 仕様 7.6）、reco の利用者自身が Bypass にいなければ、その利用者の Push も拒否され得ます。それでも、これは宣言された変更そのものの効果で、どの主体を Bypass に置くかの妥当性を評価することになるため、reco は判定しません。
 
@@ -240,6 +255,7 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 - **`deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`**：`{"type": "deletion"}` のように `type` だけを送り、`parameters` を持たせない（同 7.2、7.4、7.5、7.6）。`update` も `update_allows_fetch_and_merge` を送らない。GitHub は `parameters` のない `update` を受け付ける（同 7.6）
 - **`required_status_checks`**：`parameters` に、`required_status_checks`（空なら `[]`）、`strict_required_status_checks_policy`、`do_not_enforce_on_create` を必ず送る。`do_not_enforce_on_create` を送らないと、GitHub が `false` で保存するため（同 7.3）。チェックは `context` と、宣言したときだけ `integration_id` を送る。インストールされていない App の `integration_id` は、GitHub が `422` で拒否し（同 7.3）、更新操作の失敗になる
 - **`required_deployments`**：`parameters` に `required_deployment_environments`（空なら `[]`）を必ず宣言の並びで送る。送らないと、GitHub が `[]` で保存するため（同 7.7）
+- **`code_scanning`**：`parameters` に `code_scanning_tools` を必ず宣言の並びで送り、ツールごとに `tool`、`alerts_threshold`、`security_alerts_threshold` を送る。`parameters` を送らないと、GitHub が `CodeQL` の既定のツールで保存するため（同 7.8）
 
 正常応答は `201` で、本文は詳細の取得と同じ形です（同 4.1）。更新の契約は詳細の取得契約で、本文が適合しなければ成否不明とします。解釈しない部分を含む本文は契約に適合する応答として成功とし、作成した値は更新後の観測で確かめます。存在しない `RepositoryRole` の ID に GitHub は `500` を返して変更を反映しませんが（同 1章）、`5xx` の一般の扱いどおり成否不明とします。
 
@@ -297,6 +313,10 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 | `required_deployment_environments: [Staging]` を宣言し、GitHub 上の Environment は `staging` | 適用不能。理由に `Staging` を挙げる | Environment の名前は大文字小文字を区別しないので、存在するとみなす |
 | GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言もその名前を持ち、`enforcement` だけが違う | 適用不能。理由に消えた名前を挙げる | GitHub 上と同じ一覧を送れば受け付けられるので、適用可能にする |
 | GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言と値が一致する | Match。変更予定がないため適用可能性を判断しない | 存在しない名前を指すので適用不能にする |
+| CodeQL の Default setup が未構成のリポジトリで `code_scanning` を宣言した | 適用可能で、注記も添えない。Default setup の状態は読まない | 結果がそろわないので適用不能にする。または、Default setup を構成してから Ruleset を作る |
+| `tool: CodeQL` を宣言し、GitHub 上のツールは `codeql` | Mismatch で適用可能。なくなるツールと加わるツールとして示す | ツールの名前は大文字小文字を区別しないので Match にする |
+| GitHub 上の `code_scanning` が、同じ `tool` でしきい値の違うツールを二つ持つ | 解釈できた値。宣言とは一致せず、宣言の値で置き換える | 宣言できない値なので解釈しない部分にする |
+| GitHub 上のツールの `alerts_threshold` が定義にない値 | 解釈しない部分を含み、値を作らない | 既定値の `errors` と読む |
 | GitHub 上に `required_signatures` を持つ Ruleset を、それを書かずに宣言した | Mismatch で適用可能。外れるルールとして示し、宣言の値で置き換える | 解釈しない部分として適用不能にする |
 | GitHub 上のステータスチェックが宣言と順序だけ違う | Match | 並びが違うので更新する |
 | 取得の `integration_id` が `null` | 解釈しない部分を含み、値を作らない | 発行元を限らないチェックと読む |

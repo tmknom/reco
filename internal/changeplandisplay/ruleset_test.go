@@ -68,6 +68,12 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 	deployments := func(environments ...string) setting.RulesetRule {
 		return setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments})
 	}
+	codeScanning := func(tools ...setting.CodeScanningTool) setting.RulesetRule {
+		return setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: tools})
+	}
+	codeQL := setting.CodeScanningTool{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher}
+	codeQLAll := setting.CodeScanningTool{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdAll, SecurityAlertsThreshold: setting.SecurityAlertsThresholdAll}
+	spoofing := setting.CodeScanningTool{Tool: "a\"b\n", AlertsThreshold: setting.AlertsThresholdNone, SecurityAlertsThreshold: setting.SecurityAlertsThresholdCritical}
 	cases := []struct {
 		name string
 		s    changeplan.SettingPlan
@@ -391,6 +397,25 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			want: header +
 				"    Required deployment environments to remove: [\"qa\"]\n" +
 				"    Required deployment environments to add: [\"production\"]\n",
+		},
+		{
+			name: "creation shows code_scanning with quoted tools and their thresholds in the declared order",
+			s: changeplan.SettingPlan{
+				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Desired: setting.RulesetValue(rules(codeScanning(codeQL, spoofing))),
+				Result:  changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: "  rulesets.protect: absent -> present\n" +
+				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
+				"    rules: [code_scanning (code_scanning_tools: [\"CodeQL\" (alerts_threshold: errors, security_alerts_threshold: high_or_higher), " +
+				"\"a\\\"b\\n\" (alerts_threshold: none, security_alerts_threshold: critical)])]\n",
+		},
+		{
+			name: "changed thresholds of code_scanning are shown as a removed and an added tool",
+			s:    update(rules(codeScanning(codeQL, spoofing, codeQL)), rules(codeScanning(spoofing, codeQLAll))),
+			want: header +
+				"    Code scanning tools to remove: [\"CodeQL\" (alerts_threshold: errors, security_alerts_threshold: high_or_higher)]\n" +
+				"    Code scanning tools to add: [\"CodeQL\" (alerts_threshold: all, security_alerts_threshold: all)]\n",
 		},
 		{
 			name: "creation requiring absent environments shows the absent names and how to fix it",

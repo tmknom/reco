@@ -881,9 +881,9 @@ conditions:
 
 ### 13.5 ルール
 
-`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` と `creation` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history`、`update` を二つ含む Ruleset を黙って一つにまとめて保存し、`required_deployments` を二つ含む Ruleset を後の要素だけで保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5、7.6、7.7）。
+`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update`、`required_deployments`、`code_scanning` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` と `creation` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history`、`update` を二つ含む Ruleset を黙って一つにまとめて保存し、`required_deployments` と `code_scanning` を二つ含む Ruleset を後の要素だけで保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5、7.6、7.7、7.8）。
 
-`pull_request` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためです（同 7.10）。ほかの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion`、`creation`、`update` だけで、ほかの型の説明はブランチの Ruleset について書きます。
+`pull_request` と `code_scanning` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` と `code_scanning` を拒否するためです（同 7.10）。ほかの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion`、`creation`、`update` だけで、ほかの型の説明はブランチの Ruleset について書きます。
 
 誤りは、`type`、`type` と `target` の組み合わせ、`parameters` の有無、`parameters` の中身、同じ `type` の重複の順に示します。
 
@@ -947,6 +947,28 @@ conditions:
 
 誤りは、`parameters` のキー、`required_deployment_environments` の名前ごとの値の形と名前の規則、同じ名前の重複の順に示します。
 
+`code_scanning` は、対象のブランチを更新する前に、指定したツールの Code scanning の結果を求めるルールです。`parameters` は必須で、次のキーだけを持ちます。
+
+| `parameters` のキー | 型 | 許容値 |
+|---|---|---|
+| `code_scanning_tools` | シーケンス | 下のツールを1件以上 |
+
+| ツールのキー | 型 | 許容値 |
+|---|---|---|
+| `tool` | 文字列 | 空でない文字列 |
+| `alerts_threshold` | 文字列 | `none` / `errors` / `errors_and_warnings` / `all` |
+| `security_alerts_threshold` | 文字列 | `none` / `critical` / `high_or_higher` / `medium_or_higher` / `all` |
+
+- **`code_scanning_tools` とツールの3つのキーはどれも省略できない**：`parameters` を送らない更新を、GitHub が既存の値によらず `CodeQL` の既定のツールで保存し、しきい値の欠けたツールを拒否するためである（同 7.8）
+- **`code_scanning_tools` は値の一覧である**：宣言した一覧が適用後の一覧になり、宣言にないツールはなくなる（2.1節）。ツールは3つのキーの組の集合として比べ、順序に意味はない。`[]` は受け付けない。GitHub が拒否するためである（同 7.8）
+- **`tool` はツールの名前をそのまま書く**：前後の空白も大文字小文字も、書いたとおりに比べ、正規化しない。GitHub も送ったとおりに保存し、`CodeQL` と `codeql` を別のツールとして保存する（同 7.8）。空文字列は、GitHub が拒否するため受け付けない。CodeQL の Default setup の結果は `CodeQL` という名前で記録される（[GitHub Code Scanning API 仕様](../research/code-scanning.md)）
+- **存在しないツールの名前も入力では拒否しない**：GitHub も名前を確かめずに保存するため（同 7.8）、reco にも確かめる手段がない。綴りを誤ると、どの結果もそのツールの結果にならない
+- **同じ `tool` を二度書けない**：`tool` を綴りの完全一致で比べ、同じ `tool` のツールを二つ書くと、しきい値が違っても拒否する。一つのツールに二組のしきい値を求める宣言は、意味が定まらないためである。GitHub は二つのまま保存する（同 7.8）
+- **CodeQL の Default setup（12章）と組み合わせる必要はない**：同じリポジトリに `code_scanning_default_setup` を書かなくても、`code_scanning` を書ける
+- **未知のキーは受け付けない**：GitHub も、ツールの未知のキーを拒否する（同 7.8）
+
+誤りは、`parameters` のキー、`code_scanning_tools` の件数、ツールごとのキーと値、同じ `tool` の重複の順に示します。
+
 ```yaml
 rules:
   - type: pull_request
@@ -973,6 +995,12 @@ rules:
   - type: required_deployments
     parameters:
       required_deployment_environments: ["staging"]
+  - type: code_scanning
+    parameters:
+      code_scanning_tools:
+        - tool: "CodeQL"
+          alerts_threshold: errors
+          security_alerts_threshold: high_or_higher
 ```
 
 `rules: []` は、ルールを一つも持たない Ruleset の宣言です。

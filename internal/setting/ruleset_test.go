@@ -115,6 +115,7 @@ func TestParseRulesetRuleType(t *testing.T) {
 		{name: "creation is accepted", input: "creation", want: RulesetRuleCreation, wantOK: true},
 		{name: "update is accepted", input: "update", want: RulesetRuleUpdate, wantOK: true},
 		{name: "required_deployments is accepted", input: "required_deployments", want: RulesetRuleRequiredDeployments, wantOK: true},
+		{name: "code_scanning is accepted", input: "code_scanning", want: RulesetRuleCodeScanning, wantOK: true},
 		{name: "rule type reco does not interpret is rejected", input: "workflows"},
 		{name: "empty string is rejected", input: ""},
 	}
@@ -159,6 +160,57 @@ func TestAllowedMergeMethodsText(t *testing.T) {
 	}
 }
 
+func TestParseAlertsThreshold(t *testing.T) {
+	cases := []struct {
+		name   string
+		input  string
+		want   AlertsThreshold
+		wantOK bool
+	}{
+		{name: "none is accepted", input: "none", want: AlertsThresholdNone, wantOK: true},
+		{name: "errors is accepted", input: "errors", want: AlertsThresholdErrors, wantOK: true},
+		{name: "errors_and_warnings is accepted", input: "errors_and_warnings", want: AlertsThresholdErrorsAndWarnings, wantOK: true},
+		{name: "all is accepted", input: "all", want: AlertsThresholdAll, wantOK: true},
+		{name: "security alerts threshold value is rejected", input: "critical"},
+		{name: "different letter case is rejected", input: "Errors"},
+		{name: "empty string is rejected", input: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ParseAlertsThreshold(tc.input)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("ParseAlertsThreshold(%q) = (%q, %t), want (%q, %t)", tc.input, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestParseSecurityAlertsThreshold(t *testing.T) {
+	cases := []struct {
+		name   string
+		input  string
+		want   SecurityAlertsThreshold
+		wantOK bool
+	}{
+		{name: "none is accepted", input: "none", want: SecurityAlertsThresholdNone, wantOK: true},
+		{name: "critical is accepted", input: "critical", want: SecurityAlertsThresholdCritical, wantOK: true},
+		{name: "high_or_higher is accepted", input: "high_or_higher", want: SecurityAlertsThresholdHighOrHigher, wantOK: true},
+		{name: "medium_or_higher is accepted", input: "medium_or_higher", want: SecurityAlertsThresholdMediumOrHigher, wantOK: true},
+		{name: "all is accepted", input: "all", want: SecurityAlertsThresholdAll, wantOK: true},
+		{name: "alerts threshold value is rejected", input: "errors"},
+		{name: "different letter case is rejected", input: "Critical"},
+		{name: "empty string is rejected", input: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ParseSecurityAlertsThreshold(tc.input)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("ParseSecurityAlertsThreshold(%q) = (%q, %t), want (%q, %t)", tc.input, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestRulesetRuleType_HasParameters(t *testing.T) {
 	cases := []struct {
 		ruleType RulesetRuleType
@@ -167,6 +219,7 @@ func TestRulesetRuleType_HasParameters(t *testing.T) {
 		{ruleType: RulesetRulePullRequest, want: true},
 		{ruleType: RulesetRuleRequiredStatusChecks, want: true},
 		{ruleType: RulesetRuleRequiredDeployments, want: true},
+		{ruleType: RulesetRuleCodeScanning, want: true},
 		{ruleType: RulesetRuleDeletion, want: false},
 		{ruleType: RulesetRuleNonFastForward, want: false},
 		{ruleType: RulesetRuleRequiredSignatures, want: false},
@@ -328,6 +381,58 @@ func TestRulesetRule(t *testing.T) {
 			}
 		}()
 		DeletionRule().RequiredDeployments()
+	})
+	t.Run("code_scanning rule has its type and parameters", func(t *testing.T) {
+		parameters := CodeScanningParameters{CodeScanningTools: []CodeScanningTool{
+			{Tool: "CodeQL", AlertsThreshold: AlertsThresholdErrors, SecurityAlertsThreshold: SecurityAlertsThresholdHighOrHigher},
+			{Tool: "codeql", AlertsThreshold: AlertsThresholdAll, SecurityAlertsThreshold: SecurityAlertsThresholdNone},
+		}}
+		rule := CodeScanningRule(parameters)
+		if got := rule.Type(); got != RulesetRuleCodeScanning {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleCodeScanning)
+		}
+		if got := rule.CodeScanning(); !reflect.DeepEqual(got, parameters) {
+			t.Errorf("CodeScanning() = %+v, want %+v", got, parameters)
+		}
+	})
+	t.Run("code_scanning rule does not share its parameters with the caller", func(t *testing.T) {
+		tools := []CodeScanningTool{{Tool: "CodeQL", AlertsThreshold: AlertsThresholdErrors, SecurityAlertsThreshold: SecurityAlertsThresholdHighOrHigher}}
+		rule := CodeScanningRule(CodeScanningParameters{CodeScanningTools: tools})
+		tools[0].Tool = "changed"
+		got := rule.CodeScanning()
+		got.CodeScanningTools[0].Tool = "changed"
+		again := rule.CodeScanning()
+		if again.CodeScanningTools[0].Tool != "CodeQL" {
+			t.Errorf("CodeScanning() = %+v, want the parameters given at construction", again)
+		}
+	})
+	t.Run("code_scanning rule with an undefined alerts threshold panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("CodeScanningRule() did not panic")
+			}
+		}()
+		CodeScanningRule(CodeScanningParameters{CodeScanningTools: []CodeScanningTool{
+			{Tool: "CodeQL", AlertsThreshold: "errors\n    Rule deletion", SecurityAlertsThreshold: SecurityAlertsThresholdHighOrHigher},
+		}})
+	})
+	t.Run("code_scanning rule with an undefined security alerts threshold panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("CodeScanningRule() did not panic")
+			}
+		}()
+		CodeScanningRule(CodeScanningParameters{CodeScanningTools: []CodeScanningTool{
+			{Tool: "CodeQL", AlertsThreshold: AlertsThresholdErrors, SecurityAlertsThreshold: "high"},
+		}})
+	})
+	t.Run("parameters of a rule other than code_scanning panic", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("CodeScanning() did not panic")
+			}
+		}()
+		DeletionRule().CodeScanning()
 	})
 }
 

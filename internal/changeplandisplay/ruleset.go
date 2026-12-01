@@ -121,6 +121,10 @@ func ruleParameterChangeLines(from, to setting.RulesetRule) string {
 		d := from.RequiredDeployments().DifferenceTo(to.RequiredDeployments())
 		return elementsLine("Required deployment environments to remove", d.EnvironmentsRemoved, quotedStringsText) +
 			elementsLine("Required deployment environments to add", d.EnvironmentsAdded, quotedStringsText)
+	case setting.RulesetRuleCodeScanning:
+		d := from.CodeScanning().DifferenceTo(to.CodeScanning())
+		return elementsLine("Code scanning tools to remove", d.ToolsRemoved, codeScanningToolsText) +
+			elementsLine("Code scanning tools to add", d.ToolsAdded, codeScanningToolsText)
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory,
 		setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 	}
@@ -236,8 +240,20 @@ func ruleText(r setting.RulesetRule) string {
 			r.Type(), statusChecksText(p.RequiredStatusChecks), p.StrictRequiredStatusChecksPolicy, p.DoNotEnforceOnCreate)
 	case setting.RulesetRuleRequiredDeployments:
 		return fmt.Sprintf("%s (required_deployment_environments: %s)", r.Type(), quotedStringsText(r.RequiredDeployments().RequiredDeploymentEnvironments))
+	case setting.RulesetRuleCodeScanning:
+		return fmt.Sprintf("%s (code_scanning_tools: %s)", r.Type(), codeScanningToolsText(r.CodeScanning().CodeScanningTools))
 	}
 	return invariant.UnhandledCase[string](r.Type())
+}
+
+// codeScanningToolsText は、ツールの一覧を、二重引用符で囲んでエスケープした tool と2つのしきい値の並びで返す。
+// tool は GitHub が返した任意の文字列のため、変更計画の行を偽装しないようにする。しきい値は定義された値だけで、引用符で囲まない。
+func codeScanningToolsText(tools []setting.CodeScanningTool) string {
+	texts := make([]string, len(tools))
+	for i, t := range tools {
+		texts[i] = fmt.Sprintf("%s (alerts_threshold: %s, security_alerts_threshold: %s)", strconv.Quote(t.Tool), t.AlertsThreshold, t.SecurityAlertsThreshold)
+	}
+	return "[" + strings.Join(texts, ", ") + "]"
 }
 
 // statusChecksText は、チェックの一覧を、二重引用符で囲んでエスケープした context と、発行元を限るなら integration_id の並びで返す。
