@@ -73,6 +73,35 @@ func TestSettingObservation_HasUnknownValue(t *testing.T) {
 	})
 }
 
+func TestSettingObservation_IsUnavailableBecause(t *testing.T) {
+	cases := []struct {
+		name string
+		in   SettingObservation[bool]
+		want bool
+	}{
+		{name: "observed value is not unavailable for the reason", in: Observed(true), want: false},
+		{name: "unavailable for the same reason is unavailable for the reason", in: Unavailable[bool](UnavailableArchivedRepository), want: true},
+		{name: "unavailable for another reason is not unavailable for the reason", in: Unavailable[bool](UnavailablePrivateRepository), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.in.IsUnavailableBecause(UnavailableArchivedRepository); got != tc.want {
+				t.Errorf("IsUnavailableBecause() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("zero value panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("IsUnavailableBecause() did not panic for the zero value")
+			}
+		}()
+		var o SettingObservation[bool]
+		_ = o.IsUnavailableBecause(UnavailableArchivedRepository)
+	})
+}
+
 //trace:checks FR-004 QR-002
 func TestEnumObservation(t *testing.T) {
 	parse := func(s string) (string, bool) { return s, s == "known" }

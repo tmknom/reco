@@ -55,15 +55,15 @@ func TestResumedSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resumedSettings(tc.plan, github.ObservationResult{}, tc.settings); !slices.Equal(got, tc.want) {
+			if got := resumedSettings(tc.plan, github.ObservationResult{}, tc.settings, ArchiveTransitionRemainsUnarchived); !slices.Equal(got, tc.want) {
 				t.Errorf("resumedSettings() = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestResumedSettings_Unarchive は、アーカイブを解除する変更予定に、アーカイブのあいだ止まる設定のうち、計画時にアーカイブのために観測できず、宣言していないものを、
-// 表の並びで再開する設定として添えることを確かめる (General の設計の適用可能性と副作用)。
+// TestResumedSettings_Unarchive は、アーカイブの遷移が解除するとき、アーカイブ状態の変更予定に、アーカイブのあいだ止まる設定のうち、計画時にアーカイブのために観測できず、
+// 宣言していないものを、表の並びで再開する設定として添えることを確かめる (General の設計の適用可能性と副作用)。
 //
 //trace:checks FR-007
 func TestResumedSettings_Unarchive(t *testing.T) {
@@ -77,46 +77,52 @@ func TestResumedSettings_Unarchive(t *testing.T) {
 	unarchive := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
 	archive := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
 	declaredAlerts := newSettingPlan(setting.Unit{Key: setting.DependabotAlerts}, github.Unavailable[setting.Value](github.UnavailableArchivedRepository), setting.BoolValue(true))
+	hasIssues := newSettingPlan(setting.Unit{Key: setting.HasIssues}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
 	cases := []struct {
-		name     string
-		plan     SettingPlan
-		observed github.ObservationResult
-		settings []SettingPlan
-		want     []setting.Key
+		name       string
+		plan       SettingPlan
+		transition ArchiveTransition
+		observed   github.ObservationResult
+		settings   []SettingPlan
+		want       []setting.Key
 	}{
 		{
-			name: "unarchiving a public repository resumes the three settings stopped while archived",
+			name: "unarchiving a public repository resumes the three settings stopped while archived", transition: ArchiveTransitionUnarchive,
 			plan: unarchive, observed: observation(github.Unavailable[bool](github.UnavailableArchivedRepository)), settings: []SettingPlan{unarchive},
 			want: []setting.Key{setting.DependabotAlerts, setting.DependabotSecurityUpdates, setting.RepositoryPushProtection},
 		},
 		{
-			name: "unarchiving a private repository does not resume push protection unavailable because the repository is private",
+			name: "unarchiving a private repository does not resume push protection unavailable because the repository is private", transition: ArchiveTransitionUnarchive,
 			plan: unarchive, observed: observation(github.Unavailable[bool](github.UnavailablePrivateRepository)), settings: []SettingPlan{unarchive},
 			want: []setting.Key{setting.DependabotAlerts, setting.DependabotSecurityUpdates},
 		},
 		{
-			name: "unarchiving without reading secret scanning resumes the three settings",
+			name: "unarchiving without reading secret scanning resumes the three settings", transition: ArchiveTransitionUnarchive,
 			plan: unarchive, observed: github.ObservationResult{General: github.General{Archived: true}}, settings: []SettingPlan{unarchive},
 			want: []setting.Key{setting.DependabotAlerts, setting.DependabotSecurityUpdates, setting.RepositoryPushProtection},
 		},
 		{
-			name: "unarchiving with dependabot_alerts declared does not list it",
+			name: "unarchiving with dependabot_alerts declared does not list it", transition: ArchiveTransitionUnarchive,
 			plan: unarchive, observed: observation(github.Unavailable[bool](github.UnavailableArchivedRepository)), settings: []SettingPlan{unarchive, declaredAlerts},
 			want: []setting.Key{setting.DependabotSecurityUpdates, setting.RepositoryPushProtection},
 		},
 		{
-			name:     "matched archived false has no resumed settings",
+			name: "another change while unarchiving has no resumed settings", transition: ArchiveTransitionUnarchive,
+			plan: hasIssues, observed: observation(github.Unavailable[bool](github.UnavailableArchivedRepository)), settings: []SettingPlan{hasIssues, unarchive},
+		},
+		{
+			name: "matched archived false has no resumed settings", transition: ArchiveTransitionRemainsUnarchived,
 			plan:     newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(false)), setting.BoolValue(false)),
 			observed: github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}},
 		},
 		{
-			name: "archiving has no resumed settings",
+			name: "archiving has no resumed settings", transition: ArchiveTransitionArchive,
 			plan: archive, observed: github.ObservationResult{}, settings: []SettingPlan{archive},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resumedSettings(tc.plan, tc.observed, tc.settings); !slices.Equal(got, tc.want) {
+			if got := resumedSettings(tc.plan, tc.observed, tc.settings, tc.transition); !slices.Equal(got, tc.want) {
 				t.Errorf("resumedSettings() = %v, want %v", got, tc.want)
 			}
 		})

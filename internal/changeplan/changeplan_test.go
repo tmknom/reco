@@ -547,6 +547,29 @@ func TestGenerate_Archived(t *testing.T) {
 			t.Errorf("Repositories = %+v, want one repository plan with settings %+v", got.Repositories, want)
 		}
 	})
+
+	t.Run("archived repository without archived declared remains archived and its general change is not applicable", func(t *testing.T) {
+		const src = "repositories:\n  - name: owner/repo\n    general:\n      has_issues: true\n"
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Archived: true}.JSON()),
+		}))
+		client := github.New("test-token", github.WithBaseURL(server.URL()))
+
+		got, err := Generate(context.Background(), client, file(src), nil)
+		if err != nil {
+			t.Fatalf("Generate() error = %v", err)
+		}
+		want := []SettingPlan{{
+			Unit: setting.Unit{Key: setting.HasIssues}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+			Result: Mismatch, Applicability: NotApplicable(NotApplicableRepositoryRemainsArchived),
+		}}
+		if len(got.Repositories) != 1 || !reflect.DeepEqual(got.Repositories[0].Settings, want) {
+			t.Fatalf("Repositories = %+v, want one repository plan with settings %+v", got.Repositories, want)
+		}
+		if transition := got.Repositories[0].ArchiveTransition(); transition != ArchiveTransitionRemainsArchived {
+			t.Errorf("ArchiveTransition() = %d, want %d", transition, ArchiveTransitionRemainsArchived)
+		}
+	})
 }
 
 // TestGenerate_MergeMethods は、無効のまま残るマージ方式が、適用不能の判断とともに管理設定の計画に入ることを確かめる。

@@ -89,7 +89,7 @@ func TestSideEffects(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -155,7 +155,7 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 			if tc.declaresUpdates {
 				settings = append(settings, newSettingPlan(setting.Unit{Key: setting.DependabotSecurityUpdates}, tc.observed.Setting(setting.Unit{Key: setting.DependabotSecurityUpdates}), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(plan, tc.observed, settings, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -234,7 +234,7 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 			if tc.declaresPushProtection {
 				settings = append(settings, newSettingPlan(setting.Unit{Key: setting.RepositoryPushProtection}, tc.observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection}), setting.BoolValue(false)))
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(plan, tc.observed, settings, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -295,7 +295,7 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 			if tc.others != nil {
 				settings = append(settings, tc.others(t)...)
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(plan, tc.observed, settings, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -332,7 +332,7 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	}}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.plan, observed, []SettingPlan{tc.plan}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -350,7 +350,7 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 			t.Error("sideEffects() did not panic for the unobserved dependent setting")
 		}
 	}()
-	sideEffects(plan, observed, []SettingPlan{plan})
+	sideEffects(plan, observed, []SettingPlan{plan}, ArchiveTransitionRemainsUnarchived)
 }
 
 // アーカイブは Dependabot の2設定をそろって観測不能にするため、security updates だけがアーカイブで観測できない組は観測から生じない
@@ -364,7 +364,7 @@ func TestSideEffects_SecurityUpdatesArchivedWithObservedAlertsPanics(t *testing.
 			t.Error("sideEffects() did not panic for security updates unavailable as archived with observed alerts")
 		}
 	}()
-	sideEffects(plan, observed, []SettingPlan{plan})
+	sideEffects(plan, observed, []SettingPlan{plan}, ArchiveTransitionRemainsUnarchived)
 }
 
 // TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
@@ -438,7 +438,7 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -446,8 +446,8 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 	}
 }
 
-// TestSideEffects_Archive は、アーカイブする変更予定に、アーカイブのあいだ止まる設定のうち計画時に有効なものを副作用として、無効なものを副作用を示さなかった設定として添え、
-// 解除する変更予定には何も添えないことを確かめる (General の設計の適用可能性と副作用)。
+// TestSideEffects_Archive は、アーカイブの遷移がアーカイブするとき、アーカイブ状態の変更予定に、アーカイブのあいだ止まる設定のうち計画時に有効なものを副作用として、
+// 無効なものを副作用を示さなかった設定として添え、解除するときは何も添えないことを確かめる (General の設計の適用可能性と副作用)。
 //
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_Archive(t *testing.T) {
@@ -470,15 +470,17 @@ func TestSideEffects_Archive(t *testing.T) {
 	cases := []struct {
 		name           string
 		plan           SettingPlan
+		transition     ArchiveTransition
 		observed       github.ObservationResult
 		settings       []SettingPlan
 		want           []SideEffect
 		wantUnaffected []SettingExpectedUnaffected
 	}{
 		{
-			name:     "archiving stops every enabled setting, including paused security updates",
-			plan:     archive,
-			observed: observation(true, setting.DependabotSecurityUpdatesPaused, github.Observed(true)),
+			name:       "archiving stops every enabled setting, including paused security updates",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(true, setting.DependabotSecurityUpdatesPaused, github.Observed(true)),
 			want: []SideEffect{
 				{Kind: SideEffectDependabotAlertsStoppedWhileArchived, Observed: alerts(true)},
 				{Kind: SideEffectSecurityUpdatesStoppedWhileArchived, Observed: updates(setting.DependabotSecurityUpdatesPaused)},
@@ -486,9 +488,10 @@ func TestSideEffects_Archive(t *testing.T) {
 			},
 		},
 		{
-			name:     "archiving keeps disabled settings as settings expected unaffected",
-			plan:     archive,
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(false)),
+			name:       "archiving keeps disabled settings as settings expected unaffected",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(false)),
 			wantUnaffected: []SettingExpectedUnaffected{
 				{Key: setting.DependabotAlerts, Observed: alerts(false)},
 				{Key: setting.DependabotSecurityUpdates, Observed: updates(setting.DependabotSecurityUpdatesDisabled)},
@@ -496,39 +499,43 @@ func TestSideEffects_Archive(t *testing.T) {
 			},
 		},
 		{
-			name:     "archiving may stop push protection whose value reco does not know",
-			plan:     archive,
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled, github.Unavailable[bool](github.UnavailableUnknownValue)),
-			want:     []SideEffect{{Kind: SideEffectPushProtectionStoppedWhileArchived, Observed: unknown}},
+			name:       "archiving may stop push protection whose value reco does not know",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(false, setting.DependabotSecurityUpdatesDisabled, github.Unavailable[bool](github.UnavailableUnknownValue)),
+			want:       []SideEffect{{Kind: SideEffectPushProtectionStoppedWhileArchived, Observed: unknown}},
 			wantUnaffected: []SettingExpectedUnaffected{
 				{Key: setting.DependabotAlerts, Observed: alerts(false)},
 				{Key: setting.DependabotSecurityUpdates, Observed: updates(setting.DependabotSecurityUpdatesDisabled)},
 			},
 		},
 		{
-			name:     "archiving a private repository leaves push protection out",
-			plan:     archive,
-			observed: observation(true, setting.DependabotSecurityUpdatesEnabled, github.Unavailable[bool](github.UnavailablePrivateRepository)),
+			name:       "archiving a private repository leaves push protection out",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(true, setting.DependabotSecurityUpdatesEnabled, github.Unavailable[bool](github.UnavailablePrivateRepository)),
 			want: []SideEffect{
 				{Kind: SideEffectDependabotAlertsStoppedWhileArchived, Observed: alerts(true)},
 				{Kind: SideEffectSecurityUpdatesStoppedWhileArchived, Observed: updates(setting.DependabotSecurityUpdatesEnabled)},
 			},
 		},
 		{
-			name:     "archiving after disabling secret scanning leaves push protection to that change",
-			plan:     archive,
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(true)),
-			settings: []SettingPlan{disablesSecretScanning},
+			name:       "archiving after disabling secret scanning leaves push protection to that change",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(true)),
+			settings:   []SettingPlan{disablesSecretScanning},
 			wantUnaffected: []SettingExpectedUnaffected{
 				{Key: setting.DependabotAlerts, Observed: alerts(false)},
 				{Key: setting.DependabotSecurityUpdates, Observed: updates(setting.DependabotSecurityUpdatesDisabled)},
 			},
 		},
 		{
-			name:     "archiving with secret scanning already disabled keeps push protection as a setting expected unaffected",
-			plan:     archive,
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(false)),
-			settings: []SettingPlan{newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(false))},
+			name:       "archiving with secret scanning already disabled keeps push protection as a setting expected unaffected",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(false)),
+			settings:   []SettingPlan{newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(false))},
 			wantUnaffected: []SettingExpectedUnaffected{
 				{Key: setting.DependabotAlerts, Observed: alerts(false)},
 				{Key: setting.DependabotSecurityUpdates, Observed: updates(setting.DependabotSecurityUpdatesDisabled)},
@@ -536,25 +543,27 @@ func TestSideEffects_Archive(t *testing.T) {
 			},
 		},
 		{
-			name:     "archiving after enabling secret scanning still stops push protection",
-			plan:     archive,
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(true)),
-			settings: []SettingPlan{newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))},
-			want:     []SideEffect{{Kind: SideEffectPushProtectionStoppedWhileArchived, Observed: alerts(true)}},
+			name:       "archiving after enabling secret scanning still stops push protection",
+			plan:       archive,
+			transition: ArchiveTransitionArchive,
+			observed:   observation(false, setting.DependabotSecurityUpdatesDisabled, github.Observed(true)),
+			settings:   []SettingPlan{newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))},
+			want:       []SideEffect{{Kind: SideEffectPushProtectionStoppedWhileArchived, Observed: alerts(true)}},
 			wantUnaffected: []SettingExpectedUnaffected{
 				{Key: setting.DependabotAlerts, Observed: alerts(false)},
 				{Key: setting.DependabotSecurityUpdates, Observed: updates(setting.DependabotSecurityUpdatesDisabled)},
 			},
 		},
 		{
-			name:     "unarchiving has no side effects",
-			plan:     unarchive,
-			observed: github.ObservationResult{Dependabot: &github.Dependabot{Alerts: github.Unavailable[bool](github.UnavailableArchivedRepository), SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableArchivedRepository)}},
+			name:       "unarchiving has no side effects",
+			plan:       unarchive,
+			transition: ArchiveTransitionUnarchive,
+			observed:   github.ObservationResult{Dependabot: &github.Dependabot{Alerts: github.Unavailable[bool](github.UnavailableArchivedRepository), SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableArchivedRepository)}},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, append([]SettingPlan{tc.plan}, tc.settings...))
+			got, unaffected := sideEffects(tc.plan, tc.observed, append([]SettingPlan{tc.plan}, tc.settings...), tc.transition)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -575,7 +584,7 @@ func TestSideEffects_ArchiveWithUnexpectedUnavailabilityPanics(t *testing.T) {
 			t.Error("sideEffects() did not panic for a setting unavailable because the repository is archived")
 		}
 	}()
-	sideEffects(archive, observed, []SettingPlan{archive})
+	sideEffects(archive, observed, []SettingPlan{archive}, ArchiveTransitionArchive)
 }
 
 func TestSideEffectKind_ObservedSetting(t *testing.T) {
