@@ -63,7 +63,6 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | Pull Request を有効にするか | 「Features」の欄の「Pull requests」 | `general.has_pull_requests` |
 | Pull Request を作成できる人を全員にするか、共同作業者だけにするか | 「Features」の欄の「Pull requests」の下の「Collaborators only」 | `general.pull_request_creation_policy` |
 | デフォルトブランチ | 「Settings」の「Default branch」 | `general.default_branch` |
-| リポジトリをアーカイブするか | 「Settings」の「Danger Zone」の欄の「Archive this repository」 | `general.archived` |
 | Actions を有効にするか、無効にするか | 「Actions」の「General」ページの「Actions permissions」の欄 | `actions.permissions.enabled` |
 | 実行を許可する Actions と再利用可能なワークフローの範囲（すべて、ローカルのものだけ、選んだものだけ） | 「Actions」の「General」ページの「Actions permissions」の欄。選んだものだけを許可する選択肢は「Allow *OWNER*, and select non-*OWNER*, actions and reusable workflows」 | `actions.permissions.allowed_actions` |
 | 選んだものだけを許可するときに、GitHub が作った Actions を許可するか | 「Allow actions created by GitHub」 | `actions.permissions.selected_actions.github_owned_allowed` |
@@ -94,7 +93,10 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | Default setup が解析する言語、Query suite、Threat model（公開リポジトリだけ） | 「CodeQL analysis」の行の「View CodeQL configuration」で開く画面の「Languages」の欄と、「Scan settings」の欄の「Query suite」と「Threat model」の行 | `security.code_scanning_default_setup.languages`、`.query_suite`、`.threat_model` |
 | ブランチかタグを保護する Ruleset の内容（対象のブランチかタグ、強制するか、迂回できる主体、Pull Request を経ることを必須にするか、ブランチかタグの削除を制限するか、成功を必須にするステータスチェック、Force push を制限するか、コミットの署名を必須にするか、線形の履歴を必須にするか、ブランチかタグの作成と更新を制限するか、デプロイの成功を必須にする Environment、結果を必須にする Code scanning のツール）（公開リポジトリだけ） | 「Rulesets」ページ | `rulesets` |
 
+アーカイブ済みのリポジトリは扱いません。`show`・`plan`・`apply` は、アーカイブ済みのリポジトリでエラー終了します。reco はリポジトリのアーカイブもアーカイブの解除もしません。
+
 ## References
 
 - [YAML 設定仕様](../spec/configuration.md)：設定ファイルのキーと、受け付ける値（3章〜13章）
+- [CLI 仕様](../spec/cli.md)：アーカイブ済みのリポジトリでエラー終了すること（2.3節）
 - [GitHub API 仕様](../research/README.md)：設定ファイルのキーに当たる REST API のフィールドと、GitHub の設定画面の項目名の出典

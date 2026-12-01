@@ -26,7 +26,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO]
 
 ## `show`
 
-`--repo` で指定したリポジトリの、設定ファイルに書ける設定の現在の値を表示します。設定ファイルを書く前に、今の値を確かめるときに使います。設定ファイルに書けない設定の一部も、コメントの行で表示します。
+`--repo` で指定したリポジトリの、設定ファイルに書ける設定の現在の値を表示します。設定ファイルを書く前に、今の値を確かめるときに使います。設定ファイルに書けない設定の一部も、コメントの行で表示します。アーカイブ済みのリポジトリは reco の対象外のため、`show`・`plan`・`apply` はどれもエラー終了します（[Troubleshooting](troubleshooting.md)）。
 
 ```bash
 $ reco show --repo example/project-a
@@ -56,7 +56,6 @@ repositories:
       has_pull_requests: true
       pull_request_creation_policy: all
       default_branch: "main"
-      archived: false
     actions:
       permissions:
         enabled: true
@@ -131,8 +130,6 @@ repositories:
 | `# secret_scanning: unavailable (the repository is private)` / `# secret_scanning_push_protection: unavailable (the repository is private)` / `# private_vulnerability_reporting: unavailable (the repository is private)` | 非公開リポジトリのため、Secret scanning、リポジトリの push protection、Private vulnerability reporting の値を読み取れない |
 | `languages: [] # none until the default setup run finishes, or none configured` | CodeQL の Default setup は構成済みだが、解析する言語がない。GitHub が構成の検証を終えるまでのあいだか、言語のない構成のどちらかで、reco には区別できない。設定ファイルには `languages: []` を書けないため、この行は言語を書くか消してから使う |
 | `# code_scanning_default_setup:` と `#   state: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |
-| `# dependabot_alerts: unavailable (the repository is archived)` / `# dependabot_security_updates: unavailable (the repository is archived)` / `# secret_scanning_push_protection: unavailable (the repository is archived)` / `# private_vulnerability_reporting: unavailable (the repository is archived)` / `# code_scanning_default_setup:` と `#   state: unavailable (the repository is archived)` | リポジトリがアーカイブ済みのため、読み取れない。アーカイブを解除すると読み取れる |
-| `# security:` と、続くコメントの行 | 非公開でアーカイブ済みのリポジトリのため、セキュリティの設定をどれも読み取れない。続く行が、設定ごとに読み取れない理由を示す |
 | `# rulesets: none` | Ruleset が一つもない |
 | `# rulesets: unavailable (the repository is private)` | 非公開リポジトリのため、Ruleset を読み取れない |
 | `# unavailable (the ruleset contains parts that reco does not interpret)` | 直前の `- name:` の行の Ruleset が、reco の解釈しない部分（ルール型、キー、パラメータ、reco の知らない `enforcement` の値など）を含む。続くコメントの行が、解釈しなかったものを1行に一つずつ示す |
@@ -191,7 +188,7 @@ Repositories checked: 1
 | `Side effect:` | この変更に伴って GitHub が消すか変える値 |
 | `security.code_scanning_default_setup.state: configured -> not-configured` の下の3つの `Side effect:` | CodeQL の Default setup を未構成にすると、GitHub が捨てる今の解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）。括弧の中が今の値で、reco の知らない値なら `(reco does not know its current value)` と出る |
 | `security.code_scanning_default_setup.<キー>: (default setup not configured) -> <書いた値>` | CodeQL の Default setup が未構成のため、解析する言語、Query suite、Threat model の今の値がない。同じ設定ファイルに `state: configured` があれば、状態と一緒に一つの要求で構成する。なければ `Applicability: not applicable` が出る |
-| `Previous settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること。アーカイブを解除すると、Dependabot alerts、Dependabot security updates、リポジトリの push protection が、アーカイブする前の値で再開すること |
+| `Previous settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること |
 | `Plan:` | 変える予定のリポジトリの数と、変える設定の数 |
 | `Repositories checked:` | 読み取ったリポジトリの数 |
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |

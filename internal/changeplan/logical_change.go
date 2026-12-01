@@ -180,18 +180,6 @@ func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
 
 // LogicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
 // 適用可能でない変更予定があれば、承認の対象にしないため error にする。
-// アーカイブ状態の基準は、管理設定ごとではなく対象リポジトリのアーカイブの遷移で決まるため、管理設定ごとに導いて承認の前の確認を通したあとで全体に足す。
-func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
-	changes, err := r.logicalChangesOfSettings()
-	if err != nil {
-		return nil, err
-	}
-	prependArchivedStateBasis(changes, r.ArchiveTransition())
-	return changes, nil
-}
-
-// logicalChangesOfSettings は、LogicalChanges のうち、管理設定ごとの論理的な設定変更を導いて承認の前に確かめる (checkBeforeApproval) 部分。
-// アーカイブ状態の基準を足す前に確かめるのは、自分の値の基準を持たない更新操作が、アーカイブ状態の基準だけで確認を通らないようにするため。
 // 副作用を伴う変更予定の更新操作は、副作用として提示した設定のうち reco が観測するものを必ず基準に載せる (sideEffectBases)。載せずに受け付けると承認の前に示していない値を失わせ得るため。
 // 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
 // ポリシー、許可条件の順に二つの更新操作で実現する。
@@ -200,7 +188,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
-func (r RepositoryPlan) logicalChangesOfSettings() ([]LogicalChange, error) {
+func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 	for _, s := range r.Settings {
 		if s.IsPlannedChange() && !s.Applicability.IsApplicable() {
 			return nil, fmt.Errorf("%s: %s cannot be applied", r.Target, s.Unit.String())
@@ -284,22 +272,6 @@ func (r RepositoryPlan) logicalChangesOfSettings() ([]LogicalChange, error) {
 	return changes, nil
 }
 
-// prependArchivedStateBasis は、changes のうちアーカイブ状態を変えない更新操作の変更前提の先頭に、アーカイブ状態の基準を足す。
-// 予定する値と先頭に置く理由は、General の設計の論理的な設定変更と更新操作が定める。
-func prependArchivedStateBasis(changes []LogicalChange, transition ArchiveTransition) {
-	basis := PreconditionBasis{
-		Unit:             setting.Unit{Key: setting.Archived},
-		AnticipatedValue: AnticipateValue(setting.BoolValue(transition == ArchiveTransitionRemainsArchived)),
-	}
-	for _, change := range changes {
-		for i := range change.Operations {
-			if operation := &change.Operations[i]; operation.Unit.Key != setting.Archived {
-				operation.PreconditionBases = append([]PreconditionBasis{basis}, operation.PreconditionBases...)
-			}
-		}
-	}
-}
-
 // checkBeforeApproval は、change を承認の前に、承認のあと先行する変更を送ってから止まらずに実行できる形かを確かめ、できなければ止まる。
 // 期待状態のない論理的な設定変更は更新後に何も確かめずに完了になり、変更前提の基準のない更新操作は何も確かめずに送られるため、
 // apply はどちらも書き込みのあとで止まる。
@@ -320,7 +292,6 @@ func checkBeforeApproval(change LogicalChange) {
 // 先に前提の設定を無効にすると、GitHub が依存する設定も無効にし、その変更前提が成り立たなくなるため。
 // 前提の設定がすでに無効で一致しているなら、依存する設定の変更予定は、有効にする向きが適用不能でこの並びまで届かず、
 // 無効にする向きはすでに無効のため変更予定にならない。
-// アーカイブ状態の計画は、ほかのどの移動よりもあとに移し、ほかの移動に位置を動かされないようにする。
 func (r RepositoryPlan) executionOrder() []SettingPlan {
 	ordered := r.Settings
 	for _, d := range setting.Dependencies() {
@@ -332,22 +303,7 @@ func (r RepositoryPlan) executionOrder() []SettingPlan {
 		moved := ordered[dependent]
 		ordered = slices.Insert(slices.Delete(slices.Clone(ordered), dependent, dependent+1), prerequisite, moved)
 	}
-	return moveArchivedStateChange(moveMergeMessagesBeforeDisabling(ordered), r.ArchiveTransition())
-}
-
-// moveArchivedStateChange は、アーカイブ状態の計画を、アーカイブの遷移 transition が解除なら ordered の最初に、アーカイブなら最後に移す (General の設計の論理的な設定変更と更新操作)。
-// 遷移がアーカイブ状態を変えなければ、アーカイブ状態の計画は一致で論理的な設定変更にならないため、移さない。
-func moveArchivedStateChange(ordered []SettingPlan, transition ArchiveTransition) []SettingPlan {
-	i := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == setting.Archived })
-	if i < 0 || (transition != ArchiveTransitionArchive && transition != ArchiveTransitionUnarchive) {
-		return ordered
-	}
-	change := ordered[i]
-	rest := slices.Delete(slices.Clone(ordered), i, i+1)
-	if transition == ArchiveTransitionArchive {
-		return append(rest, change)
-	}
-	return slices.Insert(rest, 0, change)
+	return moveMergeMessagesBeforeDisabling(ordered)
 }
 
 // moveMergeMessagesBeforeDisabling は、対応するマージ方式を無効と宣言したマージメッセージの計画を、最初のマージ方式の計画の直前に、表の並びのまま移す。

@@ -12,18 +12,14 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// Dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらもアーカイブ済みのリポジトリでは観測不能になる。
+// Dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらも取得条件を持たない。
 type Dependabot struct {
-	Alerts          SettingObservation[bool]
-	SecurityUpdates SettingObservation[setting.DependabotSecurityUpdatesState]
+	Alerts          bool
+	SecurityUpdates setting.DependabotSecurityUpdatesState
 }
 
-// observeDependabot は、アーカイブ状態が取得条件に当たれば要求を送らずに2設定を観測不能とし、当たらなければ2設定を読み取る。
-// 片方だけの観測結果は作らない。
-func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin, archived bool) (Dependabot, error) {
-	if reason, unavailable := dependabotUnavailability(archived); unavailable {
-		return Dependabot{Alerts: Unavailable[bool](reason), SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](reason)}, nil
-	}
+// observeDependabot は Dependabot の2設定を読み取る。片方だけの観測結果は作らない。
+func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (Dependabot, error) {
 	alerts, err := c.observeDependabotAlerts(ctx, reference, admin)
 	if err != nil {
 		return Dependabot{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
@@ -32,16 +28,7 @@ func (c *Client) observeDependabot(ctx context.Context, reference repository.Ref
 	if err != nil {
 		return Dependabot{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
 	}
-	return Dependabot{Alerts: Observed(alerts), SecurityUpdates: Observed(updates)}, nil
-}
-
-// dependabotUnavailability は、観測したアーカイブ状態から、Dependabot の2設定が取得条件により観測不能になる理由を返す。
-// 読み取り要求を送るかもこの戻り値で決め、表す理由と送る条件を食い違わせない。
-func dependabotUnavailability(archived bool) (reason UnavailableReason, unavailable bool) {
-	if archived {
-		return UnavailableArchivedRepository, true
-	}
-	return 0, false
+	return Dependabot{Alerts: alerts, SecurityUpdates: updates}, nil
 }
 
 // observeDependabotAlerts は、ステータスで値を返す Dependabot alerts の取得を送る。

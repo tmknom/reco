@@ -157,11 +157,6 @@ func (c *Client) updateDefaultBranch(ctx context.Context, reference repository.R
 	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"default_branch": name}))
 }
 
-// updateArchived は reference のリポジトリの archived を archived に更新する。
-func (c *Client) updateArchived(ctx context.Context, reference repository.Reference, archived bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"archived":%t}`, archived))
-}
-
 // updatePullRequestCreationPolicy は reference のリポジトリの pull_request_creation_policy を policy に更新する。
 func (c *Client) updatePullRequestCreationPolicy(ctx context.Context, reference repository.Reference, policy setting.PullRequestCreationPolicy) (UpdateOutcome, error) {
 	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
@@ -404,8 +399,6 @@ func updateRequestOf(key setting.Key) updateRequest {
 		}}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
 		return updateRequest{endpoint: RepositoryEndpoint}
-	case setting.Archived:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateArchived)}
 	case setting.ActionsEnabled:
 		return updateRequest{ActionsPermissionsEndpoint, boolUpdate((*Client).updateActionsEnabled)}
 	case setting.AllowedActions:

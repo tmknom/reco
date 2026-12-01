@@ -39,7 +39,7 @@ func TestWriteObservationResult(t *testing.T) {
 	defaultOIDCSubject := &github.OIDCSubject{Customization: setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)}}
 	noVariables := &github.Variables{}
 	noEnvironments := &github.Environments{}
-	enabledDependabot := &github.Dependabot{Alerts: github.Observed(true), SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)}
+	enabledDependabot := &github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
 	enabledSecretScanning := &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}
 	disabledPrivateVulnerabilityReporting := &github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)}
 	notConfiguredDefaultSetup := &github.CodeScanningDefaultSetup{
@@ -69,8 +69,7 @@ func TestWriteObservationResult(t *testing.T) {
 			"      has_issues: false\n      has_projects: false\n      has_wiki: false\n      web_commit_signoff_required: false\n" +
 			"      description: \"\"\n      homepage: \"\"\n" +
 			"      topics: []\n      is_template: false\n" +
-			"      has_pull_requests: true\n      pull_request_creation_policy: all\n      default_branch: \"main\"\n" +
-			"      archived: false\n"
+			"      has_pull_requests: true\n      pull_request_creation_policy: all\n      default_branch: \"main\"\n"
 		allPermissions                      = "    actions:\n      permissions:\n        enabled: true\n        allowed_actions: all\n        sha_pinning_required: true\n"
 		readOnlyWorkflow                    = "      workflow_permissions:\n        default_workflow_permissions: read\n        can_approve_pull_request_reviews: false\n"
 		notSharedAccess                     = "      access:\n        access_level: none\n"

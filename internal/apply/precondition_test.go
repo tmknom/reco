@@ -2,7 +2,6 @@ package apply
 
 import (
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
@@ -517,8 +516,7 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 //
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesPreconditionBasis_EnvironmentDeletion(t *testing.T) {
-	bases := environmentDeletionChange(t, "production", deletableEnvironment(7, "production")).Operations[0].PreconditionBases
-	basis := bases[slices.IndexFunc(bases, func(b changeplan.PreconditionBasis) bool { return b.Unit.Key == setting.EnvironmentResource })]
+	basis := environmentDeletionChange(t, "production", deletableEnvironment(7, "production")).Operations[0].PreconditionBases[0]
 	changed := deletableEnvironment(7, "production")
 	changed.Protection.CanAdminsBypass = false
 	cases := []struct {
@@ -587,11 +585,10 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 	// 担当者の基準が予定どおりのまま保護ルールだけがなくなる観測は作れないため、自己承認の禁止の基準を直接比べる
 	t.Run("prevent_self_review anticipated false holds without the protection rule", func(t *testing.T) {
 		bases := reviewersChange(t, "staging", withReviewers(staging, false, 1), reviewerSet()).Operations[0].PreconditionBases
-		i := slices.IndexFunc(bases, func(b changeplan.PreconditionBasis) bool { return b.Unit == preventSelfReview })
-		if i < 0 {
-			t.Fatalf("bases = %+v, want a basis of %v", bases, preventSelfReview)
+		basis := bases[len(bases)-1]
+		if basis.Unit != preventSelfReview {
+			t.Fatalf("last basis = %v, want %v", basis.Unit, preventSelfReview)
 		}
-		basis := bases[i]
 		if !matchesPreconditionBasis(basis, github.ObservationResult{RepositoryID: 1, Environments: environments(staging)}, github.EnvironmentObservation{}) {
 			t.Error("matchesPreconditionBasis() = false, want true")
 		}
@@ -1076,10 +1073,8 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 	})
 	t.Run("change without a creation expecting a created environment panics", func(t *testing.T) {
 		change := deploymentPatternsChange(t, "production", observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), selectedPolicy(branchPattern("main")))
-		bases := change.Operations[1].PreconditionBases
-		i := slices.IndexFunc(bases, func(b changeplan.PreconditionBasis) bool { return b.Unit.Key == setting.EnvironmentResource })
-		bases[i] = changeplan.PreconditionBasis{
-			Unit: bases[i].Unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: changeplan.CreatedByPrecedingOperation(),
+		change.Operations[1].PreconditionBases[0] = changeplan.PreconditionBasis{
+			Unit: change.Operations[1].PreconditionBases[0].Unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: changeplan.CreatedByPrecedingOperation(),
 		}
 		defer func() {
 			if recover() == nil {

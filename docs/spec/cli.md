@@ -46,10 +46,13 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO
 
 選択されなかったリポジトリについては、GitHub 上での実在性を確認しません。
 
+reco はアーカイブ済みのリポジトリを扱いません（[要求定義](requirements.md) のサポート対象外）。`show`・`plan`・`apply` は、対象リポジトリがアーカイブ済みと分かった時点で、そのリポジトリのほかの設定を読まずに観測操作の失敗としてエラー終了します。`plan` と `apply` は、宣言からそのリポジトリを外すか、`--repo` でほかのリポジトリを選べば実行できます。承認のあと、更新の直前にアーカイブ済みと分かった場合は、変更前提を確認できないものとして、その更新操作と後続の更新を開始しません（4章）。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `alignment` | `FR-001` | Functional Requirement |
 | `alignment` | `FR-002` | Functional Requirement |
+| `alignment` | `FR-004` | Functional Requirement |
 
 ## 3. 認証情報
 

@@ -379,8 +379,6 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 		return "not confirmed (GitHub did not return the value)"
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "not in effect (default setup not configured)"
-	case github.UnavailableArchivedRepository:
-		return "not in effect (the repository is archived)"
 	}
 	return invariant.Violated[string]("apply: no confirmation text for unavailable reason %d of %s", int(u.reason), u.unit.String())
 }

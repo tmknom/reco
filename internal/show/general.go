@@ -37,7 +37,6 @@ func writeGeneral(b *strings.Builder, g github.General) {
 	writePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
 	// デフォルトブランチの名前も GitHub が返した reco の検証していない文字列のため、quote で一行にし、/ や # を含む名前もコメントに読まれないようにする
 	fmt.Fprintf(b, "      default_branch: %s\n", quote(g.DefaultBranch))
-	fmt.Fprintf(b, "      archived: %t\n", g.Archived)
 }
 
 func writeMergeMessage(b *strings.Builder, key, title, message string) {

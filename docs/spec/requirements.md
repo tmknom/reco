@@ -20,7 +20,7 @@ GitHub 上に実際に存在する設定を現在状態（Current State）、rec
 
 | 分類 | 対応する設定 |
 |---|---|
-| リポジトリ一般設定 | Pull Request の Auto-merge の許可、マージ後のブランチ自動削除の許可、マージ方式（squash merge、merge commit、rebase merge）の許可、Pull Request のブランチの更新を常に提案するか、squash merge と merge commit のコミットメッセージの既定のタイトルと本文、リポジトリの Issues・Projects・Wiki を有効にするか、Web 画面からのコミットに作成者のサインオフを求めるか、リポジトリの説明と Homepage、Topics、リポジトリをテンプレートリポジトリにするか、Pull Request を有効にするかと、Pull Request を作成できる人を共同作業者に限るか、デフォルトブランチ、リポジトリをアーカイブするか |
+| リポジトリ一般設定 | Pull Request の Auto-merge の許可、マージ後のブランチ自動削除の許可、マージ方式（squash merge、merge commit、rebase merge）の許可、Pull Request のブランチの更新を常に提案するか、squash merge と merge commit のコミットメッセージの既定のタイトルと本文、リポジトリの Issues・Projects・Wiki を有効にするか、Web 画面からのコミットに作成者のサインオフを求めるか、リポジトリの説明と Homepage、Topics、リポジトリをテンプレートリポジトリにするか、Pull Request を有効にするかと、Pull Request を作成できる人を共同作業者に限るか、デフォルトブランチ |
 | GitHub Actions 設定 | GitHub Actions の有効・無効、Actions と再利用可能なワークフローの実行許可範囲および個別の許可条件、Actions のコミット SHA への固定の必須化、ワークフローの `GITHUB_TOKEN` の既定権限、GitHub Actions による Pull Request の作成と承認の許可、リポジトリ外のワークフローからの Actions と再利用可能なワークフローへのアクセス、公開リポジトリで Fork からの Pull Request のワークフローに承認を求める範囲、非公開リポジトリで Fork からの Pull Request のワークフローを実行するかとその条件、チェック、ワークフローの実行、コミットのステータス、Artifact、Log を保持する日数、ワークフローの OIDC トークンの subject クレームのカスタマイズ、Repository Variable の存在と値 |
 | Environments | Environment の存在、Environment へデプロイできるブランチとタグの制限の方式と、個別に指定するブランチとタグのパターン、Environment を使うデプロイジョブの実行を承認できる担当者、デプロイジョブを起動した利用者による承認の禁止、デプロイの待機時間、Environment Variable の存在と値 |
 | セキュリティ設定 | Dependabot alerts の有効・無効、Dependabot security updates の有効・無効、Secret scanning の有効・無効、リポジトリの push protection の有効・無効、Private vulnerability reporting の有効・無効、CodeQL の Code scanning の Default setup を構成済みにするか未構成にするかと、構成済みの Default setup が解析する言語、Query suite、Threat model |
@@ -42,6 +42,7 @@ GitHub 上に実際に存在する設定を現在状態（Current State）、rec
 ### サポート対象外
 
 - Organization 所有リポジトリ・GitHub Enterprise Server
+- アーカイブ済みのリポジトリと、リポジトリをアーカイブする操作・アーカイブを解除する操作（アーカイブ済みのリポジトリの扱いは FR-004）
 - 宣言されていないリポジトリの自動発見
 - リポジトリを作成・削除する操作
 - 宣言されていないリポジトリリソースを作成・変更・削除する操作。存在しないことを宣言した Environment の削除で、属する Environment Variable と Environment Secret を GitHub が一緒に消すことは、reco の操作の対象ではなく、変更に伴う副作用として承認の前に示す
@@ -77,7 +78,7 @@ reco は、利用者が用意した認証情報を使って対象リポジトリ
 
 reco は、各操作に必要な設定情報を、対象リポジトリについて GitHub から取得します。利用者が状態確認を要求した場合は、設定宣言を必要とせず、指定したリポジトリについて確認できた設定情報を表示します。この確認操作では GitHub の設定を変更しません。
 
-reco は取得時点に確認できた情報と、GitHub の取得条件によって確認できない情報を区別し、未確認の値を推測・補完しません。取得条件による観測不能と、認証・権限・通信などによる観測操作の失敗を区別します。観測操作に失敗した場合は、対象と理由を報告してエラー終了します。読み取り要求に対する GitHub API の HTTP リダイレクト応答は、取得条件による観測不能ではなく観測操作の失敗として扱い、追従しません。
+reco は取得時点に確認できた情報と、GitHub の取得条件によって確認できない情報を区別し、未確認の値を推測・補完しません。取得条件による観測不能と、認証・権限・通信などによる観測操作の失敗を区別します。観測操作に失敗した場合は、対象と理由を報告してエラー終了します。対象リポジトリがアーカイブ済みと確認した場合は、ほかの設定情報を取得せず、観測操作の失敗として扱います。読み取り要求に対する GitHub API の HTTP リダイレクト応答は、取得条件による観測不能ではなく観測操作の失敗として扱い、追従しません。
 リポジトリリソースについては、存在する、存在しないと確認できた、存在するかどうかを確認できない、を区別します。存在するかどうかを確認できなかったことから、存在しないとは判断しません。
 
 ### FR-005 期待状態と観測結果の照合

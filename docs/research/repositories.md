@@ -451,6 +451,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 > - 更新：`archived` を `true` にする `PATCH` と `false` にする `PATCH` は、どちらも `200` で、応答本文と直後の取得が送った値を返した。`updated_at` は変わった。ほかの General の値（`description`）と同じ `PATCH` で送ると、どちらの向きでも `200` で、両方が反映された
 > - 解除の直後：解除の `200` の約0.6〜2.5秒後に送った、アーカイブのあいだは拒否される種類の更新（General と Ruleset）は、どれも受け付けられた
 > - 読み取り：アーカイブのあいだも、reco が読むエンドポイントの取得の大半は、アーカイブの前と同じステータスと値を返した。違ったのは次の値で、どれも解除の直後の取得では、アーカイブの前の値に戻っていた。公開リポジトリでは、Private vulnerability reporting の取得が `422`（`Repository must be public and not archived`）、Code scanning の Default setup の取得が `403`、`secret_scanning_push_protection` が `enabled` から `disabled` になった（`secret_scanning` は `enabled` のまま）。非公開リポジトリでは、有効だった Dependabot alerts の取得が `404`（`Vulnerability alerts are disabled.`）、Dependabot security updates が `enabled: false`、`paused: false` になった。どちらのリポジトリでも、開いている Pull Request の `locked` が `true` になった
+> - 長くアーカイブしているリポジトリ：開発者が以前からアーカイブしている非公開リポジトリでは、Dependabot alerts の取得が `404`、Dependabot security updates の取得が `enabled: false`、`paused: true` を返した。同じ開発者のアーカイブ済みの公開リポジトリでは、Private vulnerability reporting の取得が `422`、Default setup の取得が `403` だった。`enabled: false` と `paused: true` の組は、アーカイブしていないリポジトリでは観測しておらず、一時停止がアーカイブによるのか、ほかの理由によるのかは分からない
 > - 解除のあと：解除の直後に、公開リポジトリで Dependabot version updates のワークフローが実行された。アーカイブして解除したあとの取得で、アーカイブの前と違う値はなかった（`updated_at` などの時刻を除く）
 
 アーカイブ済みのリポジトリに送った更新の応答は次のとおりです。拒否したものは、どれも値を変えませんでした。

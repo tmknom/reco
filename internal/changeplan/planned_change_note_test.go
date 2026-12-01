@@ -93,11 +93,6 @@ func TestSettingPlan_Notes(t *testing.T) {
 			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Result: Match},
 		},
 		{
-			// 値の差分が変更の意味そのものを示すため、どちらの向きにも注記を添えない (General の設計の適用可能性と副作用)
-			name: "archived mismatch notes nothing",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.Archived}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
-		},
-		{
 			name: "setting other than the conditions notes nothing",
 			plan: SettingPlan{Unit: setting.Unit{Key: setting.CanApprovePullRequestReviews}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 		},

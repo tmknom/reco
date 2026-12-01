@@ -2,7 +2,6 @@ package show
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
@@ -11,32 +10,14 @@ import (
 )
 
 // writeSecurity は security を書く。
-// どの設定も観測不能でコメントの行だけになるときは、値のないマッピングを残さないよう、security ごとコメントにする (表示仕様のコメントにする範囲)。
 func writeSecurity(b *strings.Builder, d github.Dependabot, s github.SecretScanning, p github.PrivateVulnerabilityReporting, c github.CodeScanningDefaultSetup) {
-	var lines strings.Builder
-	lines.WriteString(visibilityOrArchiveSettingLine("dependabot_alerts", d.Alerts, strconv.FormatBool))
-	lines.WriteString(visibilityOrArchiveSettingLine("dependabot_security_updates", d.SecurityUpdates, securityUpdatesText))
-	lines.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
-	lines.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
-	lines.WriteString(visibilityOrArchiveSettingLine("private_vulnerability_reporting", p.Enabled, strconv.FormatBool))
-	writeCodeScanningDefaultSetup(&lines, c)
-	if !hasValueLine(lines.String()) {
-		b.WriteString("    # security:\n")
-		b.WriteString(strings.ReplaceAll(lines.String(), "      # ", "    #   "))
-		return
-	}
 	b.WriteString("    security:\n")
-	b.WriteString(lines.String())
-}
-
-// hasValueLine は、行の並び lines が、YAML のコメントでない行を一つでも含むかを返す。
-func hasValueLine(lines string) bool {
-	for line := range strings.Lines(lines) {
-		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			return true
-		}
-	}
-	return false
+	fmt.Fprintf(b, "      dependabot_alerts: %t\n", d.Alerts)
+	b.WriteString("      dependabot_security_updates: " + securityUpdatesText(d.SecurityUpdates) + "\n")
+	b.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
+	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
+	b.WriteString(publicRepositorySettingLine("private_vulnerability_reporting", p.Enabled))
+	writeCodeScanningDefaultSetup(b, c)
 }
 
 // securityUpdatesText は Dependabot security updates の値の表示を返す。
@@ -52,20 +33,23 @@ func securityUpdatesText(v setting.DependabotSecurityUpdatesState) string {
 	return invariant.UnhandledCase[string](v)
 }
 
-// secretScanningSettingLine は、リポジトリの状態に加えて GitHub が知らない値を返したときも観測不能になる真偽値の設定 key の行を返す。
-// 知らない値のときはその行だけを YAML のコメントにする。
+// secretScanningSettingLine は、非公開に加えて GitHub が知らない値を返したときも観測不能になる真偽値の設定 key の行を返す。
+// 知らない値のときはその行だけを YAML のコメントにし、ほかの理由は publicRepositorySettingLine が扱う。
 func secretScanningSettingLine(key string, o github.SettingObservation[bool]) string {
 	if o.HasUnknownValue() {
 		return "      # " + key + ": " + unknownValueText + "\n"
 	}
-	return visibilityOrArchiveSettingLine(key, o, strconv.FormatBool)
+	return publicRepositorySettingLine(key, o)
 }
 
-// visibilityOrArchiveSettingLine は、非公開かアーカイブ済みのリポジトリでは観測不能になる設定 key の行を、観測値を text で示して返す。
-// 観測不能の値は期待値として読ませないよう、YAML のコメントにする。
-func visibilityOrArchiveSettingLine[T any](key string, o github.SettingObservation[T], text func(T) string) string {
-	if v, ok := o.Value(); ok {
-		return fmt.Sprintf("      %s: %s\n", key, text(v))
+// publicRepositorySettingLine は、非公開リポジトリでは観測不能になる真偽値の設定 key の行を返す。観測不能の値は期待値として読ませないよう、YAML のコメントにする。
+// 非公開以外の理由はこれらの設定に当たらず、非公開の文言で黙って示さないよう止まる。
+func publicRepositorySettingLine(key string, o github.SettingObservation[bool]) string {
+	if enabled, ok := o.Value(); ok {
+		return fmt.Sprintf("      %s: %t\n", key, enabled)
 	}
-	return "      # " + key + ": " + visibilityOrArchiveText(key, o.UnavailableReason()) + "\n"
+	if reason := o.UnavailableReason(); reason != github.UnavailablePrivateRepository {
+		return invariant.Violated[string]("show: undefined unavailable reason %d for %s", int(reason), key)
+	}
+	return "      # " + key + ": " + privateRepositoryText + "\n"
 }

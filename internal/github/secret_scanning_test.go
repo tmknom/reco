@@ -16,7 +16,6 @@ func TestDecodeSecretScanning(t *testing.T) {
 	successes := []struct {
 		name                string
 		private             bool
-		archived            bool
 		securityAndAnalysis json.RawMessage
 		want                SecretScanning
 	}{
@@ -65,30 +64,10 @@ func TestDecodeSecretScanning(t *testing.T) {
 			securityAndAnalysis: json.RawMessage(`"text"`),
 			want:                SecretScanning{Enabled: Unavailable[bool](UnavailablePrivateRepository), PushProtection: Unavailable[bool](UnavailablePrivateRepository)},
 		},
-		{
-			// GitHub はアーカイブのあいだ push protection を disabled として返すが、Secret scanning の有効状態は値を保つ
-			name:                "public archived repository observes secret scanning and makes push protection unavailable as archived",
-			archived:            true,
-			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "disabled"}}`),
-			want:                SecretScanning{Enabled: Observed(true), PushProtection: Unavailable[bool](UnavailableArchivedRepository)},
-		},
-		{
-			name:                "public archived repository with an unknown push protection status makes push protection unavailable as archived",
-			archived:            true,
-			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": "on"}}`),
-			want:                SecretScanning{Enabled: Unavailable[bool](UnavailableUnknownValue), PushProtection: Unavailable[bool](UnavailableArchivedRepository)},
-		},
-		{
-			// 非公開はアーカイブを解除しても変わらない理由のため、アーカイブ済みより先に判定する
-			name:     "private archived repository is unavailable for the private repository",
-			private:  true,
-			archived: true,
-			want:     SecretScanning{Enabled: Unavailable[bool](UnavailablePrivateRepository), PushProtection: Unavailable[bool](UnavailablePrivateRepository)},
-		},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := decodeSecretScanning(tc.private, tc.archived, tc.securityAndAnalysis)
+			got, err := decodeSecretScanning(tc.private, tc.securityAndAnalysis)
 			if err != nil {
 				t.Fatalf("decodeSecretScanning() error = %v", err)
 			}
@@ -100,12 +79,10 @@ func TestDecodeSecretScanning(t *testing.T) {
 
 	failures := []struct {
 		name                string
-		archived            bool
 		securityAndAnalysis json.RawMessage
 		errContains         string
 	}{
 		{name: "public without security_and_analysis is unexpected response", errContains: "missing fields: security_and_analysis"},
-		{name: "public archived repository without security_and_analysis is unexpected response", archived: true, errContains: "missing fields: security_and_analysis"},
 		{name: "public null security_and_analysis is unexpected response", securityAndAnalysis: json.RawMessage(`null`), errContains: "missing fields: security_and_analysis"},
 		{
 			name:                "public empty security_and_analysis reports both statuses",
@@ -146,7 +123,7 @@ func TestDecodeSecretScanning(t *testing.T) {
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := decodeSecretScanning(false, tc.archived, tc.securityAndAnalysis)
+			_, err := decodeSecretScanning(false, tc.securityAndAnalysis)
 			if !errors.Is(err, ErrUnexpectedResponse) {
 				t.Fatalf("decodeSecretScanning() error = %v, want %v", err, ErrUnexpectedResponse)
 			}
@@ -176,22 +153,6 @@ func TestObserveRepositorySecretScanning(t *testing.T) {
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
 			t.Errorf("requests = %q, want %q", got, wantLines)
-		}
-	})
-
-	t.Run("public archived repository makes push protection unavailable as archived", func(t *testing.T) {
-		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET " + repositoryPath: githubtest.OK(githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true, Admin: true, Archived: true, SecretScanning: true}.JSON()),
-		}))
-		c := New(testToken, WithBaseURL(s.URL()))
-
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaSecretScanning)
-		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
-		}
-		want := &SecretScanning{Enabled: Observed(true), PushProtection: Unavailable[bool](UnavailableArchivedRepository)}
-		if !reflect.DeepEqual(observed.SecretScanning, want) {
-			t.Errorf("ObserveRepository().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
 		}
 	})
 
