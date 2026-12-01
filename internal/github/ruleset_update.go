@@ -158,7 +158,8 @@ func encodeRulesetRule(rule setting.RulesetRule) rulesetRuleBody {
 			AllowedMergeMethods:                        methods,
 			RequireExtraApprovalForUnattributedChanges: p.RequireExtraApprovalForUnattributedChanges,
 		}}
-	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory,
+		setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 		return rulesetRuleBody{Type: string(rule.Type())}
 	case setting.RulesetRuleRequiredStatusChecks:
 		p := rule.RequiredStatusChecks()

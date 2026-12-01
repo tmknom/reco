@@ -254,7 +254,7 @@ func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetT
 		return setting.RulesetRule{}, err
 	}
 	typePath := path + ".type"
-	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, or required_linear_history")
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, or update")
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
@@ -285,6 +285,10 @@ func (d document) typedRulesetRule(ruleType setting.RulesetRuleType, parametersN
 		return setting.RequiredSignaturesRule(), nil
 	case setting.RulesetRuleRequiredLinearHistory:
 		return setting.RequiredLinearHistoryRule(), nil
+	case setting.RulesetRuleCreation:
+		return setting.CreationRule(), nil
+	case setting.RulesetRuleUpdate:
+		return setting.UpdateRule(), nil
 	case setting.RulesetRulePullRequest:
 		parameters, err := d.pullRequestParameters(parametersNode, parametersPath)
 		if err != nil {
@@ -477,7 +481,7 @@ func ruleTypeAllowedOnTarget(ruleType setting.RulesetRuleType, target setting.Ru
 	case setting.RulesetRulePullRequest:
 		return target == setting.RulesetTargetBranch
 	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks,
-		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
+		setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory, setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 		return true
 	}
 	return invariant.UnhandledCase[bool](ruleType)

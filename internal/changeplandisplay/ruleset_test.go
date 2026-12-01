@@ -276,6 +276,20 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    Rules to add: [required_linear_history]\n",
 		},
 		{
+			name: "removed update and added creation are shown by type only",
+			s: update(
+				with(func(r *setting.Ruleset) {
+					r.Rules = []setting.RulesetRule{deletion, setting.UpdateRule()}
+				}),
+				with(func(r *setting.Ruleset) {
+					r.Rules = []setting.RulesetRule{deletion, setting.CreationRule()}
+				}),
+			),
+			want: header +
+				"    Rules to remove: [update]\n" +
+				"    Rules to add: [creation]\n",
+		},
+		{
 			name: "one changed pull_request parameter shows only that parameter",
 			s: update(
 				with(func(r *setting.Ruleset) {
@@ -422,7 +436,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableUninterpretedParts),
 				UninterpretedParts: []github.UninterpretedPart{
 					{Kind: github.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
-					{Kind: github.UninterpretedRuleType, Name: "creation"},
+					{Kind: github.UninterpretedRuleType, Name: "workflows"},
 				},
 			},
 			want: "  rulesets.strict-review: (uninterpreted parts) -> present\n" +
@@ -434,7 +448,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    rules: [deletion]\n" +
 				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
 				"      pull_request parameter: \"required_reviewers\"\n" +
-				"      rule type: \"creation\"\n",
+				"      rule type: \"workflows\"\n",
 		},
 		{
 			name: "ruleset whose existence is unknown shows the state, the whole declared value, and why it is not applicable",
@@ -496,11 +510,11 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: rulesetUnit(t, "legacy"), Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts),
 				Desired: setting.Absent(), Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableUninterpretedParts),
-				UninterpretedParts: []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "creation"}},
+				UninterpretedParts: []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}},
 			},
 			want: "  rulesets.legacy: (uninterpreted parts) -> absent\n" +
 				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
-				"      rule type: \"creation\"\n",
+				"      rule type: \"workflows\"\n",
 		},
 	}
 	for _, tc := range cases {
@@ -527,7 +541,7 @@ func TestPlannedChangeText_RulesetInvariantsPanic(t *testing.T) {
 	withoutRefName.Conditions = setting.RulesetConditions{}
 	withUndefinedRule := value
 	withUndefinedRule.Rules = []setting.RulesetRule{{}}
-	parts := []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "creation"}}
+	parts := []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}}
 	cases := []struct {
 		name string
 		s    changeplan.SettingPlan

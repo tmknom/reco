@@ -151,13 +151,15 @@ const (
 	RulesetRuleNonFastForward        RulesetRuleType = "non_fast_forward"
 	RulesetRuleRequiredSignatures    RulesetRuleType = "required_signatures"
 	RulesetRuleRequiredLinearHistory RulesetRuleType = "required_linear_history"
+	RulesetRuleCreation              RulesetRuleType = "creation"
+	RulesetRuleUpdate                RulesetRuleType = "update"
 )
 
 // ParseRulesetRuleType は s が reco の解釈するルール型に完全一致するときだけ、その型と真を返す。
 func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
 	switch r := RulesetRuleType(s); r {
 	case RulesetRulePullRequest, RulesetRuleDeletion, RulesetRuleRequiredStatusChecks, RulesetRuleNonFastForward,
-		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory:
+		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate:
 		return r, true
 	default:
 		return "", false
@@ -169,7 +171,8 @@ func (t RulesetRuleType) HasParameters() bool {
 	switch t {
 	case RulesetRulePullRequest, RulesetRuleRequiredStatusChecks:
 		return true
-	case RulesetRuleDeletion, RulesetRuleNonFastForward, RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory:
+	case RulesetRuleDeletion, RulesetRuleNonFastForward, RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory,
+		RulesetRuleCreation, RulesetRuleUpdate:
 		return false
 	}
 	return invariant.UnhandledCase[bool](t)
@@ -283,6 +286,16 @@ func RequiredSignaturesRule() RulesetRule {
 // RequiredLinearHistoryRule は、パラメータを持たない required_linear_history のルールを作る。
 func RequiredLinearHistoryRule() RulesetRule {
 	return RulesetRule{ruleType: RulesetRuleRequiredLinearHistory}
+}
+
+// CreationRule は、パラメータを持たない creation のルールを作る。
+func CreationRule() RulesetRule {
+	return RulesetRule{ruleType: RulesetRuleCreation}
+}
+
+// UpdateRule は、パラメータを持たない update のルールを作る。
+func UpdateRule() RulesetRule {
+	return RulesetRule{ruleType: RulesetRuleUpdate}
 }
 
 // Type はルール型を返す。

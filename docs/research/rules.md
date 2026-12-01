@@ -368,6 +368,7 @@ Push の権限を持つ利用者に、対象の ref への Force push を禁じ�
 > - `update` の取得の形：`update_allows_fetch_and_merge` に `true` を送っても `false` を送っても、`parameters` を省略しても、作成と更新の応答と取得は `{"type": "update"}` を返し、`parameters` のフィールドはなかった。Ruleset の履歴の版の取得（`GET .../rulesets/{ruleset_id}/history/{version_id}`）と、ブランチに適用されるルールの取得（`GET .../rules/branches/{branch}`）にも現れなかった。GraphQL API の `UpdateParameters` の `updateAllowsFetchAndMerge` は、`true` を送った直後でも `false` を返した。送った値は、REST API と GraphQL API のどちらでも観測できなかった
 > - `update` の `parameters` の検証：`{}`、`update_allows_fetch_and_merge` の `null` と文字列の `"true"` は `422`（`Invalid property /rules/0: data matches no possible input.`）、未知のキーは `422`（`creation` と同じ文言）だった
 > - 同じ種類のルール：`update` を二つ送ると `200` を返し、一つにまとめて保存した。`creation` を二つ送ると `422`（`Invalid rule 'creation': `）だった
+> - 効き方：`creation` と `update` の二つを持ち、`bypass_actors` が空の `active` の Ruleset を、`target: branch` と `target: tag` のそれぞれで作り、リポジトリの所有者のトークンで Git の参照のエンドポイントを呼んだ。対象の ref の作成（`POST /repos/{owner}/{repo}/git/refs`）は `422`（`Reference update failed`）、既存の対象の ref を別のコミットへ動かす更新（`PATCH /repos/{owner}/{repo}/git/refs/{ref}`）は `422`（`Repository rule violations found` と `Cannot update this protected ref.`）で、ブランチとタグのどちらでも拒否された。リポジトリの所有者でも、Bypass にいなければ拒否された。パターンに当たらない ref の作成は成功し、既存の対象の ref の削除（`DELETE`）は成功した
 
 | Relationship | Target | Target Type |
 |---|---|---|

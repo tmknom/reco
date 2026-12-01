@@ -121,6 +121,15 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 			},
 		},
 		{
+			name: "creation and update are read by type only",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "creation"}, map[string]any{"type": "update"}}
+			},
+			want: func(v *setting.Ruleset) {
+				v.Rules = []setting.RulesetRule{setting.CreationRule(), setting.UpdateRule()}
+			},
+		},
+		{
 			name:   "empty conditions have no ref_name condition",
 			change: func(b map[string]any) { b["conditions"] = map[string]any{} },
 			want:   func(v *setting.Ruleset) { v.Conditions = setting.RulesetConditions{} },
@@ -341,9 +350,9 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 		{
 			name: "unhandled rule type is uninterpreted without checking the other fields of the element",
 			change: func(b map[string]any) {
-				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "creation", "parameters": "x"})
+				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "workflows", "parameters": "x"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "creation"}},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}},
 		},
 		{
 			name:   "unread pull request rule key is uninterpreted with the rule type",
@@ -388,6 +397,20 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				b["rules"] = []any{map[string]any{"type": "required_linear_history", "parameters": nil}}
 			},
 			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredLinearHistory, Name: "parameters"}},
+		},
+		{
+			name: "empty parameters of creation are uninterpreted as a rule key",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "creation", "parameters": map[string]any{}}}
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleCreation, Name: "parameters"}},
+		},
+		{
+			name: "update_allows_fetch_and_merge of update is uninterpreted as a rule key",
+			change: func(b map[string]any) {
+				b["rules"] = []any{map[string]any{"type": "update", "parameters": map[string]any{"update_allows_fetch_and_merge": true}}}
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleUpdate, Name: "parameters"}},
 		},
 		{
 			name:   "unread required_status_checks rule key is uninterpreted with the rule type",
@@ -580,11 +603,11 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 		{
 			name: "array elements are ordered as in the response",
 			change: func(b map[string]any) {
-				b["rules"] = []any{map[string]any{"type": "update"}, map[string]any{"type": "creation"}, map[string]any{"type": "merge_queue"}}
+				b["rules"] = []any{map[string]any{"type": "workflows"}, map[string]any{"type": "file_path_restriction"}, map[string]any{"type": "merge_queue"}}
 			},
 			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleType, Name: "update"},
-				{Kind: UninterpretedRuleType, Name: "creation"},
+				{Kind: UninterpretedRuleType, Name: "workflows"},
+				{Kind: UninterpretedRuleType, Name: "file_path_restriction"},
 				{Kind: UninterpretedRuleType, Name: "merge_queue"},
 			},
 		},
@@ -834,5 +857,5 @@ func TestDecodeHandledRulesetRuleUnknownTypePanics(t *testing.T) {
 			t.Error("decodeHandledRulesetRule() did not panic for an unknown rule type")
 		}
 	}()
-	_, _, _ = decodeHandledRulesetRule(setting.RulesetRuleType("creation"), map[string]json.RawMessage{})
+	_, _, _ = decodeHandledRulesetRule(setting.RulesetRuleType("workflows"), map[string]json.RawMessage{})
 }

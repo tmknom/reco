@@ -355,7 +355,7 @@ repositories:
       - name: "strict-review"
         # unavailable (the ruleset contains parts that reco does not interpret)
         #   pull_request parameter: "required_reviewers"
-        #   rule type: "creation"
+        #   rule type: "merge_queue"
 ```
 
 権限の不足により GitHub が値を応答に含めない場合は、取得条件による観測不能ではなく観測操作の失敗です（[CLI 仕様](cli.md) 3章）。行を省かず、欠けた項目を示してエラーとします。

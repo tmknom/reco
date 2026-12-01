@@ -156,6 +156,18 @@ func TestWriteRulesets(t *testing.T) {
 				"          - type: required_linear_history\n",
 		},
 		{
+			name: "creation and update are shown by type only",
+			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+				setting.CreationRule(),
+				setting.UpdateRule(),
+			}))),
+			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
+				"        conditions:\n          ref_name:\n            include: []\n            exclude: []\n        bypass_actors: []\n" +
+				"        rules:\n" +
+				"          - type: creation\n" +
+				"          - type: update\n",
+		},
+		{
 			name: "conditions without ref_name is shown as an empty mapping",
 			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n        conditions: {}\n        bypass_actors: []\n        rules: []\n",
