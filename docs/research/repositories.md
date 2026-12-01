@@ -1,6 +1,6 @@
 # GitHub リポジトリ API 仕様
 
-本ドキュメントは、GitHub REST API の「REST API endpoints for repositories」のうち、reco が利用するリポジトリの取得・更新エンドポイントの外部契約を整理します。対象は、リポジトリの名前と ID、必要な権限、HTTP 応答、リポジトリの一般設定のフィールド、Topics の取得・置き換えと、同じページにあるセキュリティ設定（`security_and_analysis`、Dependabot alerts、Dependabot security updates、Private vulnerability reporting）の取得・更新です。すべてのエンドポイントに共通する仕様は [GitHub REST API 共通仕様](rest-api.md) が扱います。記述の前提（根拠とする API バージョン、注釈の意味）は [Research](README.md) に従います。
+本ドキュメントは、GitHub REST API の「REST API endpoints for repositories」のうち、reco が利用するリポジトリの取得・更新エンドポイントの外部契約を整理します。対象は、リポジトリの名前と ID、必要な権限、HTTP 応答、リポジトリの一般設定のフィールド、デフォルトブランチとアーカイブ状態、Topics の取得・置き換えと、同じページにあるセキュリティ設定（`security_and_analysis`、Dependabot alerts、Dependabot security updates、Private vulnerability reporting）の取得・更新です。すべてのエンドポイントに共通する仕様は [GitHub REST API 共通仕様](rest-api.md) が扱います。記述の前提（根拠とする API バージョン、注釈の意味）は [Research](README.md) に従います。
 
 ## 1. 必要な権限と HTTP 応答
 
@@ -92,7 +92,7 @@
 ## 3. `GET /repos/{owner}/{repo}`
 
 - 用途：リポジトリの情報と一般設定の取得
-- 主な応答フィールド：`id`（整数、必須）、`name`（文字列、必須）、`full_name`（文字列、必須）、`owner`（必須）、`updated_at`（日時の文字列、必須）、`delete_branch_on_merge`（boolean、必須ではない）、`allow_auto_merge`（boolean、必須ではない）、`allow_squash_merge`、`allow_merge_commit`、`allow_rebase_merge`、`allow_update_branch`（いずれも boolean、必須ではない）、`squash_merge_commit_title`、`squash_merge_commit_message`、`merge_commit_title`、`merge_commit_message`（いずれも列挙値の文字列、必須ではない。値は4章）、`has_issues`、`has_projects`、`has_wiki`（いずれも boolean、必須）、`web_commit_signoff_required`（boolean、必須ではない）、`description`、`homepage`（いずれも文字列で `null` を許す、必須。`homepage` は `format: uri`）、`topics`（文字列の配列、必須ではない）、`is_template`、`has_pull_requests`（いずれも boolean、必須ではない）、`pull_request_creation_policy`（`all` か `collaborators_only` の文字列、必須ではない）、`private`（boolean、必須）、`visibility`（文字列、必須ではない）、`permissions`（オブジェクト、必須ではない。中の `admin`、`push`、`pull` は boolean で必須）
+- 主な応答フィールド：`id`（整数、必須）、`name`（文字列、必須）、`full_name`（文字列、必須）、`owner`（必須）、`updated_at`（日時の文字列、必須）、`delete_branch_on_merge`（boolean、必須ではない）、`allow_auto_merge`（boolean、必須ではない）、`allow_squash_merge`、`allow_merge_commit`、`allow_rebase_merge`、`allow_update_branch`（いずれも boolean、必須ではない）、`squash_merge_commit_title`、`squash_merge_commit_message`、`merge_commit_title`、`merge_commit_message`（いずれも列挙値の文字列、必須ではない。値は4章）、`has_issues`、`has_projects`、`has_wiki`（いずれも boolean、必須）、`web_commit_signoff_required`（boolean、必須ではない）、`description`、`homepage`（いずれも文字列で `null` を許す、必須。`homepage` は `format: uri`）、`topics`（文字列の配列、必須ではない）、`is_template`、`has_pull_requests`（いずれも boolean、必須ではない）、`pull_request_creation_policy`（`all` か `collaborators_only` の文字列、必須ではない）、`default_branch`（文字列、必須）、`archived`（boolean、必須）、`private`（boolean、必須）、`visibility`（文字列、必須ではない）、`permissions`（オブジェクト、必須ではない。中の `admin`、`push`、`pull` は boolean で必須）
 
 `permissions` の各値が、認証したユーザーのリポジトリでのロールを表すのか、トークンに与えた権限を表すのかは、スキーマに記載がありません。
 
@@ -103,7 +103,7 @@
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です。
 >
-> - `updated_at` と一般設定の変更：`PATCH /repos/{owner}/{repo}` で `allow_auto_merge` や `delete_branch_on_merge` を変更しても `updated_at` は変わらず、名前を変更すると変わった。`description`、`homepage`、`is_template`、`has_issues`、`has_wiki` の変更と、Topics の置き換え（9章）でも変わった。マージ方式、マージメッセージ、`allow_update_branch`、`has_projects`、`web_commit_signoff_required`、`has_pull_requests`、`pull_request_creation_policy`、`security_and_analysis` の変更では変わらなかった
+> - `updated_at` と一般設定の変更：`PATCH /repos/{owner}/{repo}` で `allow_auto_merge` や `delete_branch_on_merge` を変更しても `updated_at` は変わらず、名前を変更すると変わった。`description`、`homepage`、`is_template`、`has_issues`、`has_wiki` の変更と、Topics の置き換え（9章）でも変わった。マージ方式、マージメッセージ、`allow_update_branch`、`has_projects`、`web_commit_signoff_required`、`has_pull_requests`、`pull_request_creation_policy`、`security_and_analysis`、`default_branch` の変更では変わらなかった。`archived` の変更では変わった
 > - `private` と `visibility`：トークン所有者が Admin ロールを持つ個人アカウント所有の非公開リポジトリでは `private: true` と `visibility: "private"`、公開リポジトリでは `private: false` と `visibility: "public"` が返った。トークン所有者が Write 以上のロールを持たない第三者の公開リポジトリ（1.1節でマージ関連のフィールドが欠けたもの）でも、`private: false` は欠けずに返った
 > - `permissions.admin`：トークン所有者が Admin ロールを持つ公開・非公開のリポジトリでは `true`、第三者の公開リポジトリでは `false` が返った
 > - internal のリポジトリの応答は確認していない
@@ -138,6 +138,8 @@
 | `is_template` | boolean | 任意 | `false` |
 | `has_pull_requests` | boolean | 任意 | `true` |
 | `pull_request_creation_policy` | string（`all`、`collaborators_only`） | 任意 | 記載なし |
+| `default_branch` | string | 任意 | 記載なし |
+| `archived` | boolean | 任意 | `false` |
 
 `delete_branch_on_merge` は Pull Request のマージ時に head ブランチを自動で削除するか、`allow_auto_merge` は Pull Request の自動マージを許可するかの設定です。リポジトリ設定のドキュメントは、同じ二つの機能を、設定画面の「General」ページの「Pull Requests」の欄にある「Automatically delete head branches」と「Allow auto-merge」という項目で設定できると記載しています。たとえば、`allow_auto_merge` だけを指定するリクエスト本文は次のとおりです。
 
@@ -406,3 +408,70 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 | `grounding` | [Get all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-all-repository-topics) | External Document |
 | `grounding` | [Replace all repository topics](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#replace-all-repository-topics) | External Document |
 | `grounding` | [Classifying your repository with topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) | External Document |
+
+## 10. デフォルトブランチ
+
+`GET /repos/{owner}/{repo}` の `default_branch` は必須の文字列です（3章）。`PATCH /repos/{owner}/{repo}` の本文の `default_branch` について、ドキュメントは「Updates the default branch for this repository.」とだけ記載し、受け付けない値と、そのときの応答は記載がありません。
+
+デフォルトブランチの変更のドキュメントは、変更にはリポジトリに2つ以上のブランチがあることと、リポジトリの admin のアクセスが必要だと記載しています。Organization や Enterprise の Ruleset がリポジトリのブランチを対象にしているときは、Organization か Enterprise の管理者が必要とも記載しています。ブランチの解説は、デフォルトブランチを、別のブランチを指定しない限り新しい Pull Request とコードのコミットの base になるブランチとしています。開いている Pull Request の宛先、Ruleset、ブランチ保護、ワークフローが、変更でどうなるかは、どちらのページにも記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が `repo` scope を持つ personal access token (classic) で実際の動作を確認した事項です。対象は、トークン所有者が Admin ロールを持つ個人アカウント所有の公開リポジトリと非公開リポジトリ（GitHub Free）です。
+>
+> - 取得：Admin ロールの公開・非公開リポジトリでも、Write 以上のロールを持たない第三者の公開リポジトリ（アーカイブ済みのものを含む）でも、`default_branch` は値とともに返った
+> - 更新：存在するブランチの名前を送る `PATCH` は `200` で、応答本文と直後の取得が新しい値を返した。現在の値と同じ名前を送っても `200` だった
+> - 受け付けない値：存在しないブランチ、空文字列、タグの名前、既存のブランチと大文字小文字だけが違う名前は、どれも `422` で、`errors` の要素は `field` が `default_branch`、`code` が `invalid`、`message` が `The branch {name} was not found. Please push that ref first or create it via the Git Data API.` だった。`refs/heads/` で始まる名前は `422` で、`message` は `Sorry, branch names starting with 'refs/heads/' are not allowed.` だった。どの場合も値は変わらなかった
+> - 保持：`default_branch` だけを送る `PATCH` は、General のほかの値、`security_and_analysis`、Topics、GitHub Actions の権限と Variables、Environment（デプロイ元パターンを含む）、Ruleset の値を変えず、`updated_at` も変えなかった。ほかの General の値だけを送る `PATCH` は、`default_branch` を変えなかった
+> - Ruleset：`include` に `~DEFAULT_BRANCH` を持つ Ruleset の取得の値は、切り替えの前後で変わらなかった。ブランチに効くルールを返す `GET /repos/{owner}/{repo}/rules/branches/{branch}` では、その Ruleset のルールが新しいデフォルトブランチに効き、元のブランチには効かなくなった。名前で指定したクラシックのブランチ保護は、元のブランチに残った
+> - 開いている Pull Request：元のデフォルトブランチを宛先にして利用者が開いた Pull Request の宛先は、切り替えのあとも変わらなかった。Dependabot が開いた Pull Request は、切り替えの直後に Dependabot が宛先を新しいデフォルトブランチへ変え（Issue のイベントの `base_ref_changed` の `actor` が `dependabot[bot]`）、元に戻すと元のブランチへ戻した。Dependabot の Pull Request のうち1件は宛先が変わらず、理由は確かめていない
+> - ワークフローの実行：公開リポジトリでは、切り替えのたびに、Dependency graph の更新（`dynamic` のイベント）が新しいデフォルトブランチで実行された
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-a-repository) | External Document |
+| `grounding` | [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository) | External Document |
+| `grounding` | [Changing the default branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/changing-the-default-branch) | External Document |
+| `grounding` | [About branches](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches) | External Document |
+
+## 11. アーカイブ状態
+
+`GET /repos/{owner}/{repo}` の `archived` は必須の boolean です（3章）。`PATCH /repos/{owner}/{repo}` の本文の `archived` は、リポジトリをアーカイブするかを指定し、`false` はアーカイブ済みのリポジトリのアーカイブを解除すると記載されています。
+
+アーカイブのドキュメントは、アーカイブしたリポジトリがすべての利用者にとって読み取り専用になると記載しています。読み取り専用になるものとして挙げているのは、Issue、Pull Request、コード、ラベル、マイルストーン、Projects、Wiki、リリース、コミット、タグ、ブランチ、リアクション、Code scanning のアラート、コメント、権限です。共同作業者と Team の追加と削除はできず、アクセスできる利用者は Fork と Star だけができます。変更するには先にアーカイブを解除する必要があり、アーカイブの前に Issue と Pull Request を閉じ、README と説明を更新するよう勧めています。GitHub Secret Protection の利用者は、アーカイブ済みのリポジトリで Secret scanning を有効にできると記載しています。Dependabot alerts のドキュメントは、Dependabot がアーカイブ済みのリポジトリをスキャンしないと記載しています。Code scanning の Default setup の更新は、アーカイブ済みのリポジトリで `403` を返すと記載されています（[GitHub Code scanning API 仕様](code-scanning.md) 1章）。
+
+リポジトリの設定の更新のうち、アーカイブ済みのリポジトリでどれを拒否するかと、アーカイブと解除がリポジトリの設定の値を変えるかは、記載がありません。
+
+> [!NOTE]
+> 次は、reco の開発者が 10章と同じトークンと対象で実際の動作を確認した事項です。
+>
+> - 取得：Admin ロールのリポジトリでも、Write 以上のロールを持たない第三者のアーカイブ済みの公開リポジトリでも、`archived` は値とともに返った
+> - 更新：`archived` を `true` にする `PATCH` と `false` にする `PATCH` は、どちらも `200` で、応答本文と直後の取得が送った値を返した。`updated_at` は変わった。ほかの General の値（`description`）と同じ `PATCH` で送ると、どちらの向きでも `200` で、両方が反映された
+> - 解除の直後：解除の `200` の約0.6〜2.5秒後に送った、アーカイブのあいだは拒否される種類の更新（General と Ruleset）は、どれも受け付けられた
+> - 読み取り：アーカイブのあいだも、reco が読むエンドポイントの取得の大半は、アーカイブの前と同じステータスと値を返した。違ったのは次の値で、どれも解除の直後の取得では、アーカイブの前の値に戻っていた。公開リポジトリでは、Private vulnerability reporting の取得が `422`（`Repository must be public and not archived`）、Code scanning の Default setup の取得が `403`、`secret_scanning_push_protection` が `enabled` から `disabled` になった（`secret_scanning` は `enabled` のまま）。非公開リポジトリでは、有効だった Dependabot alerts の取得が `404`（`Vulnerability alerts are disabled.`）、Dependabot security updates が `enabled: false`、`paused: false` になった。どちらのリポジトリでも、開いている Pull Request の `locked` が `true` になった
+> - 解除のあと：解除の直後に、公開リポジトリで Dependabot version updates のワークフローが実行された。アーカイブして解除したあとの取得で、アーカイブの前と違う値はなかった（`updated_at` などの時刻を除く）
+
+アーカイブ済みのリポジトリに送った更新の応答は次のとおりです。拒否したものは、どれも値を変えませんでした。
+
+| 更新 | 応答 |
+|---|---|
+| `PATCH /repos/{owner}/{repo}` の一般設定（`description`、`default_branch`） | `403`（`Repository was archived so is read-only.`） |
+| `PATCH /repos/{owner}/{repo}` の `security_and_analysis.secret_scanning`（公開リポジトリ） | `200`。無効にする更新と有効にする更新の両方が反映された |
+| `PATCH /repos/{owner}/{repo}` の `security_and_analysis.secret_scanning_push_protection` を `enabled` にする更新（公開リポジトリ） | `403`（`Repository was archived so is read-only.`） |
+| Ruleset の作成、更新、削除 | `403`（`Repository was archived so is read-only.`）。削除は存在しない ID でも同じだった |
+| Dependabot alerts の `PUT`（非公開リポジトリ） | `422`（`Failed to change dependabot alerts status.`） |
+| Dependabot security updates の `PUT`（非公開リポジトリ） | `422`（`Vulnerability alerts must be enabled to configure automated security fixes.`） |
+| Private vulnerability reporting の `DELETE`（公開リポジトリ） | `422`（`Repository must be public and not archived`） |
+| Code scanning の Default setup の `PATCH`（公開リポジトリ） | `403`（`Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.`） |
+| Topics の `PUT` | `200`。値を変える更新も反映された |
+| GitHub Actions の Actions permissions、Selected actions、Workflow permissions、リポジトリ外のワークフローからのアクセス、Fork の Pull Request のワークフローの2設定、保持期間の `PUT` | `204`。Actions permissions（`sha_pinning_required`）、Workflow permissions、保持期間は、値を変える更新も反映された。ほかは同じ値を送って確かめた |
+| OIDC の subject クレームのカスタマイズの `PUT` | `201`（同じ値を送って確かめた） |
+| Repository Variable の作成、更新、削除、Environment の作成と削除、デプロイ元パターンの作成と削除、Environment Variable の作成と削除 | 作成は `201`（デプロイ元パターンと Environment は `200`）、更新と削除は `204`。どれも反映された |
+
+拒否の本文のうち、アーカイブを理由として読めるのは、`Repository was archived so is read-only.` と Private vulnerability reporting の文言だけでした。Dependabot の2設定と Default setup の文言は、アーカイブしていないリポジトリで別の理由により返るものと区別できません。
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-a-repository) | External Document |
+| `grounding` | [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository) | External Document |
+| `grounding` | [Archiving repositories](https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories) | External Document |
+| `grounding` | [Dependabot alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts) | External Document |

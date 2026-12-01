@@ -187,6 +187,8 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - `exclude` の欠落：`ref_name` に `include` だけを送ると `422` を返し、`errors` は ``["Missing required parameter `exclude`"]`` だった
 > - `conditions: {}`：`200` を返し、`conditions` は `{}` で保存された
 > - 順序と重複：`include` と `exclude` は送った順のまま返った。`include` に同じ名前を二つ送ると、二つのまま保存された
+> - デフォルトブランチの切り替え：`include` に `~DEFAULT_BRANCH` を持つ Ruleset の取得の値は、`PATCH /repos/{owner}/{repo}` でデフォルトブランチを切り替えた前後で変わらなかった。ブランチに効くルールを返す `GET /repos/{owner}/{repo}/rules/branches/{branch}` では、その Ruleset のルールが新しいデフォルトブランチに効き、元のブランチには効かなくなった（[GitHub リポジトリ API 仕様](repositories.md) 10章）
+> - アーカイブ済みのリポジトリ：Ruleset の一覧と取得は、アーカイブの前と同じ値を返した。作成、更新、削除は `403`（`Repository was archived so is read-only.`）で、削除は存在しない ID でも同じだった（[GitHub リポジトリ API 仕様](repositories.md) 11章）
 
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です（公開リポジトリで、`target: tag` で確認）。
