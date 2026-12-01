@@ -295,7 +295,19 @@ func observationAreas(change changeplan.LogicalChange) []setting.Area {
 func observationResourcesBeforeUpdate(change changeplan.LogicalChange) github.NamedResources {
 	named := namedResourcesOf(comparedUnits(change))
 	named.EnvironmentsReadForDeletionLoss = environmentDeletionDestinations(change)
+	named.Branch = anticipatedExistingBranch(change)
 	return named
+}
+
+// anticipatedExistingBranch は、change の更新操作の変更前提が存在を予定するブランチの名前を、実行順で最初のものから返す。予定しなければ空文字列を返す。
+// 一つの論理的な設定変更が予定するのは、デフォルトブランチの一つの宣言から決まる一つのブランチである。
+func anticipatedExistingBranch(change changeplan.LogicalChange) string {
+	for _, operation := range change.Operations {
+		if name := anticipatedExistingBranchOfOperation(operation); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // observationResourcesAfterUpdate は、change の更新後の観測で、リポジトリリソースごとの読み取りを送るリポジトリリソースの名前を返す。

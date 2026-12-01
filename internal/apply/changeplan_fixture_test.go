@@ -199,6 +199,14 @@ func singleUpdate(key setting.Key, desired setting.Value, bases []changeplan.Pre
 	}
 }
 
+// defaultBranchChange は、計画時に approved と観測したデフォルトブランチを desired のブランチにする論理的な設定変更。
+// 基準は changeplan と同じく、計画時の観測値と、宣言したブランチの存在を予定する。
+func defaultBranchChange(approved, desired string) changeplan.LogicalChange {
+	bases := basesOf(setting.DefaultBranch, setting.DefaultBranchValue(approved))
+	bases[0].AnticipatedExistingBranch = desired
+	return singleUpdate(setting.DefaultBranch, setting.DefaultBranchValue(desired), bases)
+}
+
 // deploymentPatternsChange は、計画時に approved と観測した、宣言の名前 name の Environment のデプロイ元制限を desired にする論理的な設定変更。
 // 更新操作ごとに進む基準を手で写さず、changeplan が導いた並びを使う。
 func deploymentPatternsChange(t *testing.T, name string, approved github.Environment, desired setting.DeploymentBranchPolicy) changeplan.LogicalChange {

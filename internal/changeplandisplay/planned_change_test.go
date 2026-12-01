@@ -671,6 +671,44 @@ func TestPlannedChangeText_FreeFormSettings(t *testing.T) {
 	}
 }
 
+// デフォルトブランチの変更予定の行を確かめる。名前を引用して1行に示し、値が変わる変更予定に注記を添え、存在しないブランチには直し方を示す。
+//
+//trace:checks FR-005 FR-006 QR-002
+func TestPlannedChangeText_DefaultBranch(t *testing.T) {
+	const note = "    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it\n"
+	plan := func(applicability changeplan.Applicability) changeplan.SettingPlan {
+		return changeplan.SettingPlan{
+			Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("release/v1"),
+			Result: changeplan.Mismatch, Applicability: applicability,
+		}
+	}
+	cases := []struct {
+		name string
+		s    changeplan.SettingPlan
+		want string
+	}{
+		{
+			name: "default branch change shows the quoted names and notes what moves to the new branch",
+			s:    plan(changeplan.Applicable()),
+			want: "  general.default_branch: \"main\" -> \"release/v1\"\n" + note,
+		},
+		{
+			name: "default branch change to an absent branch shows the reason with both fixes",
+			s:    plan(changeplan.NotApplicable(changeplan.NotApplicableDeclaredBranchAbsent)),
+			want: "  general.default_branch: \"main\" -> \"release/v1\"\n" +
+				"    Applicability: not applicable (the branch \"release/v1\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)\n" +
+				note,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := PlannedChangeText(tc.s); got != tc.want {
+				t.Errorf("PlannedChangeText() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Topics の変更予定の行を確かめる。値を別の行に示し、外す名前と足す名前を表示仕様の集合の差分の形で添える。
 //
 //trace:checks FR-005 QR-002

@@ -314,6 +314,12 @@ func TestObservationResourcesBeforeUpdate(t *testing.T) {
 			change: allowAutoMergeChange(),
 		},
 		{
+			// 変更前提で宣言したブランチの存在を確かめるため、更新直前の観測がそれを読む
+			name:   "default branch change names the branch anticipated to exist",
+			change: defaultBranchChange("main", "develop"),
+			want:   github.NamedResources{Branch: "develop"},
+		},
+		{
 			name:   "creation with a mode and patterns names the destination once",
 			change: creationWithPatternsChange(t, "production", selectedPolicy(branchPattern("main"))),
 			want:   github.NamedResources{Environments: []setting.EnvironmentName{production}},

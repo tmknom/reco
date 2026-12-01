@@ -101,6 +101,8 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 					Homepage:    "https://example.com/\x00\t\n    general:\n      delete_branch_on_merge: false",
 					Topics:      []string{"cli", "2026"},
 					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
+					// / と # を含むデフォルトブランチも、引用されて同じ名前に読み戻せること。一致するため、ブランチの存在は読まない
+					DefaultBranch: "#release/v1",
 				}.JSON()),
 				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON()),
 				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{

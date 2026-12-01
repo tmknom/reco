@@ -183,6 +183,7 @@ func generateRepositoryPlan(ctx context.Context, client *github.Client, target c
 		Environments:                    managedEnvironments(target.DesiredState),
 		EnvironmentsReadForDeletionLoss: environmentsDeclaredAbsent(target.DesiredState),
 		Rulesets:                        managedRulesets(target.DesiredState),
+		Branch:                          declaredDefaultBranch(target.DesiredState),
 	}
 	observed, err := client.ObserveRepositoryForNamedResources(ctx, target.Reference, named, observedAreas(target.DesiredState)...)
 	if err != nil {

@@ -21,12 +21,16 @@ const (
 	preconditionHolds
 	preconditionIdentityMismatch
 	preconditionCurrentValueChanged
+	// preconditionDeclaredBranchAbsent は、関係する現在値の変化のうち、承認時に存在すると予定したブランチ (デフォルトブランチとして宣言したブランチ) が更新直前に存在しないこと。
+	// 報告で、変わった設定ではなくブランチを示すため、preconditionCurrentValueChanged と分ける。
+	preconditionDeclaredBranchAbsent
 )
 
 // checkPrecondition は、承認した更新操作を更新直前の観測と照らし、更新してよいかを判定する。
-// 関係する現在値の変化のときは、変わっていた設定のうち基準の並びで最初のものも返す。
+// preconditionCurrentValueChanged のときは、変わっていた設定のうち基準の並びで最初のものも返す。
 // 並びは changeplan が報告に優先する順に並べている。
 // 別のリポジトリの値を承認時に予定した値と比べても意味がないため、同一性を現在値より先に確かめる。
+// 存在すると予定したブランチは、その基準の現在値を確かめたあとに確かめる。デフォルトブランチが宣言したブランチに変わっていれば、観測はその存在を読まないため。
 // created は、同じ論理的な設定変更が作成した Environment の ID の基準である。
 // 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
 func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) (preconditionCheck, setting.Unit) {
@@ -40,8 +44,27 @@ func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOper
 		if !matchesPreconditionBasis(basis, observed, created) {
 			return preconditionCurrentValueChanged, basis.Unit
 		}
+		if branch, ok := anticipatedExistingBranchOf(basis); ok && !observed.NamedBranchExists(branch) {
+			return preconditionDeclaredBranchAbsent, setting.Unit{}
+		}
 	}
 	return preconditionHolds, setting.Unit{}
+}
+
+// anticipatedExistingBranchOf は、基準 basis が存在を予定するブランチの名前と真を返す。予定しなければ偽を返す。
+// 空のブランチ名は入力の検証が拒否するため、空文字列を予定のないことに使う。
+func anticipatedExistingBranchOf(basis changeplan.PreconditionBasis) (string, bool) {
+	return basis.AnticipatedExistingBranch, basis.AnticipatedExistingBranch != ""
+}
+
+// anticipatedExistingBranchOfOperation は、operation の変更前提が存在を予定するブランチの名前を返す。予定しなければ空文字列を返す。
+func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) string {
+	for _, basis := range operation.PreconditionBases {
+		if branch, ok := anticipatedExistingBranchOf(basis); ok {
+			return branch
+		}
+	}
+	return ""
 }
 
 // matchesPreconditionBasis は、変更前提の基準 basis の設定が、更新直前の観測 observed で承認時に予定した値と同じかを返す。

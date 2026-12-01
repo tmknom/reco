@@ -49,6 +49,18 @@ func (c *Client) repositoryVariableURL(reference repository.Reference, name stri
 	return u
 }
 
+// branchURL は、name を1つのパス要素としたブランチの URL を返す。`/` と `#` を含む名前も1つのブランチを指すよう、全体をエスケープする。
+// `.` と `..` は environmentURL と同じ理由で偽を返す。名前は検証済みの型を持たない string で渡るため、入力の検証が拒否していても確かめる。
+func (c *Client) branchURL(reference repository.Reference, name string) (*url.URL, bool) {
+	if name == "." || name == ".." {
+		return nil, false
+	}
+	u := c.repositoryURL(reference)
+	u.RawPath = u.Path + "/branches/" + url.PathEscape(name)
+	u.Path += "/branches/" + name
+	return u, true
+}
+
 func (c *Client) environmentsURL(reference repository.Reference) *url.URL {
 	u := c.repositoryURL(reference)
 	u.Path += "/environments"

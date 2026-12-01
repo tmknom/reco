@@ -103,6 +103,9 @@ type PreconditionBasis struct {
 	AnticipatedRulesetIdentity RulesetIdentity
 	// AnticipatedEnvironmentDeletionLoss は、Environment の削除の基準でだけ持つ、承認の前に示した削除で失われるもの。ほかでは nil。
 	AnticipatedEnvironmentDeletionLoss *EnvironmentDeletionLoss
+	// AnticipatedExistingBranch は、デフォルトブランチの基準でだけ持つ、承認時に存在すると予定したブランチ (宣言したブランチ) の名前。ほかでは空文字列。
+	// 計画時に存在を確かめて適用可能と判断したため、承認のあとに消えていれば更新しない (General の設計の論理的な設定変更と更新操作)。
+	AnticipatedExistingBranch string
 }
 
 // Units は、c が変える管理設定の管理の単位を、期待状態の並びで返す。
@@ -351,9 +354,13 @@ func (r RepositoryPlan) settingPlanOf(unit setting.Unit) (SettingPlan, bool) {
 }
 
 // operationOf は、変更予定 s の設定の値を送る更新操作を返す。
-// 基準は、s の計画時の観測結果と、sideEffectBases の基準である。
+// 基準は、s の計画時の観測結果と、sideEffectBases の基準である。デフォルトブランチの基準は、宣言したブランチの存在も予定する。
 func operationOf(s SettingPlan) UpdateOperation {
-	bases := append([]PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}}, sideEffectBases(s)...)
+	basis := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}
+	if s.Unit.Key == setting.DefaultBranch {
+		basis.AnticipatedExistingBranch = s.Desired.DefaultBranch()
+	}
+	bases := append([]PreconditionBasis{basis}, sideEffectBases(s)...)
 	return UpdateOperation{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}
 }
 

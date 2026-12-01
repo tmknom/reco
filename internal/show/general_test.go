@@ -27,8 +27,8 @@ func TestWriteGeneral(t *testing.T) {
 		"      is_template: false\n" +
 		"      has_pull_requests: true\n" +
 		"      pull_request_creation_policy: all\n" +
+		"      default_branch: \"main\"\n" +
 		"      # reco does not accept these general settings in the configuration file yet\n" +
-		"      # default_branch: \"main\"\n" +
 		"      # archived: false\n"
 	cases := []struct {
 		name    string
@@ -316,7 +316,7 @@ func TestWritePullRequestCreationPolicy(t *testing.T) {
 	})
 }
 
-// 説明と Homepage の値の行は、設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えない。
+// 説明、Homepage、デフォルトブランチの値の行は、設定宣言の YAML として元の値に読み戻せ、改行を含んでも次の行に見えず、# を含んでもコメントに読まれない。
 //
 //trace:checks FR-004 QR-002
 func TestWriteGeneral_TextReadsBack(t *testing.T) {
@@ -332,6 +332,8 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 		IsTemplate:                github.Observed(false),
 		HasPullRequests:           github.Observed(true),
 		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyAll),
+		// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
+		DefaultBranch: "#hotfix/v1.0",
 	}
 	var b strings.Builder
 	b.WriteString("repositories:\n  - name: owner/repo\n")
@@ -339,9 +341,10 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 	var got struct {
 		Repositories []struct {
 			General struct {
-				HasIssues   bool   `yaml:"has_issues"`
-				Description string `yaml:"description"`
-				Homepage    string `yaml:"homepage"`
+				HasIssues     bool   `yaml:"has_issues"`
+				Description   string `yaml:"description"`
+				Homepage      string `yaml:"homepage"`
+				DefaultBranch string `yaml:"default_branch"`
 			} `yaml:"general"`
 		} `yaml:"repositories"`
 	}
@@ -349,8 +352,8 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, b.String())
 	}
 	general := got.Repositories[0].General
-	if general.Description != g.Description || general.Homepage != g.Homepage || general.HasIssues {
-		t.Errorf("read back = %+v, want description %q, homepage %q, and has_issues false", general, g.Description, g.Homepage)
+	if general.Description != g.Description || general.Homepage != g.Homepage || general.DefaultBranch != g.DefaultBranch || general.HasIssues {
+		t.Errorf("read back = %+v, want description %q, homepage %q, default_branch %q, and has_issues false", general, g.Description, g.Homepage, g.DefaultBranch)
 	}
 }
 
@@ -364,8 +367,8 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 	}{
 		{
 			name:    "archived repository is shown as archived true",
-			general: github.General{DefaultBranch: "develop", Archived: true},
-			want:    guide + "      # default_branch: \"develop\"\n      # archived: true\n",
+			general: github.General{Archived: true},
+			want:    guide + "      # archived: true\n",
 		},
 	}
 	for _, tc := range cases {
@@ -376,31 +379,5 @@ func TestWriteUndeclarableGeneral(t *testing.T) {
 				t.Errorf("writeUndeclarableGeneral() =\n%s\nwant\n%s", got, tc.want)
 			}
 		})
-	}
-}
-
-// デフォルトブランチの名前は、コメントの記号を外せば設定宣言の YAML として元の値に読み戻せ、/ や # を含んでもコメントに読まれない。
-//
-//trace:checks FR-004 QR-002
-func TestWriteUndeclarableGeneral_TextReadsBack(t *testing.T) {
-	// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
-	const name = "#hotfix/v1.0"
-	var b strings.Builder
-	writeUndeclarableGeneral(&b, github.General{DefaultBranch: name, Archived: true})
-	// 案内の行は設定宣言の行ではないため、続く行だけのコメントの記号を外す
-	_, settings, _ := strings.Cut(b.String(), "\n")
-	var uncommented strings.Builder
-	for line := range strings.Lines(settings) {
-		uncommented.WriteString(strings.Replace(line, "# ", "", 1))
-	}
-	var got struct {
-		DefaultBranch string `yaml:"default_branch"`
-		Archived      bool   `yaml:"archived"`
-	}
-	if err := yaml.Unmarshal([]byte(uncommented.String()), &got); err != nil {
-		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, uncommented.String())
-	}
-	if got.DefaultBranch != name || !got.Archived {
-		t.Errorf("read back = %+v, want default_branch %q and archived true", got, name)
 	}
 }

@@ -13,15 +13,20 @@ const (
 	NoteForkWorkflowsGetSecretsAndVariables
 	// NoteOIDCSubjectChanges は、OIDC トークンの subject クレームの組み立て方が変わること。
 	NoteOIDCSubjectChanges
+	// NoteDefaultBranchChanges は、デフォルトブランチを前提にするものが新しいブランチに移ること。
+	NoteDefaultBranchChanges
 )
 
 // Notes は、この変更予定に添える変更予定の注記を、YAML 設定仕様の表の並びで返す。なければ nil を返す。
-// subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、不一致なら一つの注記を添える。
+// subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、不一致なら一つの注記を添える。デフォルトブランチも、向きによらず不一致なら一つの注記を添える。
 // 実行条件の注記では、観測値は実行の許可と合わせて比べるが、期待値は、送信を true とする宣言が実行の許可を伴うことを入力検証が保証するため、送信の値だけで比べる。
 // 計画の観測値と期待値だけで決まるため、フィールドに持たず導く。
 func (s SettingPlan) Notes() []PlannedChangeNote {
 	if s.Unit.Key == setting.OIDCSubject && s.Result == Mismatch {
 		return []PlannedChangeNote{NoteOIDCSubjectChanges}
+	}
+	if s.Unit.Key == setting.DefaultBranch && s.Result == Mismatch {
+		return []PlannedChangeNote{NoteDefaultBranchChanges}
 	}
 	if s.Unit.Key != setting.PrivateForkPullRequestWorkflows || s.Result != Mismatch {
 		return nil

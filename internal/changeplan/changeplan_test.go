@@ -452,6 +452,37 @@ const workflowSource = `repositories:
         default_workflow_permissions: read
 `
 
+// TestGenerate_DefaultBranch は、計画時の観測が宣言したデフォルトブランチの存在を読み、適用可能性の判断に渡すことを確かめる。
+//
+//trace:checks FR-005 FR-006
+func TestGenerate_DefaultBranch(t *testing.T) {
+	const src = `repositories:
+  - name: owner/repo
+    general:
+      default_branch: develop
+`
+	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+		"GET /repos/owner/repo":                  githubtest.OK(githubtest.RepositoryBody{ID: 7, DefaultBranch: "main"}.JSON()),
+		"GET /repos/owner/repo/branches/develop": {Status: http.StatusNotFound, Body: `{"message": "Branch not found"}`},
+	}))
+	client := github.New("test-token", github.WithBaseURL(server.URL()))
+
+	got, err := Generate(context.Background(), client, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil)
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	want := []SettingPlan{{
+		Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
+		Result: Mismatch, Applicability: NotApplicable(NotApplicableDeclaredBranchAbsent),
+	}}
+	if len(got.Repositories) != 1 {
+		t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
+	}
+	if !reflect.DeepEqual(got.Repositories[0].Settings, want) {
+		t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, want)
+	}
+}
+
 // TestGenerate_MergeMethods は、無効のまま残るマージ方式が、適用不能の判断とともに管理設定の計画に入ることを確かめる。
 //
 //trace:checks FR-006 INV-001

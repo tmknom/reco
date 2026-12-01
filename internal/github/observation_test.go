@@ -498,6 +498,15 @@ func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
 }
 
 //trace:checks FR-004
+func TestObservationResult_SettingOfDefaultBranch(t *testing.T) {
+	observed := ObservationResult{General: General{DefaultBranch: "release/v1"}}
+	want := Observed(setting.DefaultBranchValue("release/v1"))
+	if got := observed.Setting(setting.Unit{Key: setting.DefaultBranch}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Setting() = %v, want %v", got, want)
+	}
+}
+
+//trace:checks FR-004
 func TestObservationResult_SettingOfTopics(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -83,6 +83,7 @@ repositories:
 | `is_template` | `true` / `false` | リポジトリをテンプレートリポジトリにするか |
 | `has_pull_requests` | `true` / `false` | Pull Request を使えるようにするか |
 | `pull_request_creation_policy` | `all` / `collaborators_only` | Pull Request を作成できる人。`all` は全員、`collaborators_only` は共同作業者だけ |
+| `default_branch` | 文字列 | デフォルトブランチにするブランチの名前 |
 
 > [!NOTE]
 > GitHub の仕様上、GitHub Free のアカウントが所有する非公開リポジトリでは、自動マージは使えません。
@@ -186,6 +187,20 @@ GitHub は、squash merge が無効のあいだ `squash_merge_commit` を、merg
 `has_pull_requests: false` にすると Pull Request が無効になり、既存の Pull Request も GitHub の画面と API から見られなくなり、新しい Pull Request も作れなくなります。`true` に戻すと、無効にする前の Pull Request が、開いていたものは開いたまま戻ります。
 
 `pull_request_creation_policy: collaborators_only` にすると、Pull Request を作成できるのは共同作業者だけになります。個人アカウントのリポジトリでは、共同作業者として招待した人です。`pull_request_creation_policy` は、`has_pull_requests: false` と一緒にも書けます。Pull Request が無効のあいだも GitHub は作成制限を変えて保ち、有効に戻したときにその作成制限が効きます。
+
+### デフォルトブランチ
+
+`default_branch` には、デフォルトブランチにするブランチの名前を、`main` のように `refs/heads/` を付けずに書きます。大文字と小文字は区別されます。`""`、`refs/heads/` で始まる名前、`.`、`..` は、設定ファイルのエラーになります。
+
+reco はブランチを作りません。書いたブランチが GitHub 上になければ、`plan` が `Plan cannot be applied.` を表示します。先にブランチを作って push してから実行し直すか、`default_branch` を存在するブランチの名前に直します。
+
+デフォルトブランチを変えると、デフォルトブランチを前提にするものが新しいブランチに移ります。そのため、変える変更には、`plan` と `apply` の変更計画に `Note:` の行が付きます（[コマンドリファレンス](commands.md#plan)）。
+
+- 新しい Pull Request は、ほかのブランチを選ばない限り、新しいデフォルトブランチを宛先にする
+- 対象に `~DEFAULT_BRANCH` を書いた Ruleset のルールは、新しいデフォルトブランチに効き、元のブランチには効かなくなる。Ruleset の設定そのものは変わらない
+- スケジュール（`schedule`）で起動する GitHub Actions のワークフローは、新しいデフォルトブランチで実行される
+
+開いている Pull Request の宛先は変わりません。元のデフォルトブランチを宛先にした Pull Request は、元のブランチを宛先にしたままです。ただし、Dependabot が開いた Pull Request は、Dependabot が宛先を移すことがあります。名前を指定して設定したクラシックのブランチ保護も、元のブランチに残ります。
 
 ## GitHub Actions の設定
 

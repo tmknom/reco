@@ -28,6 +28,7 @@ func TestValue_String(t *testing.T) {
 		{value: VariableValue("absent"), want: `"absent"`},
 		{value: FreeFormValue(""), want: `""`},
 		{value: FreeFormValue("a\nb\x00\u200b\u3000\"c"), want: `"a\nb\x00\u200b\u3000\"c"`},
+		{value: DefaultBranchValue("release/v1#2\n"), want: `"release/v1#2\n"`},
 		{value: Absent(), want: "absent"},
 		{value: Present(), want: "present"},
 		{value: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})), want: "[User 1]"},
@@ -105,6 +106,9 @@ func TestValue_Equal(t *testing.T) {
 		{name: "free-form values differing only in surrounding whitespace differ", a: FreeFormValue("reco"), b: FreeFormValue(" reco"), equal: false},
 		{name: "composed and decomposed free-form values differ", a: FreeFormValue("\u00e9"), b: FreeFormValue("e\u0301"), equal: false},
 		{name: "free-form value differs from a variable value of the same spelling", a: FreeFormValue("reco"), b: VariableValue("reco"), equal: false},
+		{name: "same default branches are equal", a: DefaultBranchValue("main"), b: DefaultBranchValue("main"), equal: true},
+		{name: "default branches differing only in case differ", a: DefaultBranchValue("main"), b: DefaultBranchValue("Main"), equal: false},
+		{name: "default branch differs from a free-form value of the same spelling", a: DefaultBranchValue("main"), b: FreeFormValue("main"), equal: false},
 		{name: "rulesets of different enforcement differ", a: RulesetValue(newTestRuleset()), b: RulesetValue(newTestRuleset(withEnforcement(RulesetEnforcementDisabled))), equal: false},
 		{name: "reviewer sets differing only in order are equal", a: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}, {Type: ReviewerUser, ID: 2}})), b: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 2}, {Type: ReviewerUser, ID: 1}})), equal: true},
 		{name: "reviewer sets with a different reviewer differ", a: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})), b: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 2}})), equal: false},
@@ -143,6 +147,12 @@ func TestValue_Equal(t *testing.T) {
 func TestValue_FreeForm(t *testing.T) {
 	if got := FreeFormValue(" a\tb ").FreeForm(); got != " a\tb " {
 		t.Errorf("FreeForm() = %q, want %q", got, " a\tb ")
+	}
+}
+
+func TestValue_DefaultBranch(t *testing.T) {
+	if got := DefaultBranchValue("release/v1").DefaultBranch(); got != "release/v1" {
+		t.Errorf("DefaultBranch() = %q, want %q", got, "release/v1")
 	}
 }
 
@@ -619,6 +629,7 @@ func TestValue_AccessorOfAnotherKindPanics(t *testing.T) {
 		call func()
 	}{
 		{name: "FreeForm of another kind panics", call: func() { _ = VariableValue("reco").FreeForm() }},
+		{name: "DefaultBranch of another kind panics", call: func() { _ = FreeFormValue("main").DefaultBranch() }},
 		{name: "SquashMergeCommitDefault of another kind panics", call: func() {
 			_ = mergeCommitValue(MergeCommitTitlePRTitle, MergeCommitMessagePRBody).SquashMergeCommitDefault()
 		}},

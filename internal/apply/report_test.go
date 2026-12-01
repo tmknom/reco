@@ -291,6 +291,11 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			want:   "  owner/repo: not attempted\n    Precondition: actions.permissions.selected_actions changed since approval\n",
 		},
 		{
+			name:   "not attempted because the declared branch no longer exists names the branch rather than the default branch",
+			record: changeRecord{change: defaultBranchChange("main", "release/v1"), operations: []operationRecord{{precondition: preconditionDeclaredBranchAbsent}}},
+			want:   "  owner/repo: not attempted\n    Precondition: branch \"release/v1\" does not exist on GitHub\n",
+		},
+		{
 			name:   "not attempted because the precondition is not confirmed",
 			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionUnconfirmed}}, cause: github.ErrNotFound},
 			want:   "  owner/repo: not attempted\n    Precondition: not confirmed (read failed)\n",
