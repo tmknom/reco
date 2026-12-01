@@ -98,10 +98,10 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 }
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。
-// settings は s と同じリポジトリの管理設定の計画で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。
+// settings は s と同じリポジトリの管理設定の計画で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。transition はそのリポジトリのアーカイブの遷移。
 // 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか知らない値の Secret scanning) に限られ、更新しないため副作用を添えない。
 // Environment の削除は、計画時に読んだ削除で失われるもの (SettingPlan.EnvironmentDeletionLoss) から副作用を決める。
-func sideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+func sideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan, transition ArchiveTransition) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Unit.Key == setting.AllowedActions {
 		return selectedActionsSideEffects(s, observed), nil
 	}
@@ -118,7 +118,7 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 		return defaultSetupSideEffects(s, observed), nil
 	}
 	if s.Unit.Key == setting.Archived {
-		return archiveSideEffects(s, observed, settings)
+		return archiveSideEffects(transition, observed, settings)
 	}
 	var effects []SideEffect
 	if s.Unit.Key == setting.DependabotAlerts {
@@ -190,12 +190,12 @@ func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) [
 	}
 }
 
-// archiveSideEffects は、アーカイブ状態の不一致 s がアーカイブするとき、アーカイブのあいだ止まる設定の副作用と、副作用を示さなかった設定を、
-// General の設計の適用可能性と副作用の表に従って返す。解除する向きは何も返さない。
+// archiveSideEffects は、アーカイブ状態の不一致に添える副作用を返す。アーカイブの遷移 transition がアーカイブするとき、アーカイブのあいだ止まる設定の副作用と、
+// 副作用を示さなかった設定を、General の設計の適用可能性と副作用の表に従って返す。解除する向きは何も返さない。
 // 無効な設定も返すのは、承認のあとに外部主体が有効にした設定を、示さないまま止めないよう変更前提で確かめるため。
 // アーカイブしていないリポジトリでは、表にない理由の観測不能は生じないため止まる。
-func archiveSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
-	if !s.Desired.Bool() {
+func archiveSideEffects(transition ArchiveTransition, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+	if transition != ArchiveTransitionArchive {
 		return nil, nil
 	}
 	var effects []SideEffect

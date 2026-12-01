@@ -304,19 +304,19 @@ func (r RepositoryPlan) executionOrder() []SettingPlan {
 		moved := ordered[dependent]
 		ordered = slices.Insert(slices.Delete(slices.Clone(ordered), dependent, dependent+1), prerequisite, moved)
 	}
-	return moveArchivedStateChange(moveMergeMessagesBeforeDisabling(ordered))
+	return moveArchivedStateChange(moveMergeMessagesBeforeDisabling(ordered), r.ArchiveTransition())
 }
 
-// moveArchivedStateChange は、アーカイブ状態の計画を、期待値が解除なら ordered の最初に、アーカイブなら最後に移す (General の設計の論理的な設定変更と更新操作)。
-// 一致した計画も移すが、変更予定がなく論理的な設定変更にならないため、実行順は変わらない。
-func moveArchivedStateChange(ordered []SettingPlan) []SettingPlan {
+// moveArchivedStateChange は、アーカイブ状態の計画を、アーカイブの遷移 transition が解除なら ordered の最初に、アーカイブなら最後に移す (General の設計の論理的な設定変更と更新操作)。
+// 遷移がアーカイブ状態を変えなければ、アーカイブ状態の計画は一致で論理的な設定変更にならないため、移さない。
+func moveArchivedStateChange(ordered []SettingPlan, transition ArchiveTransition) []SettingPlan {
 	i := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == setting.Archived })
-	if i < 0 {
+	if i < 0 || (transition != ArchiveTransitionArchive && transition != ArchiveTransitionUnarchive) {
 		return ordered
 	}
 	change := ordered[i]
 	rest := slices.Delete(slices.Clone(ordered), i, i+1)
-	if change.Desired.Bool() {
+	if transition == ArchiveTransitionArchive {
 		return append(rest, change)
 	}
 	return slices.Insert(rest, 0, change)

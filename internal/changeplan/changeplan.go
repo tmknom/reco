@@ -30,6 +30,8 @@ type RepositoryPlan struct {
 	// Settings は一致した設定も含む。変更予定とは Result で区別する。
 	// 並びは表示仕様が定める変更予定の表示順。
 	Settings []SettingPlan
+	// ObservedArchived は計画時の観測で得た、Target がアーカイブ済みか。アーカイブ状態を宣言しないときに、アーカイブの遷移を決める (ArchiveTransition)。
+	ObservedArchived bool
 }
 
 // SettingPlan は、一つの管理設定についての計画。
@@ -189,13 +191,14 @@ func generateRepositoryPlan(ctx context.Context, client *github.Client, target c
 	if err != nil {
 		return RepositoryPlan{}, err
 	}
-	settings := reconcile(target.DesiredState, observed)
-	for i := range settings {
-		settings[i].Applicability = judgeApplicability(settings[i], settings, observed)
-		settings[i].SideEffects, settings[i].SettingsExpectedUnaffected = sideEffects(settings[i], observed, settings)
-		settings[i].ResumedSettings = resumedSettings(settings[i], observed, settings)
+	r := RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: reconcile(target.DesiredState, observed), ObservedArchived: observed.General.Archived}
+	transition := r.ArchiveTransition()
+	for i := range r.Settings {
+		r.Settings[i].Applicability = judgeApplicability(r.Settings[i], r.Settings, observed, transition)
+		r.Settings[i].SideEffects, r.Settings[i].SettingsExpectedUnaffected = sideEffects(r.Settings[i], observed, r.Settings, transition)
+		r.Settings[i].ResumedSettings = resumedSettings(r.Settings[i], observed, r.Settings, transition)
 	}
-	return RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: settings}, nil
+	return r, nil
 }
 
 // declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。

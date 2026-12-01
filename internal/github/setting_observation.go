@@ -68,12 +68,17 @@ func (o SettingObservation[T]) UnavailableReason() UnavailableReason {
 }
 
 // HasUnknownValue は、GitHub が reco の知らない値を返したことを理由とする観測不能かを返す。観測値なら偽を返す。
-// 値を読む前に Value で確かめる手順を利用者に負わせず、ゼロ値は UnavailableReason と同じく止まる。
 func (o SettingObservation[T]) HasUnknownValue() bool {
+	return o.IsUnavailableBecause(UnavailableUnknownValue)
+}
+
+// IsUnavailableBecause は、理由 reason による観測不能かを返す。観測値なら偽を返す。
+// 値を読む前に Value で確かめる手順を利用者に負わせず、ゼロ値は UnavailableReason と同じく止まる。
+func (o SettingObservation[T]) IsUnavailableBecause(reason UnavailableReason) bool {
 	if o.observed {
 		return false
 	}
-	return o.UnavailableReason() == UnavailableUnknownValue
+	return o.UnavailableReason() == reason
 }
 
 // enumObservation は、GitHub が値を足し得る列挙の文字列 s を parse で読み、知らない値ならその設定だけを観測不能にする。

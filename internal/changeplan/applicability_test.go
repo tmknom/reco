@@ -229,7 +229,7 @@ func TestJudgeApplicability(t *testing.T) {
 			if settings == nil {
 				settings = []SettingPlan{tc.in}
 			}
-			got := judgeApplicability(tc.in, settings, github.ObservationResult{})
+			got := judgeApplicability(tc.in, settings, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -276,7 +276,7 @@ func TestJudgeApplicability(t *testing.T) {
 					t.Error("judgeApplicability() did not panic")
 				}
 			}()
-			_ = judgeApplicability(tc.in, settings, github.ObservationResult{})
+			_ = judgeApplicability(tc.in, settings, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 		})
 	}
 }
@@ -320,7 +320,7 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -383,7 +383,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := append([]SettingPlan{tc.in}, tc.others...)
-			if got := judgeApplicability(tc.in, settings, tc.observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, settings, tc.observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -429,7 +429,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{}); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -451,7 +451,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 					t.Error("judgeApplicability() did not panic")
 				}
 			}()
-			_ = judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{})
+			_ = judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 		})
 	}
 }
@@ -523,7 +523,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.alerts, []SettingPlan{tc.in})
-			got := judgeApplicability(tc.in, settings, tc.observed)
+			got := judgeApplicability(tc.in, settings, tc.observed, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -616,7 +616,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.secretScanning, []SettingPlan{tc.in})
-			got := judgeApplicability(tc.in, settings, tc.observed)
+			got := judgeApplicability(tc.in, settings, tc.observed, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -668,7 +668,7 @@ func TestJudgeApplicability_MergeMethods(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := judgeApplicability(disableSquash, []SettingPlan{disableSquash}, tc.observed)
+			got := judgeApplicability(disableSquash, []SettingPlan{disableSquash}, tc.observed, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -754,7 +754,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.methods, []SettingPlan{tc.in})
-			got := judgeApplicability(tc.in, settings, github.ObservationResult{General: tc.observed})
+			got := judgeApplicability(tc.in, settings, github.ObservationResult{General: tc.observed}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -769,7 +769,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 		}()
 		in := newSettingPlan(setting.Unit{Key: setting.MergeCommit}, github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
 			setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
-		judgeApplicability(in, []SettingPlan{in}, github.ObservationResult{})
+		judgeApplicability(in, []SettingPlan{in}, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 	})
 }
 
@@ -802,7 +802,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{})
+			got := judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
@@ -825,7 +825,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 					t.Error("judgeApplicability() did not panic")
 				}
 			}()
-			judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{})
+			judgeApplicability(tc.in, []SettingPlan{tc.in}, github.ObservationResult{}, ArchiveTransitionRemainsUnarchived)
 		})
 	}
 }
@@ -846,93 +846,88 @@ func TestJudgeApplicability_DefaultBranch(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := github.ObservationResult{NamedBranch: &github.BranchExistence{Name: "develop", Exists: tc.exists}}
-			if got := judgeApplicability(plan, []SettingPlan{plan}, observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(plan, []SettingPlan{plan}, observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestJudgeApplicability_ArchivedRepository は、計画時にアーカイブ済みのリポジトリで、同じ変更計画がアーカイブを解除しないとき、
+// TestJudgeApplicability_ArchivedRepository は、アーカイブの遷移がアーカイブ済みのままのとき、
 // GitHub が更新を拒否する General (Topics とアーカイブ状態を除く) と Ruleset の変更予定を適用不能にし、解除するときは適用不能にしないことを確かめる (General の設計の適用可能性と副作用)。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_ArchivedRepository(t *testing.T) {
-	archived := github.ObservationResult{General: github.General{Archived: true}}
 	unarchives := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
-	keepsArchived := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(true))
 	hasIssues := newSettingPlan(setting.Unit{Key: setting.HasIssues}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
 	topics := newSettingPlan(setting.Unit{Key: setting.Topics}, github.Observed(setting.TopicsValue([]string{"go"})), setting.TopicsValue([]string{"cli"}))
 	ruleset := newSettingPlan(rulesetUnit(t, "protect"), github.Observed(setting.Absent()), setting.RulesetValue(protectRuleset()))
 	rulesetDeletion := newSettingPlan(rulesetUnit(t, "protect"), github.Observed(setting.RulesetValue(protectRuleset())), setting.Absent())
 	defaultBranch := newSettingPlan(setting.Unit{Key: setting.DefaultBranch}, github.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
-	archivedWithBranch := func(exists bool) github.ObservationResult {
-		o := archived
-		o.NamedBranch = &github.BranchExistence{Name: "develop", Exists: exists}
-		return o
-	}
+	absentBranch := github.ObservationResult{NamedBranch: &github.BranchExistence{Name: "develop", Exists: false}}
 	cases := []struct {
-		name     string
-		in       SettingPlan
-		settings []SettingPlan
-		observed github.ObservationResult
-		want     Applicability
+		name       string
+		in         SettingPlan
+		transition ArchiveTransition
+		observed   github.ObservationResult
+		want       Applicability
 	}{
-		{name: "general change on an archived repository without archived declared is not applicable", in: hasIssues, settings: []SettingPlan{hasIssues}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
-		{name: "general change on an archived repository declared to stay archived is not applicable", in: hasIssues, settings: []SettingPlan{hasIssues, keepsArchived}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
-		{name: "general change on an archived repository is applicable when the plan unarchives it", in: hasIssues, settings: []SettingPlan{hasIssues, unarchives}, observed: archived, want: Applicable()},
-		{name: "general change on a repository not archived is applicable", in: hasIssues, settings: []SettingPlan{hasIssues}, observed: github.ObservationResult{}, want: Applicable()},
-		{name: "topics change on an archived repository is applicable, since GitHub accepts it", in: topics, settings: []SettingPlan{topics}, observed: archived, want: Applicable()},
-		{name: "ruleset creation on an archived repository is not applicable", in: ruleset, settings: []SettingPlan{ruleset}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
-		{name: "ruleset deletion on an archived repository is not applicable", in: rulesetDeletion, settings: []SettingPlan{rulesetDeletion}, observed: archived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
-		{name: "ruleset creation on an archived repository is applicable when the plan unarchives it", in: ruleset, settings: []SettingPlan{ruleset, unarchives}, observed: archived, want: Applicable()},
-		{name: "unarchiving is applicable", in: unarchives, settings: []SettingPlan{unarchives}, observed: archived, want: Applicable()},
-		{name: "archived repository is reported before an absent declared branch", in: defaultBranch, settings: []SettingPlan{defaultBranch}, observed: archivedWithBranch(false), want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
-		{name: "absent declared branch is reported when the plan unarchives the repository", in: defaultBranch, settings: []SettingPlan{defaultBranch, unarchives}, observed: archivedWithBranch(false), want: NotApplicable(NotApplicableDeclaredBranchAbsent)},
+		{name: "general change on a repository remaining archived is not applicable", in: hasIssues, transition: ArchiveTransitionRemainsArchived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "general change on an archived repository is applicable when the plan unarchives it", in: hasIssues, transition: ArchiveTransitionUnarchive, want: Applicable()},
+		{name: "general change on a repository not archived is applicable", in: hasIssues, transition: ArchiveTransitionRemainsUnarchived, want: Applicable()},
+		{name: "general change on a repository the plan archives is applicable", in: hasIssues, transition: ArchiveTransitionArchive, want: Applicable()},
+		{name: "topics change on a repository remaining archived is applicable, since GitHub accepts it", in: topics, transition: ArchiveTransitionRemainsArchived, want: Applicable()},
+		{name: "ruleset creation on a repository remaining archived is not applicable", in: ruleset, transition: ArchiveTransitionRemainsArchived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "ruleset deletion on a repository remaining archived is not applicable", in: rulesetDeletion, transition: ArchiveTransitionRemainsArchived, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "ruleset creation on an archived repository is applicable when the plan unarchives it", in: ruleset, transition: ArchiveTransitionUnarchive, want: Applicable()},
+		{name: "unarchiving is applicable", in: unarchives, transition: ArchiveTransitionUnarchive, want: Applicable()},
+		{name: "repository remaining archived is reported before an absent declared branch", in: defaultBranch, transition: ArchiveTransitionRemainsArchived, observed: absentBranch, want: NotApplicable(NotApplicableRepositoryRemainsArchived)},
+		{name: "absent declared branch is reported when the plan unarchives the repository", in: defaultBranch, transition: ArchiveTransitionUnarchive, observed: absentBranch, want: NotApplicable(NotApplicableDeclaredBranchAbsent)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := judgeApplicability(tc.in, tc.settings, tc.observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, tc.observed, tc.transition); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestJudgeApplicability_SecretScanningDisabledWhileUnarchiving は、アーカイブ済みのリポジトリで、push protection を宣言せずに Secret scanning を無効にする変更予定が、
-// 同じ変更計画がアーカイブを解除するときだけ、アーカイブ済みであることを理由に適用不能になることを確かめる (Security の設計の適用可能性と副作用)。
+// TestJudgeApplicability_SecretScanningDisabledWhileUnarchiving は、push protection を宣言せずに Secret scanning を無効にする変更予定が、
+// アーカイブの遷移が解除するときだけ、アーカイブ済みであることを理由に適用不能になることを確かめる (Security の設計の適用可能性と副作用)。
 // 解除で push protection が観測できるようになり、観測不能のままであることを確かめる変更前提が成り立たないため。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_SecretScanningDisabledWhileUnarchiving(t *testing.T) {
 	disables := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
 	enables := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true))
-	unarchives := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
-	archived := github.ObservationResult{
-		General:        github.General{Archived: true},
-		SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableArchivedRepository)},
+	pushProtection := func(o github.SettingObservation[bool]) github.ObservationResult {
+		return github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: o}}
 	}
+	archivedPushProtection := pushProtection(github.Unavailable[bool](github.UnavailableArchivedRepository))
 	cases := []struct {
-		name     string
-		in       SettingPlan
-		settings []SettingPlan
-		want     Applicability
+		name       string
+		in         SettingPlan
+		transition ArchiveTransition
+		observed   github.ObservationResult
+		want       Applicability
 	}{
-		{name: "disabling secret scanning while unarchiving is not applicable", in: disables, settings: []SettingPlan{disables, unarchives}, want: NotApplicable(NotApplicableArchivedRepository)},
-		{name: "disabling secret scanning without unarchiving is applicable", in: disables, settings: []SettingPlan{disables}, want: Applicable()},
-		{name: "enabling secret scanning while unarchiving is applicable", in: enables, settings: []SettingPlan{enables, unarchives}, want: Applicable()},
+		{name: "disabling secret scanning while unarchiving is not applicable", in: disables, transition: ArchiveTransitionUnarchive, observed: archivedPushProtection, want: NotApplicable(NotApplicableArchivedRepository)},
+		{name: "disabling secret scanning on a repository remaining archived is applicable", in: disables, transition: ArchiveTransitionRemainsArchived, observed: archivedPushProtection, want: Applicable()},
+		{name: "enabling secret scanning while unarchiving is applicable", in: enables, transition: ArchiveTransitionUnarchive, observed: archivedPushProtection, want: Applicable()},
+		{
+			name: "disabling secret scanning while unarchiving is applicable when push protection is unavailable for another reason", in: disables, transition: ArchiveTransitionUnarchive,
+			observed: pushProtection(github.Unavailable[bool](github.UnavailablePrivateRepository)), want: Applicable(),
+		},
+		// show の出力をそのまま宣言にすると、アーカイブしていないリポジトリにも archived: false が一致として並び、push protection は観測値になる
+		{
+			name: "disabling secret scanning with archived false matched on a repository not archived is applicable", in: disables, transition: ArchiveTransitionRemainsUnarchived,
+			observed: pushProtection(github.Observed(true)), want: Applicable(),
+		},
 	}
-	// show の出力をそのまま宣言にすると、アーカイブしていないリポジトリにも archived: false が一致として並ぶ
-	t.Run("disabling secret scanning with archived false matched on a repository not archived is applicable", func(t *testing.T) {
-		matched := newSettingPlan(setting.Unit{Key: setting.Archived}, github.Observed(setting.BoolValue(false)), setting.BoolValue(false))
-		notArchived := github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}}
-		if got := judgeApplicability(disables, []SettingPlan{disables, matched}, notArchived); !reflect.DeepEqual(got, Applicable()) {
-			t.Errorf("judgeApplicability() = %+v, want %+v", got, Applicable())
-		}
-	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := judgeApplicability(tc.in, tc.settings, archived); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, []SettingPlan{tc.in}, tc.observed, tc.transition); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -958,7 +953,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			plan := newSettingPlan(setting.Unit{Key: setting.RetentionDays}, github.Observed(setting.RetentionDaysValue(tc.observed)), setting.RetentionDaysValue(tc.desired))
 			observed := github.ObservationResult{Retention: &github.Retention{Days: tc.observed, MaximumAllowedDays: tc.maximum}}
-			if got := judgeApplicability(plan, []SettingPlan{plan}, observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(plan, []SettingPlan{plan}, observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -968,7 +963,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 	t.Run("matching days over the maximum is not judged", func(t *testing.T) {
 		plan := newSettingPlan(setting.Unit{Key: setting.RetentionDays}, github.Observed(setting.RetentionDaysValue(120)), setting.RetentionDaysValue(120))
 		observed := github.ObservationResult{Retention: &github.Retention{Days: 120, MaximumAllowedDays: 90}}
-		if got := judgeApplicability(plan, []SettingPlan{plan}, observed); !reflect.DeepEqual(got, Applicability{}) {
+		if got := judgeApplicability(plan, []SettingPlan{plan}, observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, Applicability{}) {
 			t.Errorf("judgeApplicability() = %+v, want no judgment", got)
 		}
 	})
@@ -1036,7 +1031,7 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := append(slices.Clone(tc.others), tc.in)
-			if got := judgeApplicability(tc.in, settings, observed); !reflect.DeepEqual(got, tc.want) {
+			if got := judgeApplicability(tc.in, settings, observed, ArchiveTransitionRemainsUnarchived); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judgeApplicability() = %+v, want %+v", got, tc.want)
 			}
 		})

@@ -1614,6 +1614,33 @@ func TestRepositoryPlan_LogicalChangesOfArchived(t *testing.T) {
 	}
 }
 
+// TestMoveArchivedStateChange は、アーカイブ状態の計画を、アーカイブの遷移が解除なら最初に、アーカイブなら最後に移し、
+// アーカイブ状態を変えない遷移では移さないことを確かめる (General の設計の論理的な設定変更と更新操作)。
+func TestMoveArchivedStateChange(t *testing.T) {
+	plan := func(key setting.Key) SettingPlan { return SettingPlan{Unit: setting.Unit{Key: key}} }
+	hasIssues, archived, secretScanning := plan(setting.HasIssues), plan(setting.Archived), plan(setting.SecretScanningEnabled)
+	ordered := []SettingPlan{hasIssues, archived, secretScanning}
+	cases := []struct {
+		name       string
+		ordered    []SettingPlan
+		transition ArchiveTransition
+		want       []SettingPlan
+	}{
+		{name: "unarchive moves the archived state first", ordered: ordered, transition: ArchiveTransitionUnarchive, want: []SettingPlan{archived, hasIssues, secretScanning}},
+		{name: "archive moves the archived state last", ordered: ordered, transition: ArchiveTransitionArchive, want: []SettingPlan{hasIssues, secretScanning, archived}},
+		{name: "remaining unarchived keeps the order", ordered: ordered, transition: ArchiveTransitionRemainsUnarchived, want: ordered},
+		{name: "remaining archived keeps the order", ordered: ordered, transition: ArchiveTransitionRemainsArchived, want: ordered},
+		{name: "plans without the archived state keep the order", ordered: []SettingPlan{hasIssues, secretScanning}, transition: ArchiveTransitionUnarchive, want: []SettingPlan{hasIssues, secretScanning}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := moveArchivedStateChange(tc.ordered, tc.transition); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("moveArchivedStateChange() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestRepositoryPlan_LogicalChangesOfMergeMessages は、マージメッセージの変更予定をそれぞれ一つの論理的な設定変更にし、
 // 対応するマージ方式を無効にする変更予定があるときだけ、マージ方式をまとめた変更より先に実行することを確かめる (General の設計の論理的な設定変更と更新操作)。
 //
