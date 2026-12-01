@@ -881,9 +881,9 @@ conditions:
 
 ### 13.5 ルール
 
-`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history` を二つ含む Ruleset を黙って一つにまとめて保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5）。
+`rules` の要素は、`type` と、型が持つなら `parameters` を持つマッピングです。受け付ける `type` は `pull_request`、`deletion`、`required_status_checks`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` だけです。同じ `type` の要素を二つ書けません。GitHub は、`required_status_checks` と `creation` を二つ含む Ruleset を拒否し、`non_fast_forward`、`required_signatures`、`required_linear_history`、`update` を二つ含む Ruleset を黙って一つにまとめて保存するためです（[GitHub Rules API 仕様](../research/rules.md) 7.3、7.4、7.5、7.6）。
 
-`pull_request` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためです（同 7.10）。ほかの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion` だけで、ほかの型の説明はブランチの Ruleset について書きます。
+`pull_request` は `target: branch` の Ruleset にだけ書けます。GitHub が `target: tag` の Ruleset の `pull_request` を拒否するためです（同 7.10）。ほかの `type` は、どちらの `target` にも書けます。GitHub が `target: tag` の Ruleset でも受け付けるためです（同 7.10）。タグに対して実際にどう効くかを reco の開発者が確かめたのは `deletion`、`creation`、`update` だけで、ほかの型の説明はブランチの Ruleset について書きます。
 
 誤りは、`type`、`type` と `target` の組み合わせ、`parameters` の有無、`parameters` の中身、同じ `type` の重複の順に示します。
 
@@ -908,6 +908,8 @@ conditions:
 誤りは、`parameters` のキー、`required_approving_review_count`、4つの真偽値、`allowed_merge_methods`（要素ごとに、値の形、定義された方式であること、同じ方式の重複）、`require_extra_approval_for_unattributed_changes` の順に示します。
 
 `deletion` は、Bypass できる主体にだけ対象のブランチかタグの削除を許すルールです。`non_fast_forward` は、対象のブランチへの Force push を禁じるルールです。`required_signatures` は、対象のブランチに Push するコミットに検証済みの署名を求めるルールです。`required_linear_history` は、対象のブランチへの Merge commit の Push を禁じるルールです。この4つは `parameters` を書けません。GitHub は送った `parameters` を黙って捨てるためです（同 7.2、7.4、7.5）。`required_linear_history` は、リポジトリの General のマージ方式と突き合わせません。Squash merge と Rebase merge を無効にしたリポジトリでも、GitHub がこのルールを受け付けるためです（同 7.5）。
+
+`creation` は、Bypass できる主体にだけ対象のブランチかタグの作成を許すルールです。`update` は、Bypass できる主体にだけ対象のブランチかタグの更新を許すルールです。どちらも `parameters` を書けません。`creation` は GitHub の API でも `parameters` を持たないためです（同 7.6）。`update` は、GitHub の API では `parameters` に `update_allows_fetch_and_merge` を持ちますが、GitHub が送った値を取得で返さないため、宣言しても適用後に確かめられません（同 7.6）。`enforcement: active` の Ruleset に書いても、`bypass_actors` との組み合わせは確かめません。
 
 `required_status_checks` は、対象のブランチを更新する前に、指定したステータスチェックの成功を求めるルールです。`parameters` は必須で、次のキーを持ちます。ほかのキーは受け付けません。
 

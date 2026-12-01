@@ -14,7 +14,7 @@ import (
 
 func TestRuleset(t *testing.T) {
 	value := setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive, Rules: []setting.RulesetRule{setting.DeletionRule()}}
-	parts := []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "creation"}}
+	parts := []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}}
 
 	t.Run("interpreted ruleset has its value", func(t *testing.T) {
 		r := InterpretedRuleset(1, "protect", value)
@@ -83,7 +83,7 @@ func TestRulesets_Lookup(t *testing.T) {
 	declared := mustRulesetName(t, "protect")
 	const undetermined = "Protéct"
 	interpreted := InterpretedRuleset(2, "Protect", interpretedRulesetValue())
-	uninterpreted := UninterpretedRuleset(2, "PROTECT", []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "creation"}})
+	uninterpreted := UninterpretedRuleset(2, "PROTECT", []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}})
 	observed := func(rulesets ...Ruleset) Rulesets {
 		return Rulesets{Existing: Observed(rulesets)}
 	}

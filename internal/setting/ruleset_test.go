@@ -111,7 +111,9 @@ func TestParseRulesetRuleType(t *testing.T) {
 		{name: "non_fast_forward is accepted", input: "non_fast_forward", want: RulesetRuleNonFastForward, wantOK: true},
 		{name: "required_signatures is accepted", input: "required_signatures", want: RulesetRuleRequiredSignatures, wantOK: true},
 		{name: "required_linear_history is accepted", input: "required_linear_history", want: RulesetRuleRequiredLinearHistory, wantOK: true},
-		{name: "rule type reco does not interpret is rejected", input: "creation"},
+		{name: "creation is accepted", input: "creation", want: RulesetRuleCreation, wantOK: true},
+		{name: "update is accepted", input: "update", want: RulesetRuleUpdate, wantOK: true},
+		{name: "rule type reco does not interpret is rejected", input: "workflows"},
 		{name: "empty string is rejected", input: ""},
 	}
 	for _, tc := range cases {
@@ -166,6 +168,8 @@ func TestRulesetRuleType_HasParameters(t *testing.T) {
 		{ruleType: RulesetRuleNonFastForward, want: false},
 		{ruleType: RulesetRuleRequiredSignatures, want: false},
 		{ruleType: RulesetRuleRequiredLinearHistory, want: false},
+		{ruleType: RulesetRuleCreation, want: false},
+		{ruleType: RulesetRuleUpdate, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.ruleType), func(t *testing.T) {
@@ -180,7 +184,7 @@ func TestRulesetRuleType_HasParameters(t *testing.T) {
 				t.Error("HasParameters() did not panic")
 			}
 		}()
-		RulesetRuleType("creation").HasParameters()
+		RulesetRuleType("workflows").HasParameters()
 	})
 }
 
@@ -265,6 +269,16 @@ func TestRulesetRule(t *testing.T) {
 	t.Run("required_linear_history rule has its type", func(t *testing.T) {
 		if got := RequiredLinearHistoryRule().Type(); got != RulesetRuleRequiredLinearHistory {
 			t.Errorf("Type() = %q, want %q", got, RulesetRuleRequiredLinearHistory)
+		}
+	})
+	t.Run("creation rule has its type", func(t *testing.T) {
+		if got := CreationRule().Type(); got != RulesetRuleCreation {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleCreation)
+		}
+	})
+	t.Run("update rule has its type", func(t *testing.T) {
+		if got := UpdateRule().Type(); got != RulesetRuleUpdate {
+			t.Errorf("Type() = %q, want %q", got, RulesetRuleUpdate)
 		}
 	})
 	t.Run("parameters of a rule other than pull_request panic", func(t *testing.T) {

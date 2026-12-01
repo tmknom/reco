@@ -336,7 +336,7 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 		},
 		{
 			name:       "deletion is not confirmed when the declared name exists with uninterpreted parts",
-			rulesets:   []github.Ruleset{github.UninterpretedRuleset(43, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "creation"}})},
+			rulesets:   []github.Ruleset{github.UninterpretedRuleset(43, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})},
 			want:       desiredStateUnavailable,
 			wantReason: github.UnavailableUninterpretedParts,
 		},

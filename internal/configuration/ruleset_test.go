@@ -89,7 +89,7 @@ func TestDocumentRuleset(t *testing.T) {
 		wantReason string
 	}{
 		{name: "name and state absent are read as the declaration of absence", src: absentBase, want: RulesetDeclaration{Name: mustRulesetName(t, "legacy"), Desired: setting.Absent()}},
-		{name: "state absent with rules of a wrong content is rejected at rules without reading the content", src: absentBase + "rules:\n  - type: creation\n", wantPath: "R.rules", wantReason: `rules is not allowed when state is "absent"`},
+		{name: "state absent with rules of a wrong content is rejected at rules without reading the content", src: absentBase + "rules:\n  - type: workflows\n", wantPath: "R.rules", wantReason: `rules is not allowed when state is "absent"`},
 		{name: "state absent with several value keys is rejected at the first in the key order, not the written order", src: absentBase + "rules: []\nenforcement: active\n", wantPath: "R.enforcement", wantReason: `enforcement is not allowed when state is "absent"`},
 		{name: "state present is rejected at the state", src: "name: legacy\nstate: present\n", wantPath: "R.state", wantReason: `must be absent; got "present"`},
 		{name: "state present with all five value keys is rejected at the state, before the value keys", src: rulesetBase + "state: present\n", wantPath: "R.state", wantReason: `must be absent; got "present"`},
@@ -118,7 +118,7 @@ func TestDocumentRuleset(t *testing.T) {
 		{name: "non-string enforcement is rejected", src: with("enforcement: active", "enforcement: true"), wantPath: "R.enforcement", wantReason: "must be a string"},
 		{name: "invalid conditions is rejected at conditions", src: with("exclude: []", "exclude: [main]"), wantPath: "R.conditions.ref_name.exclude[0]", wantReason: "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/"},
 		{name: "invalid bypass_actors is rejected at bypass_actors", src: with("actor_id: 5", "actor_id: 3"), wantPath: "R.bypass_actors[0].actor_id", wantReason: "must be 2, 4, or 5"},
-		{name: "invalid rules is rejected at rules", src: with("- type: deletion", "- type: creation"), wantPath: "R.rules[0].type", wantReason: `got "creation"`},
+		{name: "invalid rules is rejected at rules", src: with("- type: deletion", "- type: workflows"), wantPath: "R.rules[0].type", wantReason: `got "workflows"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -191,7 +191,7 @@ bypass_actors:
   - actor_type: Team
     bypass_mode: always
 rules:
-  - type: creation
+  - type: workflows
 `
 	cases := []struct {
 		name     string
@@ -575,7 +575,8 @@ func TestDocumentRulesetRules(t *testing.T) {
 		},
 		{name: "null is rejected", src: "~\n", wantReason: "must not be null"},
 		{name: "mapping is rejected as not a sequence", src: "type: deletion\n", wantReason: "must be a sequence"},
-		{name: "invalid rule is rejected at its index", src: deletionItem + "- type: creation\n", wantReason: `v[1].type (line 2, column 9): must be pull_request`},
+		{name: "duplicate update is rejected", src: "- type: update\n- type: update\n", wantReason: `duplicate rule type "update"; same as v[0]`},
+		{name: "invalid rule is rejected at its index", src: deletionItem + "- type: workflows\n", wantReason: `v[1].type (line 2, column 9): must be pull_request`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -626,7 +627,7 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "required_review_thread_resolution true is read into its own field", src: with("required_review_thread_resolution: false", "required_review_thread_resolution: true"), want: parameters(func(p *setting.PullRequestParameters) { p.RequiredReviewThreadResolution = true })},
 		{name: "missing type is rejected", src: "parameters: {}\n", wantPath: "R", wantReason: `missing key "type"`},
 		{name: "unknown key is rejected", src: "type: deletion\nname: x\n", wantPath: "R", wantReason: `unknown key "name"; expected type, parameters`},
-		{name: "unsupported type is rejected", src: "type: creation\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, or required_linear_history; got "creation"`},
+		{name: "unsupported type is rejected", src: "type: workflows\n", wantPath: "R.type", wantReason: `must be pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, or update; got "workflows"`},
 		{name: "non-string type is rejected", src: "type: 1\n", wantPath: "R.type", wantReason: "must be a string"},
 		{name: "deletion with parameters is rejected", src: "type: deletion\nparameters:\n  a: 1\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "deletion"`},
 		{name: "non_fast_forward without parameters is read", src: "type: non_fast_forward\n", want: setting.NonFastForwardRule()},
@@ -634,6 +635,15 @@ func TestDocumentRulesetRule(t *testing.T) {
 		{name: "required_signatures without parameters is read", src: "type: required_signatures\n", want: setting.RequiredSignaturesRule()},
 		{name: "required_signatures with null parameters is rejected", src: "type: required_signatures\nparameters:\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "required_signatures"`},
 		{name: "required_linear_history without parameters is read", src: "type: required_linear_history\n", want: setting.RequiredLinearHistoryRule()},
+		{name: "creation without parameters is read", src: "type: creation\n", want: setting.CreationRule()},
+		{name: "creation with parameters is rejected", src: "type: creation\nparameters: {}\n", wantPath: "R.parameters", wantReason: `parameters is not allowed when type is "creation"`},
+		{name: "update without parameters is read", src: "type: update\n", want: setting.UpdateRule()},
+		{
+			name:       "update with update_allows_fetch_and_merge is rejected",
+			src:        "type: update\nparameters:\n  update_allows_fetch_and_merge: true\n",
+			wantPath:   "R.parameters",
+			wantReason: `parameters is not allowed when type is "update"`,
+		},
 		{
 			name: "required_status_checks with parameters is read",
 			src:  "type: required_status_checks\nparameters:\n  required_status_checks: []\n  strict_required_status_checks_policy: true\n  do_not_enforce_on_create: false\n",
@@ -730,6 +740,10 @@ func TestRuleTypeAllowedOnTarget(t *testing.T) {
 		{ruleType: setting.RulesetRuleRequiredSignatures, target: setting.RulesetTargetTag, want: true},
 		{ruleType: setting.RulesetRuleRequiredLinearHistory, target: setting.RulesetTargetBranch, want: true},
 		{ruleType: setting.RulesetRuleRequiredLinearHistory, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleCreation, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleCreation, target: setting.RulesetTargetTag, want: true},
+		{ruleType: setting.RulesetRuleUpdate, target: setting.RulesetTargetBranch, want: true},
+		{ruleType: setting.RulesetRuleUpdate, target: setting.RulesetTargetTag, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s on %s", tc.ruleType, tc.target), func(t *testing.T) {
@@ -746,7 +760,7 @@ func TestRuleTypeAllowedOnTarget_UndefinedTypePanics(t *testing.T) {
 			t.Error("ruleTypeAllowedOnTarget() did not panic for an undefined rule type")
 		}
 	}()
-	_ = ruleTypeAllowedOnTarget(setting.RulesetRuleType("creation"), setting.RulesetTargetBranch)
+	_ = ruleTypeAllowedOnTarget(setting.RulesetRuleType("workflows"), setting.RulesetTargetBranch)
 }
 
 // TestDocumentRequiredStatusChecksParameters は、required_status_checks のパラメータとチェックの判定を確かめる。
@@ -906,5 +920,5 @@ func TestDocumentTypedRulesetRule_UndefinedTypePanics(t *testing.T) {
 		}
 	}()
 	doc := decodeSnippet(t, "{}\n")
-	_, _ = doc.typedRulesetRule(setting.RulesetRuleType("creation"), nil, "R.parameters")
+	_, _ = doc.typedRulesetRule(setting.RulesetRuleType("workflows"), nil, "R.parameters")
 }

@@ -610,7 +610,7 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 		{name: "same ID under another name differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "renamed", approvedValue)}, want: false},
 		{
 			name: "same ID with uninterpreted parts differs", basis: approvedBasis,
-			current: []github.Ruleset{github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "creation"}})},
+			current: []github.Ruleset{github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})},
 			want:    false,
 		},
 		{name: "only an undetermined name differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protëct", approvedValue)}, want: false},
@@ -628,7 +628,7 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 
 	// changeplan が作らない基準。承認の前に適用不能として止める観測不能と、ID の基準のない値を伴う存在は、
 	// 更新直前の観測を基準を受け付けたときに成立する側の形にしても、不変条件の破れとして止める
-	uninterpreted := github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "creation"}})
+	uninterpreted := github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})
 	panicCases := []struct {
 		name    string
 		basis   changeplan.PreconditionBasis

@@ -117,7 +117,8 @@ func ruleParameterChangeLines(from, to setting.RulesetRule) string {
 		return fmt.Sprintf("    Rule %s: %s\n", to.Type(), pullRequestParameterChangesText(from.PullRequest(), to.PullRequest()))
 	case setting.RulesetRuleRequiredStatusChecks:
 		return requiredStatusChecksChangeLines(from.RequiredStatusChecks(), to.RequiredStatusChecks())
-	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory,
+		setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 	}
 	return invariant.Violated[string]("changeplandisplay: rule %q has no parameters to change", to.Type())
 }
@@ -231,7 +232,8 @@ func ruleText(r setting.RulesetRule) string {
 			"require_last_push_approval: %t, required_review_thread_resolution: %t, allowed_merge_methods: %s, require_extra_approval_for_unattributed_changes: %t)",
 			r.Type(), p.RequiredApprovingReviewCount, p.DismissStaleReviewsOnPush, p.RequireCodeOwnerReview, p.RequireLastPushApproval, p.RequiredReviewThreadResolution,
 			setting.AllowedMergeMethodsText(p.AllowedMergeMethods), p.RequireExtraApprovalForUnattributedChanges)
-	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory:
+	case setting.RulesetRuleDeletion, setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredSignatures, setting.RulesetRuleRequiredLinearHistory,
+		setting.RulesetRuleCreation, setting.RulesetRuleUpdate:
 		return string(r.Type())
 	case setting.RulesetRuleRequiredStatusChecks:
 		p := r.RequiredStatusChecks()

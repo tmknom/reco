@@ -674,7 +674,7 @@ repositories:
 | `conditions.ref_name.include` | パターンの一覧（必須。`[]` 可） | 対象にするブランチかタグ。`target: branch` では `~DEFAULT_BRANCH`（デフォルトブランチ）、`~ALL`（すべてのブランチ）、`refs/heads/` で始まるパターン（`refs/heads/release/*` など）。`target: tag` では `~ALL`（すべてのタグ）、`refs/tags/` で始まるパターン（`refs/tags/v*` など） |
 | `conditions.ref_name.exclude` | パターンの一覧（必須。`[]` 可） | 対象から外すブランチかタグ。書けるパターンは `include` と同じ |
 | `bypass_actors` | 要素の一覧（必須。`[]` 可） | ルールを迂回できる主体。`actor_type`、`actor_id`、`bypass_mode` を書く |
-| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）、`required_signatures`（検証済みの署名のあるコミットだけを Push できる）、`required_linear_history`（Merge commit を Push できない）を書ける。同じ `type` は一つだけ |
+| `rules` | 要素の一覧（必須。`[]` 可） | 課すルール。`pull_request`（Pull Request を経ることを必須にする。`target: branch` だけ）、`deletion`（ブランチかタグの削除の制限）、`non_fast_forward`（Force push の制限）、`required_status_checks`（ステータスチェックの成功を必須にする）、`required_signatures`（検証済みの署名のあるコミットだけを Push できる）、`required_linear_history`（Merge commit を Push できない）、`creation`（迂回できる主体だけがブランチかタグを作成できる）、`update`（迂回できる主体だけがブランチかタグを更新できる）を書ける。同じ `type` は一つだけ |
 | `state` | `absent` | その名前の Ruleset がないこと。`name` 以外のキーと同時に書けない |
 
 **Ruleset は、書いた内容がその Ruleset の全体になります**。GitHub 上の Ruleset にあって設定ファイルにないルール、迂回できる主体、パターンは、適用するとなくなります。`plan` は、なくなるものを `Rules to remove:` や `Bypass actors to remove:` の行で示します。
@@ -711,11 +711,12 @@ repositories:
 - 名前は、半角の英数字、空白、記号だけで書き、前後に空白を置かない。大文字と小文字だけが違う名前は同じ Ruleset とみなすため、同じリポジトリに並べられない。名前はブランチの Ruleset とタグの Ruleset をまたいで一意
 - `bypass_actors` の `actor_type` は `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれか。`bypass_mode` は `always`、`pull_request`、`exempt` のどれかで、省略できない。`RepositoryRole` の `actor_id` は `2`、`4`、`5` のどれかで、ロール名ではなく数値で書く。どの数値がどのロールかは公開されていないため、`show` の表示から書き写す。`DeployKey` には `actor_id` を書かず、`bypass_mode` は `always` だけ
 - `pull_request` と `required_status_checks` の `parameters` には、下の表で必須としたキーをすべて書く
-- `deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history` には `parameters` を書かない
+- `deletion`、`non_fast_forward`、`required_signatures`、`required_linear_history`、`creation`、`update` には `parameters` を書かない。`update` の `update_allows_fetch_and_merge` も書けない。GitHub がこの値を取得で返さず、書いても適用後に確かめられないため
+- `creation` と `update` を `enforcement: active` の Ruleset に書くと、`bypass_actors` にない利用者は、リポジトリの所有者も含めて、対象のブランチかタグを `creation` では作成できず、`update` では更新できなくなる。自分の Push まで止めないよう、必要なら自分を含む主体を `bypass_actors` に書く。どちらのルールも、ブランチかタグの削除は止めない（削除を止めるのは `deletion`）
 - 一覧の要素の順序は問わない。並びだけが違っても変更にならない
 - 非公開リポジトリには書けない。書くと `plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る
 - GitHub 上に、半角の英数字、空白、記号以外の文字（`é` など）を含む名前の Ruleset があると、そのリポジトリにまだない名前の Ruleset は作成できない。GitHub がその名前を書いた名前と同じとみなすかを reco が判断できないため、`plan` は `(existence unknown)` と `Applicability: not applicable` を示す。GitHub 上にすでにある Ruleset の名前を書いた場合は、内容を比べられる
-- reco がまだ解釈しないルール（`creation` など）や `pull_request` の設定（空でない `required_reviewers` など）を持つ Ruleset の名前を書くと、`plan` に `Applicability: not applicable` と、reco の解釈しない部分の一覧が出る。そうした Ruleset は設定ファイルから外す。`state: absent` を書いた場合も同じで、消える内容の全体を示せないため、reco は消さない
+- reco がまだ解釈しないルール（`merge_queue` など）や `pull_request` の設定（空でない `required_reviewers` など）を持つ Ruleset の名前を書くと、`plan` に `Applicability: not applicable` と、reco の解釈しない部分の一覧が出る。そうした Ruleset は設定ファイルから外す。`state: absent` を書いた場合も同じで、消える内容の全体を示せないため、reco は消さない
 - `é` などを含む名前の Ruleset があるリポジトリで、GitHub 上にない名前に `state: absent` を書くと、その名前の Ruleset がないことを reco が確かめられないため、`plan` は `(existence unknown) -> absent` と `Applicability: not applicable` を示す
 
 `pull_request` の `parameters` には、次のキーを書きます。

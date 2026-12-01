@@ -163,6 +163,16 @@ func TestEncodeRulesetRule(t *testing.T) {
 			rule: setting.RequiredLinearHistoryRule(),
 			want: `{"type":"required_linear_history"}`,
 		},
+		{
+			name: "creation is sent with its type only",
+			rule: setting.CreationRule(),
+			want: `{"type":"creation"}`,
+		},
+		{
+			name: "update is sent with its type only and no update_allows_fetch_and_merge",
+			rule: setting.UpdateRule(),
+			want: `{"type":"update"}`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -207,7 +217,7 @@ func TestCreateRuleset(t *testing.T) {
 	}{
 		{name: "201 with a body that meets the read contract succeeds", body: rulesetDetail(t, nil)},
 		{name: "201 with a body that has uninterpreted parts succeeds", body: rulesetDetail(t, func(body map[string]any) {
-			body["rules"] = []any{map[string]any{"type": "creation"}}
+			body["rules"] = []any{map[string]any{"type": "workflows"}}
 		})},
 	}
 	for _, tc := range cases {
@@ -321,7 +331,7 @@ func TestUpdateRulesetValue(t *testing.T) {
 	}{
 		{name: "200 with a body that meets the read contract succeeds", body: rulesetDetail(t, nil)},
 		{name: "200 with a body that has uninterpreted parts succeeds", body: rulesetDetail(t, func(body map[string]any) {
-			body["rules"] = []any{map[string]any{"type": "creation"}}
+			body["rules"] = []any{map[string]any{"type": "workflows"}}
 		})},
 	}
 	for _, tc := range cases {
