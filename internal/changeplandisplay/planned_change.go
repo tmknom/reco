@@ -157,6 +157,11 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		if key == setting.EnvironmentResource {
 			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
 		}
+		// Dependabot security updates の知らない値は一つの組に限られるため、汎用の文言の代わりに組と設定画面での確かめ方を示す (Security の設計)
+		if key == setting.DependabotSecurityUpdates {
+			name := key.DeclaredKeyName()
+			return "GitHub returned " + github.UnknownSecurityUpdatesCombination + " for " + name + ", which reco does not know; check it in the repository settings on GitHub, or remove " + name + " from the configuration"
+		}
 		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableNotReturned:
 		return "GitHub did not return the value; remove " + key.DeclaredKeyName() + " from the configuration"
@@ -246,9 +251,14 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 	case changeplan.SideEffectDependencyGraphDisabled:
 		return "GitHub also disables the dependency graph"
 	case changeplan.SideEffectSecurityUpdatesDisabled:
-		// 計画時に有効と観測した値だけを副作用にするため、観測値は必ずある
-		current, _ := effect.Observed.Value()
-		return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
+		// 観測値は計画時に有効と観測した値である
+		if current, ok := effect.Observed.Value(); ok {
+			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
+		}
+		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
+			return invariant.Violated[string]("changeplandisplay: security updates side effect is unavailable for an unexpected reason %d", int(reason))
+		}
+		return "GitHub may also disable dependabot_security_updates (reco does not know its current value)"
 	case changeplan.SideEffectPushProtectionDisabled:
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {

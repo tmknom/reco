@@ -442,8 +442,9 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 		return newSettingPlan(setting.Unit{Key: setting.DependabotAlerts}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
-		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: updates}}
+		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: github.Observed(updates)}}
 	}
+	unknownUpdates := github.ObservationResult{Dependabot: &github.Dependabot{Alerts: true, SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableUnknownValue)}}
 	cases := []struct {
 		name     string
 		in       SettingPlan
@@ -451,6 +452,12 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 		observed github.ObservationResult
 		want     Applicability
 	}{
+		{
+			name:     "an unknown value with alerts enabled is not applicable because of the unknown value",
+			in:       newSettingPlan(setting.Unit{Key: setting.DependabotSecurityUpdates}, github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
+			observed: unknownUpdates,
+			want:     NotApplicable(NotApplicableUnknownValue),
+		},
 		{
 			name:     "enabling with alerts enabled and undeclared is applicable",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),

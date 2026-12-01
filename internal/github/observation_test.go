@@ -625,15 +625,21 @@ func TestObservationResult_SettingOfDependabot(t *testing.T) {
 	}{
 		{
 			name:     "dependabot_alerts returns the observed enablement as a boolean",
-			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled},
+			observed: Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
 			key:      setting.DependabotAlerts,
 			want:     Observed(setting.BoolValue(true)),
 		},
 		{
 			name:     "dependabot_security_updates keeps the paused state",
-			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesPaused},
+			observed: Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesPaused)},
 			key:      setting.DependabotSecurityUpdates,
 			want:     Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused)),
+		},
+		{
+			name:     "dependabot_security_updates of an unknown value stays unavailable for the same reason",
+			observed: Dependabot{Alerts: true, SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)},
+			key:      setting.DependabotSecurityUpdates,
+			want:     Unavailable[setting.Value](UnavailableUnknownValue),
 		},
 	}
 	for _, tc := range cases {

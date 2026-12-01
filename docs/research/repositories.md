@@ -347,6 +347,10 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 
 Dependabot security updates は、Dependency graph と Dependabot alerts を有効にしたリポジトリで利用できると記載されています。メンテナーが Dependabot の Pull Request に反応しなくなると、Dependabot は更新を一時停止して知らせると記載されています。一時停止を API で解除できるかは記載がありません。`security_and_analysis.dependabot_security_updates`（5章）と、このエンドポイントの値の関係は記載がありません。設定の手順は、設定画面の「Advanced Security」ページ（5章）で、「Dependabot security updates」の右の **Enable** か **Disable** を押すと記載しています。
 
+一時停止の条件は、トラブルシューティングのページに記載があります。対象は、Dependabot が開いた Pull Request が90日を超えて開いたままで、利用者が過去90日に次のどれもしていないリポジトリです。Dependabot の Pull Request のマージかクローズ、`dependabot.yml` の変更、Pull Request での `@dependabot` のコマンド、Dependabot security updates の有効化です。一時停止のあいだは、version updates と security updates の Pull Request を作りません。一時停止は API の `paused` でも見えると記載されています。Dependabot が Pull Request を開いていなければ一時停止せず、誰かが Dependabot の Pull Request に再び関わると、自動で再開すると記載されています。アーカイブ済みのリポジトリと、無効の Dependabot security updates の一時停止は記載がありません。`enabled: false` と `paused: true` の組の意味と、その組のリポジトリへの `PUT` と `DELETE` の結果も記載がありません。
+
+これとは別に、GitHub は2026年12月8日から、過去1年に活動のないリポジトリの大半で Dependabot alerts を無効にすると告知しています（Changelog）。活動に数えるのは、ブランチかタグへの push、リポジトリの作成、Dependabot alerts の有効化で、push で自動的に有効に戻ります。Dependabot security updates と `paused` には触れていません。
+
 > [!NOTE]
 > 次は、reco の開発者が 5章と同じトークンと対象で、実際の動作を確認した事項です。
 >
@@ -356,6 +360,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 > - Dependabot alerts が有効のときの `DELETE` は、Dependabot alerts を変えなかった
 > - Dependabot alerts を有効にした直後：Dependabot alerts の `PUT` の約1秒後に送った `PUT` は、公開と非公開のどちらのリポジトリでも `422` ではなく `204` で、直後の取得は `enabled: true` を示した。Dependabot alerts と Dependency graph がどちらも無効だった公開リポジトリでも同じだった
 > - `security_and_analysis.dependabot_security_updates` との一致：公開リポジトリでは、すべての観測で、`enabled` が `true` なら `enabled`、`false` なら `disabled` だった。非公開リポジトリでは `GET` が `security_and_analysis` を返さず、`PATCH` の応答本文の値と一致した。`paused` に当たる項目は `security_and_analysis` にない
+> - 無効で一時停止中の組：`enabled: false`、`paused: true` を返したアーカイブ済みのリポジトリ（11章）には、Dependabot のブランチが残っていた。組のリポジトリへの `PUT` と `DELETE` の結果は確かめていない
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -364,6 +369,8 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 | `grounding` | [Disable Dependabot security updates](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#disable-dependabot-security-updates) | External Document |
 | `grounding` | [Dependabot security updates](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates) | External Document |
 | `grounding` | [Configuring Dependabot security updates](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-security-updates) | External Document |
+| `grounding` | [Dependabot updates stopped](https://docs.github.com/en/enterprise-cloud@latest/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-updates-stopped) | External Document |
+| `grounding` | [Dependabot alerts will pause on inactive repositories](https://github.blog/changelog/2026-11-10-dependabot-alerts-will-pause-on-inactive-repositories/) | External Document |
 
 ## 8. Private vulnerability reporting
 

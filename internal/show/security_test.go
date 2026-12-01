@@ -11,7 +11,7 @@ import (
 //trace:checks FR-004 QR-002
 func TestWriteSecurity(t *testing.T) {
 	const header = "    security:\n"
-	enabledDependabot := github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
+	enabledDependabot := github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)}
 	const enabledDependabotLines = "      dependabot_alerts: true\n      dependabot_security_updates: true\n"
 	enabledSecretScanning := github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}
 	enabledSecretScanningLines := "      secret_scanning: true\n      secret_scanning_push_protection: true\n"
@@ -34,24 +34,33 @@ func TestWriteSecurity(t *testing.T) {
 	}{
 		{
 			name:                          "enabled alerts and disabled security updates are shown as booleans",
-			dependabot:                    github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled},
+			dependabot:                    github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesDisabled)},
 			secretScanning:                enabledSecretScanning,
 			privateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
 			want:                          header + "      dependabot_alerts: true\n      dependabot_security_updates: false\n" + enabledSecretScanningLines + disabledPrivateVulnerabilityReportingLine,
 		},
 		{
 			name:                          "disabled alerts and enabled security updates are shown without the paused comment",
-			dependabot:                    github.Dependabot{Alerts: false, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled},
+			dependabot:                    github.Dependabot{Alerts: false, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},
 			secretScanning:                enabledSecretScanning,
 			privateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
 			want:                          header + "      dependabot_alerts: false\n      dependabot_security_updates: true\n" + enabledSecretScanningLines + disabledPrivateVulnerabilityReportingLine,
 		},
 		{
 			name:                          "paused security updates are shown as true with the paused comment",
-			dependabot:                    github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesPaused},
+			dependabot:                    github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesPaused)},
 			secretScanning:                enabledSecretScanning,
 			privateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
 			want:                          header + "      dependabot_alerts: true\n      dependabot_security_updates: true # paused by GitHub (still enabled)\n" + enabledSecretScanningLines + disabledPrivateVulnerabilityReportingLine,
+		},
+		{
+			name:                          "security updates of an unknown value are a comment showing the disabled and paused combination",
+			dependabot:                    github.Dependabot{Alerts: false, SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableUnknownValue)},
+			secretScanning:                enabledSecretScanning,
+			privateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
+			want: header + "      dependabot_alerts: false\n" +
+				"      # dependabot_security_updates: unavailable (GitHub returned enabled: false with paused: true, which reco does not know)\n" +
+				enabledSecretScanningLines + disabledPrivateVulnerabilityReportingLine,
 		},
 		{
 			name:                          "enabled secret scanning and disabled push protection are shown as booleans",
@@ -112,10 +121,21 @@ func TestWriteSecurity(t *testing.T) {
 	t.Run("undefined security updates value panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("writeSecurity() did not panic for the zero value of the security updates")
+				t.Error("writeSecurity() did not panic for the observed zero value of the security updates")
 			}
 		}()
-		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true}, enabledSecretScanning, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
+		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesState(0))},
+			enabledSecretScanning, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
+	})
+
+	t.Run("security updates unavailable for a reason other than an unknown value panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("writeSecurity() did not panic for security updates unavailable because the repository is private")
+			}
+		}()
+		writeSecurity(&strings.Builder{}, github.Dependabot{Alerts: true, SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailablePrivateRepository)},
+			enabledSecretScanning, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
 	})
 
 	t.Run("private vulnerability reporting unavailable for an unknown value panics", func(t *testing.T) {

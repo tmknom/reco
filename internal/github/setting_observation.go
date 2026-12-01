@@ -25,6 +25,7 @@ const (
 	// UnavailableUnknownValue は、GitHub が値を足し得る列挙の設定に、GitHub が reco の知らない値を返したことを表す。
 	// 値が要素の集合なら、どれか一つの要素の列挙の項目が知らない値であることを含む。
 	// 上位の設定が知らない値のために取得条件を判断できない設定も、上位の設定と同じくこの理由にする。
+	// 状態をフィールドの組で返す設定に、どのフィールドも型どおりで reco の意味を知らない組を返したことも含む。
 	UnavailableUnknownValue
 	// UnavailableNotReturned は、公式の仕様が省略を許す値を、GitHub が応答に含めなかったことを表す。
 	UnavailableNotReturned

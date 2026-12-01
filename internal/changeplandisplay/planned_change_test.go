@@ -440,6 +440,27 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)\n",
 		},
 		{
+			name: "disabling dependabot alerts shows that security updates of an unknown value may be disabled without its current value",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			},
+			want: "  security.dependabot_alerts: true -> false\n" +
+				"    Side effect: GitHub may also disable dependabot_security_updates (reco does not know its current value)\n",
+		},
+		{
+			name: "security updates of an unknown value show the disabled and paused combination and how to fix it in the reason",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue),
+				Desired: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableUnknownValue),
+			},
+			want: "  security.dependabot_security_updates: (unknown value) -> false\n" +
+				"    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; " +
+				"check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)\n",
+		},
+		{
 			name: "disabling a merge method with one merge method left disabled names it and the declaration to enable it",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.AllowSquashMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
@@ -616,6 +637,17 @@ func TestSideEffectText_PushProtectionUnavailableForAnotherReasonPanics(t *testi
 	}()
 	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.SecretScanningEnabled}}
 	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
+}
+
+// Dependabot security updates の副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。
+func TestSideEffectText_SecurityUpdatesUnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffectText() did not panic for security updates unavailable because the repository is private")
+		}
+	}()
+	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
 }
 
 // 一覧を持たない副作用の種類は、一覧を読む計画がなければ示せない。
