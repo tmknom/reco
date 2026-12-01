@@ -28,8 +28,7 @@ func TestWriteGeneral(t *testing.T) {
 		"      has_pull_requests: true\n" +
 		"      pull_request_creation_policy: all\n" +
 		"      default_branch: \"main\"\n" +
-		"      # reco does not accept these general settings in the configuration file yet\n" +
-		"      # archived: false\n"
+		"      archived: false\n"
 	cases := []struct {
 		name    string
 		general github.General
@@ -334,6 +333,7 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyAll),
 		// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
 		DefaultBranch: "#hotfix/v1.0",
+		Archived:      true,
 	}
 	var b strings.Builder
 	b.WriteString("repositories:\n  - name: owner/repo\n")
@@ -345,6 +345,7 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 				Description   string `yaml:"description"`
 				Homepage      string `yaml:"homepage"`
 				DefaultBranch string `yaml:"default_branch"`
+				Archived      bool   `yaml:"archived"`
 			} `yaml:"general"`
 		} `yaml:"repositories"`
 	}
@@ -352,32 +353,7 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, b.String())
 	}
 	general := got.Repositories[0].General
-	if general.Description != g.Description || general.Homepage != g.Homepage || general.DefaultBranch != g.DefaultBranch || general.HasIssues {
-		t.Errorf("read back = %+v, want description %q, homepage %q, default_branch %q, and has_issues false", general, g.Description, g.Homepage, g.DefaultBranch)
-	}
-}
-
-//trace:checks FR-004 QR-002
-func TestWriteUndeclarableGeneral(t *testing.T) {
-	const guide = "      # reco does not accept these general settings in the configuration file yet\n"
-	cases := []struct {
-		name    string
-		general github.General
-		want    string
-	}{
-		{
-			name:    "archived repository is shown as archived true",
-			general: github.General{Archived: true},
-			want:    guide + "      # archived: true\n",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var b strings.Builder
-			writeUndeclarableGeneral(&b, tc.general)
-			if got := b.String(); got != tc.want {
-				t.Errorf("writeUndeclarableGeneral() =\n%s\nwant\n%s", got, tc.want)
-			}
-		})
+	if general.Description != g.Description || general.Homepage != g.Homepage || general.DefaultBranch != g.DefaultBranch || general.HasIssues || !general.Archived {
+		t.Errorf("read back = %+v, want description %q, homepage %q, default_branch %q, has_issues false, and archived true", general, g.Description, g.Homepage, g.DefaultBranch)
 	}
 }

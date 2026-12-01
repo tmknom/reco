@@ -220,6 +220,7 @@ func TestDesiredState_value(t *testing.T) {
 		{name: "omitted pull_request_creation_policy is outside the management scope", desired: DesiredState{General: General{HasPullRequests: new(true)}}, key: setting.PullRequestCreation, wantOK: false},
 		{name: "declared default_branch returns its desired value", desired: DesiredState{General: General{DefaultBranch: new("develop")}}, key: setting.DefaultBranch, want: setting.DefaultBranchValue("develop"), wantOK: true},
 		{name: "omitted default_branch is outside the management scope", desired: DesiredState{General: General{HasPullRequests: new(true)}}, key: setting.DefaultBranch, wantOK: false},
+		{name: "declared archived returns its desired value", desired: DesiredState{General: General{Archived: new(false)}}, key: setting.Archived, want: setting.BoolValue(false), wantOK: true},
 		{name: "omitted homepage is outside the management scope", desired: DesiredState{General: General{Description: new("")}}, key: setting.Homepage, wantOK: false},
 		{name: "omitted web_commit_signoff_required is outside the management scope", desired: DesiredState{General: General{HasIssues: new(true), HasProjects: new(true), HasWiki: new(true)}}, key: setting.WebCommitSignoffRequired, wantOK: false},
 		{name: "omitted squash_merge_commit is outside the management scope", desired: DesiredState{General: General{MergeCommit: &merge}}, key: setting.SquashMergeCommit, wantOK: false},

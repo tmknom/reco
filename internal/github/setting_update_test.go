@@ -262,6 +262,19 @@ func TestClientUpdate(t *testing.T) {
 		})
 	}
 
+	// アーカイブ状態の更新要求は送らず、apply が承認の前に止める (General の設計の更新方式)。
+	t.Run(string(setting.Archived)+" panics before sending a request", func(t *testing.T) {
+		defer func() {
+			if message, ok := recover().(string); !ok || !strings.Contains(message, string(setting.Archived)) {
+				t.Errorf("Update(%q) did not panic naming the setting", setting.Archived)
+			}
+		}()
+		c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+			t.Errorf("Update() sent a request for %q", setting.Archived)
+		})
+		_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), setting.Archived, setting.BoolValue(true))
+	})
+
 	// Default setup の4設定は UpdateCodeScanningDefaultSetup がまとめて送るため、一つだけを送る経路を持たない。
 	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {

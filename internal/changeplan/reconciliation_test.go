@@ -329,6 +329,16 @@ func TestObservedAreas(t *testing.T) {
 		{name: "ruleset requiring no environment reads only rulesets", desired: declaring(requiring()), want: []setting.Area{setting.AreaRulesets}},
 		{name: "ruleset declared absent reads only rulesets", desired: declaring(setting.Absent()), want: []setting.Area{setting.AreaRulesets}},
 		{
+			name:    "archived true also reads dependabot and secret scanning to show what archiving stops",
+			desired: configuration.DesiredState{General: configuration.General{Archived: new(true)}},
+			want:    []setting.Area{setting.AreaGeneral, setting.AreaDependabot, setting.AreaSecretScanning},
+		},
+		{
+			name:    "archived false reads only general",
+			desired: configuration.DesiredState{General: configuration.General{Archived: new(false)}},
+			want:    []setting.Area{setting.AreaGeneral},
+		},
+		{
 			name:    "declared environments are read once",
 			desired: declaring(requiring("staging"), configuration.EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging")}),
 			want:    []setting.Area{setting.AreaEnvironments, setting.AreaRulesets},

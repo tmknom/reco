@@ -174,6 +174,7 @@ Environment、Variable、Ruleset のように、一つのリポジトリに名�
 | `general.has_pull_requests` | 真偽値 | `true` / `false` | リポジトリの Pull Request を有効にする設定 | 独立 |
 | `general.pull_request_creation_policy` | 文字列 | `all` / `collaborators_only` | Pull Request を作成できる人を、全員にするか共同作業者だけにするかの設定 | 独立 |
 | `general.default_branch` | 文字列 | ブランチの名前。空文字列、`refs/heads/` で始まる名前、`.`、`..` は不可 | リポジトリのデフォルトブランチ | 独立 |
+| `general.archived` | 真偽値 | `true` / `false` | リポジトリをアーカイブし、読み取り専用にする設定。`false` はアーカイブを解除する | 独立 |
 
 これらはリポジトリ単位の設定であり、変更しても個々の Pull Request のマージ、ブランチの更新、ブランチの直接削除は行いません。`allow_update_branch` は更新を提案するボタンを表示する設定で、reco も GitHub もブランチを自動では更新しません。
 
@@ -239,6 +240,10 @@ GitHub が更新で受け付けるタイトルと本文の組み合わせは、�
 - **文字列でないスカラー（引用符のない数値、真偽値、日付など）**：`description` と同じく、引用符で囲んだ表記を直し方として添える
 
 誤りは、文字列であること、空文字列、`refs/heads/` の接頭辞、`.` と `..` の順に示します。
+
+`archived` は、ほかの General の設定に関わらない独立した管理の単位です。`true` はリポジトリをアーカイブする宣言、`false` はアーカイブを解除する宣言で、reco は宣言なしにアーカイブを解除しません。どの宣言が適用不能になり、解除とアーカイブがほかの変更の前後どちらで行われるかは、[General の設計](../design/settings/general.md) が定めます。
+
+`archived: true` は、アーカイブのあいだ reco が観測できない Security の設定（`dependabot_alerts`、`dependabot_security_updates`、`secret_scanning_push_protection`、`private_vulnerability_reporting`、`code_scanning_default_setup` のキー）と同時に宣言できません。GitHub はアーカイブのあいだ、これらを止めるか取得を拒否し（同 11章）、reco はこれらをアーカイブを理由とする観測不能にするため（[Security の設計](../design/settings/security.md) の観測）、宣言した期待値を確かめられず、変更予定は常に適用不能になるためです。`secret_scanning` は、アーカイブのあいだも観測でき、GitHub が更新も受け付けるため、同時に宣言できます。この誤りは、リポジトリの宣言のほかのどの誤りよりも後に、`archived` の位置に、同時に宣言した Security のキーを 12章の表の並びで挙げて示します。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -727,7 +732,7 @@ environments:
 | `security.code_scanning_default_setup.query_suite` | 文字列 | `default` / `extended` | 構成済みの Default setup が使う CodeQL のクエリのまとまり（Query suite） | 独立 |
 | `security.code_scanning_default_setup.threat_model` | 文字列 | `remote` / `remote_and_local` | 構成済みの Default setup が解析の対象にする入力の元（Threat model） | 独立 |
 
-9つの設定は独立した管理の単位で、どれか一つだけを宣言できます。9つとも省略した `security` は、空のマッピングとして拒否します（14.1節）。Dependabot の2設定のどちらの期待値も、もう一方の設定の状態を含みません。Secret scanning の2設定についても同じです。
+9つの設定は独立した管理の単位で、どれか一つだけを宣言できます。9つとも省略した `security` は、空のマッピングとして拒否します（14.1節）。Dependabot の2設定のどちらの期待値も、もう一方の設定の状態を含みません。Secret scanning の2設定についても同じです。`secret_scanning` を除く設定は、`general.archived: true` と同時に宣言できません（3章）。
 
 9つの設定のいずれかの値の誤り（真偽値の設定の値が真偽値でないこと、文字列の設定の値が許容値でないこと、`languages` の要素の誤り）は、次に挙げる組み合わせの誤りより先に示します。Dependabot の2設定の組み合わせの誤り、Secret scanning の2設定の組み合わせの誤り、CodeQL Default setup の組み合わせの誤りが複数あるときは、この順に最初の誤りを示します。
 

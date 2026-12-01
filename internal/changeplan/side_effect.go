@@ -50,6 +50,13 @@ const (
 	// SideEffectDefaultSetupThreatModelDiscarded は、Default setup を未構成にする変更で、構成済みの Threat model が失われること。
 	// Threat model が知らない値なら、Observed は観測不能で、値を示せないことを表す。
 	SideEffectDefaultSetupThreatModelDiscarded
+	// SideEffectDependabotAlertsStoppedWhileArchived は、アーカイブする変更で、有効な Dependabot alerts がアーカイブのあいだ止まること。
+	SideEffectDependabotAlertsStoppedWhileArchived
+	// SideEffectSecurityUpdatesStoppedWhileArchived は、アーカイブする変更で、有効な Dependabot security updates がアーカイブのあいだ止まること。
+	SideEffectSecurityUpdatesStoppedWhileArchived
+	// SideEffectPushProtectionStoppedWhileArchived は、アーカイブする変更で、有効なリポジトリの push protection がアーカイブのあいだ止まること。
+	// push protection が知らない値なら、Observed は観測不能で、止まる可能性を表す。
+	SideEffectPushProtectionStoppedWhileArchived
 )
 
 // SettingExpectedUnaffected は、副作用を示さなかった設定と、その計画時の設定の観測結果。
@@ -78,6 +85,12 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 		return setting.DefaultSetupQuerySuite, true
 	case SideEffectDefaultSetupThreatModelDiscarded:
 		return setting.DefaultSetupThreatModel, true
+	case SideEffectDependabotAlertsStoppedWhileArchived:
+		return setting.DependabotAlerts, true
+	case SideEffectSecurityUpdatesStoppedWhileArchived:
+		return setting.DependabotSecurityUpdates, true
+	case SideEffectPushProtectionStoppedWhileArchived:
+		return setting.RepositoryPushProtection, true
 	case SideEffectDependencyGraphEnabled, SideEffectDependencyGraphDisabled, SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted:
 		return "", false
 	}
@@ -103,6 +116,9 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 	}
 	if s.Unit.Key == setting.DefaultSetupState {
 		return defaultSetupSideEffects(s, observed), nil
+	}
+	if s.Unit.Key == setting.Archived {
+		return archiveSideEffects(s, observed, settings)
 	}
 	var effects []SideEffect
 	if s.Unit.Key == setting.DependabotAlerts {
@@ -172,6 +188,63 @@ func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) [
 		{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupQuerySuite})},
 		{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupThreatModel})},
 	}
+}
+
+// archiveSideEffects は、アーカイブ状態の不一致 s がアーカイブするとき、アーカイブのあいだ止まる設定の副作用と、副作用を示さなかった設定を、
+// General の設計の適用可能性と副作用の表に従って返す。解除する向きは何も返さない。
+// 無効な設定も返すのは、承認のあとに外部主体が有効にした設定を、示さないまま止めないよう変更前提で確かめるため。
+// アーカイブしていないリポジトリでは、表にない理由の観測不能は生じないため止まる。
+func archiveSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+	if !s.Desired.Bool() {
+		return nil, nil
+	}
+	var effects []SideEffect
+	var unaffected []SettingExpectedUnaffected
+	for _, key := range setting.StoppedWhileArchived() {
+		if key == setting.RepositoryPushProtection && disablesSecretScanning(settings) {
+			continue
+		}
+		current := observed.Setting(setting.Unit{Key: key})
+		kind, disabled := stoppedWhileArchivedSideEffect(key)
+		if value, ok := current.Value(); ok {
+			if value.Equal(disabled) {
+				unaffected = append(unaffected, SettingExpectedUnaffected{Key: key, Observed: current})
+			} else {
+				effects = append(effects, SideEffect{Kind: kind, Observed: current})
+			}
+			continue
+		}
+		switch reason := current.UnavailableReason(); {
+		case reason == github.UnavailableUnknownValue:
+			effects = append(effects, SideEffect{Kind: kind, Observed: current})
+		case reason == github.UnavailablePrivateRepository && key == setting.RepositoryPushProtection:
+		default:
+			return invariant.Violated[[]SideEffect]("changeplan: %s is unavailable for an unexpected reason %d before archiving", key, int(reason)), nil
+		}
+	}
+	return effects, unaffected
+}
+
+// stoppedWhileArchivedSideEffect は、アーカイブのあいだ止まる設定 key の、止まる副作用の種類と、止まるものがない無効の値を返す。
+// 止まる設定を足して副作用の種類を足し忘れると、止まる設定を示さずに承認を求め得るため止まる。
+func stoppedWhileArchivedSideEffect(key setting.Key) (SideEffectKind, setting.Value) {
+	switch key {
+	case setting.DependabotAlerts:
+		return SideEffectDependabotAlertsStoppedWhileArchived, setting.BoolValue(false)
+	case setting.DependabotSecurityUpdates:
+		return SideEffectSecurityUpdatesStoppedWhileArchived, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)
+	case setting.RepositoryPushProtection:
+		return SideEffectPushProtectionStoppedWhileArchived, setting.BoolValue(false)
+	default:
+		return invariant.Violated[SideEffectKind]("changeplan: %s is not stopped while archived", key), setting.Value{}
+	}
+}
+
+// disablesSecretScanning は、管理設定の計画 settings が、Secret scanning を無効にする変更予定を含むかを返す。
+func disablesSecretScanning(settings []SettingPlan) bool {
+	return slices.ContainsFunc(settings, func(s SettingPlan) bool {
+		return s.Unit.Key == setting.SecretScanningEnabled && s.Result == Mismatch && !s.Desired.Bool()
+	})
 }
 
 // dependencyGraphSideEffect は、Dependabot alerts の不一致 s に伴う Dependency graph の副作用を返す。

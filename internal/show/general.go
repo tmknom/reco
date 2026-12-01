@@ -37,7 +37,7 @@ func writeGeneral(b *strings.Builder, g github.General) {
 	writePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
 	// デフォルトブランチの名前も GitHub が返した reco の検証していない文字列のため、quote で一行にし、/ や # を含む名前もコメントに読まれないようにする
 	fmt.Fprintf(b, "      default_branch: %s\n", quote(g.DefaultBranch))
-	writeUndeclarableGeneral(b, g)
+	fmt.Fprintf(b, "      archived: %t\n", g.Archived)
 }
 
 func writeMergeMessage(b *strings.Builder, key, title, message string) {
@@ -91,12 +91,6 @@ func writePullRequestCreationPolicy(b *strings.Builder, o github.SettingObservat
 	}
 	requireUnknownValue("pull_request_creation_policy", o.UnavailableReason())
 	b.WriteString("      # pull_request_creation_policy: " + unknownValueText + "\n")
-}
-
-// writeUndeclarableGeneral は、general のうち設定宣言が受け付けない設定を、表示仕様の show が定める形 (案内の行に続く YAML のコメント) で書く。
-func writeUndeclarableGeneral(b *strings.Builder, g github.General) {
-	b.WriteString("      # reco does not accept these general settings in the configuration file yet\n")
-	fmt.Fprintf(b, "      # archived: %t\n", g.Archived)
 }
 
 // requireNotReturned は、観測不能の理由が、省略を許された値が返らなかったことであると確かめる。

@@ -159,3 +159,34 @@ func TestWriteSecurity(t *testing.T) {
 		}, disabledPrivateVulnerabilityReporting, notConfiguredDefaultSetup)
 	})
 }
+
+// TestWriteSecurity_EverySettingUnavailable は、Security のどの設定も観測不能なとき (非公開でアーカイブ済みのリポジトリ)、
+// 値のない security のマッピングを残さず、security ごとコメントにすることを確かめる (表示仕様のコメントにする範囲)。
+//
+//trace:checks FR-004 QR-002
+func TestWriteSecurity_EverySettingUnavailable(t *testing.T) {
+	archived := github.UnavailableArchivedRepository
+	private := github.UnavailablePrivateRepository
+	var b strings.Builder
+	writeSecurity(&b,
+		github.Dependabot{Alerts: github.Unavailable[bool](archived), SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](archived)},
+		github.SecretScanning{Enabled: github.Unavailable[bool](private), PushProtection: github.Unavailable[bool](private)},
+		github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](private)},
+		github.CodeScanningDefaultSetup{
+			State:       github.Unavailable[setting.CodeScanningDefaultSetupState](private),
+			Languages:   github.Unavailable[[]string](private),
+			QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](private),
+			ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](private),
+		})
+	want := "    # security:\n" +
+		"    #   dependabot_alerts: unavailable (the repository is archived)\n" +
+		"    #   dependabot_security_updates: unavailable (the repository is archived)\n" +
+		"    #   secret_scanning: unavailable (the repository is private)\n" +
+		"    #   secret_scanning_push_protection: unavailable (the repository is private)\n" +
+		"    #   private_vulnerability_reporting: unavailable (the repository is private)\n" +
+		"    #   code_scanning_default_setup:\n" +
+		"    #     state: unavailable (the repository is private)\n"
+	if b.String() != want {
+		t.Errorf("writeSecurity() wrote %q, want %q", b.String(), want)
+	}
+}
