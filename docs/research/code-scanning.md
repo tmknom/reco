@@ -22,7 +22,7 @@ OpenAPI 記述は、`200` の本文を空のオブジェクト、`202` の本文
 > 次は、reco の開発者が実際の動作で確認した事項です（`repo` scope を持つ personal access token (classic) で確認）。
 >
 > - 権限のないリポジトリへの取得：トークン所有者が Write 以上のロールを持たない第三者の公開リポジトリ（`cli/cli`）では、`403`（`You are not authorized to read code scanning default setup.`）だった
-> - アーカイブ済みのリポジトリへの取得：アーカイブ済みの公開リポジトリでは、`403`（`Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.`）だった
+> - アーカイブ済みのリポジトリへの取得と更新：アーカイブ済みの公開リポジトリでは、取得も、`state: not-configured` を送る更新も `403`（`Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.`）だった。アーカイブする前は、同じリポジトリで取得が `200`、同じ更新が `200` だった。アーカイブを解除すると、取得はアーカイブの前と同じ値を返した
 
 | Relationship | Target | Target Type |
 |---|---|---|
