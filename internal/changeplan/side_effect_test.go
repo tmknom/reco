@@ -100,11 +100,12 @@ func TestSideEffects(t *testing.T) {
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_DependabotAlerts(t *testing.T) {
 	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
-		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: updates}}
+		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: github.Observed(updates)}}
 	}
 	updatesValue := func(state setting.DependabotSecurityUpdatesState) github.SettingObservation[setting.Value] {
 		return github.Observed(setting.DependabotSecurityUpdatesValue(state))
 	}
+	unknownUpdates := github.ObservationResult{Dependabot: &github.Dependabot{Alerts: true, SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableUnknownValue)}}
 	graphDisabled := SideEffect{Kind: SideEffectDependencyGraphDisabled}
 	cases := []struct {
 		name     string
@@ -131,6 +132,11 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 			observed:       observation(true, setting.DependabotSecurityUpdatesDisabled),
 			want:           []SideEffect{graphDisabled},
 			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DependabotSecurityUpdates, Observed: updatesValue(setting.DependabotSecurityUpdatesDisabled)}},
+		},
+		{
+			name:     "disabling alerts may disable the undeclared security updates of an unknown value",
+			observed: unknownUpdates,
+			want:     []SideEffect{graphDisabled, {Kind: SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
 		},
 		{
 			name:            "disabling alerts leaves declared security updates to the plan",

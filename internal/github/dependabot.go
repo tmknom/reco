@@ -13,10 +13,15 @@ import (
 )
 
 // Dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらも取得条件を持たない。
+// SecurityUpdates は、GitHub が reco の意味を知らない組を返したときだけ観測不能になる。
 type Dependabot struct {
 	Alerts          bool
-	SecurityUpdates setting.DependabotSecurityUpdatesState
+	SecurityUpdates SettingObservation[setting.DependabotSecurityUpdatesState]
 }
+
+// UnknownSecurityUpdatesCombination は、Dependabot security updates の取得で reco が知らない値として読む、ただ一つの組である。
+// 表示が汎用の文言の代わりに返った組を示すために使う。組を変えたらこの値も変え、組を増やすなら、観測結果がどの組かを持つ形に変える。
+const UnknownSecurityUpdatesCombination = "enabled: false with paused: true"
 
 // observeDependabot は Dependabot の2設定を読み取る。片方だけの観測結果は作らない。
 func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (Dependabot, error) {
@@ -39,10 +44,10 @@ func (c *Client) observeDependabotAlerts(ctx context.Context, reference reposito
 }
 
 // observeDependabotSecurityUpdates は Dependabot security updates を読み取る。無効も 200 で返るため、404 は読み替えない。
-func (c *Client) observeDependabotSecurityUpdates(ctx context.Context, reference repository.Reference) (setting.DependabotSecurityUpdatesState, error) {
+func (c *Client) observeDependabotSecurityUpdates(ctx context.Context, reference repository.Reference) (SettingObservation[setting.DependabotSecurityUpdatesState], error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.automatedSecurityFixesURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return 0, err
+		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
 	}
 	return decodeAutomatedSecurityFixes(body)
 }
@@ -65,12 +70,12 @@ type automatedSecurityFixesPayload struct {
 	Paused  *bool `json:"paused"`
 }
 
-// decodeAutomatedSecurityFixes は Dependabot security updates の応答本文を観測値に変換する。
-// 無効で一時停止中という組は観測しておらず意味を根拠づけられないため、契約外の応答とする。
-func decodeAutomatedSecurityFixes(data []byte) (setting.DependabotSecurityUpdatesState, error) {
+// decodeAutomatedSecurityFixes は Dependabot security updates の応答本文を観測結果に変換する。
+// 無効で一時停止中という組を知らない値の観測不能にする理由は、Security の設計の観測が定める。
+func decodeAutomatedSecurityFixes(data []byte) (SettingObservation[setting.DependabotSecurityUpdatesState], error) {
 	var p automatedSecurityFixesPayload
 	if err := json.Unmarshal(data, &p); err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
 	var missing []string
 	if p.Enabled == nil {
@@ -80,16 +85,17 @@ func decodeAutomatedSecurityFixes(data []byte) (setting.DependabotSecurityUpdate
 		missing = append(missing, "paused")
 	}
 	if len(missing) > 0 {
-		return 0, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
 	switch {
 	case *p.Enabled && *p.Paused:
-		return setting.DependabotSecurityUpdatesPaused, nil
+		return Observed(setting.DependabotSecurityUpdatesPaused), nil
 	case *p.Enabled:
-		return setting.DependabotSecurityUpdatesEnabled, nil
+		return Observed(setting.DependabotSecurityUpdatesEnabled), nil
 	case *p.Paused:
-		return 0, fmt.Errorf("%w: unsupported combination: enabled, paused", ErrUnexpectedResponse)
+		// UnknownSecurityUpdatesCombination の組である
+		return Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue), nil
 	default:
-		return setting.DependabotSecurityUpdatesDisabled, nil
+		return Observed(setting.DependabotSecurityUpdatesDisabled), nil
 	}
 }

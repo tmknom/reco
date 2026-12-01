@@ -157,7 +157,7 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 	case setting.DependabotAlerts:
 		return Observed(setting.BoolValue(o.Dependabot.Alerts))
 	case setting.DependabotSecurityUpdates:
-		return Observed(setting.DependabotSecurityUpdatesValue(o.Dependabot.SecurityUpdates))
+		return valueObservation(o.Dependabot.SecurityUpdates, setting.DependabotSecurityUpdatesValue)
 	case setting.SecretScanningEnabled:
 		return valueObservation(o.SecretScanning.Enabled, setting.BoolValue)
 	case setting.RepositoryPushProtection:

@@ -610,6 +610,7 @@ repositories:
 - Dependabot alerts を無効にしたまま Dependency graph だけを有効にすることは、reco ではできない。GitHub の設定画面で行う
 - Admin ロールが要る（[Authentication](authentication.md)）
 - GitHub が Dependabot security updates を一時停止していても、設定は有効のままで、`dependabot_security_updates: true` と一致する。reco は一時停止を解除しない
+- GitHub が Dependabot security updates を無効で、しかも一時停止中と返すリポジトリでは、reco はその意味を知らないため、`dependabot_security_updates` を宣言すると `plan` が適用できないと示す。宣言しなければ、ほかの設定はいつもどおり扱える
 
 Secret scanning の設定で気をつけることは次のとおりです。
 

@@ -127,6 +127,7 @@ repositories:
 | `wait_timer: 30 # minutes` | Environment のデプロイを30分待たせる。設定ファイルには待機時間を分で書く。待機時間がなければ `wait_timer: 0 # minutes` |
 | `days: 90 # maximum allowed: 400` | 保持日数は90日で、このリポジトリで設定できる上限は400日 |
 | `dependabot_security_updates: true # paused by GitHub (still enabled)` | Dependabot security updates は有効だが、GitHub が一時停止している。設定ファイルでは `true` と書いたのと同じ |
+| `# dependabot_security_updates: unavailable (GitHub returned enabled: false with paused: true, which reco does not know)` | GitHub が、Dependabot security updates を無効で、しかも一時停止中と返した。reco はこの組の意味を知らないため、有効とも無効とも読まない。状態は GitHub の設定画面で確かめる。ほかの設定はいつもどおり使える |
 | `# secret_scanning: unavailable (the repository is private)` / `# secret_scanning_push_protection: unavailable (the repository is private)` / `# private_vulnerability_reporting: unavailable (the repository is private)` | 非公開リポジトリのため、Secret scanning、リポジトリの push protection、Private vulnerability reporting の値を読み取れない |
 | `languages: [] # none until the default setup run finishes, or none configured` | CodeQL の Default setup は構成済みだが、解析する言語がない。GitHub が構成の検証を終えるまでのあいだか、言語のない構成のどちらかで、reco には区別できない。設定ファイルには `languages: []` を書けないため、この行は言語を書くか消してから使う |
 | `# code_scanning_default_setup:` と `#   state: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |

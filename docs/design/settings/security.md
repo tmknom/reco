@@ -43,7 +43,7 @@ Dependabot alerts の取得は、値を本文ではなく、要求が成り立�
 
 この読み方には、確かめていない場合が残ります。`permissions.admin` が `true` でも、トークン自体の権限が足りない場合（Administration の read を持たない fine-grained personal access token、`repo` の scope を持たない classic のトークン）です。GitHub がこのとき `404` を返すなら、reco は有効な Dependabot alerts を無効と読みます。`dependabot_alerts: false` の宣言は一致と照合され、`dependabot_alerts: true` の宣言は有効にする変更を計画しますが、その更新要求は値を下げず、更新後の観測も無効と読むため完了とは報告しません。確かめたのは、`repo` の scope を持つ `gh auth token` のトークンで、所有者が Admin ロールを持つ場合だけです（GitHub リポジトリ API 仕様 5章）。この読み方は、Dependabot alerts のあとに必ず Dependabot security updates を読む順序にも支えられています。後者も admin read のアクセスを求め、その `404` は観測操作の失敗のため、権限の足りないトークンや、二つの取得のあいだにリポジトリが消えるか admin のアクセスを失った場合は、観測の全体が失敗すると見込めます（権限の足りないトークンでの応答は確かめていません）。
 
-Dependabot security updates の取得は、`200` の本文の `enabled` と `paused` を読みます。無効のときも `200` で `enabled: false` が返り、公式資料の「無効なら `404`」とは食い違うため（GitHub リポジトリ API 仕様 7章）、`404` は無効と読まず観測操作の失敗とします。取得契約は、`enabled` と `paused` がそろい、無効（`false`、`false`）、有効（`true`、`false`）、一時停止中（`true`、`true`）のどれかであることです。`enabled: false` と `paused: true` の組は、実際の動作で観測しておらず意味を根拠づけられないため、取得契約に適合しない応答とします。`security_and_analysis.dependabot_security_updates` は、一時停止を含まず、非公開リポジトリでは返らないため、取得元にしません。
+Dependabot security updates の取得は、`200` の本文の `enabled` と `paused` を読みます。無効のときも `200` で `enabled: false` が返り、公式資料の「無効なら `404`」とは食い違うため（GitHub リポジトリ API 仕様 7章）、`404` は無効と読まず観測操作の失敗とします。取得契約は、`enabled` と `paused` がそろうことです。無効（`false`、`false`）、有効（`true`、`false`）、一時停止中（`true`、`true`）は観測値にします。`enabled: false` と `paused: true` の組は、Dependabot security updates だけを、値が知らない値であることを理由とする観測不能にします（[GitHub API 通信の設計](../github-access.md) 2.1節）。この組は、アーカイブ済みの非公開リポジトリで観測しましたが、公式資料に意味の記載がなく、組のリポジトリへの更新の結果も確かめていません（同 7章）。`enabled` だけを読んで無効とすると、意味の分からない組を `dependabot_security_updates: false` の宣言と一致と報告することになります。取得契約に適合しない応答にすると、この設定を宣言していないリポジトリの `show` と `plan` まで止まります。アーカイブしていないリポジトリでこの組が返るかは確かめていませんが、Dependabot の一時停止と Dependabot alerts の無効化が重なれば返る可能性があります（同 7章の一時停止の条件と、活動のないリポジトリの Dependabot alerts の無効化）。`show` は、この観測不能を、ほかの知らない値と同じくその行だけのコメントで示し、値の位置に GitHub が返した組を示します（表示仕様 2章）。一時停止中の有効（行末のコメントを添えた `true`）と見分けるためです。`security_and_analysis.dependabot_security_updates` は、一時停止を含まず、非公開リポジトリでは返らないため、取得元にしません。
 
 ### Secret scanning
 
@@ -113,6 +113,8 @@ Dependabot と Secret scanning には、一つの設定の更新が別の設定�
 
 この適用不能の直し方には、Dependabot alerts を有効にする宣言を示します。上の表の2行目に当たり、適用可能になるためです。
 
+無効で一時停止中の組のために比較不能になった Dependabot security updates の変更予定は、上の表によらず適用不能で、理由は値が知らない値であることです（[ドメインモデル](../domain.md) の照合結果と適用可能性）。直し方には、GitHub の設定画面で状態を確かめることと、`dependabot_security_updates` を宣言から外すことを示し、GitHub が返した組を添えます。宣言の値をどちらに変えても比較不能は解消せず、汎用の「知らない値」の文言だけでは、真偽値の設定に何が返ったのかを利用者が読み取れないためです。
+
 Dependabot alerts の変更予定は、どちらの向きも適用可能です。Dependabot alerts の変更予定に添える副作用と、副作用を生む更新操作の変更前提に含める設定は、次のとおりです。
 
 | Dependabot alerts の変更予定 | `dependabot_security_updates` の宣言 | Dependabot security updates の計画時の観測 | 変更に伴う副作用 | 変更前提に含める Dependabot security updates |
@@ -120,6 +122,7 @@ Dependabot alerts の変更予定は、どちらの向きも適用可能です�
 | 有効にする | 問わない | 問わない | Dependency graph が有効になる | 含めない |
 | 無効にする | 省略 | 有効か一時停止中 | Dependency graph が無効になる。Dependabot security updates が計画時の観測値から無効になる | 計画時の観測値 |
 | 無効にする | 省略 | 無効 | Dependency graph が無効になる | 計画時の観測値（副作用を示さなかった設定） |
+| 無効にする | 省略 | 知らない値（無効で一時停止中の組） | Dependency graph が無効になる。Dependabot security updates が無効になり得る（計画時の値は示せない） | 計画時の観測結果（同じ理由の観測不能のままであること） |
 | 無効にする | 宣言する | 問わない | Dependency graph が無効になる | 含めない。先行する Dependabot security updates の変更が無効にする |
 
 Dependency graph の副作用は、reco が観測しない設定への副作用のため、計画時の値を示さず、変更前提でも更新後にも確かめません。Dependabot alerts の `DELETE` が無効にし、`PUT` が有効にすることは公式資料の記載で確定しているため（GitHub リポジトリ API 仕様 6章）、可能性ではなく起きる変化として添えます。すでに同じ状態なら実際には何も変わりませんが、reco は値を観測しないため、添えるかどうかを変化の有無で分けられません。

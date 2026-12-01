@@ -30,6 +30,7 @@ const (
 	// SideEffectDependencyGraphDisabled は、Dependency graph が無効になること。
 	SideEffectDependencyGraphDisabled
 	// SideEffectSecurityUpdatesDisabled は、Dependabot security updates が無効になること。
+	// Dependabot security updates が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
 	SideEffectSecurityUpdatesDisabled
 	// SideEffectPushProtectionDisabled は、リポジトリの push protection が無効になること。
 	// push protection が知らない値なら、Observed は観測不能で、無効になる可能性を表す。

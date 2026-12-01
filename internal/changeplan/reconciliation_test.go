@@ -697,7 +697,7 @@ func TestReconcile_DependabotFollowsEnvironments(t *testing.T) {
 	observed := github.ObservationResult{
 		General:      github.General{AllowAutoMerge: true},
 		Environments: &github.Environments{Existing: []github.Environment{{Name: "production"}}},
-		Dependabot:   &github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled},
+		Dependabot:   &github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},
 	}
 	var units []string
 	for _, s := range reconcile(desired, observed) {

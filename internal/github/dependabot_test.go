@@ -59,17 +59,18 @@ func TestDecodeAutomatedSecurityFixes(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want setting.DependabotSecurityUpdatesState
+		want SettingObservation[setting.DependabotSecurityUpdatesState]
 	}{
-		{name: "enabled and not paused is enabled", body: `{"enabled": true, "paused": false}`, want: setting.DependabotSecurityUpdatesEnabled},
-		{name: "enabled and paused is paused", body: `{"enabled": true, "paused": true}`, want: setting.DependabotSecurityUpdatesPaused},
-		{name: "disabled and not paused is disabled", body: `{"enabled": false, "paused": false}`, want: setting.DependabotSecurityUpdatesDisabled},
+		{name: "enabled and not paused is enabled", body: `{"enabled": true, "paused": false}`, want: Observed(setting.DependabotSecurityUpdatesEnabled)},
+		{name: "enabled and paused is paused", body: `{"enabled": true, "paused": true}`, want: Observed(setting.DependabotSecurityUpdatesPaused)},
+		{name: "disabled and not paused is disabled", body: `{"enabled": false, "paused": false}`, want: Observed(setting.DependabotSecurityUpdatesDisabled)},
+		{name: "disabled and paused is unavailable as an unknown value", body: `{"enabled": false, "paused": true}`, want: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := decodeAutomatedSecurityFixes([]byte(tc.body))
-			if err != nil || got != tc.want {
-				t.Errorf("decodeAutomatedSecurityFixes() = (%d, %v), want (%d, nil)", got, err, tc.want)
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("decodeAutomatedSecurityFixes() = (%+v, %v), want (%+v, nil)", got, err, tc.want)
 			}
 		})
 	}
@@ -79,7 +80,6 @@ func TestDecodeAutomatedSecurityFixes(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "disabled and paused is unexpected response", body: `{"enabled": false, "paused": true}`, errContains: "enabled, paused"},
 		{name: "missing enabled is unexpected response", body: `{"paused": false}`, errContains: "enabled"},
 		{name: "missing paused is unexpected response", body: `{"enabled": true}`, errContains: "paused"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
@@ -120,7 +120,7 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ObserveRepository() error = %v", err)
 		}
-		want := &Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
+		want := &Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesEnabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
@@ -147,7 +147,25 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ObserveRepository() error = %v", err)
 		}
-		want := &Dependabot{Alerts: false, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled}
+		want := &Dependabot{Alerts: false, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)}
+		if !reflect.DeepEqual(observed.Dependabot, want) {
+			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
+		}
+	})
+
+	t.Run("disabled and paused security updates do not fail the observation and keep the alerts", func(t *testing.T) {
+		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			"GET " + repositoryPath:             githubtest.OK(repositoryBody),
+			"GET " + vulnerabilityAlertsPath:    {Status: http.StatusNotFound, Body: `{"message": "Vulnerability alerts are disabled."}`},
+			"GET " + automatedSecurityFixesPath: githubtest.OK(githubtest.AutomatedSecurityFixesBody{Paused: true}.JSON()),
+		}))
+		c := New(testToken, WithBaseURL(s.URL()))
+
+		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+		if err != nil {
+			t.Fatalf("ObserveRepository() error = %v", err)
+		}
+		want := &Dependabot{Alerts: false, SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
