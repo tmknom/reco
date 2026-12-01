@@ -100,7 +100,7 @@ func TestSideEffects(t *testing.T) {
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_DependabotAlerts(t *testing.T) {
 	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
-		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: updates}}
+		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: github.Observed(alerts), SecurityUpdates: github.Observed(updates)}}
 	}
 	updatesValue := func(state setting.DependabotSecurityUpdatesState) github.SettingObservation[setting.Value] {
 		return github.Observed(setting.DependabotSecurityUpdatesValue(state))
@@ -175,6 +175,9 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 	unknownPushProtection := github.ObservationResult{SecretScanning: &github.SecretScanning{
 		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableUnknownValue),
 	}}
+	archivedPushProtection := github.ObservationResult{SecretScanning: &github.SecretScanning{
+		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableArchivedRepository),
+	}}
 	cases := []struct {
 		name     string
 		observed github.ObservationResult
@@ -208,6 +211,11 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 			name:                   "disabling secret scanning leaves declared push protection of an unknown value to the plan",
 			observed:               unknownPushProtection,
 			declaresPushProtection: true,
+		},
+		{
+			name:     "disabling secret scanning may disable the undeclared push protection of an archived repository",
+			observed: archivedPushProtection,
+			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableArchivedRepository)}},
 		},
 		{
 			name:     "enabling secret scanning has neither",
@@ -340,6 +348,20 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the unobserved dependent setting")
+		}
+	}()
+	sideEffects(plan, observed, []SettingPlan{plan})
+}
+
+// アーカイブは Dependabot の2設定をそろって観測不能にするため、security updates だけがアーカイブで観測できない組は観測から生じない
+func TestSideEffects_SecurityUpdatesArchivedWithObservedAlertsPanics(t *testing.T) {
+	observed := github.ObservationResult{Dependabot: &github.Dependabot{
+		Alerts: github.Observed(true), SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableArchivedRepository),
+	}}
+	plan := newSettingPlan(setting.Unit{Key: setting.DependabotAlerts}, observed.Setting(setting.Unit{Key: setting.DependabotAlerts}), setting.BoolValue(false))
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffects() did not panic for security updates unavailable as archived with observed alerts")
 		}
 	}()
 	sideEffects(plan, observed, []SettingPlan{plan})

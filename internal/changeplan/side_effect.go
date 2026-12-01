@@ -32,7 +32,7 @@ const (
 	// SideEffectSecurityUpdatesDisabled は、Dependabot security updates が無効になること。
 	SideEffectSecurityUpdatesDisabled
 	// SideEffectPushProtectionDisabled は、リポジトリの push protection が無効になること。
-	// push protection が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
+	// push protection が知らない値か、アーカイブ済みのリポジトリのために観測できなければ、Observed は観測不能で、無効になる可能性を表す。
 	SideEffectPushProtectionDisabled
 	// SideEffectPreventSelfReviewDiscarded は、担当者をすべて外す変更で、Environment の自己承認の禁止が失われること。Observed は失われる前の値の真。
 	SideEffectPreventSelfReviewDiscarded
@@ -186,7 +186,8 @@ func dependencyGraphSideEffect(s SettingPlan) SideEffect {
 // dependentSideEffects は、前提の設定を無効にする不一致 s に伴う、依存する設定の副作用と、副作用を示さなかった設定を返す。
 // 宣言していない依存する設定は、有効なら副作用として示し、無効なら示さずに変更前提で無効のままであることを確かめる。
 // 承認のあとに外部主体が有効にした依存する設定を、示さないまま無効にしないため。
-// 依存する設定が知らない値で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
+// 依存する設定が知らない値か、アーカイブ済みのリポジトリの push protection で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。
+// 値を観測できないことは、副作用がないことを意味しないため。
 // 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
 func dependentSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
 	d, ok := dependencyOnPrerequisite(s.Unit.Key)
@@ -194,12 +195,15 @@ func dependentSideEffects(s SettingPlan, observed github.ObservationResult, sett
 		return nil, nil
 	}
 	dependent := observed.Setting(setting.Unit{Key: d.Dependent})
-	if dependent.HasUnknownValue() {
-		return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
-	}
 	current, ok := dependent.Value()
 	if !ok {
-		return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key, d.Dependent), nil
+		// アーカイブで観測できない依存する設定は push protection だけで、Dependabot の2設定はそろって観測できなくなり、前提の設定の変更予定が生じない
+		reason := dependent.UnavailableReason()
+		archivedPushProtection := reason == github.UnavailableArchivedRepository && d.Dependent == setting.RepositoryPushProtection
+		if reason != github.UnavailableUnknownValue && !archivedPushProtection {
+			return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key, d.Dependent), nil
+		}
+		return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
 	}
 	// 無効の値と Equal で比べるため、一時停止中の Dependabot security updates は有効として副作用に示す
 	if current.Equal(d.DisabledDependent) {

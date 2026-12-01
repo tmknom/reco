@@ -133,6 +133,7 @@ repositories:
 | `# secret_scanning: unavailable (the repository is private)` / `# secret_scanning_push_protection: unavailable (the repository is private)` / `# private_vulnerability_reporting: unavailable (the repository is private)` | 非公開リポジトリのため、Secret scanning、リポジトリの push protection、Private vulnerability reporting の値を読み取れない |
 | `languages: [] # none until the default setup run finishes, or none configured` | CodeQL の Default setup は構成済みだが、解析する言語がない。GitHub が構成の検証を終えるまでのあいだか、言語のない構成のどちらかで、reco には区別できない。設定ファイルには `languages: []` を書けないため、この行は言語を書くか消してから使う |
 | `# code_scanning_default_setup:` と `#   state: unavailable (the repository is private)` | 非公開リポジトリのため、CodeQL の Default setup の状態を読み取れない |
+| `# dependabot_alerts: unavailable (the repository is archived)` / `# dependabot_security_updates: unavailable (the repository is archived)` / `# secret_scanning_push_protection: unavailable (the repository is archived)` / `# private_vulnerability_reporting: unavailable (the repository is archived)` / `# code_scanning_default_setup:` と `#   state: unavailable (the repository is archived)` | リポジトリがアーカイブ済みのため、読み取れない。アーカイブを解除すると読み取れる |
 | `# rulesets: none` | Ruleset が一つもない |
 | `# rulesets: unavailable (the repository is private)` | 非公開リポジトリのため、Ruleset を読み取れない |
 | `# unavailable (the ruleset contains parts that reco does not interpret)` | 直前の `- name:` の行の Ruleset が、reco の解釈しない部分（ルール型、キー、パラメータ、reco の知らない `enforcement` の値など）を含む。続くコメントの行が、解釈しなかったものを1行に一つずつ示す |

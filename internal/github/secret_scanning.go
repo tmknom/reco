@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// SecretScanning は Secret scanning の領域のうち、reco が観測する設定である。どちらも非公開リポジトリでは観測不能になる。
+// SecretScanning は Secret scanning の領域のうち、reco が観測する設定である。どちらも非公開リポジトリでは観測不能になり、
+// PushProtection はアーカイブ済みのリポジトリでも観測不能になる。
 // PushProtection はリポジトリの push protection で、利用者が自分のアカウントに設定する push protection ではない。
 type SecretScanning struct {
 	Enabled        SettingObservation[bool]
@@ -25,7 +26,8 @@ type securityStatusPayload struct {
 
 // decodeSecretScanning は、リポジトリの応答の security_and_analysis を Secret scanning の観測結果に変換する。
 // 二つの status は別々に判定し、片方が知らない値でも、もう片方は観測値にする。依存する設定と前提の設定は、もう一方の状態によらず観測できるため。
-func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (SecretScanning, error) {
+// アーカイブ済みの公開リポジトリでは、取得契約を確かめたうえで、GitHub がアーカイブのあいだ止めている push protection だけを観測不能にする。
+func decodeSecretScanning(private, archived bool, securityAndAnalysis json.RawMessage) (SecretScanning, error) {
 	if private {
 		return SecretScanning{
 			Enabled:        Unavailable[bool](UnavailablePrivateRepository),
@@ -56,9 +58,13 @@ func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (Se
 	if len(missing) > 0 {
 		return SecretScanning{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
 	}
+	pushProtection := enumObservation(*p.SecretScanningPushProtection.Status, parseSecurityStatus)
+	if archived {
+		pushProtection = Unavailable[bool](UnavailableArchivedRepository)
+	}
 	return SecretScanning{
 		Enabled:        enumObservation(*p.SecretScanning.Status, parseSecurityStatus),
-		PushProtection: enumObservation(*p.SecretScanningPushProtection.Status, parseSecurityStatus),
+		PushProtection: pushProtection,
 	}, nil
 }
 

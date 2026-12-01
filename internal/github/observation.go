@@ -156,9 +156,9 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		}
 		return Observed(setting.OIDCSubjectCustomizationValue(customization))
 	case setting.DependabotAlerts:
-		return Observed(setting.BoolValue(o.Dependabot.Alerts))
+		return valueObservation(o.Dependabot.Alerts, setting.BoolValue)
 	case setting.DependabotSecurityUpdates:
-		return Observed(setting.DependabotSecurityUpdatesValue(o.Dependabot.SecurityUpdates))
+		return valueObservation(o.Dependabot.SecurityUpdates, setting.DependabotSecurityUpdatesValue)
 	case setting.SecretScanningEnabled:
 		return valueObservation(o.SecretScanning.Enabled, setting.BoolValue)
 	case setting.RepositoryPushProtection:
@@ -226,7 +226,7 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 	}
 	// Secret scanning はリポジトリの応答から読むため、ほかの要求より先に判定し、失敗は同じ取得の失敗として包む
 	if slices.Contains(areas, setting.AreaSecretScanning) {
-		ss, err := decodeSecretScanning(attributes.private, attributes.securityAndAnalysis)
+		ss, err := decodeSecretScanning(attributes.private, o.General.Archived, attributes.securityAndAnalysis)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 		}
@@ -310,27 +310,22 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 			return ObservationResult{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
 	}
-	// Dependabot の二つの設定は、片方だけの観測結果を作らない
 	if slices.Contains(areas, setting.AreaDependabot) {
-		alerts, err := c.observeDependabotAlerts(ctx, reference, attributes.admin)
+		dependabot, err := c.observeDependabot(ctx, reference, attributes.admin, o.General.Archived)
 		if err != nil {
-			return ObservationResult{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
+			return ObservationResult{}, err
 		}
-		updates, err := c.observeDependabotSecurityUpdates(ctx, reference)
-		if err != nil {
-			return ObservationResult{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
-		}
-		o.Dependabot = &Dependabot{Alerts: alerts, SecurityUpdates: updates}
+		o.Dependabot = &dependabot
 	}
 	if slices.Contains(areas, setting.AreaPrivateVulnerabilityReporting) {
-		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private)
+		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private, o.General.Archived)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch private vulnerability reporting %s: %w", reference, err)
 		}
 		o.PrivateVulnerabilityReporting = &privateVulnerabilityReporting
 	}
 	if slices.Contains(areas, setting.AreaCodeScanningDefaultSetup) {
-		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private)
+		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private, o.General.Archived)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch code scanning default setup %s: %w", reference, err)
 		}

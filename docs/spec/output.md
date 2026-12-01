@@ -99,6 +99,7 @@ Repositories checked: 2
 | 上位の設定が無効 | `(GitHub Actions disabled)`、`(default setup not configured)` | 上位の設定が無効（未構成を含む）で、この設定は効いていない |
 | 上位の設定が別の方式 | `(not in use)` | この設定を使う方式が選ばれていない |
 | 公開範囲 | `(public repository)`、`(private repository)` | この設定はリポジトリの公開範囲に適用されないか、利用できない |
+| アーカイブ | `(archived repository)` | リポジトリがアーカイブ済みで、GitHub はこの設定を止めているか、値を返さない |
 | 属する先がない | `(environment absent)` | 属する先のリポジトリリソースがないため、この設定もない |
 | 存在を判定できない | `(existence unknown)` | 宣言した名前と同じかどうかを判定できない名前のリポジトリリソースがあり、その名前のリポジトリリソースが存在するかを確かめられない |
 | 解釈しない部分 | `(uninterpreted parts)` | リポジトリリソースは存在するが、reco はその値の全体を読み取れない |

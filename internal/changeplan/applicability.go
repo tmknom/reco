@@ -62,6 +62,8 @@ const (
 	NotApplicableAbsentDeploymentEnvironments
 	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
 	NotApplicableDeclaredBranchAbsent
+	// NotApplicableArchivedRepository は、リポジトリがアーカイブ済みで、GitHub がアーカイブのあいだその設定を止めているか値を返さず、計画時に値を観測できないこと。
+	NotApplicableArchivedRepository
 )
 
 // Applicable は、適用可能の判断を返す。
@@ -221,6 +223,9 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 			s.Unit.Key == setting.ForkPullRequestApproval || s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup):
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePrivateRepository)
+	case reason == github.UnavailableArchivedRepository:
+		// 解除で GitHub が戻す値を計画の時点では観測できず、推測して照合しないため、設定によらず、同じリポジトリのほかの宣言では解消しない
+		return NotApplicable(NotApplicableArchivedRepository)
 	}
 	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %d", s.Unit.String(), int(reason))
 }

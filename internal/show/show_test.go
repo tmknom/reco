@@ -39,7 +39,7 @@ func TestWriteObservationResult(t *testing.T) {
 	defaultOIDCSubject := &github.OIDCSubject{Customization: setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)}}
 	noVariables := &github.Variables{}
 	noEnvironments := &github.Environments{}
-	enabledDependabot := &github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
+	enabledDependabot := &github.Dependabot{Alerts: github.Observed(true), SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)}
 	enabledSecretScanning := &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}
 	disabledPrivateVulnerabilityReporting := &github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)}
 	notConfiguredDefaultSetup := &github.CodeScanningDefaultSetup{

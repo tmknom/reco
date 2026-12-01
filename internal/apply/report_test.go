@@ -29,6 +29,8 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		{name: "absent environment is not in effect", unit: variable, reason: github.UnavailableEnvironmentAbsent, want: "not in effect (the environment does not exist)"},
 		{name: "private repository is not in effect", unit: ruleset, reason: github.UnavailablePrivateRepository, want: "not in effect (the repository is private)"},
 		{name: "default setup not configured is not in effect", unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, reason: github.UnavailableDefaultSetupNotConfigured, want: "not in effect (default setup not configured)"},
+		// GitHub はアーカイブのあいだこれらの設定を止めるため、宣言が効いていないことを表す
+		{name: "archived repository is not in effect", unit: setting.Unit{Key: setting.DependabotAlerts}, reason: github.UnavailableArchivedRepository, want: "not in effect (the repository is archived)"},
 		// 判定できない名前と解釈しない部分は、宣言が効いていないのではなく reco が確かめられなかったことを表すため、not in effect と示さない
 		{name: "undetermined environment name is not confirmed as environment existence", unit: variable, reason: github.UnavailableNameUndetermined, want: "not confirmed (environment existence unknown)"},
 		{name: "undetermined ruleset name is not confirmed as ruleset existence", unit: ruleset, reason: github.UnavailableNameUndetermined, want: "not confirmed (ruleset existence unknown)"},

@@ -30,6 +30,8 @@ const (
 	UnavailableNotReturned
 	// UnavailableDefaultSetupNotConfigured は、CodeQL Default setup が未構成であることを表す。
 	UnavailableDefaultSetupNotConfigured
+	// UnavailableArchivedRepository は、リポジトリがアーカイブ済みであることを表す。
+	UnavailableArchivedRepository
 )
 
 // SettingObservation は、一つの設定の観測結果で、観測値か、理由を伴う観測不能のどちらか一方を持つ。

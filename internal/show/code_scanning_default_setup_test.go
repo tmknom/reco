@@ -94,6 +94,16 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 			want: "      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)\n",
 		},
 		{
+			name: "archived repository comments out the whole mapping with the reason at the state",
+			setup: github.CodeScanningDefaultSetup{
+				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableArchivedRepository),
+				Languages:   github.Unavailable[[]string](github.UnavailableArchivedRepository),
+				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableArchivedRepository),
+				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableArchivedRepository),
+			},
+			want: "      # code_scanning_default_setup:\n      #   state: unavailable (the repository is archived)\n",
+		},
+		{
 			name: "unknown state comments out the whole mapping without the other settings",
 			setup: github.CodeScanningDefaultSetup{
 				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue),
