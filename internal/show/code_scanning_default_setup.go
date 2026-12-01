@@ -37,12 +37,11 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 // 観測が作らない理由は、別の文言で黙って示さないよう止まる。
 func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.UnavailableReason) {
 	b.WriteString("      # code_scanning_default_setup:\n")
-	if reason == github.UnavailablePrivateRepository {
-		fmt.Fprintf(b, "      #   state: %s\n", privateRepositoryText)
+	if reason == github.UnavailableUnknownValue {
+		b.WriteString("      #   state: " + unknownValueText + "\n")
 		return
 	}
-	requireUnknownValue("code_scanning_default_setup.state", reason)
-	b.WriteString("      #   state: " + unknownValueText + "\n")
+	fmt.Fprintf(b, "      #   state: %s\n", visibilityOrArchiveText("code_scanning_default_setup.state", reason))
 }
 
 // writeDefaultSetupLanguages は languages を書く。

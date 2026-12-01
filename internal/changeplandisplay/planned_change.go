@@ -102,6 +102,8 @@ func repositoryStateText(reason github.UnavailableReason) string {
 		return "(not returned)"
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "(default setup not configured)"
+	case github.UnavailableArchivedRepository:
+		return "(archived repository)"
 	}
 	return invariant.UnhandledCase[string](reason)
 }
@@ -127,11 +129,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		if key == setting.ForkPullRequestApproval {
 			return "the repository is private; remove " + removalKeyName(key) + ", which applies only to public repositories"
 		}
-		// 非公開リポジトリでは Default setup のどの設定も管理しないため、どの設定でもマッピングごと消させる
-		if key.Area() == setting.AreaCodeScanningDefaultSetup {
-			return "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
-		}
-		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
+		return "the repository is private; remove " + unobservableRepositoryRemovalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableSecretScanningRemainsDisabled:
 		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
@@ -167,6 +165,8 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
+	case changeplan.NotApplicableArchivedRepository:
+		return "the repository is archived; unarchive the repository and run plan again, or remove " + unobservableRepositoryRemovalKeyName(key)
 	}
 	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
 }
@@ -188,6 +188,15 @@ func removalKeyName(key setting.Key) string {
 	default:
 		return key.DeclaredKeyName()
 	}
+}
+
+// unobservableRepositoryRemovalKeyName は、リポジトリの公開範囲かアーカイブ状態のために観測できない設定 key の宣言を消すときに消すキーの名前を返す。
+// このとき Default setup の4設定は同じ理由で観測できず、マッピングの全体を管理できないため、どの設定でもマッピングごと消させる。
+func unobservableRepositoryRemovalKeyName(key setting.Key) string {
+	if key.Area() == setting.AreaCodeScanningDefaultSetup {
+		return "code_scanning_default_setup"
+	}
+	return removalKeyName(key)
 }
 
 // noMergeMethodEnabledText は、更新後に有効なマージ方式が残らない理由を、無効のまま残るマージ方式と、そのどれかを有効にする宣言で返す。
@@ -250,11 +259,18 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		current, _ := effect.Observed.Value()
 		return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
 	case changeplan.SideEffectPushProtectionDisabled:
-		// 観測値は計画時に有効と観測した値で、観測不能は push protection が知らない値だったことを表す
+		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
 		}
-		return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
+		reason := effect.Observed.UnavailableReason()
+		if reason == github.UnavailableArchivedRepository {
+			return "GitHub may also disable secret_scanning_push_protection (reco cannot read it while the repository is archived)"
+		}
+		if reason == github.UnavailableUnknownValue {
+			return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
+		}
+		return invariant.Violated[string]("changeplandisplay: push protection side effect is unavailable for an unexpected reason %d", int(reason))
 	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
 		return defaultSetupDiscardedText("languages", effect.Observed)
 	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:

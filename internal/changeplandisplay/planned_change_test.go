@@ -305,6 +305,25 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)\n",
 		},
 		{
+			name: "dependabot alerts of an archived repository shows the repository state and the reason to unarchive it or remove its own key",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Unavailable[setting.Value](github.UnavailableArchivedRepository), Desired: setting.BoolValue(false),
+				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableArchivedRepository),
+			},
+			want: "  security.dependabot_alerts: (archived repository) -> false\n" +
+				"    Applicability: not applicable (the repository is archived; unarchive the repository and run plan again, or remove dependabot_alerts)\n",
+		},
+		{
+			name: "default setup query suite of an archived repository names the mapping to remove",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Observed: github.Unavailable[setting.Value](github.UnavailableArchivedRepository),
+				Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
+				Result:  changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableArchivedRepository),
+			},
+			want: "  security.code_scanning_default_setup.query_suite: (archived repository) -> extended\n" +
+				"    Applicability: not applicable (the repository is archived; unarchive the repository and run plan again, or remove code_scanning_default_setup)\n",
+		},
+		{
 			name: "default setup state mismatch is shown as current -> desired on one line",
 			s: changeplan.SettingPlan{
 				Unit:     setting.Unit{Key: setting.DefaultSetupState},
@@ -438,6 +457,16 @@ func TestPlannedChangeText(t *testing.T) {
 			},
 			want: "  security.secret_scanning: true -> false\n" +
 				"    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)\n",
+		},
+		{
+			name: "disabling secret scanning on an archived repository shows that push protection may be disabled without its current value",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.SecretScanningEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableArchivedRepository)}},
+			},
+			want: "  security.secret_scanning: true -> false\n" +
+				"    Side effect: GitHub may also disable secret_scanning_push_protection (reco cannot read it while the repository is archived)\n",
 		},
 		{
 			name: "disabling a merge method with one merge method left disabled names it and the declaration to enable it",
@@ -605,6 +634,17 @@ func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.
 		}
 	}()
 	_ = defaultSetupDiscardedText("query_suite", github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured))
+}
+
+// push protection の副作用の観測不能は、知らない値かアーカイブ済みに限られ、ほかの理由を知らない値の文言で黙って示さない。
+func TestSideEffectText_PushProtectionUnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffectText() did not panic for push protection unavailable because the repository is private")
+		}
+	}()
+	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.SecretScanningEnabled}}
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
 }
 
 // 一覧を持たない副作用の種類は、一覧を読む計画がなければ示せない。

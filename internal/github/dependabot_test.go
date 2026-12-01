@@ -15,6 +15,27 @@ import (
 )
 
 //trace:checks FR-004 QR-002
+func TestDependabotUnavailability(t *testing.T) {
+	cases := []struct {
+		name            string
+		archived        bool
+		wantReason      UnavailableReason
+		wantUnavailable bool
+	}{
+		{name: "archived repository is unavailable as archived", archived: true, wantReason: UnavailableArchivedRepository, wantUnavailable: true},
+		{name: "repository that is not archived is available"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reason, unavailable := dependabotUnavailability(tc.archived)
+			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
+				t.Errorf("dependabotUnavailability(%t) = (%v, %t), want (%v, %t)", tc.archived, reason, unavailable, tc.wantReason, tc.wantUnavailable)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestDependabotAlertsEnabled(t *testing.T) {
 	notFound := fmt.Errorf("%w: status 404", ErrNotFound)
 	forbidden := fmt.Errorf("%w: status 403", ErrForbidden)
@@ -120,7 +141,7 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ObserveRepository() error = %v", err)
 		}
-		want := &Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled}
+		want := &Dependabot{Alerts: Observed(true), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesEnabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
@@ -147,11 +168,37 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ObserveRepository() error = %v", err)
 		}
-		want := &Dependabot{Alerts: false, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled}
+		want := &Dependabot{Alerts: Observed(false), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
 	})
+
+	// アーカイブのあいだの取得は止められた無効を返すため、公開範囲によらず要求を送らない
+	for _, private := range []bool{true, false} {
+		t.Run(fmt.Sprintf("archived repository with private %t makes both unavailable without the read requests", private), func(t *testing.T) {
+			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+				"GET " + repositoryPath: githubtest.OK(githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true, Private: private, Admin: true, Archived: true}.JSON()),
+			}))
+			c := New(testToken, WithBaseURL(s.URL()))
+
+			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+			if err != nil {
+				t.Fatalf("ObserveRepository() error = %v", err)
+			}
+			want := &Dependabot{
+				Alerts:          Unavailable[bool](UnavailableArchivedRepository),
+				SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableArchivedRepository),
+			}
+			if !reflect.DeepEqual(observed.Dependabot, want) {
+				t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
+			}
+			wantLines := []string{"GET " + repositoryPath}
+			if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
+				t.Errorf("requests = %q, want %q", got, wantLines)
+			}
+		})
+	}
 
 	failures := []struct {
 		name           string

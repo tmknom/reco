@@ -569,15 +569,27 @@ func TestObservationResult_SettingOfDependabot(t *testing.T) {
 	}{
 		{
 			name:     "dependabot_alerts returns the observed enablement as a boolean",
-			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesDisabled},
+			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
 			key:      setting.DependabotAlerts,
 			want:     Observed(setting.BoolValue(true)),
 		},
 		{
 			name:     "dependabot_security_updates keeps the paused state",
-			observed: Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesPaused},
+			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesPaused)},
 			key:      setting.DependabotSecurityUpdates,
 			want:     Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused)),
+		},
+		{
+			name:     "unavailable dependabot_alerts keeps its reason",
+			observed: Dependabot{Alerts: Unavailable[bool](UnavailableArchivedRepository), SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
+			key:      setting.DependabotAlerts,
+			want:     Unavailable[setting.Value](UnavailableArchivedRepository),
+		},
+		{
+			name:     "unavailable dependabot_security_updates keeps its reason",
+			observed: Dependabot{Alerts: Observed(true), SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableArchivedRepository)},
+			key:      setting.DependabotSecurityUpdates,
+			want:     Unavailable[setting.Value](UnavailableArchivedRepository),
 		},
 	}
 	for _, tc := range cases {

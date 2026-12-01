@@ -20,6 +20,12 @@ func TestJudgeApplicability(t *testing.T) {
 	accessLevelPublic := notComparable(setting.ActionsAccessLevel, github.UnavailablePublicRepository)
 	notConfigured := github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
 	configuresDefaultSetup := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
+	// アーカイブ済みのリポジトリでは、Secret scanning の有効状態は観測値を持ち、Default setup の状態は観測不能になる
+	enablesSecretScanning := SettingPlan{Unit: setting.Unit{Key: setting.SecretScanningEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
+	configuresArchivedDefaultSetup := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Unavailable[setting.Value](github.UnavailableArchivedRepository),
+		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: NotComparable,
+	}
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	creation := func(name setting.EnvironmentName) SettingPlan {
 		return SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: name}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
@@ -134,6 +140,23 @@ func TestJudgeApplicability(t *testing.T) {
 			name: "default setup query suite not comparable because the repository is private is not applicable",
 			in:   notComparable(setting.DefaultSetupQuerySuite, github.UnavailablePrivateRepository),
 			want: NotApplicable(NotApplicablePrivateRepository),
+		},
+		{
+			name:     "push protection not comparable because the repository is archived stays not applicable when the same plan enables secret scanning",
+			in:       notComparable(setting.RepositoryPushProtection, github.UnavailableArchivedRepository),
+			settings: []SettingPlan{enablesSecretScanning, notComparable(setting.RepositoryPushProtection, github.UnavailableArchivedRepository)},
+			want:     NotApplicable(NotApplicableArchivedRepository),
+		},
+		{
+			name: "private_vulnerability_reporting not comparable because the repository is archived is not applicable",
+			in:   notComparable(setting.PrivateVulnerabilityReportingEnabled, github.UnavailableArchivedRepository),
+			want: NotApplicable(NotApplicableArchivedRepository),
+		},
+		{
+			name:     "default setup query suite not comparable because the repository is archived stays not applicable when the plan configures it",
+			in:       notComparable(setting.DefaultSetupQuerySuite, github.UnavailableArchivedRepository),
+			settings: []SettingPlan{configuresArchivedDefaultSetup, notComparable(setting.DefaultSetupQuerySuite, github.UnavailableArchivedRepository)},
+			want:     NotApplicable(NotApplicableArchivedRepository),
 		},
 		{
 			name: "default setup languages not comparable because default setup is not configured are not applicable without configuring it",
@@ -442,7 +465,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 		return newSettingPlan(setting.Unit{Key: setting.DependabotAlerts}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
-		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: updates}}
+		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: github.Observed(alerts), SecurityUpdates: github.Observed(updates)}}
 	}
 	cases := []struct {
 		name     string

@@ -648,7 +648,7 @@ func TestReconcile_EnvironmentVariablesOrder(t *testing.T) {
 	observed := github.ObservationResult{
 		RepositoryVariables: &github.Variables{},
 		Environments:        &github.Environments{Existing: []github.Environment{withVariables(github.Environment{Name: "production", DeploymentBranchPolicyMode: protected.Mode})}},
-		Dependabot:          &github.Dependabot{Alerts: true},
+		Dependabot:          &github.Dependabot{Alerts: github.Observed(true), SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesDisabled)},
 	}
 	var units []string
 	for _, s := range reconcile(desired, observed) {
@@ -697,7 +697,7 @@ func TestReconcile_DependabotFollowsEnvironments(t *testing.T) {
 	observed := github.ObservationResult{
 		General:      github.General{AllowAutoMerge: true},
 		Environments: &github.Environments{Existing: []github.Environment{{Name: "production"}}},
-		Dependabot:   &github.Dependabot{Alerts: true, SecurityUpdates: setting.DependabotSecurityUpdatesEnabled},
+		Dependabot:   &github.Dependabot{Alerts: github.Observed(true), SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},
 	}
 	var units []string
 	for _, s := range reconcile(desired, observed) {

@@ -377,6 +377,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 > - 公開リポジトリ：取得は `200` で `enabled` を返した。`PUT` と `DELETE` は `204` で、すでに同じ状態のときも `204` だった。直後の取得は更新後の状態を示した
 > - 非公開リポジトリ：取得、`PUT`、`DELETE` のどれも `422` ではなく `404` で、本文の `message` は `Not Found` だった。存在しないリポジトリへの取得も同じ `404` と本文で、区別できない
 > - 第三者の公開リポジトリ（`permissions.admin` が `false`）：取得は `200` で `enabled` を返した
+> - アーカイブ済みの公開リポジトリ：取得は `422` で、本文の `message` は `Repository must be public and not archived` だった。検証のためにアーカイブしたリポジトリでも、以前からアーカイブ済みのリポジトリでも同じだった。アーカイブを解除すると、取得はアーカイブの前の値を返した（11章）
 > - 公開リポジトリで `PUT` と `DELETE` を送った前後で、General、GitHub Actions の権限、Environments、Dependabot alerts と Dependabot security updates（どちらも無効）、Secret scanning と push protection（どちらも有効）の値は変わらなかった。Dependabot alerts と Dependabot security updates がどちらも有効のときも、この2つと Secret scanning、push protection、Dependency graph（SBOM の取得が `200`）の値は変わらなかった
 
 | Relationship | Target | Target Type |
