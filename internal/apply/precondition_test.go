@@ -545,7 +545,7 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 func TestMatchesPreconditionBasis_EnvironmentDeletion(t *testing.T) {
 	basis := environmentDeletionChange(t, "production", deletableEnvironment(7, "production")).Operations[0].PreconditionBases[0]
 	changed := deletableEnvironment(7, "production")
-	changed.Protection.CanAdminsBypass = false
+	changed.Protection.AdminBypass = false
 	cases := []struct {
 		name    string
 		current []github.Environment
@@ -744,7 +744,7 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		return e
 	}
 	protectedStaging := approvedStaging
-	protectedStaging.Protection = github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), CanAdminsBypass: true}
+	protectedStaging.Protection = github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}
 	main, feature := branchPattern("main"), branchPattern("feature/*")
 	// 外す DELETE feature/*（基準 [main, feature/*]）、足す POST release/*（基準 [main]）の順
 	replacement := deploymentPatternsChange(t, "staging", selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, feature}, 10, 11), selectedPolicy(main, branchPattern("release/*")))
@@ -881,6 +881,13 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1, 3))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging},
+		},
+		{
+			name:        "can_admins_bypass update with the value changed since approval is a change of can_admins_bypass",
+			change:      protectionItemChange(t, "staging", withAdminBypass(approvedStaging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)),
+			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withAdminBypass(approvedStaging, false))},
+			want:        preconditionCurrentValueChanged,
+			wantChanged: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: staging},
 		},
 		{
 			name:     "pattern addition after a creation reads only that the preceding update created the environment",

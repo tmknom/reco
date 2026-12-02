@@ -20,7 +20,7 @@ func environmentDeletedValueLines(s changeplan.SettingPlan) string {
 	v := s.EnvironmentDeletionLoss.DeletedValue
 	return fmt.Sprintf("    deployment_branch_policy: %s\n    reviewers: %s\n    prevent_self_review: %s\n    wait_timer: %s\n    can_admins_bypass: %s\n",
 		setting.DeploymentBranchPolicyValue(v.DeploymentBranchPolicy).String(), setting.ReviewerSetValue(v.ReviewerSet).String(),
-		setting.BoolValue(v.PreventSelfReview).String(), setting.WaitTimerValue(v.WaitTimer).String(), setting.BoolValue(v.CanAdminsBypass).String())
+		setting.BoolValue(v.PreventSelfReview).String(), setting.WaitTimerValue(v.WaitTimer).String(), setting.BoolValue(v.AdminBypass).String())
 }
 
 // environmentVariablesText は、削除で一緒に消える変数を、二重引用符で囲んでエスケープした名前と値の並びで返す。

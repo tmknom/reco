@@ -61,6 +61,16 @@ func (c *Client) UpdateEnvironmentWaitTimer(ctx context.Context, reference repos
 	return c.putEnvironment(ctx, "set wait_timer of environment", reference, d, body)
 }
 
+// UpdateEnvironmentAdminBypass は、reference のリポジトリの宛先 d の Environment の管理者による迂回を allowed にする PUT を一度だけ送る。再送はしない。
+// 本文は can_admins_bypass だけで、ほかの保護設定とデプロイ元制限を併送しない。can_admins_bypass だけの PUT が、ほかの保護設定、方式、個別パターンを保つことを実際の動作で確かめている。
+// false も省略せずに送る。省略すると本文が空になり、迂回を禁止する要求にならないため。
+func (c *Client) UpdateEnvironmentAdminBypass(ctx context.Context, reference repository.Reference, d EnvironmentDestination, allowed bool) (UpdateOutcome, error) {
+	body := mustMarshalJSON(struct {
+		CanAdminsBypass bool `json:"can_admins_bypass"`
+	}{allowed})
+	return c.putEnvironment(ctx, "set can_admins_bypass of environment", reference, d, body)
+}
+
 // AddDeploymentPattern は、reference のリポジトリの宛先 d の Environment に、個別パターン pattern を加える POST を一度だけ送る。再送はしない。
 // 応答の扱いはアーキテクチャ設計の HTTP 通信とリダイレクトの信頼境界と、Environments の設計の更新方式に従う。
 func (c *Client) AddDeploymentPattern(ctx context.Context, reference repository.Reference, d EnvironmentDestination, pattern setting.DeploymentPattern) (UpdateOutcome, error) {

@@ -12,7 +12,7 @@ import (
 func TestAreas(t *testing.T) {
 	resourceKeys := []Key{
 		RepositoryVariable, EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet,
-		EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentVariable, RulesetResource,
+		EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass, EnvironmentVariable, RulesetResource,
 	}
 	areas := Areas()
 	for _, key := range append(RepositorySettingUnits(), resourceKeys...) {

@@ -44,6 +44,7 @@ repositories:
             id: 1234567
         prevent_self_review: true
         wait_timer: 30
+        can_admins_bypass: false
         variables:
           - name: REGION
             value: ap-northeast-1
@@ -528,6 +529,7 @@ actions:
 | `environments[].reviewers[].id` | 整数 | 正の整数 | 担当者とする利用者の GitHub 上の ID | 担当者の集合 |
 | `environments[].prevent_self_review` | 真偽値 | `true` / `false`（11.5節） | デプロイジョブを起動した利用者が、自分のジョブを承認できないこと | 自己承認の禁止 |
 | `environments[].wait_timer` | 整数 | `0` 以上 `43199` 以下（11.5節） | ジョブが起動されてから実行されるまでデプロイを待たせる分数 | デプロイの待機時間 |
+| `environments[].can_admins_bypass` | 真偽値 | `true` / `false`（11.5節） | 管理者が、その Environment の保護ルールを迂回してデプロイできること | 管理者による迂回 |
 | `environments[].variables` | シーケンス | 変数の宣言を1件以上（11.4節） | その Environment で管理する Environment Variable の一覧 | なし（要素ごとに定まる） |
 | `environments[].variables[].name` | 文字列 | 10.1節の名前 | その Environment で管理する Environment Variable の名前 | Environment Variable（リポジトリリソースそのもの） |
 | `environments[].variables[].value` | 文字列 | 10.2節の値。`state` を書かない要素では必須 | その Environment に、その名前の Environment Variable が存在し、その値であること | Environment Variable（リポジトリリソースそのもの） |
@@ -535,7 +537,7 @@ actions:
 | `environments[].state` | 文字列 | `absent`（11.6節） | その名前の Environment が存在しないこと | Environment（リポジトリリソースそのもの） |
 
 - **`name` は必須である**：`name` のない要素は、`deployment_branch_policy` や `variables` を書いていても入力不正として拒否する。どの Environment の宣言かを補わない
-- **`state` を書かない要素は存在の宣言を兼ねる**：`environments[]` に書いた名前の Environment が存在しなければ、作成を計画する。`variables` だけを書いた Environment も同じである。`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`variables` を省略した Environment は、存在だけを管理する
+- **`state` を書かない要素は存在の宣言を兼ねる**：`environments[]` に書いた名前の Environment が存在しなければ、作成を計画する。`variables` だけを書いた Environment も同じである。`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`、`variables` を省略した Environment は、存在だけを管理する
 - **`state: absent` を書いた要素は、存在しないことの宣言である**：その名前の Environment が存在すれば、削除を計画する（11.6節）
 - **`deployment_branch_policy` は `mode` を必須とする**：`all` はすべてのブランチとタグからのデプロイを許可する。`protected_branches` は、保護ルールのあるブランチからのデプロイだけを許可する。`protected_branches` の宣言は、Branch protection を管理することを意味しない。`selected` は、`patterns` に書いたパターンに一致するブランチとタグからのデプロイだけを許可する
 
@@ -654,9 +656,9 @@ environments:
 | `alignment` | `INV-001` | Invariant |
 | `grounding` | [GitHub Actions 変数 API 仕様](../research/actions-variables.md) | Repository File |
 
-### 11.5 自己承認の禁止とデプロイの待機時間
+### 11.5 自己承認の禁止、デプロイの待機時間、管理者による迂回
 
-`prevent_self_review` は、デプロイジョブを起動した利用者が、担当者であっても自分のジョブを承認できなくする設定です。`wait_timer` は、ジョブが起動されてから実行されるまで待たせる分数です。どちらも、省略すれば管理対象外です。
+`prevent_self_review` は、デプロイジョブを起動した利用者が、担当者であっても自分のジョブを承認できなくする設定です。`wait_timer` は、ジョブが起動されてから実行されるまで待たせる分数です。`can_admins_bypass` は、管理者がその Environment の保護ルールを迂回してデプロイできるかの設定で、GitHub の設定画面の「Allow administrators to bypass configured protection rules」に当たります。どれも、省略すれば管理対象外です。
 
 ```yaml
 environments:
@@ -666,13 +668,16 @@ environments:
         id: 1234567
     prevent_self_review: true
     wait_timer: 30
+    can_admins_bypass: false
 ```
 
-- **`prevent_self_review` は真偽値である**：表記は 14.1節の真偽値の規則に従う
+- **`prevent_self_review` と `can_admins_bypass` は真偽値である**：表記は 14.1節の真偽値の規則に従う
 - **`reviewers: []` と `prevent_self_review: true` は同時に宣言できない**：GitHub は、担当者がいない Environment に `prevent_self_review` を保存しないためである（[GitHub デプロイ環境 API 仕様](../research/deployment-environments.md) 4.1）。`reviewers: []` と `prevent_self_review: false` は宣言できる
 - **`reviewers` を省略した `prevent_self_review` も受け付ける**：GitHub 上の担当者で適用できるかが決まるため、入力検証では確かめない。適用できない場合の扱いは [Environments の設計](../design/settings/environments.md) の適用可能性と副作用に従う
 - **`wait_timer` は `0` から `43199` までの整数である**：`0` は待機時間がないことの宣言である。表記は 14.1節の整数の規則に従い、小数（`2.0` を含む）と負の値は受け付けない。`43200` 以上を受け付けないのは、GitHub の公式資料は 43,200 までとするが、`43200` を送ると GitHub が成功を応答して値を変えなかったためである（同 4.1）
-- **誤りを示す順**：`prevent_self_review` と `wait_timer` の値の誤りを、組み合わせの誤りより先に示す。`reviewers` の誤りがあれば、組み合わせより先にそれを示す
+- **`can_admins_bypass` は、ほかの設定との組み合わせを問わない**：担当者や待機時間がない Environment にも、非公開リポジトリの Environment にも宣言できる。GitHub はどの場合も値を保存した（[GitHub デプロイ環境 API 仕様](../research/deployment-environments.md) 1.1、4.1）
+- **`can_admins_bypass` を省略すれば、作成する Environment にも送らない**：GitHub が作った直後の Environment は `true` を持つが、reco はこの値を省略した宣言に補わない
+- **誤りを示す順**：`prevent_self_review`、`wait_timer`、`can_admins_bypass` の値の誤りを、組み合わせの誤りより先に示す。`reviewers` の誤りがあれば、組み合わせより先にそれを示す
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -685,14 +690,14 @@ environments:
 
 `state` に書ける値は `absent` だけで、値の規則は 10.3節と同じです。`state: absent` を書いた要素が持てるキーは、`name` と `state` だけです。
 
-| `deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`variables` | `state` | 判定 |
+| `deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`、`variables` | `state` | 判定 |
 |---|---|---|
 | 省略または指定 | 省略 | 有効。存在の宣言（11章） |
 | すべて省略 | `absent` | 有効。存在しないことの宣言 |
 | 一つ以上指定（中身を問わない） | `absent` | エラー |
 | 省略または指定 | `absent` 以外 | エラー |
 
-誤りは、`name`、`state`、5つのキーとの組み合わせ、キーの中身の順に示します。組み合わせの誤りは、5つのキーのうち上の並びで最初に書かれたキーを示します。`variables` の中身が `state: absent` の変数だけでも、組み合わせの誤りです。存在しない Environment の中に、期待値を定められるものがないためです。
+誤りは、`name`、`state`、6つのキーとの組み合わせ、キーの中身の順に示します。組み合わせの誤りは、6つのキーのうち上の並びで最初に書かれたキーを示します。`variables` の中身が `state: absent` の変数だけでも、組み合わせの誤りです。存在しない Environment の中に、期待値を定められるものがないためです。
 
 `name` だけの要素は、存在の宣言です。Variables や Ruleset と違い、ほかのキーを書き忘れても入力不正にならず、削除にもなりません。
 
@@ -1105,6 +1110,8 @@ rulesets:
 | `wait_timer: 0` | 有効（待機時間がないことの宣言） |
 | `wait_timer: 43200` | エラー（`43199` まで） |
 | `wait_timer: 2.0` | エラー（小数） |
+| `can_admins_bypass: false` | 有効（管理者による迂回を禁止することの宣言） |
+| `can_admins_bypass: "false"` | エラー（文字列） |
 | `value: "1.27"`（変数の値） | 有効 |
 | `value: 1.27`（変数の値） | エラー（文字列ではない。`"1.27"` を直し方として示す） |
 | `value: ""`（変数の値） | エラー（空文字列） |

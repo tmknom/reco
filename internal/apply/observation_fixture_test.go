@@ -111,6 +111,12 @@ func withReviewers(e github.Environment, preventSelfReview bool, ids ...int64) g
 	return e
 }
 
+// withAdminBypass は、e の管理者による迂回の観測を allowed にした Environment の観測結果。
+func withAdminBypass(e github.Environment, allowed bool) github.Environment {
+	e.Protection.AdminBypass = allowed
+	return e
+}
+
 // reviewerRule は、種類が利用者で ID が ids の担当者を並べた required_reviewers の保護ルールの担当者の集合。ids が空なら、担当者のいない保護ルールになる。
 func reviewerRule(ids ...int64) setting.ReviewerSet {
 	rule := &setting.RequiredReviewers{Reviewers: []setting.Reviewer{}}
@@ -144,7 +150,7 @@ func withSecrets(e github.Environment, existing ...github.EnvironmentSecret) git
 func deletableEnvironment(id github.EnvironmentID, name string) github.Environment {
 	e := withReviewers(selectedEnvironment(id, name, []setting.DeploymentPattern{branchPattern("main")}, 10), true, 1)
 	e.Protection.WaitTimer = 30
-	e.Protection.CanAdminsBypass = true
+	e.Protection.AdminBypass = true
 	e = withVariables(e, github.Variable{Name: "REGION", Value: "ap-northeast-1"}, github.Variable{Name: "TIER", Value: "1"})
 	return withSecrets(e, github.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}, github.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"})
 }

@@ -1006,15 +1006,15 @@ func TestObservationResult_SettingOfEnvironmentReviewerSet(t *testing.T) {
 	}
 }
 
-// 一方の Key を他方のメソッドへ届ける取り違えを検出するため、自己承認の禁止と待機時間の値が互いに異なる二つの Environment を並べ、
+// 一つの Key をほかのメソッドへ届ける取り違えを検出するため、自己承認の禁止、待機時間、管理者による迂回の値が互いに異なる二つの Environment を並べ、
 // ASCII の大小が違う宣言の名前で引く。
 //
 //trace:checks FR-004
-func TestObservationResult_SettingOfPreventSelfReviewAndWaitTimer(t *testing.T) {
+func TestObservationResult_SettingOfPreventSelfReviewWaitTimerAndAdminBypass(t *testing.T) {
 	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", Protection: EnvironmentProtection{WaitTimer: 5, ReviewerSet: Observed(setting.ReviewerSetOfRule(nil))}},
+		{ID: 1, Name: "staging", Protection: EnvironmentProtection{WaitTimer: 5, ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}},
 		{ID: 2, Name: "Production", Protection: EnvironmentProtection{
-			WaitTimer: 30, ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: true,
+			WaitTimer: 30, ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: true, AdminBypass: false,
 		}},
 	}}}
 	cases := []struct {
@@ -1041,6 +1041,11 @@ func TestObservationResult_SettingOfPreventSelfReviewAndWaitTimer(t *testing.T) 
 			name: "wait_timer of an absent environment returns UnavailableEnvironmentAbsent",
 			unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "qa")},
 			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
+		},
+		{
+			name: "can_admins_bypass of a declared name differing in ASCII case returns that environment's value",
+			unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: mustEnvironmentName(t, "production")},
+			want: Observed(setting.BoolValue(false)),
 		},
 	}
 	for _, tc := range cases {

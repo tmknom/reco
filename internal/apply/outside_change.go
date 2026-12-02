@@ -42,7 +42,7 @@ func unexpectedOutsideChanges(change changeplan.LogicalChange, before []github.O
 			}
 			continue
 		case changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
-			changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate:
+			changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate, changeplan.AdminBypassUpdate:
 			changes = append(changes, environmentPutOutsideChanges(operation.Unit.Environment, change.ExcludedFromOutsideSettings(), b, after)...)
 			continue
 		case changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval,
@@ -111,9 +111,8 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 }
 
 // environmentProtectionChanges は、宣言の名前 name の Environment の保護設定の項目のうち、変更対象外の設定から除く excluded に含まれないものについて、
-// 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で、待機時間、担当者の集合、自己承認の禁止、can_admins_bypass の順に返す。
+// 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で、待機時間、担当者の集合、自己承認の禁止、管理者による迂回の順に返す。
 // 担当者の集合は、管理設定の照合と同じ判定で比べ、login を示さない。片方でも観測不能なときの比べ方は observationChange に従う。
-// can_admins_bypass は宣言を受け付けない項目で、管理の単位に当たらないため、excluded によらず比べる。
 func environmentProtectionChanges(name setting.EnvironmentName, excluded []setting.Unit, before, after github.EnvironmentProtection) []unexpectedOutsideChange {
 	prefix := setting.Unit{Key: setting.EnvironmentResource, Environment: name}.String() + "."
 	compared := func(key setting.Key) bool {
@@ -137,9 +136,10 @@ func environmentProtectionChanges(name setting.EnvironmentName, excluded []setti
 			Before:  strconv.FormatBool(before.PreventSelfReview), After: strconv.FormatBool(after.PreventSelfReview),
 		})
 	}
-	if before.CanAdminsBypass != after.CanAdminsBypass {
+	if compared(setting.EnvironmentAdminBypass) && before.AdminBypass != after.AdminBypass {
 		changes = append(changes, unexpectedOutsideChange{
-			Setting: prefix + "can_admins_bypass", Before: strconv.FormatBool(before.CanAdminsBypass), After: strconv.FormatBool(after.CanAdminsBypass),
+			Setting: prefix + setting.EnvironmentAdminBypass.DeclaredKeyName(),
+			Before:  strconv.FormatBool(before.AdminBypass), After: strconv.FormatBool(after.AdminBypass),
 		})
 	}
 	return changes

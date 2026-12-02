@@ -189,6 +189,20 @@ func TestEnvironmentObservation(t *testing.T) {
 		}
 	})
 
+	t.Run("existing environment observes its can_admins_bypass, not another protection item", func(t *testing.T) {
+		observation := Environments{Existing: []Environment{{ID: 7, Name: "production", Protection: EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}}}}.Lookup(declared)
+		if got, want := observation.AdminBypass(), Observed(setting.BoolValue(true)); !reflect.DeepEqual(got, want) {
+			t.Errorf("AdminBypass() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("absent environment makes its can_admins_bypass unavailable as absent", func(t *testing.T) {
+		got, want := absent.AdminBypass(), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("AdminBypass() = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("existing environment observes a listed variable's value and an unlisted one as absent", func(t *testing.T) {
 		if got, want := existing.Variable(mustVariableName(t, "REGION")), Observed(setting.VariableValue("eu")); !reflect.DeepEqual(got, want) {
 			t.Errorf("Variable(REGION) = %+v, want %+v", got, want)

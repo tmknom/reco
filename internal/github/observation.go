@@ -171,6 +171,8 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 		return o.Environments.Lookup(unit.Environment).PreventSelfReview()
 	case setting.EnvironmentWaitTimer:
 		return o.Environments.Lookup(unit.Environment).WaitTimer()
+	case setting.EnvironmentAdminBypass:
+		return o.Environments.Lookup(unit.Environment).AdminBypass()
 	case setting.EnvironmentVariable:
 		return o.Environments.Lookup(unit.Environment).Variable(unit.Variable)
 	case setting.EnvironmentResource:

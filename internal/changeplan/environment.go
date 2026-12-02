@@ -9,9 +9,9 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// protectionRuleSetting は、保護ルールの設定 (Environments の設計の設定と管理の単位) の一つで、その設定だけを送る更新操作の種類と、作成直後の値を持つ。
+// protectionItem は、保護設定の項目 (Environments の設計の設定と管理の単位) の一つで、その設定だけを送る更新操作の種類と、作成直後の値を持つ。
 // 種類ごとの属性を一か所に置き、作成への吸収、更新操作、変更前提の基準が同じ定義から決まるようにする。
-type protectionRuleSetting struct {
+type protectionItem struct {
 	key     setting.Key
 	kind    UpdateOperationKind
 	created setting.Value
@@ -31,8 +31,8 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 		return r.creationOf(s), true
 	}
 	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
-	if p, isProtectionRule := protectionRuleSettingOf(s.Unit.Key); isProtectionRule {
-		return r.protectionRuleSettingChangeOf(s, p, existence, ok)
+	if p, isProtectionItem := protectionItemOf(s.Unit.Key); isProtectionItem {
+		return r.protectionItemChangeOf(s, p, existence, ok)
 	}
 	switch {
 	case isOfAbsentEnvironment(s) && ok && existence.IsEnvironmentCreation():
@@ -59,9 +59,9 @@ func environmentDeletionOf(s SettingPlan) LogicalChange {
 	}
 }
 
-// creationOf は、Environment の作成の変更予定 s と、同じ名前のデプロイ元制限の変更予定と、同じ名前の Environment の作成直後の値と同じ保護ルールの設定の宣言と、
+// creationOf は、Environment の作成の変更予定 s と、同じ名前のデプロイ元制限の変更予定と、同じ名前の Environment の作成直後の値と同じ保護設定の項目の宣言と、
 // 同じ名前の Environment の中で存在しないことを宣言した変数の変更予定を、一つにまとめた論理的な設定変更を返す。
-// 期待状態は、Environment、方式、担当者の集合、自己承認の禁止、デプロイの待機時間、存在しないことを宣言した変数 (計画の並び) の順である。
+// 期待状態は、Environment、方式、担当者の集合、自己承認の禁止、デプロイの待機時間、管理者による迂回、存在しないことを宣言した変数 (計画の並び) の順である。
 // 存在しない Environment の方式、担当者の集合、変数を基準に載せないのは、存在しないことの基準が成立すれば同じ理由の観測不能に必ずなり、確かめる条件が重なるため。
 // 作成でない Environment の変更予定と、存在しないことを理由にした比較不能でない方式との組は、reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
@@ -79,7 +79,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	if ok {
 		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: policyUnit, Desired: policy.Desired})
 	}
-	for _, p := range protectionRuleSettings() {
+	for _, p := range protectionItems() {
 		unit := setting.Unit{Key: p.key, Environment: s.Unit.Environment}
 		if plan, declared := r.settingPlanOf(unit); declared && isOfAbsentEnvironment(plan) && plan.Desired.Equal(p.created) {
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: unit, Desired: plan.Desired})
@@ -104,18 +104,18 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	return change
 }
 
-// protectionRuleSettingChangeOf は、保護ルールの設定 p の変更予定 s を、同じ名前の Environment の存在の計画 existence と組み、
+// protectionItemChangeOf は、保護設定の項目 p の変更予定 s を、同じ名前の Environment の存在の計画 existence と組み、
 // その設定だけを送る更新操作からなる論理的な設定変更にして返す。作成との分け方と基準は Environments の設計の論理的な設定変更と更新操作に従う。
 // 作成直後の値と同じ宣言は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
 // 担当者をすべて外す変更と重なる自己承認の禁止は、担当者の論理的な設定変更に加わるため (withPreventSelfReviewOfRemoval)、偽を返す。
 // 対にならない形は reconcile と judgeApplicability が作らないため止まる。
-func (r RepositoryPlan) protectionRuleSettingChangeOf(s SettingPlan, p protectionRuleSetting, existence SettingPlan, ok bool) (LogicalChange, bool) {
+func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem, existence SettingPlan, ok bool) (LogicalChange, bool) {
 	switch {
 	case ok && existence.Result == Match && s.Result == Mismatch:
 		if s.Unit.Key == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
 			return LogicalChange{}, false
 		}
-		change := protectionRuleSettingChange(p, s, existence.existenceBasis(), PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
+		change := protectionItemChange(p, s, existence.existenceBasis(), PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
 		if s.Unit.Key == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
 			return r.withPreventSelfReviewOfRemoval(change, s), true
 		}
@@ -124,13 +124,13 @@ func (r RepositoryPlan) protectionRuleSettingChangeOf(s SettingPlan, p protectio
 		return LogicalChange{}, false
 	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
 		// 作成直後の値を観測できたことで、作成した Environment の存在もあわせて確かめる
-		return protectionRuleSettingChange(p, s, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
+		return protectionItemChange(p, s, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
 	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
 
-// protectionRuleSettingChange は、保護ルールの設定 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
-func protectionRuleSettingChange(p protectionRuleSetting, s SettingPlan, bases ...PreconditionBasis) LogicalChange {
+// protectionItemChange は、保護設定の項目 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
+func protectionItemChange(p protectionItem, s SettingPlan, bases ...PreconditionBasis) LogicalChange {
 	return LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
 		Operations:   []UpdateOperation{{Kind: p.kind, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
@@ -168,31 +168,32 @@ func (r RepositoryPlan) withPreventSelfReviewOfRemoval(change LogicalChange, s S
 	return change
 }
 
-// protectionRuleSettings は、保護ルールの設定を計画の並び (YAML 設定仕様の表の並び) で返す。
-// 作成直後の値は、本文のない作成も方式だけの作成も required_reviewers と wait_timer の保護ルールを持たない Environment を作ると確かめたことから決まる
-// (Environments の設計の論理的な設定変更と更新操作)。
+// protectionItems は、保護設定の項目を計画の並び (YAML 設定仕様の表の並び) で返す。
+// 作成直後の値は、本文のない作成も方式だけの作成も、required_reviewers と wait_timer の保護ルールを持たず、can_admins_bypass が true の Environment を作ると
+// 確かめたことから決まる (Environments の設計の論理的な設定変更と更新操作)。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
-func protectionRuleSettings() []protectionRuleSetting {
-	return []protectionRuleSetting{
+func protectionItems() []protectionItem {
+	return []protectionItem{
 		{key: setting.EnvironmentReviewerSet, kind: ReviewerSetUpdate, created: setting.ReviewerSetValue(setting.ReviewerSetOf(nil))},
 		{key: setting.EnvironmentPreventSelfReview, kind: PreventSelfReviewUpdate, created: setting.BoolValue(false)},
 		{key: setting.EnvironmentWaitTimer, kind: WaitTimerUpdate, created: setting.WaitTimerValue(0)},
+		{key: setting.EnvironmentAdminBypass, kind: AdminBypassUpdate, created: setting.BoolValue(true)},
 	}
 }
 
-// protectionRuleSettingOf は、key が保護ルールの設定のとき、その設定と真を返す。
-func protectionRuleSettingOf(key setting.Key) (protectionRuleSetting, bool) {
-	for _, p := range protectionRuleSettings() {
+// protectionItemOf は、key が保護設定の項目のとき、その設定と真を返す。
+func protectionItemOf(key setting.Key) (protectionItem, bool) {
+	for _, p := range protectionItems() {
 		if p.key == key {
 			return p, true
 		}
 	}
-	return protectionRuleSetting{}, false
+	return protectionItem{}, false
 }
 
-// createdValueOf は、作られたばかりの Environment の、保護ルールの設定 key の値 (作成直後の値) を返す。
+// createdValueOf は、作られたばかりの Environment の、保護設定の項目 key の値 (作成直後の値) を返す。
 func createdValueOf(key setting.Key) setting.Value {
-	p, ok := protectionRuleSettingOf(key)
+	p, ok := protectionItemOf(key)
 	if !ok {
 		return invariant.Violated[setting.Value]("changeplan: %s has no value of a created environment", key)
 	}

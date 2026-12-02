@@ -20,7 +20,7 @@ func writeEnvironments(b *strings.Builder, e github.Environments) {
 		fmt.Fprintf(b, "      - name: %s\n", quote(environment.Name))
 		writeDeploymentBranchPolicy(b, environment.DeploymentBranchPolicy())
 		writeReviewerSet(b, environment.Protection.ReviewerSet)
-		writePreventSelfReviewAndWaitTimer(b, environment.Protection)
+		writePreventSelfReviewWaitTimerAndAdminBypass(b, environment.Protection)
 		writeEnvironmentVariables(b, *environment.Variables)
 	}
 }
@@ -69,10 +69,11 @@ func writeReviewerSet(b *strings.Builder, o github.SettingObservation[setting.Re
 	}
 }
 
-// writePreventSelfReviewAndWaitTimer は自己承認の禁止とデプロイの待機時間を書く。
-// 単位は設定宣言に書けず、値の位置に書くと整数として読めないため、行末のコメントで示す。
-func writePreventSelfReviewAndWaitTimer(b *strings.Builder, protection github.EnvironmentProtection) {
-	fmt.Fprintf(b, "        prevent_self_review: %t\n        wait_timer: %d # minutes\n", protection.PreventSelfReview, protection.WaitTimer)
+// writePreventSelfReviewWaitTimerAndAdminBypass は自己承認の禁止、デプロイの待機時間、管理者による迂回を書く。
+// 待機時間の単位は設定宣言に書けず、値の位置に書くと整数として読めないため、行末のコメントで示す。
+func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, protection github.EnvironmentProtection) {
+	fmt.Fprintf(b, "        prevent_self_review: %t\n        wait_timer: %d # minutes\n        can_admins_bypass: %t\n",
+		protection.PreventSelfReview, protection.WaitTimer, protection.AdminBypass)
 }
 
 // writeDeploymentPatterns は個別パターンを、空なら [] で、そうでなければ type と name の要素で書く。

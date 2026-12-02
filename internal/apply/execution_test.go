@@ -2230,7 +2230,7 @@ func TestSendUpdate(t *testing.T) {
 		},
 		{
 			name:      "prevent_self_review update is sent to the observed spelling with only prevent_self_review",
-			operation: preventSelfReviewOrWaitTimerChange(t, "staging", withReviewers(staging, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)).Operations[0],
+			operation: protectionItemChange(t, "staging", withReviewers(staging, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)).Operations[0],
 			observed:  github.ObservationResult{Environments: environments(withReviewers(staging, false, 1))},
 			response: okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging", RequiredReviewers: &githubtest.RequiredReviewersBody{
 				PreventSelfReview: true, Reviewers: []githubtest.ReviewerBody{{Type: "User", ID: 1}},
@@ -2239,10 +2239,17 @@ func TestSendUpdate(t *testing.T) {
 		},
 		{
 			name:      "wait_timer update is sent to the observed spelling with only the minutes",
-			operation: preventSelfReviewOrWaitTimerChange(t, "staging", staging, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)).Operations[0],
+			operation: protectionItemChange(t, "staging", staging, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)).Operations[0],
 			observed:  github.ObservationResult{Environments: environments(staging)},
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging", WaitTimer: new(30)}),
 			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{"wait_timer": float64(30)}},
+		},
+		{
+			name:      "can_admins_bypass update is sent to the observed spelling with only can_admins_bypass",
+			operation: protectionItemChange(t, "staging", withAdminBypass(staging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)).Operations[0],
+			observed:  github.ObservationResult{Environments: environments(withAdminBypass(staging, true))},
+			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging"}),
+			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{"can_admins_bypass": false}},
 		},
 		{
 			name:      "pattern addition is sent to the observed spelling with only the type and the name",

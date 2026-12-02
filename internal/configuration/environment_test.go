@@ -87,7 +87,20 @@ func TestDocumentEnvironment(t *testing.T) {
 		{name: "missing name is rejected", src: "deployment_branch_policy:\n  mode: all\n", wantPath: "E", wantReason: `missing key "name"`},
 		{name: "non-string name is rejected", src: strings.Replace(base, "staging", "42", 1), wantPath: "E.name", wantReason: "must be a string"},
 		{name: "non-ASCII name is rejected at the name", src: strings.Replace(base, "staging", "café", 1), wantPath: "E.name", wantReason: `must consist of printable ASCII characters; got "café"`},
-		{name: "unknown key is rejected", src: base + "labels: {}\n", wantPath: "E", wantReason: `unknown key "labels"; expected name, deployment_branch_policy, reviewers, prevent_self_review, wait_timer, variables, state`},
+		{name: "unknown key is rejected", src: base + "labels: {}\n", wantPath: "E", wantReason: `unknown key "labels"; expected name, deployment_branch_policy, reviewers, prevent_self_review, wait_timer, can_admins_bypass, variables, state`},
+		{
+			name: "can_admins_bypass false is read as a non-nil false",
+			src:  "name: staging\ncan_admins_bypass: false\n",
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), AdminBypass: new(false)},
+		},
+		{name: "quoted can_admins_bypass is rejected", src: "name: staging\ncan_admins_bypass: \"false\"\n", wantPath: "E.can_admins_bypass", wantReason: "must be true or false; got the quoted string"},
+		{
+			name:       "invalid can_admins_bypass is reported before the reviewers combination",
+			src:        "name: staging\nreviewers: []\nprevent_self_review: true\ncan_admins_bypass: 1\n",
+			wantPath:   "E.can_admins_bypass",
+			wantReason: "must be true or false",
+		},
+		{name: "can_admins_bypass with state absent is rejected before the later variables", src: "name: staging\nvariables:\n  - name: A\n    value: x\ncan_admins_bypass: false\nstate: absent\n", wantPath: "E.can_admins_bypass", wantReason: `can_admins_bypass is not allowed when state is "absent"`},
 		{
 			name: "prevent_self_review and wait_timer are read into pointers",
 			src:  "name: staging\nprevent_self_review: true\nwait_timer: 30\n",

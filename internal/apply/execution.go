@@ -227,6 +227,8 @@ func sendUpdate(ctx context.Context, client *github.Client, target repository.Re
 		return client.UpdateEnvironmentPreventSelfReview(ctx, target, update.destination(), operation.Value.Bool())
 	case changeplan.WaitTimerUpdate:
 		return client.UpdateEnvironmentWaitTimer(ctx, target, update.destination(), operation.Value.WaitTimer())
+	case changeplan.AdminBypassUpdate:
+		return client.UpdateEnvironmentAdminBypass(ctx, target, update.destination(), operation.Value.Bool())
 	case changeplan.RepositoryVariableCreation:
 		return client.CreateRepositoryVariable(ctx, target, operation.Unit.Variable, operation.Value.VariableValue())
 	case changeplan.RepositoryVariableValueUpdate:

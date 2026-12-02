@@ -10,7 +10,7 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteEnvironments(t *testing.T) {
-	unprotected := github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), CanAdminsBypass: true}
+	unprotected := github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}
 	// patternsOf は、patterns を一覧の全体として読んだ個別パターンの観測結果。
 	patternsOf := func(patterns ...setting.DeploymentPattern) *github.SettingObservation[github.DeploymentPatterns] {
 		observed := github.Observed(github.DeploymentPatterns{Existing: patterns})
@@ -41,8 +41,8 @@ func TestWriteEnvironments(t *testing.T) {
 				{Name: "production", DeploymentBranchPolicyMode: allMode, Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
-				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n" +
-				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n" +
+				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "protected_branches shows only the mode",
@@ -50,7 +50,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{Name: "staging", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches, Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
-				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: protected_branches\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: protected_branches\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "selected shows each pattern as the type and the quoted name",
@@ -69,7 +69,7 @@ func TestWriteEnvironments(t *testing.T) {
 			want: "    environments:\n" +
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns:\n" +
 				"            - type: branch\n              name: \"main\"\n" +
-				"            - type: tag\n              name: \"v*\"\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"            - type: tag\n              name: \"v*\"\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "selected without patterns shows the empty sequence",
@@ -77,20 +77,20 @@ func TestWriteEnvironments(t *testing.T) {
 				{Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: patternsOf(), Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
-				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns: []\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns: []\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
-			name: "wait_timer is shown in minutes as a trailing comment and can_admins_bypass is not shown",
+			name: "wait_timer is shown in minutes as a trailing comment and followed by can_admins_bypass",
 			environments: github.Environments{Existing: []github.Environment{
 				{
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
-					Protection:                 github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: unprotected.ReviewerSet, CanAdminsBypass: false},
+					Protection:                 github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: unprotected.ReviewerSet, AdminBypass: false},
 					Variables:                  noVariables,
 				},
 			}},
 			want: "    environments:\n" +
-				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 30 # minutes\n        # variables: none\n",
+				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 30 # minutes\n        can_admins_bypass: false\n        # variables: none\n",
 		},
 		{
 			name: "reviewers are shown in the given order with the login as a trailing comment",
@@ -116,7 +116,7 @@ func TestWriteEnvironments(t *testing.T) {
 				"        reviewers:\n" +
 				"          - type: User\n            id: 1234567 # hubot\n" +
 				"          - type: User\n            id: 583231 # octocat\n" +
-				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n" +
+				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: false\n" +
 				"        # variables: none\n",
 		},
 		{
@@ -137,7 +137,7 @@ func TestWriteEnvironments(t *testing.T) {
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n" +
 				"        reviewers:\n" +
 				"          - type: User\n            id: 7\n" +
-				"        prevent_self_review: true\n        wait_timer: 5 # minutes\n" +
+				"        prevent_self_review: true\n        wait_timer: 5 # minutes\n        can_admins_bypass: false\n" +
 				"        # variables: none\n",
 		},
 		{
@@ -162,7 +162,7 @@ func TestWriteEnvironments(t *testing.T) {
 				"        reviewers:\n" +
 				"          - type: User\n            id: 7\n" +
 				"          - type: Team\n            id: 42\n" +
-				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n" +
+				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: false\n" +
 				"        # variables: none\n",
 		},
 		{
@@ -178,7 +178,7 @@ func TestWriteEnvironments(t *testing.T) {
 			want: "    environments:\n" +
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n" +
 				"        # reviewers: no reviewers (a protection rule without reviewers remains)\n" +
-				"        prevent_self_review: true\n        wait_timer: 10 # minutes\n" +
+				"        prevent_self_review: true\n        wait_timer: 10 # minutes\n        can_admins_bypass: false\n" +
 				"        # variables: none\n",
 		},
 		{
@@ -187,7 +187,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{Name: "a\nb", DeploymentBranchPolicyMode: allMode, Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
-				"      - name: \"a\\nb\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"      - name: \"a\\nb\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "a pattern name with a newline is escaped onto one line",
@@ -202,7 +202,7 @@ func TestWriteEnvironments(t *testing.T) {
 			}},
 			want: "    environments:\n" +
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns:\n" +
-				"            - type: branch\n              name: \"a\\nb\"\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"            - type: branch\n              name: \"a\\nb\"\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "variables follow wait_timer of their environment and precede the next environment",
@@ -220,9 +220,9 @@ func TestWriteEnvironments(t *testing.T) {
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns:\n" +
 				"            - type: branch\n              name: \"main\"\n" +
 				"        reviewers: []\n" +
-				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n" +
+				"        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n" +
 				"        variables:\n          - name: \"REGION\"\n            value: \"eu\"\n" +
-				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "an unknown deployment branch policy value is a comment in place of the whole key and the other lines are shown",
@@ -238,7 +238,7 @@ func TestWriteEnvironments(t *testing.T) {
 			want: "    environments:\n" +
 				"      - name: \"production\"\n" +
 				"        # deployment_branch_policy: unavailable (GitHub returned a value that reco does not know)\n" +
-				"        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        # variables: none\n",
+				"        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
 		},
 		{
 			name: "unknown reviewers are a comment and prevent_self_review and wait_timer are shown",
@@ -256,7 +256,7 @@ func TestWriteEnvironments(t *testing.T) {
 			want: "    environments:\n" +
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n" +
 				"        # reviewers: unavailable (GitHub returned a value that reco does not know)\n" +
-				"        prevent_self_review: true\n        wait_timer: 15 # minutes\n        # variables: none\n",
+				"        prevent_self_review: true\n        wait_timer: 15 # minutes\n        can_admins_bypass: false\n        # variables: none\n",
 		},
 	}
 	for _, tc := range cases {

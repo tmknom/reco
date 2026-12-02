@@ -78,7 +78,7 @@ func TestDecodeEnvironment(t *testing.T) {
 						Logins:    map[setting.Reviewer]string{{Type: setting.ReviewerUser, ID: 583231}: "octocat"},
 					})),
 					PreventSelfReview: true,
-					CanAdminsBypass:   true,
+					AdminBypass:       true,
 				},
 			},
 		},
@@ -245,7 +245,7 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		wantUninterpreted []UninterpretedPart
 	}{
 		{name: "no rules is an empty reviewer set without prevent_self_review", rules: nil, want: unprotected},
-		{name: "can_admins_bypass is carried over", rules: nil, canAdminsBypass: true, want: EnvironmentProtection{ReviewerSet: unprotected.ReviewerSet, CanAdminsBypass: true}},
+		{name: "can_admins_bypass is carried over", rules: nil, canAdminsBypass: true, want: EnvironmentProtection{ReviewerSet: unprotected.ReviewerSet, AdminBypass: true}},
 		{name: "wait_timer rule is the wait timer", rules: []string{waitTimerRule}, want: withWaitTimer(unprotected, 30)},
 		{name: "wait_timer 0 is a wait timer of 0", rules: []string{`{"type": "wait_timer", "wait_timer": 0}`}, want: unprotected},
 		{name: "required_reviewers rule keeps the reviewers in order", rules: []string{reviewersRule}, want: withRule(true, []setting.Reviewer{user1, team2}, nil)},

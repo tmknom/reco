@@ -62,6 +62,7 @@ func TestUpdateOperation_Endpoint(t *testing.T) {
 		{name: "reviewer set update has no endpoint of a setting", operation: UpdateOperation{Kind: ReviewerSetUpdate, Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}}},
 		{name: "prevent self-review update has no endpoint of a setting", operation: UpdateOperation{Kind: PreventSelfReviewUpdate, Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}}},
 		{name: "wait timer update has no endpoint of a setting", operation: UpdateOperation{Kind: WaitTimerUpdate, Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: production}}},
+		{name: "admin bypass update has no endpoint of a setting", operation: UpdateOperation{Kind: AdminBypassUpdate, Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: production}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -854,11 +855,11 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 	}
 }
 
-// TestRepositoryPlan_LogicalChangesOfPreventSelfReviewAndWaitTimer は、自己承認の禁止とデプロイの待機時間の変更予定から導く論理的な設定変更と、
-// その変更前提の基準を確かめる。
+// TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass は、自己承認の禁止、デプロイの待機時間、管理者による迂回の変更予定から導く
+// 論理的な設定変更と、その変更前提の基準を確かめる。
 //
 //trace:checks INV-001 INV-004 FR-010
-func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewAndWaitTimer(t *testing.T) {
+func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass(t *testing.T) {
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	stagingExistence := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
@@ -877,6 +878,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewAndWaitTimer(t *testing
 	productionReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}
 	productionPrevent := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}
 	productionWait := setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: production}
+	stagingBypass := setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: staging}
+	productionBypass := setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: production}
 	stagingVariable := environmentVariableUnit(staging, mustVariableName(t, "REGION"))
 	user1 := setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))
 	noReviewers := setting.ReviewerSetValue(setting.ReviewerSetOf(nil))
@@ -911,18 +914,20 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewAndWaitTimer(t *testing
 		},
 		{
 			// GitHub は担当者のいない Environment への prevent_self_review を拒むため、担当者の変更のあとに別の PUT で送る
-			name: "reviewers, prevent_self_review, and wait_timer of one environment are three changes in this order before its variables",
+			name: "reviewers, prevent_self_review, wait_timer, and can_admins_bypass of one environment are four changes in this order before its variables",
 			settings: []SettingPlan{
 				stagingExistence,
 				{Unit: stagingReviewers, Observed: github.Observed(noReviewers), Desired: user1, Result: Mismatch, Applicability: Applicable()},
 				{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Result: Mismatch, Applicability: Applicable()},
 				{Unit: stagingWait, Observed: github.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(0), Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingBypass, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
 				{Unit: stagingVariable, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("value"), Result: Mismatch, Applicability: Applicable()},
 			},
 			want: []LogicalChange{
 				change(ReviewerSetUpdate, stagingReviewers, user1, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
 				change(PreventSelfReviewUpdate, stagingPrevent, prevented, stagingEnvironment, PreconditionBasis{Unit: stagingPrevent, AnticipatedValue: AnticipateValue(allowed)}),
 				change(WaitTimerUpdate, stagingWait, setting.WaitTimerValue(0), stagingEnvironment, PreconditionBasis{Unit: stagingWait, AnticipatedValue: AnticipateValue(setting.WaitTimerValue(5))}),
+				change(AdminBypassUpdate, stagingBypass, setting.BoolValue(true), stagingEnvironment, PreconditionBasis{Unit: stagingBypass, AnticipatedValue: AnticipateValue(setting.BoolValue(false))}),
 				{
 					DesiredState: []configuration.ManagedSetting{{Unit: stagingVariable, Desired: setting.VariableValue("value")}},
 					Operations: []UpdateOperation{{
@@ -944,6 +949,29 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewAndWaitTimer(t *testing
 				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPrevent, Desired: allowed}, {Unit: productionWait, Desired: setting.WaitTimerValue(0)}},
 				Operations:   creation.Operations,
 			}},
+		},
+		{
+			// 作られたばかりの Environment は can_admins_bypass が true のため、true の宣言は送らずに期待状態が成り立つ
+			name: "can_admins_bypass true of an environment to create joins the desired state of the creation without an update",
+			settings: []SettingPlan{
+				productionCreation,
+				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()},
+			},
+			want: []LogicalChange{{
+				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionBypass, Desired: setting.BoolValue(true)}},
+				Operations:   creation.Operations,
+			}},
+		},
+		{
+			name: "can_admins_bypass false of an environment to create follows its creation as another change based only on the value of a created environment",
+			settings: []SettingPlan{
+				productionCreation,
+				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(false), Result: NotComparable, Applicability: Applicable()},
+			},
+			want: []LogicalChange{
+				creation,
+				change(AdminBypassUpdate, productionBypass, setting.BoolValue(false), PreconditionBasis{Unit: productionBypass, AnticipatedValue: AnticipateValue(setting.BoolValue(true))}),
+			},
 		},
 		{
 			name: "reviewers, prevent_self_review true, and wait_timer of an environment to create follow its creation as other changes based only on the values of a created environment",

@@ -36,7 +36,7 @@ type Environment struct {
 	Secrets *EnvironmentSecrets
 }
 
-// EnvironmentProtection は、Environment の保護設定の観測結果。reco は観測し、can_admins_bypass のほかは宣言を受け付ける。
+// EnvironmentProtection は、Environment の保護設定の観測結果。
 // 担当者の集合だけを観測結果で持つ。同じ保護ルールのほかの項目と別に、観測不能になり得るため。
 type EnvironmentProtection struct {
 	// WaitTimer はデプロイを待たせる分数。wait_timer の保護ルールがなければ 0。
@@ -45,7 +45,7 @@ type EnvironmentProtection struct {
 	ReviewerSet SettingObservation[setting.ReviewerSet]
 	// PreventSelfReview は、required_reviewers の保護ルールがなければ偽。
 	PreventSelfReview bool
-	CanAdminsBypass   bool
+	AdminBypass       bool
 }
 
 // DeploymentPatterns は、方式が selected の一つの Environment について、個別パターンの一覧の全ページを読めた観測で確認できた、すべての個別パターンである。
@@ -98,7 +98,7 @@ func (e Environment) DeletedValue() SettingObservation[setting.EnvironmentDelete
 		ReviewerSet:            reviewerSet,
 		PreventSelfReview:      e.Protection.PreventSelfReview,
 		WaitTimer:              e.Protection.WaitTimer,
-		CanAdminsBypass:        e.Protection.CanAdminsBypass,
+		AdminBypass:            e.Protection.AdminBypass,
 	})
 }
 

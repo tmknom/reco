@@ -31,7 +31,7 @@ func TestEnvironmentDeletedValueLines(t *testing.T) {
 			value: setting.EnvironmentDeletedValue{
 				DeploymentBranchPolicy: selected,
 				ReviewerSet:            setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat, team}, Logins: map[setting.Reviewer]string{octocat: "octocat"}}),
-				PreventSelfReview:      true, WaitTimer: 30, CanAdminsBypass: true,
+				PreventSelfReview:      true, WaitTimer: 30, AdminBypass: true,
 			},
 			want: "    deployment_branch_policy: selected [branch \"main\"]\n    reviewers: [User 583231 (octocat), Team 42]\n    prevent_self_review: true\n    wait_timer: 30 minutes\n    can_admins_bypass: true\n",
 		},
@@ -47,7 +47,7 @@ func TestEnvironmentDeletedValueLines(t *testing.T) {
 			value: setting.EnvironmentDeletedValue{
 				DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches},
 				ReviewerSet:            setting.ReviewerSetOfRule(&setting.RequiredReviewers{}),
-				CanAdminsBypass:        true,
+				AdminBypass:            true,
 			},
 			want: "    deployment_branch_policy: protected_branches\n    reviewers: [] (protection rule without reviewers)\n    prevent_self_review: false\n    wait_timer: 0 minutes\n    can_admins_bypass: true\n",
 		},

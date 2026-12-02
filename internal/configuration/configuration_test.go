@@ -93,9 +93,29 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 		}
 	})
 
-	t.Run("omitted self review prevention and wait timer create no managed setting", func(t *testing.T) {
+	t.Run("admin bypass sits between the wait timer and the variables", func(t *testing.T) {
+		desired := DesiredState{
+			Environments: []EnvironmentDeclaration{
+				{Name: staging, WaitTimer: new(30), AdminBypass: new(false), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, AdminBypass: new(true)},
+			},
+		}
+		want := []ManagedSetting{
+			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Present()},
+			{Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: staging}, Desired: setting.WaitTimerValue(30)},
+			{Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: staging}, Desired: setting.BoolValue(false)},
+			{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: staging, Variable: region}, Desired: setting.VariableValue("us")},
+			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
+			{Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: production}, Desired: setting.BoolValue(true)},
+		}
+		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
+			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
+		}
+	})
+
+	t.Run("omitted self review prevention, wait timer, and admin bypass create no managed setting", func(t *testing.T) {
 		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production}}}).ManagedSettings() {
-			if m.Unit.Key == setting.EnvironmentPreventSelfReview || m.Unit.Key == setting.EnvironmentWaitTimer {
+			if m.Unit.Key == setting.EnvironmentPreventSelfReview || m.Unit.Key == setting.EnvironmentWaitTimer || m.Unit.Key == setting.EnvironmentAdminBypass {
 				t.Errorf("ManagedSettings() contains %+v, want neither setting", m)
 			}
 		}
@@ -281,7 +301,7 @@ func TestDesiredState_valueCoversEveryDesiredValue(t *testing.T) {
 
 // リポジトリリソースに関わる管理の単位は名前との組で識別するため、value では引けない。
 func TestDesiredState_valueOfRepositoryResourceSettingPanics(t *testing.T) {
-	for _, key := range []setting.Key{setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource} {
+	for _, key := range []setting.Key{setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass, setting.EnvironmentVariable, setting.RulesetResource} {
 		t.Run(string(key), func(t *testing.T) {
 			defer func() {
 				if recover() == nil {

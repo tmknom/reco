@@ -95,6 +95,7 @@ repositories:
             id: 583231 # octocat
         prevent_self_review: false
         wait_timer: 30 # minutes
+        can_admins_bypass: false
         variables:
           - name: "REGION"
             value: "ap-northeast-1"
@@ -135,7 +136,7 @@ repositories:
 | `# rulesets: unavailable (the repository is private)` | 非公開リポジトリのため、Ruleset を読み取れない |
 | `# unavailable (the ruleset contains parts that reco does not interpret)` | 直前の `- name:` の行の Ruleset が、reco の解釈しない部分（ルール型、キー、パラメータ、reco の知らない `enforcement` の値など）を含む。続くコメントの行が、解釈しなかったものを1行に一つずつ示す |
 
-Environment の `can_admins_bypass` のように、設定ファイルに書けない設定は、上のコメントで示す設定を除いて表示しません。
+Environment の GitHub App による保護ルールのように、設定ファイルに書けない設定は、上のコメントで示す設定を除いて表示しません。
 
 Ruleset は、ルールを迂回できる主体（`bypass_actors`）も含めて `rulesets` に表示します。Ruleset を持つ公開リポジトリの `show` は、Ruleset への書き込みのアクセスを持たないトークンではエラーになります。GitHub が、そのトークンには迂回できる主体を返さないためです。
 
@@ -163,7 +164,7 @@ Repositories checked: 1
 | `Repository:` | 変える予定のあるリポジトリ。変える予定のないリポジトリは出ない |
 | `<設定>: <現在の値> -> <書いた値>` | GitHub の値が設定ファイルの値と違う設定。承認すると右の値に変える |
 | `environments.<名前>: absent -> present` | 設定ファイルに書いた Environment が GitHub 上にない。承認すると作成する |
-| `environments.<名前>: present -> absent` と、その下の `deployment_branch_policy:` から `can_admins_bypass:` までの行 | `state: absent` を書いた Environment が GitHub 上にある。承認すると削除する。下の行は、削除で失われる今の保護設定で、保護ルールのない Environment でも省かずに示す（`reviewers: []`、`wait_timer: 0 minutes` など）。`can_admins_bypass` は、管理者が保護ルールを迂回できるかの設定で、設定ファイルには書けないが、削除で失われるため示す。続く `Side effect:` の行は、一緒に消える Environment Variables の名前と値と、Environment Secrets の名前で、一つもない種類の行は出ない |
+| `environments.<名前>: present -> absent` と、その下の `deployment_branch_policy:` から `can_admins_bypass:` までの行 | `state: absent` を書いた Environment が GitHub 上にある。承認すると削除する。下の行は、削除で失われる今の保護設定で、保護ルールのない Environment でも省かずに示す（`reviewers: []`、`wait_timer: 0 minutes` など）。`can_admins_bypass` は、管理者が保護ルールを迂回できるかの設定である。続く `Side effect:` の行は、一緒に消える Environment Variables の名前と値と、Environment Secrets の名前で、一つもない種類の行は出ない |
 | `actions.variables.<名前>: absent -> "<書いた値>"` | 設定ファイルに書いた Repository Variable が GitHub 上にない。値は引用符で囲み、改行などは `\n` のようなエスケープで1行に示す |
 | `actions.variables.<名前>: "<現在の値>" -> "<書いた値>"` | Repository Variable の値が設定ファイルの値と違う。値の示し方は `absent -> "<書いた値>"` の行と同じ |
 | `actions.variables.<名前>: "<現在の値>" -> absent` | `state: absent` を書いた Repository Variable が GitHub 上にある。承認すると削除する。左の値が、削除で失われる値である。引用符のない `absent` は「ない」ことを示し、値が文字列 `absent` の変数（`"absent"`）とは違う |
@@ -174,6 +175,7 @@ Repositories checked: 1
 | `Reviewers to remove:`、`Reviewers to add:` | 外れる担当者（GitHub 上にいて設定ファイルにない利用者）と、加わる担当者（設定ファイルにあって GitHub 上でまだ担当者でない利用者） |
 | `environments.<名前>.prevent_self_review: false -> true` | デプロイジョブを起動した利用者が自分のジョブを承認できないようにするかが、設定ファイルと違う。担当者の承認の設定がない Environment の今の値は `false` |
 | `environments.<名前>.wait_timer: 0 minutes -> 30 minutes` | デプロイを待たせる時間（分）が、設定ファイルと違う。待機時間のない Environment の今の値は `0 minutes` |
+| `environments.<名前>.can_admins_bypass: true -> false` | 管理者が保護ルールを迂回してデプロイできるかが、設定ファイルと違う |
 | `Applicability: not applicable (<理由>)` | 安全に変えるための条件が成り立たないため、reco はすぐ上の変更をしない。括弧の中は、何が成り立っていないかと、設定ファイルの直し方 |
 | `Patterns to remove:`、`Patterns to add:` | Environment のデプロイを許可するパターンのうち、設定ファイルにないものと、GitHub 上にないもの |
 | `general.topics:` の下に、今の値の行と `-> <書いた値>` の行、続く `Topics to remove:`、`Topics to add:` | Topics が設定ファイルと違う。`Topics to remove:` は外れる名前（GitHub 上にあって設定ファイルにない名前）、`Topics to add:` は加わる名前（設定ファイルにあって GitHub 上にない名前）。並びだけの違いは変更にならない |
@@ -268,7 +270,7 @@ Repositories updated: 1
 
 マージ方式（`general.allow_squash_merge`、`general.allow_merge_commit`、`general.allow_rebase_merge`）の変更は、変更計画では設定ごとに出ますが、`apply` は変えるマージ方式をまとめて1回の更新で GitHub に送ります。結果が変更ごとに出るときは、`general.allow_squash_merge + general.allow_merge_commit: updated` のように、まとめた設定を ` + ` でつないだ1行になります。マージ方式を無効にする変更と、そのマージ方式のコミットメッセージ（`general.squash_merge_commit` か `general.merge_commit`）の変更があるときは、GitHub が無効のマージ方式のコミットメッセージを変えさせないため、コミットメッセージを先に変えます。
 
-Repository Variables と Environment Variables は、設定ファイルに書いた順に一つずつ作成するか、値を変えるか、削除します。Environment Variables は、その Environment の作成と、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer` の変更のあとに変えます。変数の変更ごとの結果は、`actions.variables.<名前>: updated` や `environments.<Environment の名前>.variables.<名前>: not attempted` のように出ます。
+Repository Variables と Environment Variables は、設定ファイルに書いた順に一つずつ作成するか、値を変えるか、削除します。Environment Variables は、その Environment の作成と、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass` の変更のあとに変えます。変数の変更ごとの結果は、`actions.variables.<名前>: updated` や `environments.<Environment の名前>.variables.<名前>: not attempted` のように出ます。
 
 どこかの変更が完了しなかったら、reco は残りの変更を始めずに止まります。すでに反映した変更は元に戻りません。`failed` や `not attempted` が出たときにすることは [Troubleshooting](troubleshooting.md#apply-が途中で止まった) にあります。
 
