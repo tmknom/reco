@@ -1,15 +1,26 @@
 package cmd
 
-import "errors"
+import (
+	"context"
+	"fmt"
+)
 
 // selectToken は CLI 仕様の認証情報の選択規則に従ってトークンを選ぶ。
 // 値をトリムしないのは、空白だけの値も利用者が明示した値として扱い、補完しないため。
-func selectToken(getenv func(string) string) (string, error) {
+func selectToken(ctx context.Context, getenv func(string) string, githubCLIToken func(context.Context) (string, error)) (string, error) {
 	if token := getenv("GH_TOKEN"); token != "" {
 		return token, nil
 	}
 	if token := getenv("GITHUB_TOKEN"); token != "" {
 		return token, nil
 	}
-	return "", errors.New("GH_TOKEN or GITHUB_TOKEN must be set to a non-empty token")
+	token, err := githubCLIToken(ctx)
+	// 中断は認証情報の問題ではないため、トークンの用意を案内しない
+	if err != nil && ctx.Err() != nil {
+		return "", err
+	}
+	if err != nil {
+		return "", fmt.Errorf("no token: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: %w", err)
+	}
+	return token, nil
 }

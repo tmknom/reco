@@ -45,6 +45,8 @@ type Environment struct {
 type dependencies struct {
 	after         func(time.Duration) <-chan time.Time
 	githubOptions []github.Option
+	// githubCLIToken は、GitHub CLI からトークンを得る。テストが実行環境の gh と資格情報を使わないよう差し替える。
+	githubCLIToken func(context.Context) (string, error)
 }
 
 // Execute は args を実行し、終了コードを返す。
@@ -55,7 +57,7 @@ func Execute(ctx context.Context, args []string, env Environment) int {
 // productionDependencies は、Execute が渡す本番の依存を返す。
 // execute のテストは待たない after を渡すため、本番の依存が待つことを別に確かめられるよう、Execute の中に書かずに関数に分ける。
 func productionDependencies() dependencies {
-	return dependencies{after: time.After}
+	return dependencies{after: time.After, githubCLIToken: githubCLI{timeout: githubCLITimeout}.token}
 }
 
 func execute(ctx context.Context, args []string, env Environment, deps dependencies) int {
@@ -91,7 +93,7 @@ func newRootCmd(env Environment, level *slog.LevelVar, deps dependencies) *cobra
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.PersistentFlags().TextVar(level, "log-level", level, "diagnostic log `LEVEL`: debug, info, warn, or error")
 	root.AddCommand(newApplyCmd(env, deps))
-	root.AddCommand(newPlanCmd(env, deps.githubOptions...))
-	root.AddCommand(newShowCmd(env, deps.githubOptions...))
+	root.AddCommand(newPlanCmd(env, deps))
+	root.AddCommand(newShowCmd(env, deps))
 	return root
 }

@@ -37,16 +37,22 @@ reco のエラーは、標準エラー出力に JSON の1行で出ます。`erro
 ## トークンがない、認証に失敗する
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"GH_TOKEN or GITHUB_TOKEN must be set to a non-empty token"}
+{"time":"...","level":"ERROR","msg":"command failed","error":"no token: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: gh not found in PATH"}
 ```
 
-`GH_TOKEN` にトークンを渡します。コンテナイメージでは `-e GH_TOKEN` も付けます。
+`no token` で始まるエラーは、`GH_TOKEN` と `GITHUB_TOKEN` が空で、`gh` からもトークンを得られなかったときに出ます。`gh auth login` で github.com にログインするか、`GH_TOKEN` にトークンを渡します。コンテナイメージには `gh` がないため、`GH_TOKEN` を渡して `-e GH_TOKEN` も付けます。
 
-```bash
-export GH_TOKEN=$(gh auth token)
-```
+`no token:` のあとの理由ごとに、次のことを確かめます。`gh` が書いたエラーは、トークンを含み得るため表示しません。
 
-`authentication failed (HTTP 401)` が出るときは、渡したトークンが無効です。上のコマンドでトークンを取り直します。
+| 理由 | 確かめること |
+|---|---|
+| `gh not found in PATH` | `gh` をインストールし、PATH の通ったディレクトリに置く |
+| `gh found relative to the current directory was not run` | PATH の `.` や相対パスで、カレントディレクトリの `gh` が先に見つかっている。PATH から相対パスを外す |
+| `gh auth token failed` | `gh auth status --hostname github.com` で、github.com にログインしているかを確かめる |
+| `gh did not respond in time (10s)` | `gh auth token` を自分で実行し、止まらずに終わるかを確かめる。キーチェーンの許可を求める画面が出ていないかも確かめる |
+| `gh output is not a token` | `gh` のかわりに別のコマンドが `gh` の名前で PATH にないかを確かめる |
+
+`authentication failed (HTTP 401)` が出るときは、使ったトークンが無効です。`gh` のトークンなら `gh auth login` でログインし直し、環境変数で渡したトークンなら取り直します。
 
 ## 権限が足りない
 
@@ -54,7 +60,7 @@ export GH_TOKEN=$(gh auth token)
 {"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: not found or not accessible (HTTP 404)"}
 ```
 
-`HTTP 404`、`HTTP 403`、`missing fields` のどれかを含むエラーは、トークンの持ち主（`gh` にログインしたアカウント）がそのリポジトリで十分なロールを持っていないときや、トークンの権限が足りないときに出ます。そのリポジトリで Admin ロールを持つアカウントの、`gh auth token` で取ったトークンを渡します。`HTTP 404` は、リポジトリの名前の綴りを誤ったときにも出ます。`delete repository variable`、`delete environment variable`、`delete environment`、`update ruleset`、`delete ruleset` のエラーの `HTTP 404` は、[そのほかのエラーと行](#そのほかのエラーと行) を見ます。
+`HTTP 404`、`HTTP 403`、`missing fields` のどれかを含むエラーは、トークンの持ち主（`gh` にログインしたアカウント）がそのリポジトリで十分なロールを持っていないときや、トークンの権限が足りないときに出ます。そのリポジトリで Admin ロールを持つアカウントのトークンを使います。`gh` のトークンを使っているなら、`gh auth status` で、github.com のアクティブなアカウントを確かめます。`HTTP 404` は、リポジトリの名前の綴りを誤ったときにも出ます。`delete repository variable`、`delete environment variable`、`delete environment`、`update ruleset`、`delete ruleset` のエラーの `HTTP 404` は、[そのほかのエラーと行](#そのほかのエラーと行) を見ます。
 
 ## アーカイブ済みのリポジトリ
 

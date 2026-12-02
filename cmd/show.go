@@ -3,19 +3,18 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/show"
 )
 
-func newShowCmd(env Environment, opts ...github.Option) *cobra.Command {
+func newShowCmd(env Environment, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	c := &cobra.Command{
 		Use:   "show",
 		Short: "Show the current settings of a repository",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			token, err := selectToken(env.Getenv)
+			token, err := selectToken(c.Context(), env.Getenv, deps.githubCLIToken)
 			if err != nil {
 				return err
 			}
@@ -23,7 +22,7 @@ func newShowCmd(env Environment, opts ...github.Option) *cobra.Command {
 				Token:         token,
 				Target:        repo.reference,
 				Out:           c.OutOrStdout(),
-				GitHubOptions: opts,
+				GitHubOptions: deps.githubOptions,
 			})
 		},
 	}

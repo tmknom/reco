@@ -11,6 +11,7 @@ import (
 const (
 	ghEnvValue     = "gh-token-value"
 	githubEnvValue = "github-token-value"
+	ghCLIValue     = "gh-cli-token-value"
 )
 
 var (

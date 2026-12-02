@@ -303,14 +303,15 @@ Repositories updated: 1
 
 `--auto-approve` を付けても、変更計画は省かずに表示します。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。
 
-## 認証情報の環境変数
+## 認証情報の取得元
 
-reco は、GitHub へのアクセスに使うトークンを、次の環境変数から読みます。
+reco は、GitHub へのアクセスに使うトークンを、次の順で一つだけ選びます（[Authentication](authentication.md)）。
 
-| 環境変数 | 使う条件 |
+| 取得元 | 使う条件 |
 |---|---|
-| `GH_TOKEN` | 空でなければ、こちらを使う |
-| `GITHUB_TOKEN` | `GH_TOKEN` が未設定か空のときに使う |
+| 環境変数 `GH_TOKEN` | 空でなければ、こちらを使う |
+| 環境変数 `GITHUB_TOKEN` | `GH_TOKEN` が未設定か空のときに使う |
+| GitHub CLI（`gh auth token --hostname github.com`） | 両方の環境変数が未設定か空のときに使う |
 
 ## 出力先
 

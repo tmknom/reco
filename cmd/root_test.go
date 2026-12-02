@@ -145,11 +145,29 @@ func TestNewRootCmd_LogLevel(t *testing.T) {
 
 func runExecute(t *testing.T, env Environment, opts []github.Option, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
+	return runExecuteWith(t, env, testDependencies(opts), args...)
+}
+
+// runExecuteWith は、依存の一部を差し替えるテストのために、runExecute が組む依存を受け取る。
+func runExecuteWith(t *testing.T, env Environment, deps dependencies, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
 	var out, errOut bytes.Buffer
 	env.Stdout = &out
 	env.Stderr = &errOut
-	code = execute(context.Background(), args, env, dependencies{after: elapsedAtOnce, githubOptions: opts})
+	code = execute(context.Background(), args, env, deps)
 	return code, out.String(), errOut.String()
+}
+
+// testDependencies の githubCLIToken は gh が PATH にない環境に見立てる。
+// テストを実行する環境の gh とその資格情報を使わないため、gh の起動を確かめないテストも gh を起動しない。
+func testDependencies(opts []github.Option) dependencies {
+	return dependencies{
+		after:         elapsedAtOnce,
+		githubOptions: opts,
+		githubCLIToken: func(context.Context) (string, error) {
+			return "", errGitHubCLINotFound
+		},
+	}
 }
 
 // elapsedAtOnce は、待つ時間を確かめないテストで、実時間を待たずに経過を知らせる。
