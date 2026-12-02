@@ -5,7 +5,7 @@
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO
 reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO]
-reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO]
+reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
 ```
 
 | コマンド | 用途 | GitHub の設定を変えるか |
@@ -21,6 +21,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO]
 | `--config PATH` | `plan`、`apply` | 読む設定ファイルのパス | `./reco.yaml` |
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
 | `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
+| `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
 | `--help`（`-h`） | すべて | 使い方を表示する | |
 | `--version`（`-v`） | コマンドを付けない `reco` | バージョンを表示する | |
 
@@ -222,7 +223,7 @@ Repositories updated: 1
 `apply` は次の順に進みます。
 
 1. 設定ファイルと GitHub 上の設定を比べ直し、変更計画を表示する
-2. `Apply these changes? [y/N]:` で承認を求める
+2. `Apply these changes? [y/N]:` で承認を求める（`--auto-approve` を付けたときは求めない）
 3. 承認されたら、設定ファイルに書いた順にリポジトリを一つずつ更新する
 4. リポジトリごとの結果を表示する
 
@@ -278,7 +279,29 @@ Repository Variables と Environment Variables は、設定ファイルに書い
 
 承認として受け付けるのは、小文字の `y` か `yes` だけです。それ以外の入力や、何も入力せずに Enter を押したときは、何も変えずに終わります。
 
-承認は端末でだけ受け付けます。パイプで `y` を流し込んだときのように、標準入力が端末でないときは、変更計画を表示したあと、設定を変えずにエラーで終わります。
+`--auto-approve` を付けないとき、承認は端末でだけ受け付けます。パイプで `y` を流し込んだときのように、標準入力が端末でないときは、変更計画を表示したあと、設定を変えずにエラーで終わります。
+
+`--auto-approve` を付けると、承認を求める行の代わりに `Changes automatically approved (--auto-approve).` のような行を標準エラー出力に出し、そのまま設定を変えます。標準入力は読まないため、端末のない CI などからも使えます。
+
+```bash
+$ reco apply --auto-approve --repo example/project-a
+Configuration: ./reco.yaml
+
+Repository: example/project-a
+  general.delete_branch_on_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+Applying changes...
+  example/project-a: updated
+
+Apply complete.
+Repositories updated: 1
+```
+
+`--auto-approve` を付けても、変更計画は省かずに表示します。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。
 
 ## 認証情報の環境変数
 
@@ -294,7 +317,7 @@ reco は、GitHub へのアクセスに使うトークンを、次の環境変�
 | 出力先 | 出るもの |
 |---|---|
 | 標準出力（stdout） | `show` の現在の設定、変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
-| 標準エラー出力（stderr） | 承認を求める行、エラー、診断ログ |
+| 標準エラー出力（stderr） | 承認を求める行、`--auto-approve` で承認したことを知らせる行、エラー、診断ログ |
 
 ## 終了コード
 

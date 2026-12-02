@@ -150,3 +150,35 @@ func TestRequestApproval_CanceledWhileWaiting(t *testing.T) {
 		t.Errorf("got prompt %q, want the prompt line ended", prompt.String())
 	}
 }
+
+//trace:checks FR-009
+func TestApproveAutomatically_WritesNotice(t *testing.T) {
+	var notice bytes.Buffer
+	if err := approveAutomatically(context.Background(), &notice); err != nil {
+		t.Errorf("got error %v, want nil", err)
+	}
+	if notice.String() != autoApprovalNotice {
+		t.Errorf("got notice %q, want %q", notice.String(), autoApprovalNotice)
+	}
+}
+
+//trace:checks INV-003
+func TestApproveAutomatically_NoticeWriteFailureIsNotApproval(t *testing.T) {
+	writeFailure := errors.New("write failure")
+	if err := approveAutomatically(context.Background(), failingWriter{err: writeFailure}); !errors.Is(err, writeFailure) {
+		t.Errorf("got error %v, want %v", err, writeFailure)
+	}
+}
+
+//trace:checks FR-009 INV-003
+func TestApproveAutomatically_CanceledBeforeNoticeWritesNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var notice bytes.Buffer
+	if err := approveAutomatically(ctx, &notice); !errors.Is(err, context.Canceled) {
+		t.Errorf("got error %v, want context.Canceled", err)
+	}
+	if notice.Len() != 0 {
+		t.Errorf("got notice %q, want nothing written", notice.String())
+	}
+}

@@ -24,7 +24,7 @@ type Config struct {
 	// Selection は利用者が明示したリポジトリ指定。明示しなければ nil。
 	Selection *repository.Reference
 	Out       io.Writer
-	// Approve は、変更計画を提示したあとに利用者の対話承認を求める。承認されたときだけ nil を返す。
+	// Approve は、変更計画を提示したあとに、利用者が選んだ承認方法で承認を得る。承認が成立したときだけ nil を返す。
 	Approve func(ctx context.Context) error
 	// After は、時間の経過を知らせる。更新要求の間隔と、更新が反映されるのを待つために使う。
 	After         func(d time.Duration) <-chan time.Time

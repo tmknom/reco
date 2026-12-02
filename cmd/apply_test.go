@@ -5,11 +5,14 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 )
 
@@ -260,12 +263,14 @@ func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
 func TestApply_NotApproved(t *testing.T) {
 	cases := []struct {
 		name       string
+		args       []string
 		stdin      io.Reader
 		terminal   bool
 		wantPrompt string
 	}{
-		{name: "y from standard input that is not a terminal does not update", stdin: strings.NewReader("y\n"), terminal: false, wantPrompt: ""},
-		{name: "n from the terminal does not update", stdin: strings.NewReader("n\n"), terminal: true, wantPrompt: approvalPrompt},
+		{name: "y from standard input that is not a terminal does not update", args: []string{"apply"}, stdin: strings.NewReader("y\n"), terminal: false, wantPrompt: ""},
+		{name: "n from the terminal does not update", args: []string{"apply"}, stdin: strings.NewReader("n\n"), terminal: true, wantPrompt: approvalPrompt},
+		{name: "--auto-approve=false asks for interactive approval", args: []string{"apply", "--auto-approve=false"}, stdin: strings.NewReader("n\n"), terminal: true, wantPrompt: approvalPrompt},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -274,7 +279,7 @@ func TestApply_NotApproved(t *testing.T) {
 			server, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
 
 			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: tc.stdin, StdinIsTerminal: tc.terminal}
-			code, stdout, stderr := runExecute(t, env, opts, "apply")
+			code, stdout, stderr := runExecute(t, env, opts, tc.args...)
 			if code != 1 {
 				t.Errorf("got exit code %d, want 1", code)
 			}
@@ -554,5 +559,144 @@ func TestApply_FailsBeforeApproval(t *testing.T) {
 				t.Errorf("got requests %v, want no PATCH", got)
 			}
 		})
+	}
+}
+
+// declaredAllActions は、Actions permissions を selected から all へ変え、Selected actions を失う副作用を伴う変更計画を作る宣言。
+const declaredAllActions = `repositories:
+  - name: owner/repo
+    actions:
+      permissions:
+        allowed_actions: all
+`
+
+// newAllActionsServer は、declaredAllActions の変更を受け付ける GitHub の stub を立てる。
+// 承認方法を比べるテストが同じ応答を両方の実行に返せるよう、応答を要求の順ではなく更新の前後で決める。
+func newAllActionsServer(t *testing.T) (*githubtest.Server, []github.Option) {
+	t.Helper()
+	var mu sync.Mutex
+	permissions := actionsPermissionsBody
+	routes := map[string]githubtest.Response{
+		"GET /repos/owner/repo": githubtest.OK(repositoryBody),
+		"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+		"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusNoContent},
+	}
+	return newGitHubServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		line := r.Method + " " + r.URL.Path
+		if line == "GET /repos/owner/repo/actions/permissions" {
+			githubtest.OK(permissions).ServeHTTP(w, r)
+			return
+		}
+		if line == "PUT /repos/owner/repo/actions/permissions" {
+			permissions = githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()
+		}
+		githubtest.Routes(t, routes).ServeHTTP(w, r)
+	}))
+}
+
+// TestApply_AutoApproved は、--auto-approve の apply が、標準入力を読まず、承認プロンプトの代わりに通知を stderr に書き、
+// 対話承認で承認した実行と同じ変更計画、更新要求、変更結果になることを確かめる。副作用を伴う変更予定も自動承認で実行する。
+//
+//trace:checks FR-009 INV-003
+func TestApply_AutoApproved(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+	interactive, interactiveOpts := newAllActionsServer(t)
+	interactiveEnv := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
+	code, wantStdout, stderr := runExecute(t, interactiveEnv, interactiveOpts, "apply")
+	if code != 0 {
+		t.Fatalf("got exit code %d for interactive approval, want 0 (stderr %q)", code, stderr)
+	}
+
+	cases := []struct {
+		name     string
+		terminal bool
+	}{
+		{name: "standard input is a terminal", terminal: true},
+		{name: "standard input is not a terminal", terminal: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server, opts := newAllActionsServer(t)
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}, StdinIsTerminal: tc.terminal}
+			code, stdout, stderr := runExecute(t, env, opts, "apply", "--auto-approve")
+			if code != 0 {
+				t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
+			}
+			if stderr != autoApprovalNotice {
+				t.Errorf("got stderr %q, want only the auto-approval notice", stderr)
+			}
+			if stdout != wantStdout {
+				t.Errorf("got stdout %q, want the same as interactive approval %q", stdout, wantStdout)
+			}
+			if !strings.Contains(stdout, "Side effect:") || !strings.Contains(stdout, "owner/repo: updated") {
+				t.Errorf("got stdout %q, want the side effect in the change plan and the repository updated", stdout)
+			}
+			if !slices.Equal(server.RequestLines(), interactive.RequestLines()) || !reflect.DeepEqual(server.Bodies(), interactive.Bodies()) {
+				t.Errorf("got requests %v, want the same requests as interactive approval %v", server.Requests(), interactive.Requests())
+			}
+		})
+	}
+}
+
+// TestApply_AutoApproveNoChanges は、変更不要の --auto-approve の apply が、通知を書かずに正常終了することを確かめる。
+// 通知を承認の関数の外で書く配線の誤りは、承認へ進まない実行でだけ現れる。
+//
+//trace:checks FR-008 FR-009
+func TestApply_AutoApproveNoChanges(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	server, opts := newGitHubServer(t, githubtest.OK(appliedRepositoryBody))
+
+	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}, StdinIsTerminal: true}
+	code, stdout, stderr := runExecute(t, env, opts, "apply", "--auto-approve")
+	if code != 0 {
+		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
+	}
+	if !strings.Contains(stdout, "No changes.") {
+		t.Errorf("got stdout %q, want No changes.", stdout)
+	}
+	if stderr != "" {
+		t.Errorf("got stderr %q, want no auto-approval notice", stderr)
+	}
+	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet}) {
+		t.Errorf("got requests %v, want the observation GET only", got)
+	}
+}
+
+// cancelingWriter は、書き込みを受けたら cancel を呼び、書き込みには成功する出力先。
+type cancelingWriter struct{ cancel context.CancelFunc }
+
+func (w cancelingWriter) Write(p []byte) (int, error) {
+	w.cancel()
+	return len(p), nil
+}
+
+// TestApply_AutoApproveInterruptedBeforeNoticeWritesNoNotice は、変更計画の提示中に中断を受けた --auto-approve の apply が、
+// 承認したと伝える通知を書かず、更新要求を送らないことを確かめる。
+//
+//trace:checks FR-009 INV-003
+func TestApply_AutoApproveInterruptedBeforeNoticeWritesNoNotice(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	server, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var stderr bytes.Buffer
+	env := Environment{
+		Stdout: cancelingWriter{cancel: cancel}, Stderr: &stderr, WorkDir: workDir,
+		Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}, StdinIsTerminal: true,
+	}
+	if code := execute(ctx, []string{"apply", "--auto-approve"}, env, dependencies{after: elapsedAtOnce, githubOptions: opts}); code != 1 {
+		t.Errorf("got exit code %d, want 1", code)
+	}
+	if strings.Contains(stderr.String(), autoApprovalNotice) {
+		t.Errorf("got stderr %q, want no auto-approval notice", stderr.String())
+	}
+	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet}) {
+		t.Errorf("got requests %v, want the observation GET only", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 	var repo repoFlag
+	var autoApprove bool
 	config := newConfigFlag()
 	c := &cobra.Command{
 		Use:   "apply",
@@ -20,14 +21,20 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			approve := func(ctx context.Context) error {
+				return requestApproval(ctx, env.Stdin, env.StdinIsTerminal, c.ErrOrStderr())
+			}
+			if autoApprove {
+				approve = func(ctx context.Context) error {
+					return approveAutomatically(ctx, c.ErrOrStderr())
+				}
+			}
 			return apply.Run(c.Context(), apply.Config{
 				Token:         token,
 				Configuration: config.file(env.WorkDir),
 				Selection:     repo.selection(),
 				Out:           c.OutOrStdout(),
-				Approve: func(ctx context.Context) error {
-					return requestApproval(ctx, env.Stdin, env.StdinIsTerminal, c.ErrOrStderr())
-				},
+				Approve:       approve,
 				After:         deps.after,
 				GitHubOptions: deps.githubOptions,
 			})
@@ -35,5 +42,6 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 	}
 	c.Flags().Var(config, "config", "path to the configuration file")
 	c.Flags().Var(&repo, "repo", "declared repository to apply")
+	c.Flags().BoolVar(&autoApprove, "auto-approve", false, "approve the change plan automatically without prompting")
 	return c
 }

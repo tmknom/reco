@@ -93,7 +93,7 @@ Plan cannot be applied.
 
 ## 承認できない
 
-承認を求められずに `approval not available` で終わるときは、標準入力が端末になっていません。端末から直接 `apply` を実行します。コンテナイメージでは `-it` を付けます。
+承認を求められずに `approval not available` で終わるときは、標準入力が端末になっていません。端末から直接 `apply` を実行します。コンテナイメージでは `-it` を付けます。CI のように端末のない環境で変更計画を承認してよいときは、`--auto-approve` を付けます（[Safety](safety.md#承認した内容だけを変える)）。
 
 ```text
 {"time":"...","level":"ERROR","msg":"command failed","error":"apply cancelled: approval not available: standard input is not a terminal; no changes made"}
