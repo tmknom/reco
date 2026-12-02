@@ -1614,14 +1614,6 @@ func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
 	}
 }
 
-// allowedActionsMismatch は、allowedActionsChange を導く適用可能な変更予定。
-func allowedActionsMismatch() changeplan.SettingPlan {
-	operation := allowedActionsChange().Operations[0]
-	return changeplan.SettingPlan{
-		Unit: operation.Unit, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: operation.Value, Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
-	}
-}
-
 // selectedToAllChange は、Actions 許可ポリシーを selected から all にし、lostCriteria を失わせる副作用を伴う論理的な設定変更。
 // 失われる値も変更前提の基準に並ぶ。
 func selectedToAllChange() changeplan.LogicalChange {

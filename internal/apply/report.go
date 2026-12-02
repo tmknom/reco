@@ -230,7 +230,18 @@ func updateRequestLabel(operation changeplan.UpdateOperation, patterns []setting
 
 // changesDeploymentPattern は、operation が個別パターンを一つ加えるか取り除く更新操作かを返す。
 func changesDeploymentPattern(operation changeplan.UpdateOperation) bool {
-	return operation.Kind == changeplan.DeploymentPatternAddition || operation.Kind == changeplan.DeploymentPatternRemoval
+	switch operation.Kind {
+	case changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval:
+		return true
+	case changeplan.SettingUpdate, changeplan.MergeMethodsUpdate, changeplan.DefaultSetupUpdate,
+		changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
+		changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate,
+		changeplan.RepositoryVariableCreation, changeplan.RepositoryVariableValueUpdate, changeplan.RepositoryVariableDeletion,
+		changeplan.EnvironmentVariableCreation, changeplan.EnvironmentVariableValueUpdate, changeplan.EnvironmentVariableDeletion,
+		changeplan.RulesetCreation, changeplan.RulesetValueUpdate, changeplan.RulesetDeletion, changeplan.EnvironmentDeletion:
+		return false
+	}
+	return invariant.UnhandledCase[bool](operation.Kind)
 }
 
 // possibleCause は、設定に既知の原因の候補を返す。候補がなければ空文字列を返す。

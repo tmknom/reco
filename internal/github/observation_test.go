@@ -364,6 +364,49 @@ func TestObserveForkPullRequestAndRetentionOrder(t *testing.T) {
 	}
 }
 
+// TestObserveEntireScope は、全体の範囲の観測が、どの設定の領域の観測結果も持つことを確かめる。
+// 領域を足して Observe に読み取りを足し忘れると、その観測結果が nil のまま残る。フィールドを名前で並べると、その一覧への足し忘れを検出できないため、
+// ポインタのフィールドを reflection ですべて回す。NamedBranch は設定の領域ではなく、範囲がブランチを名指したときだけ読むため除く。
+// Environment Variables の領域だけは自分のフィールドを持たず、Environment ごとの Variables に入るため、Environment を1件にして名指しで確かめる。
+//
+//trace:checks FR-004
+func TestObserveEntireScope(t *testing.T) {
+	// 非公開のリポジトリにし、公開範囲で観測不能になる領域の取得を送らずに済ませる
+	s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+		"GET " + repositoryPath:                          githubtest.OK(githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true, Private: true}.JSON()),
+		"GET " + actionsPermissionsPath:                  githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
+		"GET " + workflowPermissionsPath:                 githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
+		"GET " + actionsAccessPath:                       githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "none"}.JSON()),
+		"GET " + privateForkPullRequestWorkflowsPath:     githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
+		"GET " + retentionPath:                           githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+		"GET " + oidcSubjectPath:                         githubtest.OK(githubtest.OIDCSubjectBody{}.JSON()),
+		"GET " + repositoryVariablesPath:                 githubtest.OK(githubtest.VariablesBody{}.JSON()),
+		"GET " + environmentsPath:                        githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{{ID: 2, Name: "staging"}}}.JSON()),
+		"GET " + environmentsPath + "/staging/variables": githubtest.OK(githubtest.VariablesBody{}.JSON()),
+		"GET " + vulnerabilityAlertsPath:                 {Status: http.StatusNoContent},
+		"GET " + automatedSecurityFixesPath:              githubtest.OK(githubtest.AutomatedSecurityFixesBody{Enabled: true}.JSON()),
+	}))
+	c := New(testToken, WithBaseURL(s.URL()))
+
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), EntireScope())
+	if err != nil {
+		t.Fatalf("Observe() error = %v", err)
+	}
+	v := reflect.ValueOf(observed)
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		if field.Type.Kind() != reflect.Pointer || field.Name == "NamedBranch" {
+			continue
+		}
+		if v.Field(i).IsNil() {
+			t.Errorf("Observe().%s = nil, want the observation of its area", field.Name)
+		}
+	}
+	if observed.Environments != nil && observed.Environments.Existing[0].Variables == nil {
+		t.Error("Observe().Environments.Existing[0].Variables = nil, want the observation of the environment variables area")
+	}
+}
+
 // TestObserveArchivedRepository は、リポジトリの取得でアーカイブ済みと分かれば、選んだ設定の領域と名指したブランチによらず、
 // ほかの要求を送らずに、対象を名指した ErrArchivedRepository で観測を打ち切ることを確かめる。
 //

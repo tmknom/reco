@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1012,17 +1013,6 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("undefined kind of an update operation panics", func(t *testing.T) {
-		change := deploymentPatternsChange(t, "production", selectedEnvironment(7, "production", []setting.DeploymentPattern{main}, 10), selectedPolicy(main, release, version))
-		change.Operations[0].Kind = changeplan.DefaultSetupUpdate + 1
-		defer func() {
-			if recover() == nil {
-				t.Error("updateRequestLines() did not panic")
-			}
-		}()
-		updateRequestLines(changeRecord{change: change, operations: []operationRecord{succeeded, succeeded}})
-	})
 }
 
 // TestWriteChangeReport_RepositoryVariables は、変数の変更結果を名前で示し、値を示さないことを確かめる。
@@ -1248,4 +1238,36 @@ func TestUpdateRequestLabel_Rulesets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUpdateRequestLabel_UndefinedKindPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("updateRequestLabel() did not panic")
+		}
+	}()
+	updateRequestLabel(changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate + 1}, nil)
+}
+
+// TestChangesDeploymentPattern は、すべての種類について、個別パターンを加えるか取り除く二つの種類だけが、Update request の行をまとめる対象に当たることを確かめる。
+func TestChangesDeploymentPattern(t *testing.T) {
+	patternChanges := []changeplan.UpdateOperationKind{changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval}
+	for kind := changeplan.SettingUpdate; kind <= changeplan.DefaultSetupUpdate; kind++ {
+		want := slices.Contains(patternChanges, kind)
+		t.Run(fmt.Sprintf("kind %d changes a pattern: %t", kind, want), func(t *testing.T) {
+			if got := changesDeploymentPattern(changeplan.UpdateOperation{Kind: kind}); got != want {
+				t.Errorf("changesDeploymentPattern() = %t, want %t", got, want)
+			}
+		})
+	}
+
+	// 最後の種類の次の値で止まることは、上のループの上限が最後の種類であることも確かめる
+	t.Run("undefined kind panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("changesDeploymentPattern() did not panic")
+			}
+		}()
+		changesDeploymentPattern(changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate + 1})
+	})
 }

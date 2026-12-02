@@ -49,7 +49,13 @@ type dependencies struct {
 
 // Execute は args を実行し、終了コードを返す。
 func Execute(ctx context.Context, args []string, env Environment) int {
-	return execute(ctx, args, env, dependencies{after: time.After})
+	return execute(ctx, args, env, productionDependencies())
+}
+
+// productionDependencies は、Execute が渡す本番の依存を返す。
+// execute のテストは待たない after を渡すため、本番の依存が待つことを別に確かめられるよう、Execute の中に書かずに関数に分ける。
+func productionDependencies() dependencies {
+	return dependencies{after: time.After}
 }
 
 func execute(ctx context.Context, args []string, env Environment, deps dependencies) int {

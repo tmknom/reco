@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // Config は Run の入力。
@@ -35,19 +36,45 @@ func Run(ctx context.Context, cfg Config) error {
 func writeObservationResult(w io.Writer, target repository.Reference, observed github.ObservationResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "repositories:\n  - name: %s\n", target)
-	writeGeneral(&b, observed.General)
-	b.WriteString("    actions:\n")
-	writeActionsPermissions(&b, *observed.ActionsPermissions)
-	writeWorkflowPermissions(&b, *observed.WorkflowPermissions)
-	writeActionsAccess(&b, *observed.ActionsAccess)
-	writeForkPullRequestApproval(&b, *observed.ForkPullRequestApproval)
-	writePrivateForkPullRequestWorkflows(&b, *observed.PrivateForkPullRequestWorkflows)
-	writeRetention(&b, *observed.Retention)
-	writeOIDCSubject(&b, *observed.OIDCSubject)
-	writeRepositoryVariables(&b, *observed.RepositoryVariables)
-	writeEnvironments(&b, *observed.Environments)
-	writeSecurity(&b, *observed.Dependabot, *observed.SecretScanning, *observed.PrivateVulnerabilityReporting, *observed.CodeScanningDefaultSetup)
-	writeRulesets(&b, *observed.Rulesets)
+	// 表示仕様の show の並び (YAML 設定仕様の章と表の並び) は setting.Areas() の並びと同じため、領域の順に書けば表示の並びになる
+	for _, area := range setting.Areas() {
+		switch area {
+		case setting.AreaGeneral:
+			writeGeneral(&b, observed.General)
+		case setting.AreaActionsPermissions:
+			b.WriteString("    actions:\n")
+			writeActionsPermissions(&b, *observed.ActionsPermissions)
+		case setting.AreaWorkflowPermissions:
+			writeWorkflowPermissions(&b, *observed.WorkflowPermissions)
+		case setting.AreaActionsAccess:
+			writeActionsAccess(&b, *observed.ActionsAccess)
+		case setting.AreaForkPullRequestApproval:
+			writeForkPullRequestApproval(&b, *observed.ForkPullRequestApproval)
+		case setting.AreaPrivateForkPullRequestWorkflows:
+			writePrivateForkPullRequestWorkflows(&b, *observed.PrivateForkPullRequestWorkflows)
+		case setting.AreaRetention:
+			writeRetention(&b, *observed.Retention)
+		case setting.AreaOIDCSubject:
+			writeOIDCSubject(&b, *observed.OIDCSubject)
+		case setting.AreaRepositoryVariables:
+			writeRepositoryVariables(&b, *observed.RepositoryVariables)
+		case setting.AreaEnvironments:
+			writeEnvironments(&b, *observed.Environments)
+		case setting.AreaEnvironmentVariables:
+			// Environment Variables は Environment の下に書くため、AreaEnvironments の writeEnvironments が Environment ごとに書く
+		case setting.AreaDependabot:
+			b.WriteString("    security:\n")
+			writeDependabot(&b, *observed.Dependabot)
+		case setting.AreaSecretScanning:
+			writeSecretScanning(&b, *observed.SecretScanning)
+		case setting.AreaPrivateVulnerabilityReporting:
+			writePrivateVulnerabilityReporting(&b, *observed.PrivateVulnerabilityReporting)
+		case setting.AreaCodeScanningDefaultSetup:
+			writeCodeScanningDefaultSetup(&b, *observed.CodeScanningDefaultSetup)
+		case setting.AreaRulesets:
+			writeRulesets(&b, *observed.Rulesets)
+		}
+	}
 	// 全文を組み立ててから一度だけ書き、書き込みの失敗の経路を一つにする
 	_, err := io.WriteString(w, b.String())
 	return err

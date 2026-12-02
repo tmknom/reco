@@ -193,6 +193,13 @@ func TestBodies(t *testing.T) {
 			}},
 		},
 		{
+			name: "environment body has the name as sent, including control and non-ASCII characters",
+			body: EnvironmentBody{ID: 4, Name: "x\x00\x01\r\ncafé\"\\<&>"}.JSON(),
+			want: map[string]any{
+				"id": float64(4), "name": "x\x00\x01\r\ncafé\"\\<&>", "can_admins_bypass": false, "protection_rules": []any{}, "deployment_branch_policy": nil,
+			},
+		},
+		{
 			name: "single environment body is the element object itself",
 			body: EnvironmentBody{ID: 3, Name: "stg", DeploymentBranchPolicy: &DeploymentBranchPolicyBody{ProtectedBranches: true}}.JSON(),
 			want: map[string]any{
