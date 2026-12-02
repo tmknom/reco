@@ -12,6 +12,9 @@ import (
 // approvalPrompt は、変更計画を提示したあとに書く承認プロンプト。
 const approvalPrompt = "Apply these changes? [y/N]: "
 
+// autoApprovalNotice は、自動承認で、承認プロンプトの代わりに書く通知。
+const autoApprovalNotice = "Changes automatically approved (--auto-approve).\n"
+
 // requestApproval は、利用者に対話承認を求め、承認されたときだけ nil を返す。
 func requestApproval(ctx context.Context, in io.Reader, interactive bool, prompt io.Writer) error {
 	if !interactive {
@@ -63,4 +66,16 @@ func readApprovalLine(ctx context.Context, in io.Reader) (string, error) {
 // 誤って承認するよりも承認を取りこぼすほうを選び、表記の揺れを同一視しない。
 func isApproval(line string) bool {
 	return line == "y" || line == "yes"
+}
+
+// approveAutomatically は、自動承認の通知を書き、書き終えたときだけ nil を返す。
+// 中断を受けたあとに書くと、成立しない承認を利用者に伝えることになるため、先に中断を確かめる。
+func approveAutomatically(ctx context.Context, notice io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("auto-approval: %w", err)
+	}
+	if _, err := io.WriteString(notice, autoApprovalNotice); err != nil {
+		return fmt.Errorf("write auto-approval notice: %w", err)
+	}
+	return nil
 }

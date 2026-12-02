@@ -266,6 +266,7 @@ func TestShow_InvalidInput(t *testing.T) {
 		{name: "empty --repo", args: []string{"show", "--repo", ""}},
 		{name: "--config is not defined for show", args: []string{"show", "--repo", "owner/repo", "--config", "reco.yaml"}},
 		{name: "extra positional argument", args: []string{"show", "--repo", "owner/repo", "extra"}},
+		{name: "--auto-approve is not defined for show", args: []string{"show", "--repo", "owner/repo", "--auto-approve"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

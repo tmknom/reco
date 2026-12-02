@@ -134,6 +134,7 @@ func TestPlan_InvalidInput(t *testing.T) {
 		{name: "malformed --repo", args: []string{"plan", "--repo", "owner"}},
 		{name: "extra positional argument", args: []string{"plan", "extra"}},
 		{name: "unknown flag", args: []string{"plan", "--unknown"}},
+		{name: "--auto-approve is not defined for plan", args: []string{"plan", "--auto-approve"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
