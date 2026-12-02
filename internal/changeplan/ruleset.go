@@ -30,7 +30,7 @@ func rulesetChangeOf(s SettingPlan) LogicalChange {
 		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
 		Operations: []UpdateOperation{{
 			Kind: kind, Unit: s.Unit, Value: value,
-			PreconditionBases: []PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), AnticipatedRulesetIdentity: s.RulesetIdentity}},
+			PreconditionBases: []PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), RulesetIdentityBasis: s.RulesetIdentityBasis}},
 		}},
 	}
 }
@@ -43,7 +43,7 @@ func (o UpdateOperation) AnticipatedRulesetID() github.RulesetID {
 		if !basis.Unit.Same(o.Unit) {
 			continue
 		}
-		if id, ok := basis.AnticipatedRulesetIdentity.ID(); ok {
+		if id, ok := basis.RulesetIdentityBasis.ID(); ok {
 			return id
 		}
 	}

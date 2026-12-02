@@ -10,13 +10,22 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// preconditionCheck は、更新直前に変更前提を確かめた結果。
+// preconditionCheck は、更新直前に変更前提を確かめた結果と、それに伴うもの。
+// 関係する現在値の変化だけが、変わっていた設定 changedSetting を伴う。
+// 副作用として提示した設定や、先行する更新操作が変えた設定が変わっていた場合は、この更新操作が変える設定と異なる。
+// 区別と伴うものを別々に持つと、変わっていた設定のない現在値の変化のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
+type preconditionCheck struct {
+	outcome        preconditionOutcome
+	changedSetting setting.Unit
+}
+
+// preconditionOutcome は、変更前提の確認結果の区別。
 // 未実行の理由はこの値から導く。preconditionNotChecked は先行する異常による停止、preconditionHolds 以外の残りの値は変更前提の不成立に当たる。
 // 理由を別のフィールドで持つと、前提は成立したのに理由は停止、のような矛盾した値を作れるため。
-type preconditionCheck int
+type preconditionOutcome int
 
 const (
-	preconditionNotChecked preconditionCheck = iota
+	preconditionNotChecked preconditionOutcome = iota
 	preconditionUnconfirmed
 	preconditionHolds
 	preconditionIdentityMismatch
@@ -26,29 +35,43 @@ const (
 	preconditionDeclaredBranchAbsent
 )
 
+// preconditionOf は、変わっていた設定を伴わない区別 outcome の確認結果を返す。
+// 関係する現在値の変化は変わっていた設定を伴うため preconditionChanged で作り、ここに渡せば止まる。
+func preconditionOf(outcome preconditionOutcome) preconditionCheck {
+	if outcome == preconditionCurrentValueChanged {
+		return invariant.Violated[preconditionCheck]("apply: current value change without the changed setting")
+	}
+	return preconditionCheck{outcome: outcome}
+}
+
+// preconditionChanged は、関係する現在値が設定 unit で変わっていたことを返す。
+func preconditionChanged(unit setting.Unit) preconditionCheck {
+	return preconditionCheck{outcome: preconditionCurrentValueChanged, changedSetting: unit}
+}
+
 // checkPrecondition は、承認した更新操作を更新直前の観測と照らし、更新してよいかを判定する。
-// preconditionCurrentValueChanged のときは、変わっていた設定のうち基準の並びで最初のものも返す。
+// 関係する現在値の変化には、変わっていた設定のうち基準の並びで最初のものを伴わせる。
 // 並びは changeplan が報告に優先する順に並べている。
 // 別のリポジトリの値を承認時に予定した値と比べても意味がないため、同一性を現在値より先に確かめる。
 // 存在すると予定したブランチは、その基準の現在値を確かめたあとに確かめる。デフォルトブランチが宣言したブランチに変わっていれば、観測はその存在を読まないため。
 // created は、同じ論理的な設定変更が作成した Environment の ID の基準である。
 // 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
-func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) (preconditionCheck, setting.Unit) {
+func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) preconditionCheck {
 	if len(operation.PreconditionBases) == 0 {
-		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String()), setting.Unit{}
+		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String())
 	}
 	if observed.RepositoryID != approvedID {
-		return preconditionIdentityMismatch, setting.Unit{}
+		return preconditionOf(preconditionIdentityMismatch)
 	}
 	for _, basis := range operation.PreconditionBases {
 		if !matchesPreconditionBasis(basis, observed, created) {
-			return preconditionCurrentValueChanged, basis.Unit
+			return preconditionChanged(basis.Unit)
 		}
 		if branch, ok := anticipatedExistingBranchOf(basis); ok && !observed.NamedBranchExists(branch) {
-			return preconditionDeclaredBranchAbsent, setting.Unit{}
+			return preconditionOf(preconditionDeclaredBranchAbsent)
 		}
 	}
-	return preconditionHolds, setting.Unit{}
+	return preconditionOf(preconditionHolds)
 }
 
 // anticipatedExistingBranchOf は、基準 basis が存在を予定するブランチの名前と真を返す。予定しなければ偽を返す。
@@ -110,21 +133,21 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 	if !ok {
 		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
-	_, hasID := basis.AnticipatedEnvironmentIdentity.ID()
-	if anticipated.Equal(setting.Present()) && !hasID && !basis.AnticipatedEnvironmentIdentity.IsCreatedByPrecedingOperation() {
+	_, hasID := basis.EnvironmentIdentityBasis.ID()
+	if anticipated.Equal(setting.Present()) && !hasID && !basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() {
 		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if basis.AnticipatedEnvironmentDeletionLoss != nil && !hasID {
 		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
 	}
-	if !matchesAnticipatedValue(basis.AnticipatedValue, current.Existence()) {
+	if !matchesAnticipatedValue(basis.AnticipatedValue, current.SettingObservation()) {
 		return false
 	}
 	existing, exists := current.Existing()
 	if !exists {
 		return true
 	}
-	if id, ok := basis.AnticipatedEnvironmentIdentity.ID(); ok {
+	if id, ok := basis.EnvironmentIdentityBasis.ID(); ok {
 		if existing.ID != id {
 			return false
 		}
@@ -183,7 +206,7 @@ func matchesAnticipatedRuleset(basis changeplan.PreconditionBasis, current githu
 	if !ok {
 		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
-	id, hasID := basis.AnticipatedRulesetIdentity.ID()
+	id, hasID := basis.RulesetIdentityBasis.ID()
 	if !anticipated.Equal(setting.Absent()) && !hasID {
 		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
@@ -204,7 +227,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []github.Obser
 	if !creation.CreatesEnvironment() {
 		for _, operation := range change.Operations {
 			for _, basis := range operation.PreconditionBases {
-				if basis.AnticipatedEnvironmentIdentity.IsCreatedByPrecedingOperation() {
+				if basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() {
 					return invariant.Violated[github.EnvironmentObservation]("apply: %s expects an environment created by a preceding update in a change without a creation", operation.Unit.String())
 				}
 			}
@@ -229,6 +252,5 @@ func precedingUpdateNotReflected(approvedID repository.ID, preceding []changepla
 	if len(preceding) == 0 {
 		return false
 	}
-	check, _ := checkPrecondition(approvedID, preceding[len(preceding)-1], observed, created)
-	return check == preconditionHolds
+	return checkPrecondition(approvedID, preceding[len(preceding)-1], observed, created).outcome == preconditionHolds
 }

@@ -89,7 +89,7 @@ func TestDecodeOIDCSubject(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryOIDCSubject(t *testing.T) {
+func TestObserveOIDCSubject(t *testing.T) {
 	cases := []struct {
 		name           string
 		repositoryBody string
@@ -105,13 +105,13 @@ func TestObserveRepositoryOIDCSubject(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaOIDCSubject)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
 			if err != nil {
-				t.Fatalf("ObserveRepository() error = %v", err)
+				t.Fatalf("Observe() error = %v", err)
 			}
 			want := &OIDCSubject{Customization: setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}}
 			if !reflect.DeepEqual(observed.OIDCSubject, want) {
-				t.Errorf("ObserveRepository().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
+				t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
 			}
 			wantLines := []string{"GET " + repositoryPath, "GET " + oidcSubjectPath}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -136,22 +136,22 @@ func TestObserveRepositoryOIDCSubject(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaOIDCSubject)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
 			const wantFetch = "fetch oidc subject owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
 	}
 }
 
-// TestObserveRepositoryOIDCSubjectOrder は、OIDC subject の領域が、渡した並びによらず、保持期間のあと、Repository Variables の前に読まれることを確かめる。
+// TestObserveOIDCSubjectOrder は、OIDC subject の領域が、渡した並びによらず、保持期間のあと、Repository Variables の前に読まれることを確かめる。
 //
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryOIDCSubjectOrder(t *testing.T) {
+func TestObserveOIDCSubjectOrder(t *testing.T) {
 	s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 		"GET " + repositoryPath:          githubtest.OK(repositoryBody),
 		"GET " + retentionPath:           githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 90}.JSON()),
@@ -160,10 +160,10 @@ func TestObserveRepositoryOIDCSubjectOrder(t *testing.T) {
 	}))
 	c := New(testToken, WithBaseURL(s.URL()))
 
-	_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"),
-		setting.AreaRepositoryVariables, setting.AreaOIDCSubject, setting.AreaRetention)
+	_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
+		ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables, setting.AreaOIDCSubject, setting.AreaRetention))
 	if err != nil {
-		t.Fatalf("ObserveRepository() error = %v", err)
+		t.Fatalf("Observe() error = %v", err)
 	}
 	wantLines := []string{"GET " + repositoryPath, "GET " + retentionPath, "GET " + oidcSubjectPath, "GET " + repositoryVariablesPath}
 	if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {

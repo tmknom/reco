@@ -78,10 +78,11 @@ func TestRuleset(t *testing.T) {
 	})
 }
 
+// TestRulesets_Lookup は、Ruleset に固有の引き方を確かめる。名前の突き合わせの規則は TestLookupResource が確かめる。
+//
 //trace:checks FR-004 FR-005
 func TestRulesets_Lookup(t *testing.T) {
 	declared := mustRulesetName(t, "protect")
-	const undetermined = "Protéct"
 	interpreted := InterpretedRuleset(2, "Protect", interpretedRulesetValue())
 	uninterpreted := UninterpretedRuleset(2, "PROTECT", []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}})
 	observed := func(rulesets ...Ruleset) Rulesets {
@@ -96,42 +97,17 @@ func TestRulesets_Lookup(t *testing.T) {
 		{
 			name:     "a list unavailable for a private repository is unavailable for the same reason",
 			rulesets: Rulesets{Existing: Unavailable[[]Ruleset](UnavailablePrivateRepository)},
-			want:     RulesetObservation{state: resourceUnavailable, reason: UnavailablePrivateRepository},
+			want:     unavailableRulesetObservation(UnavailablePrivateRepository),
 		},
 		{
 			name:     "the same name with different case exists as the observed ruleset",
 			rulesets: observed(InterpretedRuleset(1, "other", interpretedRulesetValue()), interpreted),
-			want:     RulesetObservation{state: resourceExisting, ruleset: interpreted},
+			want:     existingRulesetObservation(interpreted),
 		},
 		{
 			name:     "the same name with uninterpreted parts exists as the observed ruleset",
 			rulesets: observed(uninterpreted),
-			want:     RulesetObservation{state: resourceExisting, ruleset: uninterpreted},
-		},
-		{
-			name:     "an undetermined name before the same name does not hide the same name",
-			rulesets: observed(unreadRuleset(1, undetermined), interpreted),
-			want:     RulesetObservation{state: resourceExisting, ruleset: interpreted},
-		},
-		{
-			name:     "an undetermined name after the same name does not hide the same name",
-			rulesets: observed(interpreted, unreadRuleset(3, undetermined)),
-			want:     RulesetObservation{state: resourceExisting, ruleset: interpreted},
-		},
-		{
-			name:     "only an undetermined name is unavailable as the name undetermined",
-			rulesets: observed(unreadRuleset(1, undetermined)),
-			want:     RulesetObservation{state: resourceUnavailable, reason: UnavailableNameUndetermined},
-		},
-		{
-			name:     "a different name after an undetermined name is still unavailable",
-			rulesets: observed(unreadRuleset(1, undetermined), unreadRuleset(3, "release")),
-			want:     RulesetObservation{state: resourceUnavailable, reason: UnavailableNameUndetermined},
-		},
-		{
-			name:     "only different names is absent",
-			rulesets: observed(unreadRuleset(1, "release"), unreadRuleset(3, "protect-tags")),
-			want:     RulesetObservation{state: resourceAbsent},
+			want:     existingRulesetObservation(uninterpreted),
 		},
 	}
 	for _, tc := range cases {
@@ -200,10 +176,10 @@ const (
 	rulesetsList = rulesetsPath + "?includes_parents=false&per_page=100"
 )
 
-// TestObserveRepositoryRulesets は、入口から Rulesets の要求を送る条件と順序、結果とエラーの受け渡しを確かめる。
+// TestObserveRulesets は、入口から Rulesets の要求を送る条件と順序、結果とエラーの受け渡しを確かめる。
 //
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryRulesets(t *testing.T) {
+func TestObserveRulesets(t *testing.T) {
 	deletionOnly := githubtest.RulesetBody{Target: "branch", Enforcement: "active", Rules: []string{githubtest.DeletionRuleBody}}
 	detail := func(id int64, name string) githubtest.Response {
 		b := deletionOnly
@@ -221,12 +197,12 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaPrivateVulnerabilityReporting)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.Rulesets != nil {
-			t.Errorf("ObserveRepository().Rulesets = %+v, want nil", observed.Rulesets)
+			t.Errorf("Observe().Rulesets = %+v, want nil", observed.Rulesets)
 		}
 		want := []string{repositoryPath + "?", privateVulnerabilityReportingPath + "?"}
 		if got := routes.Requests(); !slices.Equal(got, want) {
@@ -240,13 +216,13 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRulesets)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &Rulesets{Existing: Unavailable[[]Ruleset](UnavailablePrivateRepository)}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("ObserveRepository().Rulesets = %+v, want %+v", observed.Rulesets, want)
+			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
 		}
 		if got, wantRequests := routes.Requests(), []string{repositoryPath + "?"}; !slices.Equal(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
@@ -265,9 +241,9 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRulesets, setting.AreaPrivateVulnerabilityReporting)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets, setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		value := setting.Ruleset{
 			Target:       setting.RulesetTargetBranch,
@@ -281,7 +257,7 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 			UninterpretedRuleset(1, "a", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}}),
 		})}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("ObserveRepository().Rulesets = %+v, want %+v", observed.Rulesets, want)
+			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
 		}
 		wantRequests := []string{repositoryPath + "?", privateVulnerabilityReportingPath + "?", rulesetsList, rulesetsPath + "/2?", rulesetsPath + "/1?"}
 		if got := routes.Requests(); !slices.Equal(got, wantRequests) {
@@ -296,13 +272,13 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRulesets)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &Rulesets{Existing: Observed([]Ruleset{})}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("ObserveRepository().Rulesets = %+v, want %+v", observed.Rulesets, want)
+			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
 		}
 		if got, wantRequests := routes.Requests(), []string{repositoryPath + "?", rulesetsList}; !slices.Equal(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
@@ -361,13 +337,13 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 			routes := &escapedPathRoutes{t: t, routes: tc.routes}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRulesets)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
 			const wantFetch = "fetch rulesets owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			wantRequests := append([]string{repositoryPath + "?"}, tc.wantRequests...)
 			if got := routes.Requests(); !slices.Equal(got, wantRequests) {
@@ -384,9 +360,9 @@ func TestObserveRepositoryRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRulesets)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
 		if want := `ruleset "release/*"`; err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("ObserveRepository() error = %v, want it to contain %s", err, want)
+			t.Errorf("Observe() error = %v, want it to contain %s", err, want)
 		}
 	})
 }

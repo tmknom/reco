@@ -67,19 +67,19 @@ func (u verifiedUpdate) patternID() github.DeploymentPatternID {
 // INV-005 は一回の実行の全体を範囲にするため、完了以外の変更結果が出たら、残りの対象リポジトリにも要求を一つも送らず、
 // change だけを持つ記録 (先行する異常による停止) を並べる。変更不要の対象リポジトリは、停止のあとでも記録を持たないまま並ぶ。
 // 戻り値は repositories と同じ長さ、同じ並びになる。
-func executeRepositories(ctx context.Context, client *github.Client, repositories []repositoryChanges, after func(time.Duration) <-chan time.Time) []repositoryRecord {
+func executeRepositories(ctx context.Context, client *github.Client, repositories []changeplan.RepositoryChanges, after func(time.Duration) <-chan time.Time) []repositoryRecord {
 	interval := &updateInterval{}
 	records := make([]repositoryRecord, len(repositories))
 	stopped := false
 	for i, r := range repositories {
-		records[i].target = r.plan.Target
+		records[i].target = r.Plan.Target
 		if stopped {
-			for _, change := range r.changes {
+			for _, change := range r.Changes {
 				records[i].changes = append(records[i].changes, changeRecord{change: change})
 			}
 			continue
 		}
-		records[i].changes = executeChanges(ctx, client, r.plan, r.changes, after, interval)
+		records[i].changes = executeChanges(ctx, client, r.Plan, r.Changes, after, interval)
 		stopped = !allCompleted(records[i].changes)
 	}
 	return records
@@ -119,11 +119,11 @@ func executeChange(ctx context.Context, client *github.Client, r changeplan.Repo
 // INV-005 のため、先行する更新操作が成功したときだけ後続の更新操作の変更前提を確かめる。
 func runChange(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, after func(time.Duration) <-chan time.Time, interval *updateInterval, record *changeRecord) {
 	change := record.change
-	areas := observationAreas(change)
+	scope := scopeBeforeUpdate(change)
 	// before[i] は change.Operations[i] の直前の観測。変更対象外の設定の更新前の値と、作成した Environment の ID の基準を与える。
 	var before []github.ObservationResult
 	for i, operation := range change.Operations {
-		observed, checked, err := observeBeforeUpdate(ctx, client, r, change, i, areas, before, after, interval)
+		observed, checked, err := observeBeforeUpdate(ctx, client, r, change, i, scope, before, after, interval)
 		update, verified := verifyUpdate(operation, observed, checked)
 		record.operations = append(record.operations, checked)
 		if err != nil {
@@ -154,16 +154,14 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 	if record.updatesSucceeded() {
 		retryDelays = reobservationDelaysAfterUpdate(change)
 	}
-	observed, confirmation, unavailable, err := observeAfterUpdate(ctx, client, r, change, areas, retryDelays, after)
+	observed, confirmation, err := observeAfterUpdate(ctx, client, r, change, scopeAfterUpdate(change), retryDelays, after)
 	record.confirmation = confirmation
-	record.desiredUnavailable = unavailable
 	if err != nil {
 		record.cause = errors.Join(record.cause, err)
 		return
 	}
-	record.mismatchedSettings = mismatchedManagedSettings(change, observed)
 	// ID が変わった観測は別のリポジトリの値のため、更新直前の値と比べない。
-	if record.confirmation != desiredStateIdentityMismatch {
+	if record.confirmation.outcome != desiredStateIdentityMismatch {
 		record.unexpectedOutsideChanges = unexpectedOutsideChanges(change, before, observed)
 	}
 }
@@ -174,23 +172,23 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 // 観測が先行する更新操作の直前の状態のままのあいだに限り、reobservationDelays の時間ずつ待って観測し直す。
 // その状態は後続の更新操作の基準 (予定どおりの変化) を満たさないため、観測し直すのは変更前提が成立しないときだけになる。
 // 観測し直すのは読み取りだけで、返す確認結果は常に最後の観測に対する checkPrecondition の結果である。
-func observeBeforeUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, index int, areas []setting.Area, before []github.ObservationResult, after func(time.Duration) <-chan time.Time, interval *updateInterval) (github.ObservationResult, operationRecord, error) {
+func observeBeforeUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, index int, scope github.ObservationScope, before []github.ObservationResult, after func(time.Duration) <-chan time.Time, interval *updateInterval) (github.ObservationResult, operationRecord, error) {
 	operation := change.Operations[index]
 	created := environmentCreatedIn(change, before)
 	if err := interval.wait(ctx, after); err != nil {
-		return github.ObservationResult{}, operationRecord{precondition: preconditionUnconfirmed}, fmt.Errorf("wait for the interval between update requests before reading %s: %w", r.Target, err)
+		return github.ObservationResult{}, operationRecord{precondition: preconditionOf(preconditionUnconfirmed)}, fmt.Errorf("wait for the interval between update requests before reading %s: %w", r.Target, err)
 	}
 	for i := 0; ; i++ {
-		observed, err := client.ObserveRepositoryForNamedResources(ctx, r.Target, observationResourcesBeforeUpdate(change), areas...)
+		observed, err := client.Observe(ctx, r.Target, scope)
 		if err != nil {
-			return github.ObservationResult{}, operationRecord{precondition: preconditionUnconfirmed}, err
+			return github.ObservationResult{}, operationRecord{precondition: preconditionOf(preconditionUnconfirmed)}, err
 		}
-		check, changed := checkPrecondition(r.RepositoryID, operation, observed, created)
+		check := checkPrecondition(r.RepositoryID, operation, observed, created)
 		if !precedingUpdateNotReflected(r.RepositoryID, change.Operations[:index], observed, created) || i == len(reobservationDelays) {
-			return observed, operationRecord{precondition: check, changedSetting: changed}, nil
+			return observed, operationRecord{precondition: check}, nil
 		}
 		if err := waitFor(ctx, after, reobservationDelays[i]); err != nil {
-			return github.ObservationResult{}, operationRecord{precondition: preconditionUnconfirmed}, fmt.Errorf("wait before reading %s again before the next update: %w", r.Target, err)
+			return github.ObservationResult{}, operationRecord{precondition: preconditionOf(preconditionUnconfirmed)}, fmt.Errorf("wait before reading %s again before the next update: %w", r.Target, err)
 		}
 	}
 }
@@ -200,7 +198,7 @@ func sendUpdate(ctx context.Context, client *github.Client, target repository.Re
 	operation := update.operation
 	switch operation.Kind {
 	case changeplan.SettingUpdate:
-		return client.Update(ctx, target, operation.Unit.Key, operation.Value)
+		return client.UpdateSetting(ctx, target, operation.Unit.Key, operation.Value)
 	case changeplan.MergeMethodsUpdate:
 		allowed := make(map[setting.Key]bool, len(operation.Settings))
 		for _, s := range operation.Settings {
@@ -269,34 +267,16 @@ func reobservationDelaysAfterUpdate(change changeplan.LogicalChange) []time.Dura
 	return reobservationDelays[:]
 }
 
-// observationAreas は、change の更新直前と更新後の観測で読む設定の領域を返す。
-// 変更前提で比べる設定、期待値と比べる設定、比べる変更対象外の設定の領域を読まないと、観測結果にその値がないため、
-// 比べる管理の単位と、更新操作の更新エンドポイントで観測する設定から導く。
-// 一つの更新エンドポイントが複数の設定の領域の設定を受け付けることがある (General と Secret scanning)。
-func observationAreas(change changeplan.LogicalChange) []setting.Area {
-	var areas []setting.Area
-	for _, unit := range comparedUnits(change) {
-		areas = appendArea(areas, unit.Key.Area())
-	}
-	for _, operation := range change.Operations {
-		if endpoint, ok := operation.Endpoint(); ok {
-			for _, key := range endpoint.ObservedSettings() {
-				areas = appendArea(areas, key.Area())
-			}
-		}
-	}
-	return areas
-}
-
-// observationResourcesBeforeUpdate は、change の更新直前の観測で、リポジトリリソースごとの読み取りを送るリポジトリリソースの名前を返す。
-// Environment は個別パターンと変数の一覧を、Ruleset は値の詳細を、名指したものにだけ読む。
-// 変更前提と更新要求の宛先は、どれもこの名前のリポジトリリソースしか引かないため、ほかのリポジトリリソースを読まなくても判断は変わらない。
-// Environment の削除の宛先は、変更前提で削除で失われるものを比べるため、変数と Secret の一覧まで読む Environment に名指す。
-func observationResourcesBeforeUpdate(change changeplan.LogicalChange) github.NamedResources {
-	named := namedResourcesOf(comparedUnits(change))
-	named.EnvironmentsReadForDeletionLoss = environmentDeletionDestinations(change)
-	named.Branch = anticipatedExistingBranch(change)
-	return named
+// scopeBeforeUpdate は、change の更新直前の観測の範囲を返す。
+// 比べる管理の単位から範囲を作る。変更前提と更新要求の宛先は、どれもこの単位の設定とリポジトリリソースしか引かないため、ほかを読まなくても判断は変わらない。
+// 比べる変更対象外の設定を読むため、更新操作の更新エンドポイントで観測する設定の領域を加える。
+// Environment の削除の宛先は、変更前提で削除で失われるものを比べるため、変数と Secret の一覧まで読む。
+// 変更前提が存在を予定するブランチは、その存在を読む。
+func scopeBeforeUpdate(change changeplan.LogicalChange) github.ObservationScope {
+	return github.ScopeOf(comparedUnits(change)).
+		WithAreas(endpointAreas(change)...).
+		WithEnvironmentDeletionLosses(environmentDeletionDestinations(change)...).
+		WithBranch(anticipatedExistingBranch(change))
 }
 
 // anticipatedExistingBranch は、change の更新操作の変更前提が存在を予定するブランチの名前を、実行順で最初のものから返す。予定しなければ空文字列を返す。
@@ -310,29 +290,29 @@ func anticipatedExistingBranch(change changeplan.LogicalChange) string {
 	return ""
 }
 
-// observationResourcesAfterUpdate は、change の更新後の観測で、リポジトリリソースごとの読み取りを送るリポジトリリソースの名前を返す。
-// 期待状態の確認と変更対象外の設定の比較は、比べる管理の単位が指すリポジトリリソースしか引かない。
-// ただし Environment の削除の宛先は、期待状態を一覧での存在だけで確かめ、変更対象外の設定として比べるものもないため、どの読み取りの範囲にも入れない。
+// scopeAfterUpdate は、change の更新後の観測の範囲を返す。
+// 期待状態の確認と変更対象外の設定の比較は、更新直前と同じく、比べる管理の単位と更新エンドポイントで観測する設定しか引かない。
+// ただし Environment の削除の宛先は、期待状態を一覧での存在だけで確かめ、変更対象外の設定として比べるものもないため、リポジトリリソースごとの読み取りの範囲から外す。
 // 一覧の反映が遅れて残った Environment の中を読むと、一覧にあった Environment への 404 が観測の失敗になり、観測し直しに進まないため。
-func observationResourcesAfterUpdate(change changeplan.LogicalChange) github.NamedResources {
-	deleted := environmentDeletionDestinations(change)
-	return namedResourcesOf(slices.DeleteFunc(comparedUnits(change), func(unit setting.Unit) bool {
-		return unit.Key.HasEnvironmentName() && slices.Contains(deleted, unit.Environment)
-	}))
+// 一覧で存在を確かめるため、設定の領域は外さない。
+func scopeAfterUpdate(change changeplan.LogicalChange) github.ObservationScope {
+	return github.ScopeOf(comparedUnits(change)).
+		WithAreas(endpointAreas(change)...).
+		WithoutResourceReadsOf(environmentDeletionDestinations(change)...)
 }
 
-// namedResourcesOf は、units が指すリポジトリリソースの名前を、種類ごとに重複を除いて返す。
-func namedResourcesOf(units []setting.Unit) github.NamedResources {
-	var named github.NamedResources
-	for _, unit := range units {
-		if unit.Key.HasEnvironmentName() && !slices.Contains(named.Environments, unit.Environment) {
-			named.Environments = append(named.Environments, unit.Environment)
-		}
-		if unit.Key == setting.RulesetResource && !slices.Contains(named.Rulesets, unit.Ruleset) {
-			named.Rulesets = append(named.Rulesets, unit.Ruleset)
+// endpointAreas は、change の更新操作の更新エンドポイントで観測する設定の領域を返す。
+// 一つの更新エンドポイントが複数の設定の領域の設定を受け付けることがある (General と Secret scanning)。
+func endpointAreas(change changeplan.LogicalChange) []setting.Area {
+	var areas []setting.Area
+	for _, operation := range change.Operations {
+		if endpoint, ok := operation.Endpoint(); ok {
+			for _, key := range endpoint.ObservedSettings() {
+				areas = append(areas, key.Area())
+			}
 		}
 	}
-	return named
+	return areas
 }
 
 // environmentDeletionDestinations は、change の Environment の削除の宛先の宣言の名前を返す。
@@ -347,7 +327,7 @@ func environmentDeletionDestinations(change changeplan.LogicalChange) []setting.
 }
 
 // comparedUnits は、change の更新直前と更新後の観測で比べる管理の単位を、重複を除かずに返す。
-// observationAreas と、更新直前と更新後のリポジトリリソースの名前が同じ単位から読む範囲を導き、片方だけに単位を足して範囲が食い違わないようにするため。
+// 更新直前と更新後の観測の範囲が同じ単位から作られ、片方だけに単位を足して範囲が食い違わないようにするため。
 func comparedUnits(change changeplan.LogicalChange) []setting.Unit {
 	var units []setting.Unit
 	for _, operation := range change.Operations {
@@ -359,28 +339,21 @@ func comparedUnits(change changeplan.LogicalChange) []setting.Unit {
 	return append(units, change.Units()...)
 }
 
-func appendArea(areas []setting.Area, area setting.Area) []setting.Area {
-	if slices.Contains(areas, area) {
-		return areas
-	}
-	return append(areas, area)
-}
-
-// observeAfterUpdate は、更新後の観測を行い、期待状態の確認結果と観測不能だった管理設定、それを与えた観測を返す。
+// observeAfterUpdate は、更新後の観測を行い、期待状態の確認結果と、それを与えた観測を返す。
 // GitHub は正常応答のあとすぐには更新を反映しないことがあるため、期待状態と一致しないあいだと、期待値と比べる設定が観測不能のあいだは、
 // retryDelays の時間ずつ待って、retryDelays を使い切るまで観測し直す。
-func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, areas []setting.Area, retryDelays []time.Duration, after func(time.Duration) <-chan time.Time) (github.ObservationResult, desiredStateConfirmation, unavailableManagedSetting, error) {
+func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, scope github.ObservationScope, retryDelays []time.Duration, after func(time.Duration) <-chan time.Time) (github.ObservationResult, desiredStateConfirmation, error) {
 	for i := 0; ; i++ {
-		observed, err := client.ObserveRepositoryForNamedResources(ctx, r.Target, observationResourcesAfterUpdate(change), areas...)
+		observed, err := client.Observe(ctx, r.Target, scope)
 		if err != nil {
-			return github.ObservationResult{}, desiredStateObservationFailed, unavailableManagedSetting{}, err
+			return github.ObservationResult{}, confirmationObservationFailed(), err
 		}
-		confirmation, unavailable := confirmDesiredState(r.RepositoryID, change, observed)
-		if (confirmation != desiredStateMismatch && confirmation != desiredStateUnavailable) || i == len(retryDelays) {
-			return observed, confirmation, unavailable, nil
+		confirmation := confirmDesiredState(r.RepositoryID, change, observed)
+		if (confirmation.outcome != desiredStateMismatch && confirmation.outcome != desiredStateUnavailable) || i == len(retryDelays) {
+			return observed, confirmation, nil
 		}
 		if err := waitFor(ctx, after, retryDelays[i]); err != nil {
-			return github.ObservationResult{}, desiredStateObservationFailed, unavailableManagedSetting{}, fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err)
+			return github.ObservationResult{}, confirmationObservationFailed(), fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err)
 		}
 	}
 }

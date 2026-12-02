@@ -135,20 +135,20 @@ func TestDecodeSecretScanning(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositorySecretScanning(t *testing.T) {
+func TestObserveSecretScanning(t *testing.T) {
 	t.Run("public repository is observed from the repository response alone", func(t *testing.T) {
 		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET " + repositoryPath: githubtest.OK(repositoryBody),
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaSecretScanning)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaSecretScanning))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &SecretScanning{Enabled: Observed(true), PushProtection: Observed(false)}
 		if !reflect.DeepEqual(observed.SecretScanning, want) {
-			t.Errorf("ObserveRepository().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
+			t.Errorf("Observe().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -162,13 +162,13 @@ func TestObserveRepositorySecretScanning(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaSecretScanning)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaSecretScanning))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &SecretScanning{Enabled: Unavailable[bool](UnavailablePrivateRepository), PushProtection: Unavailable[bool](UnavailablePrivateRepository)}
 		if !reflect.DeepEqual(observed.SecretScanning, want) {
-			t.Errorf("ObserveRepository().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
+			t.Errorf("Observe().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
 		}
 	})
 
@@ -181,15 +181,15 @@ func TestObserveRepositorySecretScanning(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot, setting.AreaSecretScanning)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot, setting.AreaSecretScanning))
 		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("ObserveRepository() error = %v, want %v", err, ErrUnexpectedResponse)
+			t.Fatalf("Observe() error = %v, want %v", err, ErrUnexpectedResponse)
 		}
 		if want := "fetch repository owner/repo"; !strings.Contains(err.Error(), want) {
-			t.Errorf("ObserveRepository() error = %q, want it to contain %q", err, want)
+			t.Errorf("Observe() error = %q, want it to contain %q", err, want)
 		}
 		if !reflect.DeepEqual(observed, ObservationResult{}) {
-			t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+			t.Errorf("Observe() = %+v, want the zero value", observed)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -203,12 +203,12 @@ func TestObserveRepositorySecretScanning(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.SecretScanning != nil {
-			t.Errorf("ObserveRepository().SecretScanning = %+v, want nil", observed.SecretScanning)
+			t.Errorf("Observe().SecretScanning = %+v, want nil", observed.SecretScanning)
 		}
 	})
 }

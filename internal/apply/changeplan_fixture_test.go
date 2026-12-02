@@ -167,7 +167,7 @@ func modeChange(t *testing.T, name string, approved github.Environment, desired 
 		PreconditionBases: []changeplan.PreconditionBasis{
 			{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, AnticipatedValue: changeplan.AnticipateValue(setting.Present()),
-				AnticipatedEnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID),
+				EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID),
 			},
 			{Unit: policy, AnticipatedValue: changeplan.AnticipateValue(setting.DeploymentBranchPolicyValue(approvedPolicy))},
 		},
@@ -215,8 +215,8 @@ func deploymentPatternsChange(t *testing.T, name string, approved github.Environ
 	observed := github.Environments{Existing: []github.Environment{approved}}.Lookup(environment)
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.Existence(), Desired: setting.Present(),
-			EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
+			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.SettingObservation(), Desired: setting.Present(),
+			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
 		},
 		changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: observed.DeploymentBranchPolicy(),
@@ -233,7 +233,7 @@ func creationWithPatternsChange(t *testing.T, name string, desired setting.Deplo
 	observed := github.Environments{}.Lookup(environment)
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.Existence(), Desired: setting.Present(),
+			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.SettingObservation(), Desired: setting.Present(),
 			Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
 		},
 		changeplan.SettingPlan{
@@ -284,7 +284,7 @@ func preventSelfReviewOrWaitTimerChange(t *testing.T, name string, approved gith
 func observedExistencePlan(environment setting.EnvironmentName, approved github.Environment) changeplan.SettingPlan {
 	return changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Match,
+		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Result: changeplan.Match,
 	}
 }
 
@@ -374,7 +374,7 @@ func environmentVariableValueChange(t *testing.T, environment string, approved g
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, environment)}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-			EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
+			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
 		},
 		environmentVariablePlan(t, environment, name, github.Observed(setting.VariableValue(observed)), desired, changeplan.Mismatch),
 	))
@@ -388,7 +388,7 @@ func environmentVariableDeletionChange(t *testing.T, environment string, approve
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, environment)}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-			EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
+			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Result: changeplan.Match, Applicability: changeplan.Applicable(),
 		},
 		changeplan.SettingPlan{
 			Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, environment), Variable: mustVariableName(t, name)},
@@ -445,7 +445,7 @@ func environmentDeletionChange(t *testing.T, name string, approved github.Enviro
 	}
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
-		EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(approved.ID), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
 		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: approved.Variables.Existing, Secrets: approved.Secrets.Existing},
 	}))
 }
@@ -476,7 +476,7 @@ func rulesetMismatch(t *testing.T, name string, observed setting.Value) changepl
 func rulesetValueMismatch(t *testing.T, name string, id github.RulesetID) changeplan.SettingPlan {
 	t.Helper()
 	plan := rulesetMismatch(t, name, setting.RulesetValue(protectRuleset(setting.RulesetEnforcementDisabled)))
-	plan.RulesetIdentity = changeplan.ObservedRulesetIdentity(id)
+	plan.RulesetIdentityBasis = changeplan.ObservedRulesetIdentityBasis(id)
 	return plan
 }
 
@@ -501,9 +501,9 @@ func rulesetValueUpdateChange(t *testing.T, name string) changeplan.LogicalChang
 func rulesetDeletionChange(t *testing.T, name string) changeplan.LogicalChange {
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
-		Unit:            setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, name)},
-		Observed:        github.Observed(setting.RulesetValue(protectRuleset(setting.RulesetEnforcementDisabled))),
-		RulesetIdentity: changeplan.ObservedRulesetIdentity(42),
-		Desired:         setting.Absent(), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+		Unit:                 setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, name)},
+		Observed:             github.Observed(setting.RulesetValue(protectRuleset(setting.RulesetEnforcementDisabled))),
+		RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
+		Desired:              setting.Absent(), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
 	}))
 }

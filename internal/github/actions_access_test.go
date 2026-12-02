@@ -128,12 +128,12 @@ func TestObserveActionsAccessFailure(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(privateRepositoryBody))
 			})
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaActionsAccess)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaActionsAccess))
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value without the observed General", observed)
+				t.Errorf("Observe() = %+v, want the zero value without the observed General", observed)
 			}
 			msg := err.Error()
 			if !strings.Contains(msg, "fetch actions access owner/repo") {

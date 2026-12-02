@@ -185,7 +185,7 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 const codeScanningDefaultSetupPath = "/repos/owner/repo/code-scanning/default-setup"
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
+func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 	t.Run("default setup is read after private vulnerability reporting and before rulesets without a body", func(t *testing.T) {
 		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET " + repositoryPath:                    githubtest.OK(repositoryBody),
@@ -195,10 +195,10 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"),
-			setting.AreaRulesets, setting.AreaCodeScanningDefaultSetup, setting.AreaPrivateVulnerabilityReporting)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
+			scopeOfAllResources(setting.AreaRulesets, setting.AreaCodeScanningDefaultSetup, setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &CodeScanningDefaultSetup{
 			State:       Observed(setting.CodeScanningDefaultSetupNotConfigured),
@@ -207,7 +207,7 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 			ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableDefaultSetupNotConfigured),
 		}
 		if !reflect.DeepEqual(observed.CodeScanningDefaultSetup, want) {
-			t.Errorf("ObserveRepository().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
+			t.Errorf("Observe().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + privateVulnerabilityReportingPath, "GET " + codeScanningDefaultSetupPath, "GET " + rulesetsPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -226,9 +226,9 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaCodeScanningDefaultSetup)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &CodeScanningDefaultSetup{
 			State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailablePrivateRepository),
@@ -237,7 +237,7 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 			ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailablePrivateRepository),
 		}
 		if !reflect.DeepEqual(observed.CodeScanningDefaultSetup, want) {
-			t.Errorf("ObserveRepository().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
+			t.Errorf("Observe().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -252,12 +252,12 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaPrivateVulnerabilityReporting)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.CodeScanningDefaultSetup != nil {
-			t.Errorf("ObserveRepository().CodeScanningDefaultSetup = %+v, want nil", observed.CodeScanningDefaultSetup)
+			t.Errorf("Observe().CodeScanningDefaultSetup = %+v, want nil", observed.CodeScanningDefaultSetup)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + privateVulnerabilityReportingPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -281,13 +281,13 @@ func TestObserveRepositoryCodeScanningDefaultSetup(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaCodeScanningDefaultSetup)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
 			const wantFetch = "fetch code scanning default setup owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
 	}

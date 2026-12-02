@@ -10,18 +10,16 @@ import (
 // 状態を取り違えた値を作れないよう、フィールドを公開せず Rulesets.Lookup でだけ作る。
 // どの状態でもないゼロ値は作れるが、値の観測として読もうとすると止まる。Existing はゼロ値に偽を返す。
 type RulesetObservation struct {
-	state   resourceState
-	ruleset Ruleset
-	reason  UnavailableReason
+	resourceObservation[Ruleset]
 }
 
 // SettingObservation は、その Ruleset そのものの観測結果を、全体を解釈できた値なら Ruleset の値、存在しないなら Absent の観測値で返す。
 // 照合、変更前提の確認、期待状態の確認が、リポジトリ設定と同じ判定で比べられるようにするため。ID は含めない。
-// 存在するのに値を読んでいない Ruleset は、読む範囲と Lookup の比較が食い違ったときにだけ生じ、Ruleset.Value が止まることで検出する。
+// 存在するのに値を読んでいない Ruleset は、観測の範囲と Lookup の比較が食い違ったときにだけ生じ、Ruleset.Value が止まることで検出する。
 func (o RulesetObservation) SettingObservation() SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
-		if value, ok := o.ruleset.Value(); ok {
+		if value, ok := o.existing.Value(); ok {
 			return Observed(setting.RulesetValue(value))
 		}
 		return Unavailable[setting.Value](UnavailableUninterpretedParts)
@@ -39,7 +37,7 @@ func (o RulesetObservation) Existing() (Ruleset, bool) {
 	if o.state != resourceExisting {
 		return Ruleset{}, false
 	}
-	return o.ruleset, true
+	return o.existing, true
 }
 
 // UninterpretedParts は、存在する Ruleset が解釈しない部分を含むときだけ、解釈しなかったものを返す。ほかの観測結果では nil を返す。
@@ -48,8 +46,8 @@ func (o RulesetObservation) UninterpretedParts() []UninterpretedPart {
 	if o.state != resourceExisting {
 		return nil
 	}
-	if _, ok := o.ruleset.Value(); ok {
+	if _, ok := o.existing.Value(); ok {
 		return nil
 	}
-	return o.ruleset.UninterpretedParts()
+	return o.existing.UninterpretedParts()
 }

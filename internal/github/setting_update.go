@@ -16,10 +16,10 @@ import (
 // メソッド式 ((*Client).updateAllowAutoMerge など) をそのまま渡せるよう、受け手の Client を先頭に置く。
 type updateRequestFunc func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error)
 
-// Update は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
+// UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
 // マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
-func (c *Client) Update(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
+func (c *Client) UpdateSetting(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
 	request := updateRequestOf(key)
 	if request.send == nil {
 		return invariant.Violated[UpdateOutcome]("github: %s has no update request of its own", key), nil

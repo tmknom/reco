@@ -31,13 +31,6 @@ type Config struct {
 	GitHubOptions []github.Option
 }
 
-// repositoryChanges は、承認の前に確定した、一つの対象リポジトリのリポジトリの計画と、その論理的な設定変更の実行順の並び。
-// 変更不要の対象リポジトリは changes が空になる。
-type repositoryChanges struct {
-	plan    changeplan.RepositoryPlan
-	changes []changeplan.LogicalChange
-}
-
 // Run は変更計画を生成し、承認されたときだけ GitHub の設定を更新して、結果を Out に書く。
 func Run(ctx context.Context, cfg Config) error {
 	client := github.New(cfg.Token, cfg.GitHubOptions...)
@@ -49,19 +42,15 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、宣言順に実行する。
-// 適用不能な変更予定が一つでもあれば、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めずに止める。
-// executableChanges の拒否は最初の一件で返るため、それより先に変更計画の全体から適用不能を挙げる。
+// 承認の対象を導けなければ (適用不能な変更予定があれば)、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めずに止める。
 func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changeplan.Plan) error {
 	text := changeplandisplay.Text(cfg.Configuration.Path, p)
-	if notApplicable := p.NotApplicableError(); notApplicable != nil {
-		if _, err := io.WriteString(cfg.Out, text); err != nil {
-			return err
-		}
-		return fmt.Errorf("%w; no changes made", notApplicable)
-	}
-	repositories, err := executableChanges(p)
+	repositories, err := p.ChangesToApprove()
 	if err != nil {
-		return err
+		if _, writeErr := io.WriteString(cfg.Out, text); writeErr != nil {
+			return writeErr
+		}
+		return fmt.Errorf("%w; no changes made", err)
 	}
 	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
 		_, err := io.WriteString(cfg.Out, text)
@@ -82,19 +71,4 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 	records := executeRepositories(ctx, client, repositories, cfg.After)
 	writeErr := writeChangeReport(cfg.Out, records)
 	return errors.Join(repositoriesError(records), writeErr)
-}
-
-// executableChanges は、選択したすべての対象リポジトリについて、リポジトリの計画とその論理的な設定変更の実行順の並びを組にして返す。
-// 戻り値は変更計画のリポジトリの計画と同じ長さ、同じ並びで、変更不要の対象リポジトリも changes が空の要素として含む。
-// 論理的な設定変更の導出と、承認の前の更新の宛先の確認は changeplan が持つ。
-func executableChanges(p changeplan.Plan) ([]repositoryChanges, error) {
-	all, err := p.LogicalChanges()
-	if err != nil {
-		return nil, fmt.Errorf("%w; no changes made", err)
-	}
-	repositories := make([]repositoryChanges, len(p.Repositories))
-	for i, r := range p.Repositories {
-		repositories[i] = repositoryChanges{plan: r, changes: all[i]}
-	}
-	return repositories, nil
 }

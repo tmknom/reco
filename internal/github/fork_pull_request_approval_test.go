@@ -83,7 +83,7 @@ func TestDecodeForkPullRequestApproval(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryForkPullRequestApproval(t *testing.T) {
+func TestObserveForkPullRequestApproval(t *testing.T) {
 	t.Run("public repository reads the approval policy without reading the other fork pull request area", func(t *testing.T) {
 		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET " + repositoryPath:              githubtest.OK(repositoryBody),
@@ -91,13 +91,13 @@ func TestObserveRepositoryForkPullRequestApproval(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaForkPullRequestApproval)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &ForkPullRequestApproval{ApprovalPolicy: Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
 		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
-			t.Errorf("ObserveRepository().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
+			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + forkPullRequestApprovalPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -111,13 +111,13 @@ func TestObserveRepositoryForkPullRequestApproval(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaForkPullRequestApproval)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &ForkPullRequestApproval{ApprovalPolicy: Unavailable[setting.ForkPullRequestApprovalPolicy](UnavailablePrivateRepository)}
 		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
-			t.Errorf("ObserveRepository().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
+			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -145,13 +145,13 @@ func TestObserveRepositoryForkPullRequestApproval(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaForkPullRequestApproval)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 			const wantFetch = "fetch fork pull request approval owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			for _, secret := range []string{testToken, bodyMarker} {
 				if strings.Contains(err.Error(), secret) {

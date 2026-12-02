@@ -43,10 +43,10 @@ func TestDecodeBranchExistence(t *testing.T) {
 	}
 }
 
-// TestObserveRepositoryNamedBranch は、名指したブランチの存在を、リポジトリの取得の直後に、名前をパスの一つの要素にして読むことを確かめる。
+// TestObserveNamedBranch は、名指したブランチの存在を、リポジトリの取得の直後に、名前をパスの一つの要素にして読むことを確かめる。
 //
 //trace:checks FR-005
-func TestObserveRepositoryNamedBranch(t *testing.T) {
+func TestObserveNamedBranch(t *testing.T) {
 	const branchPath = repositoryPath + "/branches/release%2Fv1%23"
 
 	t.Run("a named branch other than the default branch is read right after the repository", func(t *testing.T) {
@@ -57,9 +57,9 @@ func TestObserveRepositoryNamedBranch(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"), NamedResources{Branch: "release/v1#"}, setting.AreaWorkflowPermissions)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("release/v1#"))
 		if err != nil {
-			t.Fatalf("ObserveRepositoryForNamedResources() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &BranchExistence{Name: "release/v1#", Exists: true}
 		if !reflect.DeepEqual(observed.NamedBranch, want) {
@@ -83,9 +83,9 @@ func TestObserveRepositoryNamedBranch(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{"GET " + repositoryPath: githubtest.OK(repositoryBody)}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"), NamedResources{Branch: tc.branch})
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch(tc.branch))
 			if err != nil {
-				t.Fatalf("ObserveRepositoryForNamedResources() error = %v", err)
+				t.Fatalf("Observe() error = %v", err)
 			}
 			if observed.NamedBranch != nil {
 				t.Errorf("NamedBranch = %+v, want nil", observed.NamedBranch)
@@ -112,9 +112,9 @@ func TestObserveRepositoryNamedBranch(t *testing.T) {
 			}}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			_, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"), NamedResources{Branch: "release/v1#"})
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch("release/v1#"))
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ObserveRepositoryForNamedResources() error = %v, want %v", err, tc.want)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
 			if want := `fetch branch "release/v1#" of owner/repo: `; !strings.HasPrefix(err.Error(), want) {
 				t.Errorf("error = %q, want prefix %q", err, want)
@@ -128,9 +128,9 @@ func TestObserveRepositoryNamedBranch(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{"GET " + repositoryPath: githubtest.OK(repositoryBody)}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			_, err := c.ObserveRepositoryForNamedResources(t.Context(), mustReference(t, "owner/repo"), NamedResources{Branch: name})
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch(name))
 			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("ObserveRepositoryForNamedResources() error = %v, want %v", err, ErrUnexpectedResponse)
+				t.Fatalf("Observe() error = %v, want %v", err, ErrUnexpectedResponse)
 			}
 			if got, want := s.RequestLines(), []string{"GET " + repositoryPath}; !reflect.DeepEqual(got, want) {
 				t.Errorf("requests = %q, want %q", got, want)

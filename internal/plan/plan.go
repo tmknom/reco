@@ -34,15 +34,12 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // presentPlan は、変更計画 p を Out に書く。
-// 適用不能な変更予定があれば、利用者がすべての理由を読めるよう変更計画を最後まで書いてから error を返す。
-// なければ、apply が承認の前に行うのと同じく論理的な設定変更を導き、導けない変更計画を plan でも失敗にする。
+// apply が承認の前に行うのと同じく承認の対象を導き、導けない変更計画を plan でも失敗にする。
+// 利用者がすべての理由を読めるよう、変更計画を最後まで書いてから error を返す。
 func presentPlan(cfg Config, p changeplan.Plan) error {
 	if _, err := io.WriteString(cfg.Out, changeplandisplay.Text(cfg.Configuration.Path, p)); err != nil {
 		return err
 	}
-	if err := p.NotApplicableError(); err != nil {
-		return err
-	}
-	_, err := p.LogicalChanges()
+	_, err := p.ChangesToApprove()
 	return err
 }

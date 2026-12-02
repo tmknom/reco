@@ -74,7 +74,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")}
 	loss := &EnvironmentDeletionLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}}
 	deletion := SettingPlan{
-		Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7),
+		Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7),
 		Result: Mismatch, Applicability: Applicable(), EnvironmentDeletionLoss: loss,
 	}
 
@@ -84,7 +84,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 		Operations: []UpdateOperation{{
 			Kind: EnvironmentDeletion, Unit: unit,
 			PreconditionBases: []PreconditionBasis{{
-				Unit: unit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: ObservedEnvironmentIdentity(7), AnticipatedEnvironmentDeletionLoss: loss,
+				Unit: unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), AnticipatedEnvironmentDeletionLoss: loss,
 			}},
 		}},
 	}

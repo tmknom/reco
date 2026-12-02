@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
@@ -73,20 +72,10 @@ type General struct {
 	DefaultBranch             string
 }
 
-// NamedResources は、観測を使う側が名指したリポジトリリソースの名前を種類ごとに持つ。リポジトリリソースごとの読み取りを送る範囲を決める。
-type NamedResources struct {
-	Environments []setting.EnvironmentName
-	// EnvironmentsReadForDeletionLoss は、削除で失われるものを示すために変数と Secret の一覧まで読む Environment。Environments に名指したときと同じ読み取りも送る。
-	EnvironmentsReadForDeletionLoss []setting.EnvironmentName
-	Rulesets                        []setting.RulesetName
-	// Branch は、存在を読むブランチの名前。観測したデフォルトブランチと同じなら読まない。空文字列は、どのブランチも名指さないこと。
-	Branch string
-}
-
 // Setting は、管理の単位 unit の設定の観測結果を返す。取得条件を持たない設定は、常に観測値になる。
 // o は unit の設定の領域を読み取った観測の結果に限り、読み取らなかった領域の値は補わずに nil 参照で止まる。
-// unit が Environment の中の設定か変数なら、その Environment を読む範囲に含めた観測に限り、含めなかった Environment の値は補わずに止まる。
-// unit が Ruleset なら、その名前を読む範囲に含めた観測に限り、値を読まなかった Ruleset の値は補わずに止まる。
+// unit が Environment の中の設定か変数なら、その Environment を観測の範囲に含めた観測に限り、含めなかった Environment の値は補わずに止まる。
+// unit が Ruleset なら、その名前を観測の範囲に含めた観測に限り、値を読まなかった Ruleset の値は補わずに止まる。
 func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting.Value] {
 	switch unit.Key {
 	case setting.DeleteBranchOnMerge:
@@ -185,33 +174,21 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 	case setting.EnvironmentVariable:
 		return o.Environments.Lookup(unit.Environment).Variable(unit.Variable)
 	case setting.EnvironmentResource:
-		return o.Environments.Lookup(unit.Environment).Existence()
+		return o.Environments.Lookup(unit.Environment).SettingObservation()
 	case setting.RulesetResource:
 		return o.Rulesets.Lookup(unit.Ruleset).SettingObservation()
 	}
 	return invariant.UnhandledCase[SettingObservation[setting.Value]](unit.Key)
 }
 
-// ObserveRepository は reference のリポジトリを観測する。areas で、General に加えて読み取る設定の領域を選ぶ。
-// General は常に読み取るため、areas に AreaGeneral を含めても結果は変わらない。
-// 読み取り要求は areas の並びによらず、設計で定めた固定の順に送る。
-// Environment ごとの読み取りと Ruleset ごとの詳細の読み取りは、一覧のすべての Environment と Ruleset に送る。
-// Environment Secret の一覧は、削除で失われるものを示すためだけに読むため、どの Environment にも送らない。
-func (c *Client) ObserveRepository(ctx context.Context, reference repository.Reference, areas ...setting.Area) (ObservationResult, error) {
-	return c.observe(ctx, reference, allResources(), "", areas)
-}
-
-// ObserveRepositoryForNamedResources は、ObserveRepository と同じく観測し、リポジトリリソースごとの読み取りを、種類ごとに named が名指したどれかと同じ名前のリポジトリリソースに限る。
+// Observe は、reference のリポジトリを観測の範囲 scope で観測する。General は範囲によらず常に読み取る。
+// 読み取り要求は範囲を組み立てた順によらず、設計で定めた固定の順に送る。
 // 範囲の外の Environment は、存在と一覧の要素の値だけを持ち、個別パターンと変数を読んでいない状態になる。
-// named が削除で失われるものまで読むと名指した Environment には、Environment の一覧を読む観測なら、変数と Secret の一覧も読む。
+// 削除で失われるものまで読む範囲の Environment には、Environment の一覧を読む観測なら、変数と Secret の一覧も読む。
 // 範囲の外の Ruleset は、存在と ID と名前だけを持ち、値を読んでいない状態になる。
-// どの種類の一覧も、範囲によらず、その設定の領域を選べば読む。
-// named がブランチを名指せば、それが観測したデフォルトブランチと違うときに限り、リポジトリの取得の直後にその存在を読む。
-func (c *Client) ObserveRepositoryForNamedResources(ctx context.Context, reference repository.Reference, named NamedResources, areas ...setting.Area) (ObservationResult, error) {
-	return c.observe(ctx, reference, scopeOfNamed(named), named.Branch, areas)
-}
-
-func (c *Client) observe(ctx context.Context, reference repository.Reference, scope resourceScope, branch string, areas []setting.Area) (ObservationResult, error) {
+// どの種類の一覧も、リポジトリリソースの範囲によらず、その設定の領域が範囲にあれば読む。
+// 範囲がブランチを名指せば、それが観測したデフォルトブランチと違うときに限り、リポジトリの取得の直後にその存在を読む。
+func (c *Client) Observe(ctx context.Context, reference repository.Reference, scope ObservationScope) (ObservationResult, error) {
 	o, attributes, err := c.observeRepository(ctx, reference)
 	if err != nil {
 		return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
@@ -220,22 +197,22 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 	if attributes.archived {
 		return ObservationResult{}, fmt.Errorf("repository %s: %w", reference, ErrArchivedRepository)
 	}
-	if branch != "" && branch != o.General.DefaultBranch {
-		existence, err := c.observeNamedBranch(ctx, reference, branch)
+	if scope.branch != "" && scope.branch != o.General.DefaultBranch {
+		existence, err := c.observeNamedBranch(ctx, reference, scope.branch)
 		if err != nil {
 			return ObservationResult{}, err
 		}
 		o.NamedBranch = &existence
 	}
 	// Secret scanning はリポジトリの応答から読むため、ほかの要求より先に判定し、失敗は同じ取得の失敗として包む
-	if slices.Contains(areas, setting.AreaSecretScanning) {
+	if scope.includesArea(setting.AreaSecretScanning) {
 		ss, err := decodeSecretScanning(attributes.private, attributes.securityAndAnalysis)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 		}
 		o.SecretScanning = &ss
 	}
-	if slices.Contains(areas, setting.AreaActionsPermissions) {
+	if scope.includesArea(setting.AreaActionsPermissions) {
 		ap, err := c.observeActionsPermissions(ctx, reference)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch actions permissions %s: %w", reference, err)
@@ -246,49 +223,49 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		}
 		o.ActionsPermissions = &ap
 	}
-	if slices.Contains(areas, setting.AreaWorkflowPermissions) {
+	if scope.includesArea(setting.AreaWorkflowPermissions) {
 		wp, err := c.observeWorkflowPermissions(ctx, reference)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch workflow permissions %s: %w", reference, err)
 		}
 		o.WorkflowPermissions = &wp
 	}
-	if slices.Contains(areas, setting.AreaActionsAccess) {
+	if scope.includesArea(setting.AreaActionsAccess) {
 		aa, err := c.observeActionsAccess(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch actions access %s: %w", reference, err)
 		}
 		o.ActionsAccess = &aa
 	}
-	if slices.Contains(areas, setting.AreaForkPullRequestApproval) {
+	if scope.includesArea(setting.AreaForkPullRequestApproval) {
 		approval, err := c.observeForkPullRequestApproval(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch fork pull request approval %s: %w", reference, err)
 		}
 		o.ForkPullRequestApproval = &approval
 	}
-	if slices.Contains(areas, setting.AreaPrivateForkPullRequestWorkflows) {
+	if scope.includesArea(setting.AreaPrivateForkPullRequestWorkflows) {
 		workflows, err := c.observePrivateForkPullRequestWorkflows(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch private fork pull request workflows %s: %w", reference, err)
 		}
 		o.PrivateForkPullRequestWorkflows = &workflows
 	}
-	if slices.Contains(areas, setting.AreaRetention) {
+	if scope.includesArea(setting.AreaRetention) {
 		retention, err := c.observeRetention(ctx, reference)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch retention %s: %w", reference, err)
 		}
 		o.Retention = &retention
 	}
-	if slices.Contains(areas, setting.AreaOIDCSubject) {
+	if scope.includesArea(setting.AreaOIDCSubject) {
 		oidcSubject, err := c.observeOIDCSubject(ctx, reference)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch oidc subject %s: %w", reference, err)
 		}
 		o.OIDCSubject = &oidcSubject
 	}
-	if slices.Contains(areas, setting.AreaRepositoryVariables) {
+	if scope.includesArea(setting.AreaRepositoryVariables) {
 		variables, err := c.observeRepositoryVariables(ctx, reference)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch repository variables %s: %w", reference, err)
@@ -296,14 +273,14 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		o.RepositoryVariables = &variables
 	}
 	// Environment Variables は属する先の Environment を同じ観測で確かめてから読むため、Environments の領域も読む
-	if slices.Contains(areas, setting.AreaEnvironments) || slices.Contains(areas, setting.AreaEnvironmentVariables) {
+	if scope.includesArea(setting.AreaEnvironments) || scope.includesArea(setting.AreaEnvironmentVariables) {
 		environments, err := c.observeEnvironments(ctx, reference, scope)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
 		o.Environments = &environments
 	}
-	if slices.Contains(areas, setting.AreaEnvironmentVariables) {
+	if scope.includesArea(setting.AreaEnvironmentVariables) {
 		if err := c.observeEnvironmentVariables(ctx, reference, o.Environments.Existing, scope); err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch environment variables %s: %w", reference, err)
 		}
@@ -313,28 +290,28 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 			return ObservationResult{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
 	}
-	if slices.Contains(areas, setting.AreaDependabot) {
+	if scope.includesArea(setting.AreaDependabot) {
 		dependabot, err := c.observeDependabot(ctx, reference, attributes.admin)
 		if err != nil {
 			return ObservationResult{}, err
 		}
 		o.Dependabot = &dependabot
 	}
-	if slices.Contains(areas, setting.AreaPrivateVulnerabilityReporting) {
+	if scope.includesArea(setting.AreaPrivateVulnerabilityReporting) {
 		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch private vulnerability reporting %s: %w", reference, err)
 		}
 		o.PrivateVulnerabilityReporting = &privateVulnerabilityReporting
 	}
-	if slices.Contains(areas, setting.AreaCodeScanningDefaultSetup) {
+	if scope.includesArea(setting.AreaCodeScanningDefaultSetup) {
 		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch code scanning default setup %s: %w", reference, err)
 		}
 		o.CodeScanningDefaultSetup = &defaultSetup
 	}
-	if slices.Contains(areas, setting.AreaRulesets) {
+	if scope.includesArea(setting.AreaRulesets) {
 		rulesets, err := c.observeRulesets(ctx, reference, attributes.private, scope)
 		if err != nil {
 			return ObservationResult{}, fmt.Errorf("fetch rulesets %s: %w", reference, err)

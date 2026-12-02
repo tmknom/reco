@@ -110,7 +110,7 @@ func TestDecodePrivateForkPullRequestWorkflows(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryPrivateForkPullRequestWorkflows(t *testing.T) {
+func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 	t.Run("private repository reads the conditions without reading the approval policy", func(t *testing.T) {
 		body := githubtest.PrivateForkPullRequestWorkflowsBody{RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true}.JSON()
 		s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
@@ -119,15 +119,15 @@ func TestObserveRepositoryPrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaPrivateForkPullRequestWorkflows)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &PrivateForkPullRequestWorkflows{Conditions: Observed(setting.PrivateForkPullRequestWorkflowConditions{
 			RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true,
 		})}
 		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
-			t.Errorf("ObserveRepository().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
+			t.Errorf("Observe().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + privateForkPullRequestWorkflowsPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -141,13 +141,13 @@ func TestObserveRepositoryPrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaPrivateForkPullRequestWorkflows)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &PrivateForkPullRequestWorkflows{Conditions: Unavailable[setting.PrivateForkPullRequestWorkflowConditions](UnavailablePublicRepository)}
 		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
-			t.Errorf("ObserveRepository().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
+			t.Errorf("Observe().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -173,13 +173,13 @@ func TestObserveRepositoryPrivateForkPullRequestWorkflows(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaPrivateForkPullRequestWorkflows)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 			const wantFetch = "fetch private fork pull request workflows owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
 	}

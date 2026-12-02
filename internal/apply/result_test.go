@@ -12,8 +12,8 @@ import (
 //
 //trace:checks FR-012
 func TestChangeRecord_MayHaveChangedState(t *testing.T) {
-	succeeded := operationRecord{precondition: preconditionHolds, update: github.UpdateSucceeded}
-	rejected := operationRecord{precondition: preconditionHolds, update: github.UpdateRejected}
+	succeeded := operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}
+	rejected := operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}
 	cases := []struct {
 		name       string
 		operations []operationRecord
@@ -23,12 +23,12 @@ func TestChangeRecord_MayHaveChangedState(t *testing.T) {
 		{
 			// 開始しなかった記録の update はゼロ値の UpdateUnknown で、成否不明ではない
 			name:       "first precondition not holding has not changed the state",
-			operations: []operationRecord{{precondition: preconditionCurrentValueChanged, changedSetting: setting.Unit{Key: setting.AllowedActions}}},
+			operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
 			want:       false,
 		},
 		{name: "only a rejected update has not changed the state", operations: []operationRecord{rejected}, want: false},
-		{name: "unknown update may have changed the state", operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateUnknown}}, want: true},
-		{name: "succeeded update then a not started one may have changed the state", operations: []operationRecord{succeeded, {precondition: preconditionUnconfirmed}}, want: true},
+		{name: "unknown update may have changed the state", operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}}, want: true},
+		{name: "succeeded update then a not started one may have changed the state", operations: []operationRecord{succeeded, {precondition: preconditionOf(preconditionUnconfirmed)}}, want: true},
 		{name: "succeeded update then a rejected one may have changed the state", operations: []operationRecord{succeeded, rejected}, want: true},
 	}
 	for _, tc := range cases {
@@ -53,7 +53,7 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "success, match and no other setting change is complete",
 			record: changeRecord{
 				change:     allowAutoMergeChange(),
-				operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMatches,
+				operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatches(),
 			},
 			want: completed,
 		},
@@ -62,7 +62,7 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "success and match stopped by an internal error is failed",
 			record: changeRecord{
 				change:     allowAutoMergeChange(),
-				operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMatches,
+				operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatches(),
 				internalError: errors.New("internal error: broken"),
 			},
 			want: failed,
@@ -71,7 +71,7 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "two updates whose first precondition does not hold is not attempted",
 			record: changeRecord{
 				change:     toSelectedChange(),
-				operations: []operationRecord{{precondition: preconditionCurrentValueChanged, changedSetting: setting.Unit{Key: setting.AllowedActions}}},
+				operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
 			},
 			want: notAttempted,
 		},
@@ -82,10 +82,10 @@ func TestChangeRecord_Result(t *testing.T) {
 			record: changeRecord{
 				change: toSelectedChange(),
 				operations: []operationRecord{
-					{precondition: preconditionHolds, update: github.UpdateSucceeded},
-					{precondition: preconditionCurrentValueChanged, changedSetting: setting.Unit{Key: setting.AllowedActions}},
+					{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded},
+					{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
 				},
-				confirmation: desiredStateMatches,
+				confirmation: confirmationMatches(),
 			},
 			want: failed,
 		},
@@ -94,8 +94,8 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "two updates with a record only for the succeeded first and a match is failed",
 			record: changeRecord{
 				change:       toSelectedChange(),
-				operations:   []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}},
-				confirmation: desiredStateMatches,
+				operations:   []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}},
+				confirmation: confirmationMatches(),
 			},
 			want: failed,
 		},
@@ -104,10 +104,10 @@ func TestChangeRecord_Result(t *testing.T) {
 			record: changeRecord{
 				change: toSelectedChange(),
 				operations: []operationRecord{
-					{precondition: preconditionHolds, update: github.UpdateSucceeded},
-					{precondition: preconditionHolds, update: github.UpdateSucceeded},
+					{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded},
+					{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded},
 				},
-				confirmation: desiredStateMatches,
+				confirmation: confirmationMatches(),
 			},
 			want: completed,
 		},
@@ -116,34 +116,34 @@ func TestChangeRecord_Result(t *testing.T) {
 			record: changeRecord{
 				change: toSelectedChange(),
 				operations: []operationRecord{
-					{precondition: preconditionHolds, update: github.UpdateSucceeded},
-					{precondition: preconditionHolds, update: github.UpdateUnknown},
+					{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded},
+					{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown},
 				},
-				confirmation: desiredStateMatches,
+				confirmation: confirmationMatches(),
 			},
 			want: failed,
 		},
 		{
 			name:   "success and mismatch is failed",
-			record: changeRecord{operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMismatch},
+			record: changeRecord{operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMismatch([]setting.Unit{{Key: setting.AllowAutoMerge}})},
 			want:   failed,
 		},
 		{
 			name: "success, match and other setting change is failed",
 			record: changeRecord{
-				operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateSucceeded}}, confirmation: desiredStateMatches,
+				operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatches(),
 				unexpectedOutsideChanges: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
 			},
 			want: failed,
 		},
 		{
 			name:   "unknown outcome with a match is failed",
-			record: changeRecord{operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateUnknown}}, confirmation: desiredStateMatches},
+			record: changeRecord{operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}}, confirmation: confirmationMatches()},
 			want:   failed,
 		},
 		{
 			name:   "rejected update is failed",
-			record: changeRecord{operations: []operationRecord{{precondition: preconditionHolds, update: github.UpdateRejected}}},
+			record: changeRecord{operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}},
 			want:   failed,
 		},
 	}
@@ -161,7 +161,7 @@ func TestChangeRecord_Result(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoryRecord_Result(t *testing.T) {
 	failed := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}}
-	unconfirmed := changeRecord{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionUnconfirmed}}}
+	unconfirmed := changeRecord{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}}
 	cases := []struct {
 		name    string
 		changes []changeRecord

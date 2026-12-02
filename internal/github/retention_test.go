@@ -54,7 +54,7 @@ func TestDecodeRetention(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryRetention(t *testing.T) {
+func TestObserveRetention(t *testing.T) {
 	cases := []struct {
 		name           string
 		repositoryBody string
@@ -70,13 +70,13 @@ func TestObserveRepositoryRetention(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRetention)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRetention))
 			if err != nil {
-				t.Fatalf("ObserveRepository() error = %v", err)
+				t.Fatalf("Observe() error = %v", err)
 			}
 			want := &Retention{Days: 30, MaximumAllowedDays: 400}
 			if !reflect.DeepEqual(observed.Retention, want) {
-				t.Errorf("ObserveRepository().Retention = %+v, want %+v", observed.Retention, want)
+				t.Errorf("Observe().Retention = %+v, want %+v", observed.Retention, want)
 			}
 			wantLines := []string{"GET " + repositoryPath, "GET " + retentionPath}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -101,13 +101,13 @@ func TestObserveRepositoryRetention(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRetention)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRetention))
 			const wantFetch = "fetch retention owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
 	}

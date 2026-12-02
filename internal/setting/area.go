@@ -24,3 +24,14 @@ const (
 	AreaCodeScanningDefaultSetup
 	AreaRulesets
 )
+
+// Areas は、すべての設定の領域を定数の並びで返す。
+// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
+func Areas() []Area {
+	return []Area{
+		AreaGeneral, AreaActionsPermissions, AreaWorkflowPermissions, AreaActionsAccess, AreaForkPullRequestApproval,
+		AreaPrivateForkPullRequestWorkflows, AreaRetention, AreaOIDCSubject, AreaRepositoryVariables, AreaEnvironments,
+		AreaEnvironmentVariables, AreaDependabot, AreaSecretScanning, AreaPrivateVulnerabilityReporting,
+		AreaCodeScanningDefaultSetup, AreaRulesets,
+	}
+}

@@ -193,7 +193,7 @@ func updateRequestLines(record changeRecord) []string {
 		default:
 			rows = append(rows, updateRequestRow{operation: operation, patterns: []setting.DeploymentPattern{operation.Pattern}, outcome: outcome})
 		}
-		if !o.started() && o.precondition != preconditionNotChecked {
+		if !o.started() && o.precondition.outcome != preconditionNotChecked {
 			rows[len(rows)-1].precondition = preconditionText(record.change, i, o)
 		}
 	}
@@ -236,7 +236,7 @@ func changesDeploymentPattern(operation changeplan.UpdateOperation) bool {
 // possibleCause は、設定に既知の原因の候補を返す。候補がなければ空文字列を返す。
 // 候補を添える条件は、General の設計、Environments の設計、Security の設計の更新方式が定める。
 func possibleCause(record changeRecord) string {
-	if !record.updatesSucceeded() || record.confirmation != desiredStateMismatch {
+	if !record.updatesSucceeded() || record.confirmation.outcome != desiredStateMismatch {
 		return ""
 	}
 	switch units := record.change.Units(); {
@@ -246,7 +246,7 @@ func possibleCause(record changeRecord) string {
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	case record.change.Operations[0].Kind == changeplan.EnvironmentDeletion:
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
-	case slices.ContainsFunc(record.mismatchedSettings, func(unit setting.Unit) bool {
+	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
 		return slices.Contains(setting.DefaultSetupSettingsUnderState(), unit.Key)
 	}):
 		// 状態は構成の途中でも直後に反映されるため、状態だけの不一致には添えない
@@ -273,7 +273,8 @@ func notAttemptedReason(record changeRecord) string {
 // その基準は値ではなく作成した Environment の存在と同一性のため、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
 // 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は止まる。
 func preconditionText(change changeplan.LogicalChange, index int, o operationRecord) string {
-	switch o.precondition {
+	changed := o.precondition.changedSetting
+	switch o.precondition.outcome {
 	case preconditionUnconfirmed:
 		return "Precondition: not confirmed (read failed)"
 	case preconditionIdentityMismatch:
@@ -281,13 +282,13 @@ func preconditionText(change changeplan.LogicalChange, index int, o operationRec
 	case preconditionCurrentValueChanged:
 		switch {
 		case index == 0:
-			return "Precondition: " + o.changedSetting.String() + " changed since approval"
-		case o.changedSetting.Key == setting.EnvironmentResource && change.Operations[0].CreatesEnvironment():
-			return "Precondition: " + o.changedSetting.String() + " is not the environment expected after the preceding update"
-		case o.changedSetting.Key == setting.EnvironmentResource:
-			return "Precondition: " + o.changedSetting.String() + " changed since approval"
+			return "Precondition: " + changed.String() + " changed since approval"
+		case changed.Key == setting.EnvironmentResource && change.Operations[0].CreatesEnvironment():
+			return "Precondition: " + changed.String() + " is not the environment expected after the preceding update"
+		case changed.Key == setting.EnvironmentResource:
+			return "Precondition: " + changed.String() + " changed since approval"
 		default:
-			return "Precondition: " + o.changedSetting.String() + " is not the value expected after the preceding update"
+			return "Precondition: " + changed.String() + " is not the value expected after the preceding update"
 		}
 	case preconditionDeclaredBranchAbsent:
 		return "Precondition: branch " + strconv.Quote(anticipatedExistingBranchOfOperation(change.Operations[index])) + " does not exist on GitHub"
@@ -312,7 +313,7 @@ func updateOutcomeText(u github.UpdateOutcome) string {
 // 成否不明のときの一致は、更新操作の成否が判明したことにならないため、その旨を添える。
 // 二つ以上の管理設定をまとめた論理的な設定変更の不一致にだけ、一致しなかった管理設定を添える (表示仕様の Desired state: の区分)。
 func confirmationText(record changeRecord) string {
-	switch record.confirmation {
+	switch record.confirmation.outcome {
 	case desiredStateMatches:
 		if record.hasUnknownOutcome() {
 			return "matches (update outcome still unknown)"
@@ -322,24 +323,20 @@ func confirmationText(record changeRecord) string {
 		if len(record.change.DesiredState) == 1 {
 			return "does not match"
 		}
-		return "does not match (" + mismatchedSettingsText(record.mismatchedSettings) + ")"
+		return "does not match (" + mismatchedSettingsText(record.confirmation.mismatched) + ")"
 	case desiredStateObservationFailed:
 		return "not confirmed (read failed)"
 	case desiredStateIdentityMismatch:
 		return "not confirmed (repository ID changed)"
 	case desiredStateUnavailable:
-		return unavailableConfirmationText(record.desiredUnavailable)
+		return unavailableConfirmationText(record.confirmation.unavailable)
 	default:
 		return "not checked"
 	}
 }
 
 // mismatchedSettingsText は、一致しなかった管理設定の名前を、並びのまま ", " でつないで返す。
-// 不一致の確認結果は期待値と異なる管理設定を必ず伴うため、空なら止まる。
 func mismatchedSettingsText(units []setting.Unit) string {
-	if len(units) == 0 {
-		return invariant.Violated[string]("apply: desired state does not match without a mismatched setting")
-	}
 	names := make([]string, len(units))
 	for i, unit := range units {
 		names[i] = unit.String()

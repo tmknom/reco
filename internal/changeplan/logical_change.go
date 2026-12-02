@@ -1,8 +1,10 @@
 package changeplan
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
@@ -97,10 +99,10 @@ type PreconditionBasis struct {
 	Unit setting.Unit
 	// AnticipatedValue は、承認時に予定した値。リポジトリリソースそのものでは、存在すること (値を伴う) か存在しないことである。
 	AnticipatedValue AnticipatedValue
-	// AnticipatedEnvironmentIdentity は、Environment が存在すると予定したときに、存在に加えて確かめる同一性の基準。ほかではゼロ値。
-	AnticipatedEnvironmentIdentity EnvironmentIdentity
-	// AnticipatedRulesetIdentity は、Ruleset が存在すると予定したときに、存在と値に加えて確かめる同一性の基準。ほかではゼロ値。
-	AnticipatedRulesetIdentity RulesetIdentity
+	// EnvironmentIdentityBasis は、Environment が存在すると予定したときに、存在に加えて確かめる同一性の基準。ほかではゼロ値。
+	EnvironmentIdentityBasis EnvironmentIdentityBasis
+	// RulesetIdentityBasis は、Ruleset が存在すると予定したときに、存在と値に加えて確かめる同一性の基準。ほかではゼロ値。
+	RulesetIdentityBasis RulesetIdentityBasis
 	// AnticipatedEnvironmentDeletionLoss は、Environment の削除の基準でだけ持つ、承認の前に示した削除で失われるもの。ほかでは nil。
 	AnticipatedEnvironmentDeletionLoss *EnvironmentDeletionLoss
 	// AnticipatedExistingBranch は、デフォルトブランチの基準でだけ持つ、承認時に存在すると予定したブランチ (宣言したブランチ) の名前。ほかでは空文字列。
@@ -163,19 +165,45 @@ func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	return invariant.UnhandledCase[github.UpdateEndpoint](o.Kind), false
 }
 
-// LogicalChanges は、選択したすべての対象リポジトリについて、論理的な設定変更を実行順で導く。
-// 戻り値は Repositories と同じ長さ、同じ並びで、変更不要のリポジトリの計画の位置は空になる。
+// RepositoryChanges は、一つの対象リポジトリのリポジトリの計画と、その論理的な設定変更の実行順の並び。承認の対象を対象リポジトリごとに分けたもの。
+// 変更不要の対象リポジトリは Changes が空になる。
+type RepositoryChanges struct {
+	Plan    RepositoryPlan
+	Changes []LogicalChange
+}
+
+// ChangesToApprove は、変更計画から承認の対象を導く。
+// 適用不能な変更予定があれば、利用者がすべてを直せるよう、変更計画の全体から挙げた error を返す。RepositoryPlan.LogicalChanges の拒否は最初の一件で返るため、それより先に挙げる。
+// 戻り値は Repositories と同じ長さ、同じ並びで、変更不要の対象リポジトリも Changes が空の要素として含む。
 // INV-002 のため、先の対象リポジトリを更新したあとではなく、承認を求める前にすべての対象リポジトリを導き切る。
-func (p Plan) LogicalChanges() ([][]LogicalChange, error) {
-	all := make([][]LogicalChange, len(p.Repositories))
+func (p Plan) ChangesToApprove() ([]RepositoryChanges, error) {
+	if err := p.notApplicableError(); err != nil {
+		return nil, err
+	}
+	repositories := make([]RepositoryChanges, len(p.Repositories))
 	for i, r := range p.Repositories {
 		changes, err := r.LogicalChanges()
 		if err != nil {
 			return nil, err
 		}
-		all[i] = changes
+		repositories[i] = RepositoryChanges{Plan: r, Changes: changes}
 	}
-	return all, nil
+	return repositories, nil
+}
+
+// notApplicableError は、変更計画の適用不能な変更予定を、変更計画の並びで対象と設定を挙げた error を返す。なければ nil を返す。
+// 理由の文言は変更計画の表示が持ち、利用者は表示の Applicability: の行で読むため、error には含めない。
+func (p Plan) notApplicableError() error {
+	var found []string
+	for _, r := range p.Repositories {
+		for _, s := range r.NotApplicableChanges() {
+			found = append(found, fmt.Sprintf("%s: %s is not applicable", r.Target, s.Unit.String()))
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return errors.New("plan cannot be applied: " + strings.Join(found, "; "))
 }
 
 // LogicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
@@ -443,7 +471,7 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 // checkEnvironmentDeletionBasis は、Environment の削除の更新操作 operation が、自分の管理の単位の基準に、計画時に観測した ID と削除で失われるものを持つかを確かめる。
 func checkEnvironmentDeletionBasis(operation UpdateOperation) {
 	for _, basis := range operation.PreconditionBases {
-		if _, ok := basis.AnticipatedEnvironmentIdentity.ID(); ok && basis.Unit.Same(operation.Unit) && basis.AnticipatedEnvironmentDeletionLoss != nil {
+		if _, ok := basis.EnvironmentIdentityBasis.ID(); ok && basis.Unit.Same(operation.Unit) && basis.AnticipatedEnvironmentDeletionLoss != nil {
 			return
 		}
 	}

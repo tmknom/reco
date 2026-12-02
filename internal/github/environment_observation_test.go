@@ -33,14 +33,14 @@ func TestEnvironmentObservation(t *testing.T) {
 			{observation: unavailable, want: Unavailable[setting.Value](UnavailableNameUndetermined)},
 		}
 		for _, tc := range cases {
-			if got := tc.observation.Existence(); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Existence() = %+v, want %+v", got, tc.want)
+			if got := tc.observation.SettingObservation(); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("SettingObservation() = %+v, want %+v", got, tc.want)
 			}
 		}
 	})
 
-	t.Run("Existence panics on the zero value", func(t *testing.T) {
-		assertPanics(t, func() { EnvironmentObservation{}.Existence() })
+	t.Run("SettingObservation panics on the zero value", func(t *testing.T) {
+		assertPanics(t, func() { EnvironmentObservation{}.SettingObservation() })
 	})
 
 	t.Run("existing environment observes its deployment branch policy", func(t *testing.T) {
