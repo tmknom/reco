@@ -99,7 +99,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	if desired.Mode != setting.DeploymentBranchPolicySelected {
 		return change
 	}
-	created := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: CreatedByPrecedingOperation()}
+	created := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingOperation()}
 	change.Operations = append(change.Operations, deploymentPatternOperations(policyUnit, created, emptySelected(), nil, desired.Patterns)...)
 	return change
 }
@@ -269,7 +269,7 @@ func deploymentPatternOperations(unit setting.Unit, environment PreconditionBasi
 
 // existenceBasis は、Environment の存在の計画 s を、計画時の存在の観測結果と ID を承認時に予定した値にした基準にして返す。
 func (s SettingPlan) existenceBasis() PreconditionBasis {
-	return PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), AnticipatedEnvironmentIdentity: s.EnvironmentIdentity}
+	return PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), EnvironmentIdentityBasis: s.EnvironmentIdentityBasis}
 }
 
 // isOfAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、方式か変数の計画かを返す。

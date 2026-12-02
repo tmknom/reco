@@ -325,12 +325,12 @@ func TestObserveActionsPermissionsFailure(t *testing.T) {
 				}
 			})
 			areas := []setting.Area{setting.AreaActionsPermissions, setting.AreaWorkflowPermissions}
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), areas...)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(areas...))
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value without the observed values", observed)
+				t.Errorf("Observe() = %+v, want the zero value without the observed values", observed)
 			}
 			msg := err.Error()
 			if !strings.Contains(msg, tc.wantFetch) {
@@ -356,9 +356,9 @@ func TestObserveActionsPermissionsFailure(t *testing.T) {
 			paths = append(paths, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		})
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaActionsPermissions)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaActionsPermissions))
 		if !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "fetch repository owner/repo") {
-			t.Errorf("ObserveRepository() error = %v, want %v from fetch repository owner/repo", err, ErrNotFound)
+			t.Errorf("Observe() error = %v, want %v from fetch repository owner/repo", err, ErrNotFound)
 		}
 		if len(paths) != 1 || paths[0] != repositoryPath {
 			t.Errorf("got request paths %v, want only %s", paths, repositoryPath)

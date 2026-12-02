@@ -81,7 +81,7 @@ func TestDecodeVariable(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryVariables(t *testing.T) {
+func TestObserve_RepositoryVariables(t *testing.T) {
 	t.Run("an observation without the repository variables area sends no list request and has no variables", func(t *testing.T) {
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
 			repositoryPath:   githubtest.OK(repositoryBody),
@@ -89,12 +89,12 @@ func TestObserveRepositoryVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironments)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.RepositoryVariables != nil {
-			t.Errorf("ObserveRepository().RepositoryVariables = %+v, want nil", observed.RepositoryVariables)
+			t.Errorf("Observe().RepositoryVariables = %+v, want nil", observed.RepositoryVariables)
 		}
 		want := []string{repositoryPath + "?", environmentsPath + firstPage}
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
@@ -111,10 +111,10 @@ func TestObserveRepositoryVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"),
-			setting.AreaEnvironments, setting.AreaRepositoryVariables, setting.AreaActionsAccess)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
+			scopeOfAllResources(setting.AreaEnvironments, setting.AreaRepositoryVariables, setting.AreaActionsAccess))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := []string{repositoryPath + "?", actionsAccessPath + "?", repositoryVariablesPath + variablesFirstPage, environmentsPath + firstPage}
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
@@ -125,7 +125,7 @@ func TestObserveRepositoryVariables(t *testing.T) {
 	t.Run("no variables is an empty list rather than an unread area", func(t *testing.T) {
 		observed := observeRepositoryVariablesList(t, githubtest.OK(githubtest.VariablesBody{}.JSON()))
 		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 0 {
-			t.Errorf("ObserveRepository().RepositoryVariables = %+v, want an empty list", observed.RepositoryVariables)
+			t.Errorf("Observe().RepositoryVariables = %+v, want an empty list", observed.RepositoryVariables)
 		}
 	})
 
@@ -152,9 +152,9 @@ func TestObserveRepositoryVariables(t *testing.T) {
 			}
 		})
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRepositoryVariables)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := make([]Variable, 0, 31)
 		for _, v := range first {
@@ -162,7 +162,7 @@ func TestObserveRepositoryVariables(t *testing.T) {
 		}
 		want = append(want, Variable{Name: last.Name, Value: last.Value})
 		if !reflect.DeepEqual(observed.RepositoryVariables, &Variables{Existing: want}) {
-			t.Errorf("ObserveRepository().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
+			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
 		}
 		if len(requests) != 3 {
 			t.Errorf("requests = %q, want the repository and two pages", requests)
@@ -174,7 +174,7 @@ func TestObserveRepositoryVariables(t *testing.T) {
 			{Name: "\u017f", Value: "1"}, {Name: "S", Value: "2"},
 		}}.JSON()))
 		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 2 {
-			t.Errorf("ObserveRepository().RepositoryVariables = %+v, want the two variables", observed.RepositoryVariables)
+			t.Errorf("Observe().RepositoryVariables = %+v, want the two variables", observed.RepositoryVariables)
 		}
 	})
 
@@ -189,7 +189,7 @@ func TestObserveRepositoryVariables(t *testing.T) {
 		}
 		observed := observeRepositoryVariablesList(t, githubtest.OK(body))
 		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 30 {
-			t.Errorf("ObserveRepository().RepositoryVariables has %v, want 30 variables", observed.RepositoryVariables)
+			t.Errorf("Observe().RepositoryVariables has %v, want 30 variables", observed.RepositoryVariables)
 		}
 	})
 
@@ -208,12 +208,12 @@ func TestObserveRepositoryVariables(t *testing.T) {
 			_, _ = w.Write([]byte(githubtest.VariablesBody{TotalCount: 3000, Variables: variables}.JSON()))
 		})
 
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRepositoryVariables)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("ObserveRepository() error = %v, want %v", err, ErrUnexpectedResponse)
+			t.Fatalf("Observe() error = %v, want %v", err, ErrUnexpectedResponse)
 		}
 		if pages != 17 {
-			t.Errorf("ObserveRepository() read %d pages, want 17", pages)
+			t.Errorf("Observe() read %d pages, want 17", pages)
 		}
 	})
 
@@ -256,13 +256,13 @@ func TestObserveRepositoryVariables(t *testing.T) {
 			}}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRepositoryVariables)
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.wantErr)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.wantErr)
 			}
 			for _, s := range tc.errContains {
 				if !strings.Contains(err.Error(), s) {
-					t.Errorf("ObserveRepository() error = %q, want it to contain %q", err, s)
+					t.Errorf("Observe() error = %q, want it to contain %q", err, s)
 				}
 			}
 		})
@@ -286,7 +286,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		if err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), environments, allResources()); err != nil {
+		if err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), environments, scopeOfAllResources()); err != nil {
 			t.Fatalf("observeEnvironmentVariables() error = %v", err)
 		}
 		wantRequests := []string{
@@ -320,7 +320,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 			_, _ = w.Write([]byte(githubtest.VariablesBody{TotalCount: 3000, Variables: variables}.JSON()))
 		})
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "production"}}, allResources())
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "production"}}, scopeOfAllResources())
 		if !errors.Is(err, ErrUnexpectedResponse) {
 			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrUnexpectedResponse)
 		}
@@ -337,7 +337,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}}, allResources())
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}}, scopeOfAllResources())
 		if !errors.Is(err, ErrNotFound) {
 			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrNotFound)
 		}
@@ -357,7 +357,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "."}}, allResources())
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "."}}, scopeOfAllResources())
 		if !errors.Is(err, ErrUnexpectedResponse) {
 			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrUnexpectedResponse)
 		}
@@ -369,7 +369,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
+func TestObserve_EnvironmentVariables(t *testing.T) {
 	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
 	twoEnvironments := githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
 		{ID: 1, Name: "production", DeploymentBranchPolicy: selected},
@@ -386,9 +386,9 @@ func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironments)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		for _, e := range observed.Environments.Existing {
 			if e.Variables != nil {
@@ -409,9 +409,9 @@ func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot, setting.AreaEnvironmentVariables, setting.AreaEnvironments)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaDependabot, setting.AreaEnvironmentVariables, setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := []string{
 			repositoryPath + "?",
@@ -437,12 +437,12 @@ func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironmentVariables)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironmentVariables))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.Environments == nil || len(observed.Environments.Existing) != 2 {
-			t.Fatalf("ObserveRepository().Environments = %+v, want the two environments", observed.Environments)
+			t.Fatalf("Observe().Environments = %+v, want the two environments", observed.Environments)
 		}
 		if patterns := environmentsPath + "/production/deployment-branch-policies" + firstPage; !slices.Contains(routes.Requests(), patterns) {
 			t.Errorf("requests = %q, want them to contain %q", routes.Requests(), patterns)
@@ -464,15 +464,15 @@ func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironmentVariables)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironmentVariables))
 		if err == nil {
-			t.Fatal("ObserveRepository() error = nil, want an error")
+			t.Fatal("Observe() error = nil, want an error")
 		}
 		if !strings.Contains(err.Error(), "fetch environment variables owner/repo") {
-			t.Errorf("ObserveRepository() error = %q, want it to name the environment variables", err)
+			t.Errorf("Observe() error = %q, want it to name the environment variables", err)
 		}
 		if !reflect.DeepEqual(observed, ObservationResult{}) {
-			t.Errorf("ObserveRepository() = %+v, want the zero observation", observed)
+			t.Errorf("Observe() = %+v, want the zero observation", observed)
 		}
 	})
 
@@ -485,12 +485,12 @@ func TestObserveRepositoryEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRepositoryVariables, setting.AreaEnvironmentVariables)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRepositoryVariables, setting.AreaEnvironmentVariables))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if want := (&Variables{Existing: []Variable{{Name: "REGION", Value: "repository"}}}); !reflect.DeepEqual(observed.RepositoryVariables, want) {
-			t.Errorf("ObserveRepository().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
+			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
 		}
 		if want := (&Variables{Existing: []Variable{{Name: "REGION", Value: "environment"}}}); !reflect.DeepEqual(observed.Environments.Existing[0].Variables, want) {
 			t.Errorf("environment Variables = %+v, want %+v", observed.Environments.Existing[0].Variables, want)
@@ -528,9 +528,9 @@ func observeRepositoryVariablesList(t *testing.T, response githubtest.Response) 
 		repositoryVariablesPath: response,
 	}}
 	c := newTestClient(t, routes.ServeHTTP)
-	observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaRepositoryVariables)
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 	if err != nil {
-		t.Fatalf("ObserveRepository() error = %v", err)
+		t.Fatalf("Observe() error = %v", err)
 	}
 	return observed
 }

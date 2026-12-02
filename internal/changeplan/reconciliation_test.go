@@ -213,6 +213,40 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 	}
 }
 
+// TestReconcileSetting は、一つの管理設定の期待値と設定の観測結果から、一致、不一致、比較不能のいずれかを導く規則を確かめる。
+//
+//trace:checks FR-006
+func TestReconcileSetting(t *testing.T) {
+	cases := []struct {
+		name     string
+		desired  setting.Value
+		observed github.SettingObservation[setting.Value]
+		want     ReconciliationResult
+	}{
+		{name: "the observed value equal to the desired value matches", desired: setting.BoolValue(true), observed: github.Observed(setting.BoolValue(true)), want: Match},
+		{name: "the observed value different from the desired value mismatches", desired: setting.BoolValue(true), observed: github.Observed(setting.BoolValue(false)), want: Mismatch},
+		{
+			name:     "an unavailable observation is not comparable",
+			desired:  setting.BoolValue(true),
+			observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
+			want:     NotComparable,
+		},
+		{
+			name:     "an omitted optional item does not make a different observed item mismatch",
+			desired:  setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}),
+			observed: github.Observed(setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})),
+			want:     Match,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ReconcileSetting(tc.desired, tc.observed); got != tc.want {
+				t.Errorf("ReconcileSetting() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestNewSettingPlan_OIDCSubject は、期待値が省略できる項目を省略したとき、計画の観測結果がその項目を除いた値になり、
 // その項目の違いでは不一致にならず、宣言したときは観測値のまま比べることを確かめる。
 //
@@ -255,59 +289,11 @@ func TestNewSettingPlan_OIDCSubject(t *testing.T) {
 	}
 }
 
-//trace:checks FR-004
-func TestManagedAreas(t *testing.T) {
-	cases := []struct {
-		name    string
-		desired configuration.DesiredState
-		want    []setting.Area
-	}{
-		{
-			name: "each area appears once",
-			desired: configuration.DesiredState{
-				General: configuration.General{AllowAutoMerge: new(true), DeleteBranchOnMerge: new(true)},
-				ActionsPermissions: configuration.ActionsPermissions{
-					AllowedActions: new(setting.AllowedActionsSelected), SelectedActions: &setting.SelectedActionsCriteria{},
-				},
-				WorkflowPermissions: configuration.WorkflowPermissions{
-					DefaultWorkflowPermissions: new(setting.PermissionRead), CanApprovePullRequestReviews: new(true),
-				},
-			},
-			want: []setting.Area{setting.AreaGeneral, setting.AreaActionsPermissions, setting.AreaWorkflowPermissions},
-		},
-		{
-			name: "environments follow the repository settings areas",
-			desired: configuration.DesiredState{
-				General:      configuration.General{AllowAutoMerge: new(true)},
-				Environments: []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
-			},
-			want: []setting.Area{setting.AreaGeneral, setting.AreaEnvironments},
-		},
-		{
-			name: "environment with variables includes environments and environment variables",
-			desired: configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{
-				{Name: mustEnvironmentName(t, "staging")},
-				{Name: mustEnvironmentName(t, "production"), Variables: []configuration.VariableDeclaration{{Name: mustVariableName(t, "REGION"), Desired: setting.VariableValue("eu")}}},
-			}},
-			want: []setting.Area{setting.AreaEnvironments, setting.AreaEnvironmentVariables},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := managedAreas(tc.desired)
-			slices.Sort(got)
-			slices.Sort(tc.want)
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("managedAreas() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestObservedAreas は、Environment の名前を required_deployments に持つ Ruleset を宣言したときだけ、Environments の領域を一度加えて読むことを確かめる。
+// TestPlanScope は、計画時の観測の範囲に、管理設定の単位から作る範囲のほか、計画の判断に要るものを加える規則を確かめる。
+// 単位から範囲を作る規則は github.ScopeOf のテストが確かめるため、ここでは加えるものだけを確かめる。
 //
 //trace:checks FR-004
-func TestObservedAreas(t *testing.T) {
+func TestPlanScope(t *testing.T) {
 	requiring := func(environments ...string) setting.Value {
 		r := protectRuleset()
 		r.Rules = append(r.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}))
@@ -319,73 +305,56 @@ func TestObservedAreas(t *testing.T) {
 			Rulesets:     []configuration.RulesetDeclaration{{Name: mustRulesetName(t, "protect"), Desired: desired}},
 		}
 	}
+	// scopeOfManaged は、desired の管理設定の単位から作る範囲。
+	scopeOfManaged := func(desired configuration.DesiredState) github.ObservationScope {
+		var units []setting.Unit
+		for _, managed := range desired.ManagedSettings() {
+			units = append(units, managed.Unit)
+		}
+		return github.ScopeOf(units)
+	}
+	legacy := mustEnvironmentName(t, "legacy")
+	withAbsent := configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{{Name: legacy, DeclaredAbsent: true}, {Name: mustEnvironmentName(t, "staging")}}}
+	withBranch := configuration.DesiredState{General: configuration.General{DefaultBranch: new("main")}}
 	cases := []struct {
 		name    string
 		desired configuration.DesiredState
-		want    []setting.Area
+		want    func(managed github.ObservationScope) github.ObservationScope
 	}{
-		{name: "ruleset without required_deployments reads only rulesets", desired: declaring(setting.RulesetValue(protectRuleset())), want: []setting.Area{setting.AreaRulesets}},
-		{name: "ruleset requiring an environment also reads environments", desired: declaring(requiring("staging")), want: []setting.Area{setting.AreaRulesets, setting.AreaEnvironments}},
-		{name: "ruleset requiring no environment reads only rulesets", desired: declaring(requiring()), want: []setting.Area{setting.AreaRulesets}},
-		{name: "ruleset declared absent reads only rulesets", desired: declaring(setting.Absent()), want: []setting.Area{setting.AreaRulesets}},
+		{name: "ruleset without required_deployments adds nothing", desired: declaring(setting.RulesetValue(protectRuleset()))},
 		{
-			name:    "declared environments are read once",
-			desired: declaring(requiring("staging"), configuration.EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging")}),
-			want:    []setting.Area{setting.AreaEnvironments, setting.AreaRulesets},
+			// その名前の Environment が存在するかを適用可能性で判断するため、environments を宣言していなくても読む
+			name:    "ruleset requiring an environment adds the environments area",
+			desired: declaring(requiring("staging")),
+			want: func(managed github.ObservationScope) github.ObservationScope {
+				return managed.WithAreas(setting.AreaEnvironments)
+			},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := observedAreas(tc.desired)
-			slices.Sort(got)
-			slices.Sort(tc.want)
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("observedAreas() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestManagedEnvironments(t *testing.T) {
-	production, staging, qa := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging"), mustEnvironmentName(t, "qa")
-	protected := setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches}
-	region := []configuration.VariableDeclaration{{Name: mustVariableName(t, "REGION"), Desired: setting.VariableValue("eu")}}
-	cases := []struct {
-		name    string
-		desired configuration.DesiredState
-		want    []setting.EnvironmentName
-	}{
+		{name: "ruleset requiring no environment adds nothing", desired: declaring(requiring())},
+		{name: "ruleset declared absent adds nothing", desired: declaring(setting.Absent())},
 		{
-			name: "no environment declared names no environment",
-			desired: configuration.DesiredState{
-				General:             configuration.General{AllowAutoMerge: new(true)},
-				RepositoryVariables: region,
+			name:    "environment declared absent is read up to what its deletion loses",
+			desired: withAbsent,
+			want: func(managed github.ObservationScope) github.ObservationScope {
+				return managed.WithEnvironmentDeletionLosses(legacy)
 			},
 		},
 		{
-			name: "each declared environment is named once whether it declares a name only, a mode, or variables",
-			desired: configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{
-				{Name: production, DeploymentBranchPolicy: &protected, Variables: region},
-				{Name: staging},
-				{Name: qa, Variables: region},
-			}},
-			want: []setting.EnvironmentName{production, staging, qa},
-		},
-		{
-			// 削除で失われる値は個別パターンを含むため、存在しないことを宣言した Environment も個別パターンを読む範囲に入れる
-			name: "environment declared absent is named like a declared one",
-			desired: configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{
-				{Name: production, DeclaredAbsent: true},
-				{Name: staging},
-			}},
-			want: []setting.EnvironmentName{production, staging},
+			name:    "declared default branch is named",
+			desired: withBranch,
+			want: func(managed github.ObservationScope) github.ObservationScope {
+				return managed.WithBranch("main")
+			},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := managedEnvironments(tc.desired); !slices.Equal(got, tc.want) {
-				t.Errorf("managedEnvironments() = %v, want %v", got, tc.want)
+			want := scopeOfManaged(tc.desired)
+			if tc.want != nil {
+				want = tc.want(want)
+			}
+			if got := planScope(tc.desired); !reflect.DeepEqual(got, want) {
+				t.Errorf("planScope() = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -425,37 +394,6 @@ func TestEnvironmentsDeclaredAbsent(t *testing.T) {
 	}
 }
 
-//trace:checks FR-004
-func TestManagedRulesets(t *testing.T) {
-	protect, release := mustRulesetName(t, "protect"), mustRulesetName(t, "release")
-	value := setting.RulesetValue(protectRuleset())
-	cases := []struct {
-		name    string
-		desired configuration.DesiredState
-		want    []setting.RulesetName
-	}{
-		{
-			name: "no ruleset declared names no ruleset even with environments",
-			desired: configuration.DesiredState{
-				General:      configuration.General{AllowAutoMerge: new(true)},
-				Environments: []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
-			},
-		},
-		{
-			name:    "declared rulesets are named in the declared order",
-			desired: configuration.DesiredState{Rulesets: []configuration.RulesetDeclaration{{Name: release, Desired: value}, {Name: protect, Desired: value}}},
-			want:    []setting.RulesetName{release, protect},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := managedRulesets(tc.desired); !slices.Equal(got, tc.want) {
-				t.Errorf("managedRulesets() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // TestReconcile_Rulesets は、宣言した Ruleset を同じ名前の観測と照合し、解釈しない部分を理由に比較不能な計画にだけ解釈しなかったものを持たせることを確かめる。
 //
 //trace:checks FR-005 INV-001
@@ -487,26 +425,26 @@ func TestReconcile_Rulesets(t *testing.T) {
 			name:     "same value under a name differing only in letter case is a match based on its ID",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", protectRuleset())),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(desired), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: Match},
+			want:     SettingPlan{Unit: unit, Observed: github.Observed(desired), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Match},
 		},
 		{
 			name:     "value that the declaration cannot write is a mismatch with the observed value and ID",
 			rulesets: observed(github.InterpretedRuleset(1, "protect", evaluate)),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: Mismatch},
+			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "ruleset with the same name and another target is the same ruleset with a different value",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", tag)),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(tag)), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: Mismatch},
+			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(tag)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "ruleset with uninterpreted parts is not comparable and carries the parts and its ID",
 			rulesets: observed(github.UninterpretedRuleset(1, "protect", parts)),
 			desired:  desired,
 			want: SettingPlan{
-				Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), RulesetIdentity: ObservedRulesetIdentity(1), Desired: desired, Result: NotComparable,
+				Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: NotComparable,
 				UninterpretedParts: parts,
 			},
 		},
@@ -520,7 +458,7 @@ func TestReconcile_Rulesets(t *testing.T) {
 			name:     "declared absence of a ruleset under a name differing only in letter case is a mismatch with the whole observed value and ID",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", evaluate)),
 			desired:  setting.Absent(),
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentity: ObservedRulesetIdentity(1), Desired: setting.Absent(), Result: Mismatch},
+			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: setting.Absent(), Result: Mismatch},
 		},
 		{
 			name:     "declared absence with only another name listed is a match with absence",
@@ -720,7 +658,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 	}
 	region, debug, level := mustVariableName(t, "REGION"), mustVariableName(t, "DEBUG"), mustVariableName(t, "LEVEL")
 	existence := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	matchedExistence := SettingPlan{Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Present(), EnvironmentIdentity: ObservedEnvironmentIdentity(7), Result: Match}
+	matchedExistence := SettingPlan{Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Present(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match}
 	creation := SettingPlan{Unit: existence, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
 	undeterminedExistence := SettingPlan{
 		Unit: existence, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Present(), Result: NotComparable,
@@ -872,7 +810,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
 			observed: []github.Environment{readForDeletionLoss(existing("Production", all.Mode), []github.Variable{{Name: "REGION", Value: "eu"}}, deletionSecret)},
 			want: []SettingPlan{{
-				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7), Result: Mismatch,
+				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
 				EnvironmentDeletionLoss: &EnvironmentDeletionLoss{DeletedValue: allDeletedValue, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}, Secrets: []github.EnvironmentSecret{deletionSecret}},
 			}},
 		},
@@ -881,7 +819,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
 			observed: []github.Environment{readForDeletionLoss(withUnknownRule(existing("production", all.Mode)), nil)},
 			want: []SettingPlan{{
-				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentity: ObservedEnvironmentIdentity(7), Result: Mismatch,
+				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
 				UninterpretedParts: unknownRules,
 			}},
 		},

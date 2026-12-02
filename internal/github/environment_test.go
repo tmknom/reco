@@ -16,7 +16,7 @@ const environmentsPath = "/repos/owner/repo/environments"
 const firstPage = "?per_page=100&page=1"
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryEnvironments(t *testing.T) {
+func TestObserveEnvironments(t *testing.T) {
 	branch, tag := string(setting.DeploymentPatternBranch), string(setting.DeploymentPatternTag)
 	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
 	protected := &githubtest.DeploymentBranchPolicyBody{ProtectedBranches: true}
@@ -30,12 +30,12 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaWorkflowPermissions)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		if observed.Environments != nil {
-			t.Errorf("ObserveRepository().Environments = %+v, want nil", observed.Environments)
+			t.Errorf("Observe().Environments = %+v, want nil", observed.Environments)
 		}
 		want := []string{repositoryPath + "?", workflowPermissionsPath + "?"}
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
@@ -53,10 +53,10 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"),
-			setting.AreaEnvironments, setting.AreaActionsAccess, setting.AreaWorkflowPermissions, setting.AreaActionsPermissions)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
+			scopeOfAllResources(setting.AreaEnvironments, setting.AreaActionsAccess, setting.AreaWorkflowPermissions, setting.AreaActionsPermissions))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := []string{
 			repositoryPath + "?",
@@ -69,7 +69,7 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 			t.Errorf("requests = %q, want %q", got, want)
 		}
 		if !reflect.DeepEqual(observed.Environments, &Environments{Existing: []Environment{}}) {
-			t.Errorf("ObserveRepository().Environments = %+v, want a non-nil empty list", observed.Environments)
+			t.Errorf("Observe().Environments = %+v, want a non-nil empty list", observed.Environments)
 		}
 	})
 
@@ -92,9 +92,9 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironments)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		wantRequests := []string{
 			repositoryPath + "?",
@@ -138,7 +138,7 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 			},
 		}}
 		if !reflect.DeepEqual(observed.Environments, want) {
-			t.Errorf("ObserveRepository().Environments = %+v, want %+v", observed.Environments, want)
+			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
 		}
 	})
 
@@ -159,9 +159,9 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironments)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		wantRequests := []string{
 			repositoryPath + "?",
@@ -180,16 +180,16 @@ func TestObserveRepositoryEnvironments(t *testing.T) {
 			{ID: 2, Name: "b", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
 		}}
 		if !reflect.DeepEqual(observed.Environments, want) {
-			t.Errorf("ObserveRepository().Environments = %+v, want %+v", observed.Environments, want)
+			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
 		}
 	})
 }
 
-// TestObserveRepositoryEnvironmentsFailure は、Environments の読み取りの失敗が、種類を保ったまま
+// TestObserveEnvironmentsFailure は、Environments の読み取りの失敗が、種類を保ったまま
 // 取得できた値を含まない観測操作の失敗になることを確かめる。種類の判定規則は TestClassifyFailure が確かめる。
 //
 //trace:checks FR-003 FR-004 QR-001 QR-002
-func TestObserveRepositoryEnvironmentsFailure(t *testing.T) {
+func TestObserveEnvironmentsFailure(t *testing.T) {
 	const bodyMarker = "BODY-MARKER"
 	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
 	policiesPath := func(name string) string { return environmentsPath + "/" + name + "/deployment-branch-policies" }
@@ -265,12 +265,12 @@ func TestObserveRepositoryEnvironmentsFailure(t *testing.T) {
 			routes := &escapedPathRoutes{t: t, routes: tc.routes}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaEnvironments)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			msg := err.Error()
 			for _, s := range []string{"fetch environments owner/repo", tc.wantContains} {
@@ -290,10 +290,12 @@ func TestObserveRepositoryEnvironmentsFailure(t *testing.T) {
 	}
 }
 
+// TestEnvironments_Lookup は、Environment の一覧から引いた観測結果を、状態ごとに公開の読み方で読めることを確かめる。
+// 名前の突き合わせの規則は TestLookupResource が確かめる。
+//
 //trace:checks FR-004
 func TestEnvironments_Lookup(t *testing.T) {
 	declared := mustEnvironmentName(t, "Production")
-	undetermined := "café"
 
 	tests := []struct {
 		name       string
@@ -310,29 +312,13 @@ func TestEnvironments_Lookup(t *testing.T) {
 			wantName: "PRODUCTION",
 		},
 		{
-			name:       "empty list is absent",
-			existing:   nil,
-			wantAbsent: true,
-		},
-		{
 			name:       "only comparable different names is absent",
 			existing:   []Environment{{ID: 1, Name: "staging"}, {ID: 2, Name: "prod"}},
 			wantAbsent: true,
 		},
 		{
 			name:       "only undetermined name is unavailable",
-			existing:   []Environment{{ID: 1, Name: undetermined}},
-			wantReason: UnavailableNameUndetermined,
-		},
-		{
-			name:     "undetermined name before the same name still exists",
-			existing: []Environment{{ID: 1, Name: undetermined}, {ID: 2, Name: "production"}},
-			wantID:   2,
-			wantName: "production",
-		},
-		{
-			name:       "comparable different name after an undetermined name is still unavailable",
-			existing:   []Environment{{ID: 1, Name: undetermined}, {ID: 2, Name: "staging"}},
+			existing:   []Environment{{ID: 1, Name: "café"}},
 			wantReason: UnavailableNameUndetermined,
 		},
 	}

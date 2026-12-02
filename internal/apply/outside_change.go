@@ -64,7 +64,7 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 	var changes []unexpectedOutsideChange
 	for _, key := range endpoint.ObservedSettings() {
 		unit := setting.Unit{Key: key}
-		if slices.Contains(excluded, unit) {
+		if slices.ContainsFunc(excluded, unit.Same) {
 			continue
 		}
 		if b, a, changed := observationChange(before.Setting(unit), after.Setting(unit), setting.Value.Equal, setting.Value.String); changed {
@@ -104,7 +104,7 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 	}
 	var changes []unexpectedOutsideChange
 	policy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: name}
-	if !slices.Contains(excluded, policy) && b.DeploymentBranchPolicyMode != a.DeploymentBranchPolicyMode {
+	if !slices.ContainsFunc(excluded, policy.Same) && b.DeploymentBranchPolicyMode != a.DeploymentBranchPolicyMode {
 		changes = append(changes, unexpectedOutsideChange{Setting: policy.String(), Before: string(b.DeploymentBranchPolicyMode), After: string(a.DeploymentBranchPolicyMode)})
 	}
 	return append(changes, environmentProtectionChanges(name, excluded, b.Protection, a.Protection)...)
@@ -117,7 +117,7 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 func environmentProtectionChanges(name setting.EnvironmentName, excluded []setting.Unit, before, after github.EnvironmentProtection) []unexpectedOutsideChange {
 	prefix := setting.Unit{Key: setting.EnvironmentResource, Environment: name}.String() + "."
 	compared := func(key setting.Key) bool {
-		return !slices.Contains(excluded, setting.Unit{Key: key, Environment: name})
+		return !slices.ContainsFunc(excluded, setting.Unit{Key: key, Environment: name}.Same)
 	}
 	var changes []unexpectedOutsideChange
 	if compared(setting.EnvironmentWaitTimer) && before.WaitTimer != after.WaitTimer {

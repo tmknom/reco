@@ -103,7 +103,7 @@ const (
 )
 
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryDependabot(t *testing.T) {
+func TestObserveDependabot(t *testing.T) {
 	noAdminRepositoryBody := githubtest.RepositoryBody{ID: 1296269, AllowAutoMerge: true}.JSON()
 	enabledFixes := githubtest.OK(githubtest.AutomatedSecurityFixesBody{Enabled: true}.JSON())
 
@@ -116,13 +116,13 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot, setting.AreaEnvironments)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaDependabot, setting.AreaEnvironments))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesEnabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
+			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + environmentsPath, "GET " + vulnerabilityAlertsPath, "GET " + automatedSecurityFixesPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -143,13 +143,13 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &Dependabot{Alerts: false, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
+			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
 	})
 
@@ -161,13 +161,13 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
 		if err != nil {
-			t.Fatalf("ObserveRepository() error = %v", err)
+			t.Fatalf("Observe() error = %v", err)
 		}
 		want := &Dependabot{Alerts: false, SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("ObserveRepository().Dependabot = %+v, want %+v", observed.Dependabot, want)
+			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
 	})
 
@@ -207,12 +207,12 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, tc.routes))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), tc.wantFetch) {
-				t.Fatalf("ObserveRepository() error = %v, want %v from %s", err, tc.want, tc.wantFetch)
+				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, tc.wantFetch)
 			}
 			if !reflect.DeepEqual(observed, ObservationResult{}) {
-				t.Errorf("ObserveRepository() = %+v, want the zero value", observed)
+				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, tc.wantLines) {
 				t.Errorf("requests = %q, want %q", got, tc.wantLines)
@@ -235,9 +235,9 @@ func TestObserveRepositoryDependabot(t *testing.T) {
 			_, _ = w.Write([]byte(repositoryBody))
 		})
 
-		_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), setting.AreaDependabot)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
 		if !errors.Is(err, ErrRedirect) {
-			t.Fatalf("ObserveRepository() error = %v, want %v", err, ErrRedirect)
+			t.Fatalf("Observe() error = %v, want %v", err, ErrRedirect)
 		}
 		for _, secret := range []string{testToken, location} {
 			if strings.Contains(err.Error(), secret) {

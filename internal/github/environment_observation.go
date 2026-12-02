@@ -9,9 +9,7 @@ import (
 // 状態を取り違えた値を作れないよう、フィールドを公開せず Environments.Lookup でだけ作る。
 // どの状態でもないゼロ値は作れるが、理由を読もうとすると止まる。
 type EnvironmentObservation struct {
-	state       resourceState
-	environment Environment
-	reason      UnavailableReason
+	resourceObservation[Environment]
 }
 
 // Existing は、存在するときだけ、観測した Environment を GitHub の綴りと ID のまま返し、真を返す。
@@ -19,7 +17,7 @@ func (o EnvironmentObservation) Existing() (Environment, bool) {
 	if o.state != resourceExisting {
 		return Environment{}, false
 	}
-	return o.environment, true
+	return o.existing, true
 }
 
 // Absent は、存在しないと確かめたときだけ真を返す。観測不能は存在しないことを意味しない。
@@ -35,9 +33,9 @@ func (o EnvironmentObservation) UnavailableReason() UnavailableReason {
 	return o.reason
 }
 
-// Existence は、その Environment そのものの観測結果を、存在するなら Present、存在しないなら Absent の観測値で返す。
+// SettingObservation は、その Environment そのものの観測結果を、存在するなら Present、存在しないなら Absent の観測値で返す。
 // 照合、変更前提の確認、期待状態の確認が、リポジトリ設定と同じ判定で存在を比べられるようにするため。ID は含めず、Existing で読む。
-func (o EnvironmentObservation) Existence() SettingObservation[setting.Value] {
+func (o EnvironmentObservation) SettingObservation() SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
 		return Observed(setting.Present())
@@ -94,7 +92,7 @@ func (o EnvironmentObservation) observeSetting(read func(Environment) setting.Va
 func (o EnvironmentObservation) observeSettingObservation(read func(Environment) SettingObservation[setting.Value]) SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
-		return read(o.environment)
+		return read(o.existing)
 	case resourceAbsent:
 		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
 	default:
@@ -105,15 +103,15 @@ func (o EnvironmentObservation) observeSettingObservation(read func(Environment)
 
 // Variable は、その Environment に属する、名前 name の Environment Variable の観測結果を返す。
 // 存在しない Environment の変数は値として読めないため、存在しないことを理由にした観測不能にする。
-// 存在する Environment の Variables が nil なのは、変数の領域を読まなかった観測か、その Environment を読む範囲に含めなかった観測である。
+// 存在する Environment の Variables が nil なのは、変数の領域を読まなかった観測か、その Environment を観測の範囲に含めなかった観測である。
 // どちらも変数が一つもないこととは異なるため、どの Environment かを示して止まる。
 func (o EnvironmentObservation) Variable(name setting.VariableName) SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
-		if o.environment.Variables == nil {
-			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", o.environment.Name)
+		if o.existing.Variables == nil {
+			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", o.existing.Name)
 		}
-		return o.environment.Variables.Lookup(name)
+		return o.existing.Variables.Lookup(name)
 	case resourceAbsent:
 		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
 	default:

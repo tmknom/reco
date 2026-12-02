@@ -21,23 +21,23 @@ func TestRulesetChangeOf(t *testing.T) {
 	cases := []struct {
 		name     string
 		observed setting.Value
-		identity RulesetIdentity
+		identity RulesetIdentityBasis
 		desired  setting.Value
 		wantKind UpdateOperationKind
 		wantSent setting.Value
 	}{
 		{name: "absent ruleset is a creation based on its absence without an ID", observed: setting.Absent(), desired: desired, wantKind: RulesetCreation, wantSent: desired},
-		{name: "different value is a value update based on the planned value and ID", observed: setting.RulesetValue(disabled), identity: ObservedRulesetIdentity(42), desired: desired, wantKind: RulesetValueUpdate, wantSent: desired},
-		{name: "declared absence of an existing ruleset is a deletion based on the planned value and ID sending no value", observed: setting.RulesetValue(disabled), identity: ObservedRulesetIdentity(42), desired: setting.Absent(), wantKind: RulesetDeletion},
+		{name: "different value is a value update based on the planned value and ID", observed: setting.RulesetValue(disabled), identity: ObservedRulesetIdentityBasis(42), desired: desired, wantKind: RulesetValueUpdate, wantSent: desired},
+		{name: "declared absence of an existing ruleset is a deletion based on the planned value and ID sending no value", observed: setting.RulesetValue(disabled), identity: ObservedRulesetIdentityBasis(42), desired: setting.Absent(), wantKind: RulesetDeletion},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := SettingPlan{Unit: unit, Observed: github.Observed(tc.observed), Desired: tc.desired, RulesetIdentity: tc.identity, Result: Mismatch, Applicability: Applicable()}
+			s := SettingPlan{Unit: unit, Observed: github.Observed(tc.observed), Desired: tc.desired, RulesetIdentityBasis: tc.identity, Result: Mismatch, Applicability: Applicable()}
 			want := LogicalChange{
 				DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: tc.desired}},
 				Operations: []UpdateOperation{{
 					Kind: tc.wantKind, Unit: unit, Value: tc.wantSent,
-					PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateValue(tc.observed), AnticipatedRulesetIdentity: tc.identity}},
+					PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateValue(tc.observed), RulesetIdentityBasis: tc.identity}},
 				}},
 			}
 			if got := rulesetChangeOf(s); !reflect.DeepEqual(got, want) {
@@ -75,8 +75,8 @@ func TestUpdateOperation_AnticipatedRulesetID(t *testing.T) {
 	operation := UpdateOperation{
 		Kind: RulesetValueUpdate, Unit: unit,
 		PreconditionBases: []PreconditionBasis{
-			{Unit: other, AnticipatedRulesetIdentity: ObservedRulesetIdentity(7)},
-			{Unit: unit, AnticipatedRulesetIdentity: ObservedRulesetIdentity(42)},
+			{Unit: other, RulesetIdentityBasis: ObservedRulesetIdentityBasis(7)},
+			{Unit: unit, RulesetIdentityBasis: ObservedRulesetIdentityBasis(42)},
 		},
 	}
 	if got := operation.AnticipatedRulesetID(); got != 42 {
@@ -87,7 +87,7 @@ func TestUpdateOperation_AnticipatedRulesetID(t *testing.T) {
 		name      string
 		operation UpdateOperation
 	}{
-		{name: "precondition basis of another ruleset panics", operation: UpdateOperation{Kind: RulesetValueUpdate, Unit: unit, PreconditionBases: []PreconditionBasis{{Unit: other, AnticipatedRulesetIdentity: ObservedRulesetIdentity(7)}}}},
+		{name: "precondition basis of another ruleset panics", operation: UpdateOperation{Kind: RulesetValueUpdate, Unit: unit, PreconditionBases: []PreconditionBasis{{Unit: other, RulesetIdentityBasis: ObservedRulesetIdentityBasis(7)}}}},
 		{name: "precondition basis without an observed ID panics", operation: UpdateOperation{Kind: RulesetValueUpdate, Unit: unit, PreconditionBases: []PreconditionBasis{{Unit: unit}}}},
 	}
 	for _, tc := range panics {

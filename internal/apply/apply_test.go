@@ -18,7 +18,6 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
-	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -33,47 +32,6 @@ var lostCriteria = setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, Pat
 // github_owned_allowed を false にし、GitHub がポリシーの更新で戻す値 (github_owned_allowed: true、verified_allowed: false、patterns_allowed: []) と
 // 3項目とも異ならせる。許可パターンは2つ持ち、順序だけの違いを作れるようにする。
 var declaredCriteria = setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}
-
-// TestExecutableChanges は、変更計画から導いた論理的な設定変更を、同じ並びのリポジトリの計画と組にすることを確かめる。
-// 導出の規則は changeplan が持つため、ここでは組にすることと、導けないときに変更していないことを添えることだけを確かめる。
-//
-//trace:checks FR-009
-func TestExecutableChanges(t *testing.T) {
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
-	// 宣言の並びを名前順と逆にし、名前順に並べ替える実装を失敗させる
-	plans := func(t *testing.T, settings ...[]changeplan.SettingPlan) changeplan.Plan {
-		t.Helper()
-		names := []string{"owner/zeta", "owner/beta", "owner/alpha"}
-		var p changeplan.Plan
-		for i, s := range settings {
-			p.Repositories = append(p.Repositories, newRepositoryPlanOf(t, names[i], repository.ID(i+1), s...))
-		}
-		return p
-	}
-
-	t.Run("each repository plan is paired with its own logical changes in the declared order", func(t *testing.T) {
-		p := plans(t, []changeplan.SettingPlan{allowedActionsMismatch()}, []changeplan.SettingPlan{match}, []changeplan.SettingPlan{allowAutoMergeMismatch()})
-		got, err := executableChanges(p)
-		if err != nil {
-			t.Fatalf("executableChanges() error = %v", err)
-		}
-		want := []repositoryChanges{
-			{plan: p.Repositories[0], changes: []changeplan.LogicalChange{allowedActionsChange()}},
-			{plan: p.Repositories[1]},
-			{plan: p.Repositories[2], changes: []changeplan.LogicalChange{allowAutoMergeChange()}},
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("executableChanges() = %+v, want %+v", got, want)
-		}
-	})
-
-	t.Run("change plan whose logical changes cannot be derived returns an error saying no changes were made", func(t *testing.T) {
-		got, err := executableChanges(plans(t, []changeplan.SettingPlan{shaPinningRequiredNotApplicable()}))
-		if err == nil || !strings.HasSuffix(err.Error(), "; no changes made") {
-			t.Errorf("executableChanges() = %+v, %v, want an error ending with ; no changes made", got, err)
-		}
-	})
-}
 
 // failAfterWriter は、n 回の書き込みに成功したあとの書き込みを失敗させる。
 type failAfterWriter struct {
@@ -216,7 +174,8 @@ func TestApplyPlan(t *testing.T) {
 		err := applyPlan(context.Background(), cfg, newClient(baseURL), p)
 
 		// 報告の文言と全件の列挙は changeplan と changeplandisplay が持つため、apply は表示を書くことと no changes made を足すことだけを確かめる
-		if wantErr := p.NotApplicableError().Error() + "; no changes made"; err == nil || err.Error() != wantErr {
+		_, notApplicable := p.ChangesToApprove()
+		if wantErr := notApplicable.Error() + "; no changes made"; err == nil || err.Error() != wantErr {
 			t.Errorf("applyPlan() error = %v, want %q", err, wantErr)
 		}
 		if wantOut := changeplandisplay.Text("./reco.yaml", p); out.String() != wantOut {
@@ -238,7 +197,8 @@ func TestApplyPlan(t *testing.T) {
 
 		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
-		if wantErr := p.NotApplicableError().Error() + "; no changes made"; err == nil || err.Error() != wantErr {
+		_, notApplicable := p.ChangesToApprove()
+		if wantErr := notApplicable.Error() + "; no changes made"; err == nil || err.Error() != wantErr {
 			t.Errorf("applyPlan() error = %v, want %q", err, wantErr)
 		}
 		if calls != 0 || len(server.Methods()) != 0 {
@@ -247,20 +207,24 @@ func TestApplyPlan(t *testing.T) {
 	})
 
 	// 適用可能性の判断がない変更予定は Generate が作らないが、作られたときに承認へ進まないことを確かめる
-	t.Run("planned change without an applicability judgment returns an error without output, approval, or requests", func(t *testing.T) {
+	t.Run("planned change without an applicability judgment returns an error after the change plan without approval or requests", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		var out bytes.Buffer
 		calls := 0
 		notJudged := allowAutoMergeMismatch()
 		notJudged.Applicability = changeplan.Applicability{}
+		p := newPlan(t, notJudged)
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, notJudged))
+		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
 		if err == nil || !strings.HasSuffix(err.Error(), "; no changes made") {
 			t.Errorf("applyPlan() error = %v, want an error ending with %q", err, "; no changes made")
 		}
-		if calls != 0 || out.Len() != 0 || len(server.Methods()) != 0 {
-			t.Errorf("approve calls = %d, Out = %q, requests = %v, want none", calls, out.String(), server.Methods())
+		if wantOut := changeplandisplay.Text("", p); out.String() != wantOut {
+			t.Errorf("got Out %q, want %q", out.String(), wantOut)
+		}
+		if calls != 0 || len(server.Methods()) != 0 {
+			t.Errorf("approve calls = %d, requests = %v, want none", calls, server.Methods())
 		}
 	})
 
@@ -1714,7 +1678,7 @@ func reviewerSetMismatch(t *testing.T, name string) []changeplan.SettingPlan {
 	return []changeplan.SettingPlan{
 		{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-			EnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(7), Result: changeplan.Match,
+			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7), Result: changeplan.Match,
 		},
 		{
 			Unit:     setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment},

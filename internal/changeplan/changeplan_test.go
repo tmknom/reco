@@ -28,57 +28,6 @@ const twoRepositoriesSource = `repositories:
       delete_branch_on_merge: true
 `
 
-//trace:checks FR-006 FR-007 FR-008
-func TestPlan_NotApplicableError(t *testing.T) {
-	zeta, alpha := mustReference(t, "owner/zeta"), mustReference(t, "owner/alpha")
-	match := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match}
-	applicable := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-	notApplicable := SettingPlan{
-		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsRemainDisabled),
-	}
-	cases := []struct {
-		name         string
-		repositories []RepositoryPlan
-		want         string
-	}{
-		{
-			name:         "plan without not-applicable changes has no error",
-			repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{match, applicable}}},
-		},
-		{
-			name: "not-applicable settings in two repositories are all named in the change plan order",
-			repositories: []RepositoryPlan{
-				{Target: zeta, Settings: []SettingPlan{applicable, notApplicable}},
-				{Target: alpha, Settings: []SettingPlan{notApplicable}},
-			},
-			want: "plan cannot be applied: owner/zeta: actions.permissions.sha_pinning_required is not applicable; owner/alpha: actions.permissions.sha_pinning_required is not applicable",
-		},
-		{
-			name: "not-applicable environment is named with its environment name",
-			repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{{
-				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "cafe")}, Result: NotComparable,
-				Applicability: NotApplicable(NotApplicableNameUndetermined),
-			}}}},
-			want: "plan cannot be applied: owner/zeta: environments.cafe is not applicable",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := Plan{Repositories: tc.repositories}.NotApplicableError()
-			if tc.want == "" {
-				if err != nil {
-					t.Errorf("NotApplicableError() = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil || err.Error() != tc.want {
-				t.Errorf("NotApplicableError() = %v, want %q", err, tc.want)
-			}
-		})
-	}
-}
-
 // TestSettingPlan_IsConfirmedCreation は、確認済みの差分の作成を、存在しないと確かめたリポジトリリソースの不一致とする定義を確かめる。
 //
 //trace:checks FR-007
@@ -849,7 +798,7 @@ const rulesetsSource = `repositories:
           - type: deletion
 `
 
-// TestGenerate_Rulesets は、入口が宣言した Ruleset の名前を観測の読む範囲に渡し、Ruleset の計画を照合と適用可能性まで生成することを確かめる。
+// TestGenerate_Rulesets は、入口が宣言した Ruleset の名前を観測の範囲に入れ、Ruleset の計画を照合と適用可能性まで生成することを確かめる。
 //
 //trace:checks INV-001 FR-004 FR-005
 func TestGenerate_Rulesets(t *testing.T) {

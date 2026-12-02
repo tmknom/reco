@@ -4,7 +4,6 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/repository"
-	"github.com/tmknom/reco/internal/setting"
 )
 
 // repositoryRecord は、一つの対象リポジトリについて、承認した論理的な設定変更の記録を実行順に並べたもの。
@@ -32,12 +31,8 @@ type changeRecord struct {
 	change changeplan.LogicalChange
 	// operations は、変更前提を確かめた更新操作の記録を、change.Operations の先頭から並べたもの。
 	// 変更前提を確かめなかった更新操作の記録は持たない。
-	operations   []operationRecord
-	confirmation desiredStateConfirmation
-	// desiredUnavailable は confirmation が desiredStateUnavailable のときだけ意味を持つ。
-	desiredUnavailable unavailableManagedSetting
-	// mismatchedSettings は、更新後の観測で期待値と異なる値を観測した管理設定。期待状態の並びである。confirmation が desiredStateMismatch のときだけ表示に使う。
-	mismatchedSettings       []setting.Unit
+	operations               []operationRecord
+	confirmation             desiredStateConfirmation
 	unexpectedOutsideChanges []unexpectedOutsideChange
 	// cause は、変更前提の確認、更新操作、更新後の観測とその前の待機のうち、失敗した操作の error。
 	cause error
@@ -49,9 +44,6 @@ type changeRecord struct {
 // operationRecord は、論理的な設定変更を構成する一つの更新操作について、変更前提の確認結果と更新操作の結果。
 type operationRecord struct {
 	precondition preconditionCheck
-	// changedSetting は precondition が preconditionCurrentValueChanged のときだけ意味を持つ、関係する現在値が変わっていた設定。
-	// 副作用として提示した設定や、先行する更新操作が変えた設定が変わっていた場合は、この更新操作が変える設定と異なる。
-	changedSetting setting.Unit
 	// update は started が真のときだけ意味を持つ。偽のときのゼロ値は、開始しなかった更新操作の結果ではない。
 	update github.UpdateOutcome
 }
@@ -84,7 +76,7 @@ func (r repositoryRecord) result() repositoryResult {
 // started は、この更新操作を開始したかを返す。
 // 変更前提が成立したときに限り、必ず更新操作を一度開始するため、前提の成立と同値になる。
 func (o operationRecord) started() bool {
-	return o.precondition == preconditionHolds
+	return o.precondition.outcome == preconditionHolds
 }
 
 // operation は、i 番目の更新操作の記録を返す。変更前提を確かめなかった更新操作は、ゼロ値 (preconditionNotChecked) を返す。
@@ -146,7 +138,7 @@ func (r changeRecord) result() changeResult {
 	switch {
 	case !r.updateStarted():
 		return notAttempted
-	case r.internalError == nil && r.updatesSucceeded() && r.confirmation == desiredStateMatches && len(r.unexpectedOutsideChanges) == 0:
+	case r.internalError == nil && r.updatesSucceeded() && r.confirmation.outcome == desiredStateMatches && len(r.unexpectedOutsideChanges) == 0:
 		return completed
 	default:
 		return failed

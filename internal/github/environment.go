@@ -20,16 +20,16 @@ type Environment struct {
 	ID EnvironmentID
 	// Name は GitHub が返した綴りのまま持つ。
 	Name string
-	// DeploymentBranchPolicyMode は一覧の要素から読むため、読む範囲によらず持つ。個別パターンを含む値は DeploymentBranchPolicy で読む。
+	// DeploymentBranchPolicyMode は一覧の要素から読むため、観測の範囲によらず持つ。個別パターンを含む値は DeploymentBranchPolicy で読む。
 	DeploymentBranchPolicyMode setting.DeploymentBranchPolicyMode
 	// DeploymentPatterns は、方式が selected で、個別パターンを読んだ Environment でだけ持つ。
-	// 方式が selected で nil なのは読む範囲に含めなかった Environment で、個別パターンが一つもないことや、個別パターンの観測不能とは異なる。
+	// 方式が selected で nil なのは観測の範囲に含めなかった Environment で、個別パターンが一つもないことや、個別パターンの観測不能とは異なる。
 	DeploymentPatterns *SettingObservation[DeploymentPatterns]
 	Protection         EnvironmentProtection
 	// UninterpretedProtectionRules は、reco が種類を知らない保護ルールの type を、応答の順に、同じものは最初の一つだけ持つ。
 	// 保護設定の値に入れないのは、存在の宣言をした Environment の照合と更新の前後の比較を変えないためで、削除で失われる値の全体を示せるかの判定にだけ使う。
 	UninterpretedProtectionRules []UninterpretedPart
-	// Variables は、Environment Variables の領域を選ばなかった観測と、読む範囲に含めなかった Environment では nil になる。
+	// Variables は、Environment Variables の領域を選ばなかった観測と、観測の範囲に含めなかった Environment では nil になる。
 	// Variable が一つもないことと取り違えさせないため、値型にしない。
 	Variables *Variables
 	// Secrets は、削除で失われるものまで読む範囲に含めた Environment でだけ持つ。ほかでは nil で、Secret が一つもないこととは異なる。
@@ -114,7 +114,7 @@ func (e Environment) DeploymentPatternID(pattern setting.DeploymentPattern) (Dep
 }
 
 // readDeploymentPatterns は、方式が selected の Environment の個別パターンの観測結果を返す。
-// 読む範囲に含めなかった Environment は、個別パターンが一つもないことや観測不能と取り違えないよう止まる（ドメインモデルの存在の観測）。
+// 観測の範囲に含めなかった Environment は、個別パターンが一つもないことや観測不能と取り違えないよう止まる（ドメインモデルの存在の観測）。
 func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatterns] {
 	if e.DeploymentPatterns == nil {
 		return invariant.Violated[SettingObservation[DeploymentPatterns]]("github: deployment patterns of environment %q were not read in this observation", e.Name)
@@ -123,28 +123,14 @@ func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatte
 }
 
 // Lookup は、同一性を判定できる名前 name の Environment を、一覧の全体と突き合わせて引く。
-// 呼び出し側が Existing を綴りで探すと、存在する Environment を存在しないと判断し得るため、ここでだけ引く。
 // 同じ名前の要素が二つ以上ないことは、observeEnvironments が取得契約として確かめている。
 func (e Environments) Lookup(name setting.EnvironmentName) EnvironmentObservation {
-	undetermined := false
-	for _, env := range e.Existing {
-		switch name.Compare(env.Name) {
-		case setting.NameSame:
-			return EnvironmentObservation{state: resourceExisting, environment: env}
-		case setting.NameUndetermined:
-			undetermined = true
-		case setting.NameDifferent:
-		}
-	}
-	if undetermined {
-		return EnvironmentObservation{state: resourceUnavailable, reason: UnavailableNameUndetermined}
-	}
-	return EnvironmentObservation{state: resourceAbsent}
+	return EnvironmentObservation{lookupResource(e.Existing, func(env Environment) string { return env.Name }, name.Compare)}
 }
 
 // observeEnvironments は Environment の一覧の全ページを読み、scope にある方式が selected の Environment にだけ、一覧の並びで個別パターンを読む。
 // 個別パターンの要求を送る前にすべての要素を変換し、契約外の要素があれば要求を送らずに失敗する。
-func (c *Client) observeEnvironments(ctx context.Context, reference repository.Reference, scope resourceScope) (Environments, error) {
+func (c *Client) observeEnvironments(ctx context.Context, reference repository.Reference, scope ObservationScope) (Environments, error) {
 	items, err := c.listAll(ctx, c.environmentsURL(reference), listPaging{itemsField: "environments", perPage: listPerPage, maxPageBytes: maxResponseBytes, maxPages: maxListPages})
 	if err != nil {
 		return Environments{}, err
@@ -181,7 +167,7 @@ func (c *Client) observeEnvironments(ctx context.Context, reference repository.R
 // observeEnvironmentDeletionLosses は、environments の並びで、削除で失われるものまで読む scope の範囲にある Environment ごとに、
 // 変数をまだ読んでいなければ変数の一覧を、続けて Secret の一覧を読み、その Environment に入れる。
 // environments は同じ観測で一覧から読んだ Environment に限る。範囲にあっても一覧にない名前には要求を送らない。
-func (c *Client) observeEnvironmentDeletionLosses(ctx context.Context, reference repository.Reference, environments []Environment, scope resourceScope) error {
+func (c *Client) observeEnvironmentDeletionLosses(ctx context.Context, reference repository.Reference, environments []Environment, scope ObservationScope) error {
 	for i := range environments {
 		e := &environments[i]
 		if !scope.includesEnvironmentDeletionLoss(e.Name) {

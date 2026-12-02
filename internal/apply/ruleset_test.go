@@ -46,9 +46,9 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 		name         string
 		responses    []response
 		wantRequests []string
-		wantPrecond  preconditionCheck
+		wantPrecond  preconditionOutcome
 		wantUpdate   github.UpdateOutcome
-		wantDesired  desiredStateConfirmation
+		wantDesired  confirmationOutcome
 		wantReason   github.UnavailableReason
 		wantResult   changeResult
 	}{
@@ -133,17 +133,17 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if got.operation(0).precondition != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition, tc.wantPrecond)
+			if got.operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
 			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
-			if got.confirmation != tc.wantDesired {
-				t.Errorf("confirmation = %v, want %v", got.confirmation, tc.wantDesired)
+			if got.confirmation.outcome != tc.wantDesired {
+				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
-			if got.desiredUnavailable.reason != tc.wantReason {
-				t.Errorf("desiredUnavailable.reason = %v, want %v", got.desiredUnavailable.reason, tc.wantReason)
+			if got.confirmation.unavailable.reason != tc.wantReason {
+				t.Errorf("confirmation.unavailable.reason = %v, want %v", got.confirmation.unavailable.reason, tc.wantReason)
 			}
 			if got.result() != tc.wantResult {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
@@ -185,9 +185,9 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 		name         string
 		responses    []response
 		wantRequests []string
-		wantPrecond  preconditionCheck
+		wantPrecond  preconditionOutcome
 		wantUpdate   github.UpdateOutcome
-		wantDesired  desiredStateConfirmation
+		wantDesired  confirmationOutcome
 		wantResult   changeResult
 	}{
 		{
@@ -226,14 +226,14 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if got.operation(0).precondition != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition, tc.wantPrecond)
+			if got.operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
 			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
-			if got.confirmation != tc.wantDesired {
-				t.Errorf("confirmation = %v, want %v", got.confirmation, tc.wantDesired)
+			if got.confirmation.outcome != tc.wantDesired {
+				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
 			if got.result() != tc.wantResult {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
@@ -271,9 +271,9 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 		name         string
 		responses    []response
 		wantRequests []string
-		wantPrecond  preconditionCheck
+		wantPrecond  preconditionOutcome
 		wantUpdate   github.UpdateOutcome
-		wantDesired  desiredStateConfirmation
+		wantDesired  confirmationOutcome
 		wantResult   changeResult
 	}{
 		{
@@ -344,14 +344,14 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if got.operation(0).precondition != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition, tc.wantPrecond)
+			if got.operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
 			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
-			if got.confirmation != tc.wantDesired {
-				t.Errorf("confirmation = %v, want %v", got.confirmation, tc.wantDesired)
+			if got.confirmation.outcome != tc.wantDesired {
+				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
 			if got.result() != tc.wantResult {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)

@@ -2,21 +2,29 @@ package apply
 
 import (
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// desiredStateConfirmation は、更新後の観測で期待状態を確かめた結果。
+// desiredStateConfirmation は、更新後の観測で期待状態を確かめた結果と、それに伴うもの。
+// 不一致は一致しなかった管理設定を一つ以上、観測不能による確認失敗は観測不能だった管理設定と理由を伴い、ほかの区別は何も伴わない。
+// 区別と伴うものを別々に持つと、伴うもののない不一致のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
+type desiredStateConfirmation struct {
+	outcome     confirmationOutcome
+	mismatched  []setting.Unit
+	unavailable unavailableManagedSetting
+}
+
+// confirmationOutcome は、期待状態の確認結果の区別。
 // desiredStateObservationFailed、desiredStateIdentityMismatch、desiredStateUnavailable は、どれも確認失敗を理由で分けたもの。
 // desiredStateObservationFailed は、更新後の観測操作が失敗したか、観測を待つあいだに中断されたことを表す。
 // desiredStateUnavailable は、期待値と比べる設定が理由を伴う観測不能だったことを表す。
-type desiredStateConfirmation int
+type confirmationOutcome int
 
 const (
-	desiredStateNotChecked desiredStateConfirmation = iota
+	desiredStateNotChecked confirmationOutcome = iota
 	desiredStateMatches
 	desiredStateMismatch
 	desiredStateObservationFailed
@@ -31,50 +39,61 @@ type unavailableManagedSetting struct {
 	reason github.UnavailableReason
 }
 
+func confirmationMatches() desiredStateConfirmation {
+	return desiredStateConfirmation{outcome: desiredStateMatches}
+}
+
+// confirmationMismatch は、一致しなかった管理設定 units を伴う不一致を返す。
+func confirmationMismatch(units []setting.Unit) desiredStateConfirmation {
+	if len(units) == 0 {
+		return invariant.Violated[desiredStateConfirmation]("apply: desired state does not match without a mismatched setting")
+	}
+	return desiredStateConfirmation{outcome: desiredStateMismatch, mismatched: units}
+}
+
+func confirmationObservationFailed() desiredStateConfirmation {
+	return desiredStateConfirmation{outcome: desiredStateObservationFailed}
+}
+
+func confirmationIdentityMismatch() desiredStateConfirmation {
+	return desiredStateConfirmation{outcome: desiredStateIdentityMismatch}
+}
+
+// confirmationUnavailable は、管理設定 unit が理由 reason で観測不能だったことによる確認失敗を返す。
+func confirmationUnavailable(unit setting.Unit, reason github.UnavailableReason) desiredStateConfirmation {
+	return desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: unit, reason: reason}}
+}
+
 // confirmDesiredState は、更新後の観測が、論理的な設定変更の期待状態と一致するかを判定する。
 // 観測できた値に期待値と異なるものがあれば、ほかの設定が観測不能でも不一致にする。
-// そうでなく期待値と比べる設定に観測不能があれば、値を確認できていないため確認失敗にし、期待状態の並びで最初に観測不能だった管理設定を返す。
+// そうでなく期待値と比べる設定に観測不能があれば、値を確認できていないため確認失敗にし、期待状態の並びで最初に観測不能だった管理設定を伴わせる。
 // 期待状態のない論理的な設定変更を一致にすると何も確かめずに完了になるため止まる。
-func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed github.ObservationResult) (desiredStateConfirmation, unavailableManagedSetting) {
+func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed github.ObservationResult) desiredStateConfirmation {
 	if len(change.DesiredState) == 0 {
-		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm"), unavailableManagedSetting{}
+		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm")
 	}
 	if observed.RepositoryID != approvedID {
-		return desiredStateIdentityMismatch, unavailableManagedSetting{}
+		return confirmationIdentityMismatch()
 	}
-	// 不一致は mismatchedManagedSettings から導き、不一致の確認結果が一致しなかった管理設定を必ず伴うようにする
-	if len(mismatchedManagedSettings(change, observed)) > 0 {
-		return desiredStateMismatch, unavailableManagedSetting{}
+	if mismatched := mismatchedManagedSettings(change, observed); len(mismatched) > 0 {
+		return confirmationMismatch(mismatched)
 	}
 	for _, managed := range change.DesiredState {
-		if confirmation, reason := confirmManagedSetting(managed, observed); confirmation == desiredStateUnavailable {
-			return desiredStateUnavailable, unavailableManagedSetting{unit: managed.Unit, reason: reason}
+		current := observed.Setting(managed.Unit)
+		if changeplan.ReconcileSetting(managed.Desired, current) == changeplan.NotComparable {
+			return confirmationUnavailable(managed.Unit, current.UnavailableReason())
 		}
 	}
-	return desiredStateMatches, unavailableManagedSetting{}
+	return confirmationMatches()
 }
 
 // mismatchedManagedSettings は、change の期待状態のうち、observed で期待値と異なる値を観測した管理設定を、期待状態の並びで返す。観測不能だった管理設定は含めない。
 func mismatchedManagedSettings(change changeplan.LogicalChange, observed github.ObservationResult) []setting.Unit {
 	var mismatched []setting.Unit
 	for _, managed := range change.DesiredState {
-		if confirmation, _ := confirmManagedSetting(managed, observed); confirmation == desiredStateMismatch {
+		if changeplan.ReconcileSetting(managed.Desired, observed.Setting(managed.Unit)) == changeplan.Mismatch {
 			mismatched = append(mismatched, managed.Unit)
 		}
 	}
 	return mismatched
-}
-
-// confirmManagedSetting は、一つの管理設定の期待値を observed と比べ、一致、不一致、理由を伴う観測不能のいずれかを返す。
-func confirmManagedSetting(managed configuration.ManagedSetting, observed github.ObservationResult) (desiredStateConfirmation, github.UnavailableReason) {
-	current := observed.Setting(managed.Unit)
-	value, ok := current.Value()
-	switch {
-	case !ok:
-		return desiredStateUnavailable, current.UnavailableReason()
-	case !value.Equal(managed.Desired):
-		return desiredStateMismatch, 0
-	default:
-		return desiredStateMatches, 0
-	}
 }

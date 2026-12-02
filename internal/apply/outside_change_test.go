@@ -734,6 +734,14 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			want:     nil,
 		},
 		{
+			// 管理の単位は Environment の名前を大文字小文字を区別せずに比べる (setting.Unit.Same)
+			name:     "mode excluded under a name differing only in case is not compared",
+			excluded: []setting.Unit{{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "STAGING")}},
+			before:   observed(base),
+			after:    observedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
+			want:     nil,
+		},
+		{
 			// 方式の単位だけを除き、保護設定の項目の単位では除かない
 			name:     "reviewers changed by the logical change does not exclude the mode",
 			excluded: []setting.Unit{stagingReviewers},
@@ -818,6 +826,13 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 			before:   base,
 			after:    github.EnvironmentProtection{WaitTimer: 5, ReviewerSet: github.Observed(reviewerRule(1, 2)), CanAdminsBypass: false},
 			want:     []unexpectedOutsideChange{{Setting: "environments.staging.can_admins_bypass", Before: "true", After: "false"}},
+		},
+		{
+			// 管理の単位は Environment の名前を大文字小文字を区別せずに比べる (setting.Unit.Same)
+			name:     "item excluded under a name differing only in case is not compared",
+			excluded: []setting.Unit{{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "STAGING")}},
+			before:   base,
+			after:    with(func(p *github.EnvironmentProtection) { p.WaitTimer = 10 }),
 		},
 		{
 			name:   "same protection with reviewers only reordered has no change",

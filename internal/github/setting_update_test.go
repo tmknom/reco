@@ -15,10 +15,10 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestClientUpdate は、更新操作が変える設定から、その更新要求の送り先と本文を選ぶ規則を確かめる。
+// TestClientUpdateSetting は、更新操作が変える設定から、その更新要求の送り先と本文を選ぶ規則を確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdate(t *testing.T) {
+func TestClientUpdateSetting(t *testing.T) {
 	cases := []struct {
 		name        string
 		key         setting.Key
@@ -221,8 +221,8 @@ func TestClientUpdate(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value); err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			if outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value); err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if want := []string{tc.wantRequest}; !slices.Equal(requests, want) {
@@ -242,9 +242,9 @@ func TestClientUpdate(t *testing.T) {
 			}
 		}()
 		c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-			t.Error("Update() sent a request for an undefined setting")
+			t.Error("UpdateSetting() sent a request for an undefined setting")
 		})
-		_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), undefined, setting.BoolValue(true))
+		_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), undefined, setting.BoolValue(true))
 	})
 
 	// 担当者、自己承認の禁止、待機時間の更新要求は名前との組で引くため、設定の識別だけでは引けず、要求を送る前に止まる。
@@ -256,9 +256,9 @@ func TestClientUpdate(t *testing.T) {
 				}
 			}()
 			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("Update() sent a request for %q", key)
+				t.Errorf("UpdateSetting() sent a request for %q", key)
 			})
-			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
+			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
 		})
 	}
 
@@ -271,9 +271,9 @@ func TestClientUpdate(t *testing.T) {
 				}
 			}()
 			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("Update() sent a request for %q", key)
+				t.Errorf("UpdateSetting() sent a request for %q", key)
 			})
-			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
 		})
 	}
 
@@ -287,9 +287,9 @@ func TestClientUpdate(t *testing.T) {
 				}
 			}()
 			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("Update() sent a request for %q", key)
+				t.Errorf("UpdateSetting() sent a request for %q", key)
 			})
-			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
+			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
 		})
 	}
 }
@@ -455,19 +455,19 @@ func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
 	}
 }
 
-// TestClientUpdateSecretScanningIgnoresSecurityAndAnalysisInResponse は、Secret scanning の更新の 200 の本文が
+// TestClientUpdateSettingSecretScanningIgnoresSecurityAndAnalysisInResponse は、Secret scanning の更新の 200 の本文が
 // security_and_analysis を含まなくても成功とし、本文でこの項目を確かめないことを確かめる (GitHub API 通信の設計の更新の契約)。
 //
 //trace:checks FR-011
-func TestClientUpdateSecretScanningIgnoresSecurityAndAnalysisInResponse(t *testing.T) {
+func TestClientUpdateSettingSecretScanningIgnoresSecurityAndAnalysisInResponse(t *testing.T) {
 	const withoutSecurityAndAnalysis = `{"id": 1296269, "name": "repo", "owner": {"login": "owner"}, "private": false, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", "has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": false, "description": null, "homepage": null, "default_branch": "main", "archived": false}`
 	for _, key := range []setting.Key{setting.SecretScanningEnabled, setting.RepositoryPushProtection} {
 		t.Run(string(key), func(t *testing.T) {
 			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(withoutSecurityAndAnalysis))
 			})
-			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true)); err != nil || outcome != UpdateSucceeded {
-				t.Errorf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			if outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true)); err != nil || outcome != UpdateSucceeded {
+				t.Errorf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 		})
 	}
@@ -494,10 +494,10 @@ func TestEnablementMethod(t *testing.T) {
 	}
 }
 
-// TestClientUpdateEnablement は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、期待値でメソッドを変え、本文を送らないことを確かめる。
+// TestClientUpdateSettingEnablement は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、期待値でメソッドを変え、本文を送らないことを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdateEnablement(t *testing.T) {
+func TestClientUpdateSettingEnablement(t *testing.T) {
 	cases := []struct {
 		name       string
 		key        setting.Key
@@ -542,9 +542,9 @@ func TestClientUpdateEnablement(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value)
+			outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value)
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -566,11 +566,11 @@ func TestClientUpdateEnablement(t *testing.T) {
 	}
 }
 
-// TestClientUpdateEnablementOutcome は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、正常応答の 204 だけを成功とし、
+// TestClientUpdateSettingEnablementOutcome は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、正常応答の 204 だけを成功とし、
 // ほかの 2xx を成否不明、4xx を拒否とすることを確かめる。どの設定も同じ判定を通る。
 //
 //trace:checks FR-013 INV-005
-func TestClientUpdateEnablementOutcome(t *testing.T) {
+func TestClientUpdateSettingEnablementOutcome(t *testing.T) {
 	keys := []struct {
 		key       setting.Key
 		value     setting.Value
@@ -599,16 +599,16 @@ func TestClientUpdateEnablementOutcome(t *testing.T) {
 					w.WriteHeader(tc.status)
 				})
 
-				outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), k.key, k.value)
+				outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), k.key, k.value)
 				if outcome != tc.wantOutcome {
-					t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+					t.Fatalf("UpdateSetting() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
 				}
 				if n := received.Load(); n != 1 {
 					t.Errorf("server received %d requests, want 1", n)
 				}
 				if tc.wantOutcome == UpdateSucceeded {
 					if err != nil {
-						t.Errorf("Update() error = %v, want none", err)
+						t.Errorf("UpdateSetting() error = %v, want none", err)
 					}
 					return
 				}
@@ -1140,7 +1140,7 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 }
 
 // TestUpdateActionsEnabled は、本文が enabled だけで、allowed_actions と sha_pinning_required を送らないことを確かめる。
-// 要求の見出しと送り先は、同じ更新エンドポイントの TestUpdateAllowedActions と TestClientUpdate が確かめる。
+// 要求の見出しと送り先は、同じ更新エンドポイントの TestUpdateAllowedActions と TestClientUpdateSetting が確かめる。
 //
 //trace:checks FR-011 INV-001
 func TestUpdateActionsEnabled(t *testing.T) {
@@ -1177,7 +1177,7 @@ func TestUpdateActionsEnabled(t *testing.T) {
 }
 
 // TestUpdateSHAPinningRequired は、false を送るときも enabled が true のままであることを確かめる。
-// true を送る形は TestClientUpdate が確かめる。
+// true を送る形は TestClientUpdateSetting が確かめる。
 //
 //trace:checks FR-011 INV-001
 func TestUpdateSHAPinningRequired(t *testing.T) {

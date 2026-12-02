@@ -40,13 +40,40 @@ func TestMatchesAnticipatedValue(t *testing.T) {
 	}
 }
 
+// TestPreconditionOf は、関係する現在値の変化だけが変わっていた設定を伴い、ほかの区別は伴わないことを確かめる。
+//
+//trace:checks FR-010
+func TestPreconditionOf(t *testing.T) {
+	t.Run("current value change carries the changed setting", func(t *testing.T) {
+		unit := setting.Unit{Key: setting.AllowAutoMerge}
+		if got := preconditionChanged(unit); got.outcome != preconditionCurrentValueChanged || got.changedSetting != unit {
+			t.Errorf("preconditionChanged() = %v, %v, want %v, %v", got.outcome, got.changedSetting, preconditionCurrentValueChanged, unit)
+		}
+	})
+
+	t.Run("outcome other than a current value change carries no setting", func(t *testing.T) {
+		if got := preconditionOf(preconditionHolds); got.outcome != preconditionHolds || got.changedSetting != (setting.Unit{}) {
+			t.Errorf("preconditionOf() = %v, %v, want %v without a changed setting", got.outcome, got.changedSetting, preconditionHolds)
+		}
+	})
+
+	t.Run("current value change without the changed setting panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("preconditionOf() did not panic")
+			}
+		}()
+		preconditionOf(preconditionCurrentValueChanged)
+	})
+}
+
 //trace:checks INV-001 INV-004 FR-010
 func TestCheckPrecondition(t *testing.T) {
 	operation := allowAutoMergeChange().Operations[0]
 	cases := []struct {
 		name        string
 		observed    github.ObservationResult
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
@@ -78,8 +105,8 @@ func TestCheckPrecondition(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, changed := checkPrecondition(1, operation, tc.observed, github.EnvironmentObservation{}); got != tc.want || changed != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got, changed.Key, tc.want, tc.wantChanged)
+			if got := checkPrecondition(1, operation, tc.observed, github.EnvironmentObservation{}); got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -88,7 +115,7 @@ func TestCheckPrecondition(t *testing.T) {
 	branchCases := []struct {
 		name        string
 		observed    github.ObservationResult
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
@@ -111,9 +138,9 @@ func TestCheckPrecondition(t *testing.T) {
 	}
 	for _, tc := range branchCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, changed := checkPrecondition(1, defaultBranchChange("main", "develop").Operations[0], tc.observed, github.EnvironmentObservation{})
-			if got != tc.want || changed != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got, changed.Key, tc.want, tc.wantChanged)
+			got := checkPrecondition(1, defaultBranchChange("main", "develop").Operations[0], tc.observed, github.EnvironmentObservation{})
+			if got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -125,7 +152,7 @@ func TestCheckPrecondition(t *testing.T) {
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
 		observed    *github.ActionsPermissions
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
@@ -168,8 +195,8 @@ func TestCheckPrecondition(t *testing.T) {
 	for _, tc := range actionsCases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := github.ObservationResult{RepositoryID: 1, ActionsPermissions: tc.observed}
-			if got, changed := checkPrecondition(1, tc.change.Operations[tc.index], observed, github.EnvironmentObservation{}); got != tc.want || changed != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got, changed.Key, tc.want, tc.wantChanged)
+			if got := checkPrecondition(1, tc.change.Operations[tc.index], observed, github.EnvironmentObservation{}); got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -285,8 +312,8 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 		return github.Environments{Existing: existing}.Lookup(name)
 	}
 	absentBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}
-	approvedBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: changeplan.ObservedEnvironmentIdentity(7)}
-	createdBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: changeplan.CreatedByPrecedingOperation()}
+	approvedBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7)}
+	createdBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), EnvironmentIdentityBasis: changeplan.CreatedByPrecedingOperation()}
 	approved := observedEnvironment(7, "production", setting.DeploymentBranchPolicyAll)
 	undetermined := observedEnvironment(9, "prodüction", setting.DeploymentBranchPolicyAll)
 	createdBase := lookup(observedEnvironment(8, "production", setting.DeploymentBranchPolicySelected))
@@ -484,7 +511,7 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 		})
 	}
 
-	// 読んでいない一覧を空として比べると、承認のあとに足された変数か Secret ごと消すため、更新直前の観測によらず読む範囲の破れとして止める。
+	// 読んでいない一覧を空として比べると、承認のあとに足された変数か Secret ごと消すため、更新直前の観測によらず観測の範囲の破れとして止める。
 	// 承認時の一覧を空にし、失われる値も変えて、空として比べる実装と、失われる値の違いで一覧を引かずに偽を返す実装を失敗させる
 	unread := func(change func(e *github.Environment)) github.Environment {
 		e := empty()
@@ -554,7 +581,7 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 		name              string
 		approved, current github.Environment
 		desired           setting.ReviewerSet
-		want              preconditionCheck
+		want              preconditionOutcome
 		wantChanged       setting.Unit
 	}{
 		{name: "removal anticipating true holds with true", approved: withReviewers(staging, true, 1), current: withReviewers(staging, true, 1), desired: reviewerSet(), want: preconditionHolds},
@@ -576,8 +603,8 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			operation := reviewersChange(t, "staging", tc.approved, tc.desired).Operations[0]
 			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.current)}
-			if got, changed := checkPrecondition(1, operation, observed, github.EnvironmentObservation{}); got != tc.want || changed != tc.wantChanged {
-				t.Errorf("checkPrecondition() = %v, %v, want %v, %v", got, changed, tc.want, tc.wantChanged)
+			if got := checkPrecondition(1, operation, observed, github.EnvironmentObservation{}); got.outcome != tc.want || got.changedSetting != tc.wantChanged {
+				t.Errorf("checkPrecondition() = %v, %v, want %v, %v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -626,7 +653,7 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 		approvedValue.BypassActors[0], approvedValue.BypassActors[1], {ActorType: setting.BypassActorUser, ActorID: 1, BypassMode: setting.BypassModeAlways},
 	}
 	approvedBasis := changeplan.PreconditionBasis{
-		Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.RulesetValue(approvedValue)), AnticipatedRulesetIdentity: changeplan.ObservedRulesetIdentity(42),
+		Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.RulesetValue(approvedValue)), RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
 	}
 	absentBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}
 	cases := []struct {
@@ -676,7 +703,7 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 		{
 			name: "uninterpreted at approval panics even if still uninterpreted with the same ID",
 			basis: changeplan.PreconditionBasis{
-				Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableUninterpretedParts)), AnticipatedRulesetIdentity: changeplan.ObservedRulesetIdentity(42),
+				Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableUninterpretedParts)), RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
 			},
 			current: []github.Ruleset{uninterpreted},
 		},
@@ -729,7 +756,7 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
 		observed    github.ObservationResult
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
@@ -865,9 +892,9 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, changed := checkPrecondition(1, tc.change.Operations[tc.index], tc.observed, github.EnvironmentObservation{})
-			if got != tc.want || changed != tc.wantChanged {
-				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got, changed, tc.want, tc.wantChanged)
+			got := checkPrecondition(1, tc.change.Operations[tc.index], tc.observed, github.EnvironmentObservation{})
+			if got.outcome != tc.want || got.changedSetting != tc.wantChanged {
+				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -882,7 +909,7 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 		name        string
 		change      changeplan.LogicalChange
 		variables   *github.Variables
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
@@ -937,9 +964,9 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := github.ObservationResult{RepositoryID: 1, RepositoryVariables: tc.variables}
-			got, changed := checkPrecondition(1, tc.change.Operations[0], observed, github.EnvironmentObservation{})
-			if got != tc.want || changed != tc.wantChanged {
-				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got, changed, tc.want, tc.wantChanged)
+			got := checkPrecondition(1, tc.change.Operations[0], observed, github.EnvironmentObservation{})
+			if got.outcome != tc.want || got.changedSetting != tc.wantChanged {
+				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -962,7 +989,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 		name        string
 		change      changeplan.LogicalChange
 		existing    []github.Environment
-		want        preconditionCheck
+		want        preconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
@@ -1026,9 +1053,9 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.existing...)}
-			got, changed := checkPrecondition(1, tc.change.Operations[0], observed, github.EnvironmentObservation{})
-			if got != tc.want || changed != tc.wantChanged {
-				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got, changed, tc.want, tc.wantChanged)
+			got := checkPrecondition(1, tc.change.Operations[0], observed, github.EnvironmentObservation{})
+			if got.outcome != tc.want || got.changedSetting != tc.wantChanged {
+				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -1074,7 +1101,7 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 	t.Run("change without a creation expecting a created environment panics", func(t *testing.T) {
 		change := deploymentPatternsChange(t, "production", observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), selectedPolicy(branchPattern("main")))
 		change.Operations[1].PreconditionBases[0] = changeplan.PreconditionBasis{
-			Unit: change.Operations[1].PreconditionBases[0].Unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), AnticipatedEnvironmentIdentity: changeplan.CreatedByPrecedingOperation(),
+			Unit: change.Operations[1].PreconditionBases[0].Unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), EnvironmentIdentityBasis: changeplan.CreatedByPrecedingOperation(),
 		}
 		defer func() {
 			if recover() == nil {

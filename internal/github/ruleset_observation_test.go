@@ -18,27 +18,27 @@ func TestRulesetObservation_SettingObservation(t *testing.T) {
 	}{
 		{
 			name:        "an existing interpreted ruleset is observed as its value",
-			observation: RulesetObservation{state: resourceExisting, ruleset: InterpretedRuleset(1, "protect", interpretedRulesetValue())},
+			observation: existingRulesetObservation(InterpretedRuleset(1, "protect", interpretedRulesetValue())),
 			want:        Observed(setting.RulesetValue(interpretedRulesetValue())),
 		},
 		{
 			name:        "an existing ruleset with uninterpreted parts is unavailable as uninterpreted parts",
-			observation: RulesetObservation{state: resourceExisting, ruleset: UninterpretedRuleset(1, "protect", parts)},
+			observation: existingRulesetObservation(UninterpretedRuleset(1, "protect", parts)),
 			want:        Unavailable[setting.Value](UnavailableUninterpretedParts),
 		},
 		{
 			name:        "an absent ruleset is observed as absent",
-			observation: RulesetObservation{state: resourceAbsent},
+			observation: absentRulesetObservation(),
 			want:        Observed(setting.Absent()),
 		},
 		{
 			name:        "a private repository is unavailable as private",
-			observation: RulesetObservation{state: resourceUnavailable, reason: UnavailablePrivateRepository},
+			observation: unavailableRulesetObservation(UnavailablePrivateRepository),
 			want:        Unavailable[setting.Value](UnavailablePrivateRepository),
 		},
 		{
 			name:        "an undetermined name is unavailable as the name undetermined",
-			observation: RulesetObservation{state: resourceUnavailable, reason: UnavailableNameUndetermined},
+			observation: unavailableRulesetObservation(UnavailableNameUndetermined),
 			want:        Unavailable[setting.Value](UnavailableNameUndetermined),
 		},
 	}
@@ -55,7 +55,7 @@ func TestRulesetObservation_SettingObservation(t *testing.T) {
 		observation RulesetObservation
 	}{
 		{name: "the zero value panics", observation: RulesetObservation{}},
-		{name: "an existing ruleset whose value was not read panics", observation: RulesetObservation{state: resourceExisting, ruleset: unreadRuleset(1, "protect")}},
+		{name: "an existing ruleset whose value was not read panics", observation: existingRulesetObservation(unreadRuleset(1, "protect"))},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,10 +77,10 @@ func TestRulesetObservation_UninterpretedParts(t *testing.T) {
 		observation RulesetObservation
 		want        []UninterpretedPart
 	}{
-		{name: "an existing ruleset with uninterpreted parts has its parts", observation: RulesetObservation{state: resourceExisting, ruleset: UninterpretedRuleset(1, "protect", parts)}, want: parts},
-		{name: "an existing interpreted ruleset has none", observation: RulesetObservation{state: resourceExisting, ruleset: InterpretedRuleset(1, "protect", interpretedRulesetValue())}},
-		{name: "an absent ruleset has none", observation: RulesetObservation{state: resourceAbsent}},
-		{name: "an unavailable ruleset has none", observation: RulesetObservation{state: resourceUnavailable, reason: UnavailableNameUndetermined}},
+		{name: "an existing ruleset with uninterpreted parts has its parts", observation: existingRulesetObservation(UninterpretedRuleset(1, "protect", parts)), want: parts},
+		{name: "an existing interpreted ruleset has none", observation: existingRulesetObservation(InterpretedRuleset(1, "protect", interpretedRulesetValue()))},
+		{name: "an absent ruleset has none", observation: absentRulesetObservation()},
+		{name: "an unavailable ruleset has none", observation: unavailableRulesetObservation(UnavailableNameUndetermined)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestRulesetObservation_UninterpretedParts(t *testing.T) {
 				t.Error("UninterpretedParts() did not panic")
 			}
 		}()
-		RulesetObservation{state: resourceExisting, ruleset: unreadRuleset(1, "protect")}.UninterpretedParts()
+		existingRulesetObservation(unreadRuleset(1, "protect")).UninterpretedParts()
 	})
 }
 
@@ -111,10 +111,10 @@ func TestRulesetObservation_Existing(t *testing.T) {
 		want        Ruleset
 		wantOK      bool
 	}{
-		{name: "an existing interpreted ruleset is returned with its ID and name", observation: RulesetObservation{state: resourceExisting, ruleset: interpreted}, want: interpreted, wantOK: true},
-		{name: "an existing ruleset with uninterpreted parts is returned", observation: RulesetObservation{state: resourceExisting, ruleset: uninterpreted}, want: uninterpreted, wantOK: true},
-		{name: "an absent ruleset is not returned", observation: RulesetObservation{state: resourceAbsent}},
-		{name: "an unavailable ruleset is not returned", observation: RulesetObservation{state: resourceUnavailable, reason: UnavailablePrivateRepository}},
+		{name: "an existing interpreted ruleset is returned with its ID and name", observation: existingRulesetObservation(interpreted), want: interpreted, wantOK: true},
+		{name: "an existing ruleset with uninterpreted parts is returned", observation: existingRulesetObservation(uninterpreted), want: uninterpreted, wantOK: true},
+		{name: "an absent ruleset is not returned", observation: absentRulesetObservation()},
+		{name: "an unavailable ruleset is not returned", observation: unavailableRulesetObservation(UnavailablePrivateRepository)},
 		{name: "the zero value is not returned", observation: RulesetObservation{}},
 	}
 	for _, tc := range cases {

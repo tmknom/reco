@@ -292,7 +292,7 @@ func createsEnvironment(settings []SettingPlan, name setting.EnvironmentName) bo
 
 // deploymentEnvironmentsAbsentAtUpdate は、Ruleset の作成か値の変更の変更予定 s の required_deployments がデプロイを求める Environment のうち、
 // 更新の時点に存在しない見込みの名前を、宣言の並びで返す。ほかの変更予定と、すべて存在する見込みのときは nil を返す。
-// observed は、名前を持つ required_deployments を宣言したリポジトリでは Environments の領域を読んでいる (observedAreas)。
+// observed は、名前を持つ required_deployments を宣言したリポジトリでは Environments の領域を読んでいる (planScope)。
 // 存在するとみなす名前と比べ方は、Rulesets の設計の適用可能性と副作用に従う。
 func deploymentEnvironmentsAbsentAtUpdate(s SettingPlan, settings []SettingPlan, observed github.ObservationResult) []string {
 	if s.Unit.Key != setting.RulesetResource || s.IsDeletion() {

@@ -11,15 +11,14 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
-	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestObserveRepositoryFailure は、失敗応答が種類を保って呼び出し元に届き、
+// TestObserveFailure は、失敗応答が種類を保って呼び出し元に届き、
 // エラー文言にトークン、応答本文、転送先を含めないことを確かめる。種類の判定規則は TestClassifyFailure が確かめる。
 //
 //trace:checks FR-003 FR-004 QR-001
-func TestObserveRepositoryFailure(t *testing.T) {
+func TestObserveFailure(t *testing.T) {
 	const bodyMarker = "BODY-MARKER"
 	var redirected atomic.Int32
 	redirectTarget := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -67,9 +66,9 @@ func TestObserveRepositoryFailure(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient(t, tc.handler)
-			_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"))
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil))
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ObserveRepository() error = %v, want %v", err, tc.want)
+				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
 			msg := err.Error()
 			if !strings.Contains(msg, "owner/repo") {
@@ -92,9 +91,9 @@ func TestObserveRepositoryFailure(t *testing.T) {
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		_, err := c.ObserveRepository(ctx, mustReference(t, "owner/repo"))
+		_, err := c.Observe(ctx, mustReference(t, "owner/repo"), ScopeOf(nil))
 		if !errors.Is(err, ErrCommunicationFailure) || !errors.Is(err, context.Canceled) {
-			t.Fatalf("ObserveRepository() error = %v, want %v wrapping %v", err, ErrCommunicationFailure, context.Canceled)
+			t.Fatalf("Observe() error = %v, want %v wrapping %v", err, ErrCommunicationFailure, context.Canceled)
 		}
 		if strings.Contains(err.Error(), testToken) {
 			t.Errorf("error = %q, must not contain the token", err)
@@ -102,12 +101,12 @@ func TestObserveRepositoryFailure(t *testing.T) {
 	})
 }
 
-// TestObserveRepositoryAreas は、選んだ設定の領域に応じて送る要求と、観測結果への詰め方を確かめる。
+// TestObserveAreas は、選んだ設定の領域に応じて送る要求と、観測結果への詰め方を確かめる。
 // Selected actions を送らない4件は selectedActionsUnavailability の単体テストと条件が重なるが、
 // 取得条件に当たるときに要求そのものを送らないことは、要求の列でしか確かめられない。
 //
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryAreas(t *testing.T) {
+func TestObserveAreas(t *testing.T) {
 	type request struct {
 		method        string
 		path          string
@@ -275,9 +274,9 @@ func TestObserveRepositoryAreas(t *testing.T) {
 				}
 			})
 
-			observed, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"), tc.areas...)
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(tc.areas...))
 			if err != nil {
-				t.Fatalf("ObserveRepository() error = %v", err)
+				t.Fatalf("Observe() error = %v", err)
 			}
 			wantGeneral := General{
 				AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
@@ -289,25 +288,25 @@ func TestObserveRepositoryAreas(t *testing.T) {
 				DefaultBranch: "main",
 			}
 			if observed.RepositoryID != 1296269 || !reflect.DeepEqual(observed.General, wantGeneral) {
-				t.Errorf("ObserveRepository() = %+v, want ID 1296269 and General %+v", observed, wantGeneral)
+				t.Errorf("Observe() = %+v, want ID 1296269 and General %+v", observed, wantGeneral)
 			}
 			if !reflect.DeepEqual(observed.ActionsPermissions, tc.wantAP) {
-				t.Errorf("ObserveRepository().ActionsPermissions = %+v, want %+v", observed.ActionsPermissions, tc.wantAP)
+				t.Errorf("Observe().ActionsPermissions = %+v, want %+v", observed.ActionsPermissions, tc.wantAP)
 			}
 			if !reflect.DeepEqual(observed.WorkflowPermissions, tc.wantWP) {
-				t.Errorf("ObserveRepository().WorkflowPermissions = %+v, want %+v", observed.WorkflowPermissions, tc.wantWP)
+				t.Errorf("Observe().WorkflowPermissions = %+v, want %+v", observed.WorkflowPermissions, tc.wantWP)
 			}
 			if !reflect.DeepEqual(observed.ActionsAccess, tc.wantAA) {
-				t.Errorf("ObserveRepository().ActionsAccess = %+v, want %+v", observed.ActionsAccess, tc.wantAA)
+				t.Errorf("Observe().ActionsAccess = %+v, want %+v", observed.ActionsAccess, tc.wantAA)
 			}
 			if observed.Dependabot != nil {
-				t.Errorf("ObserveRepository().Dependabot = %+v, want nil without the dependabot area", observed.Dependabot)
+				t.Errorf("Observe().Dependabot = %+v, want nil without the dependabot area", observed.Dependabot)
 			}
 			if observed.ForkPullRequestApproval != nil || observed.PrivateForkPullRequestWorkflows != nil || observed.Retention != nil {
-				t.Errorf("ObserveRepository() = %+v, want no fork pull request settings and no retention without their areas", observed)
+				t.Errorf("Observe() = %+v, want no fork pull request settings and no retention without their areas", observed)
 			}
 			if observed.OIDCSubject != nil {
-				t.Errorf("ObserveRepository().OIDCSubject = %+v, want nil without the oidc subject area", observed.OIDCSubject)
+				t.Errorf("Observe().OIDCSubject = %+v, want nil without the oidc subject area", observed.OIDCSubject)
 			}
 
 			if len(got) != len(tc.wantPaths) {
@@ -336,11 +335,11 @@ func TestObserveRepositoryAreas(t *testing.T) {
 	}
 }
 
-// TestObserveRepositoryForkPullRequestAndRetentionOrder は、Fork Pull Request と保持期間の領域が、
+// TestObserveForkPullRequestAndRetentionOrder は、Fork Pull Request と保持期間の領域が、
 // 渡した並びによらず、リポジトリ外のワークフローからのアクセスのあと、Repository Variables の前に、公開範囲に合う取得だけを送ることを確かめる。
 //
 //trace:checks FR-004 QR-002
-func TestObserveRepositoryForkPullRequestAndRetentionOrder(t *testing.T) {
+func TestObserveForkPullRequestAndRetentionOrder(t *testing.T) {
 	s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 		"GET " + repositoryPath:                      githubtest.OK(privateRepositoryBody),
 		"GET " + actionsAccessPath:                   githubtest.OK(actionsAccessBody),
@@ -350,11 +349,11 @@ func TestObserveRepositoryForkPullRequestAndRetentionOrder(t *testing.T) {
 	}))
 	c := New(testToken, WithBaseURL(s.URL()))
 
-	_, err := c.ObserveRepository(t.Context(), mustReference(t, "owner/repo"),
+	_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(
 		setting.AreaRepositoryVariables, setting.AreaRetention, setting.AreaPrivateForkPullRequestWorkflows,
-		setting.AreaForkPullRequestApproval, setting.AreaActionsAccess)
+		setting.AreaForkPullRequestApproval, setting.AreaActionsAccess))
 	if err != nil {
-		t.Fatalf("ObserveRepository() error = %v", err)
+		t.Fatalf("Observe() error = %v", err)
 	}
 	wantLines := []string{
 		"GET " + repositoryPath, "GET " + actionsAccessPath, "GET " + privateForkPullRequestWorkflowsPath,
@@ -370,34 +369,13 @@ func TestObserveRepositoryForkPullRequestAndRetentionOrder(t *testing.T) {
 //
 //trace:checks FR-004
 func TestObserveArchivedRepository(t *testing.T) {
-	allAreas := []setting.Area{
-		setting.AreaActionsPermissions, setting.AreaWorkflowPermissions, setting.AreaActionsAccess, setting.AreaForkPullRequestApproval,
-		setting.AreaPrivateForkPullRequestWorkflows, setting.AreaRetention, setting.AreaOIDCSubject, setting.AreaRepositoryVariables,
-		setting.AreaEnvironments, setting.AreaEnvironmentVariables, setting.AreaDependabot, setting.AreaSecretScanning,
-		setting.AreaPrivateVulnerabilityReporting, setting.AreaCodeScanningDefaultSetup, setting.AreaRulesets,
-	}
 	cases := []struct {
-		name    string
-		observe func(c *Client, reference repository.Reference) (ObservationResult, error)
+		name  string
+		scope ObservationScope
 	}{
-		{
-			name: "all areas stop after the repository GET",
-			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
-				return c.ObserveRepository(t.Context(), reference, allAreas...)
-			},
-		},
-		{
-			name: "no area stops after the repository GET",
-			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
-				return c.ObserveRepository(t.Context(), reference)
-			},
-		},
-		{
-			name: "named branch other than the default branch is not read",
-			observe: func(c *Client, reference repository.Reference) (ObservationResult, error) {
-				return c.ObserveRepositoryForNamedResources(t.Context(), reference, NamedResources{Branch: "develop"}, setting.AreaWorkflowPermissions)
-			},
-		},
+		{name: "all areas stop after the repository GET", scope: EntireScope()},
+		{name: "no area stops after the repository GET", scope: ScopeOf(nil)},
+		{name: "named branch other than the default branch is not read", scope: ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("develop")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -406,7 +384,7 @@ func TestObserveArchivedRepository(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			_, err := tc.observe(c, mustReference(t, "owner/repo"))
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), tc.scope)
 			if !errors.Is(err, ErrArchivedRepository) {
 				t.Fatalf("observe error = %v, want %v", err, ErrArchivedRepository)
 			}

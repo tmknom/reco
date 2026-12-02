@@ -7,17 +7,17 @@ import (
 )
 
 //trace:checks INV-004
-func TestEnvironmentIdentity(t *testing.T) {
+func TestEnvironmentIdentityBasis(t *testing.T) {
 	cases := []struct {
 		name        string
-		identity    EnvironmentIdentity
+		identity    EnvironmentIdentityBasis
 		wantID      github.EnvironmentID
 		wantHasID   bool
 		wantCreated bool
 	}{
-		{name: "observed identity has its ID and is not a creation", identity: ObservedEnvironmentIdentity(7), wantID: 7, wantHasID: true},
+		{name: "observed identity has its ID and is not a creation", identity: ObservedEnvironmentIdentityBasis(7), wantID: 7, wantHasID: true},
 		{name: "creation by a preceding operation has no ID", identity: CreatedByPrecedingOperation(), wantCreated: true},
-		{name: "zero value has no basis", identity: EnvironmentIdentity{}},
+		{name: "zero value has no basis", identity: EnvironmentIdentityBasis{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

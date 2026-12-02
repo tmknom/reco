@@ -3,10 +3,7 @@ package changeplan
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
@@ -41,15 +38,15 @@ type SettingPlan struct {
 	// 観測不能のときだけ比較不能になり、その理由が比較できない理由になる。
 	// 省略しても GitHub が値を保持する項目を省略した管理設定では、その項目を除いた値である。
 	Observed github.SettingObservation[setting.Value]
-	// EnvironmentIdentity は、Environment そのものの計画で、計画時に存在を観測した Environment の ID。承認されると変更前提の同一性の基準になる。
+	// EnvironmentIdentityBasis は、Environment そのものの計画で、計画時に存在を観測した Environment の ID。承認されると変更前提の同一性の基準になる。
 	// ほかの計画と、存在しない Environment の計画ではゼロ値。
-	EnvironmentIdentity EnvironmentIdentity
-	// RulesetIdentity は、Ruleset そのものの計画で、計画時に存在を観測した Ruleset の ID。承認されると変更前提の同一性の基準になる。
+	EnvironmentIdentityBasis EnvironmentIdentityBasis
+	// RulesetIdentityBasis は、Ruleset そのものの計画で、計画時に存在を観測した Ruleset の ID。承認されると変更前提の同一性の基準になる。
 	// ほかの計画と、存在しない Ruleset の計画ではゼロ値。
-	RulesetIdentity RulesetIdentity
-	Desired         setting.Value
-	Result          ReconciliationResult
-	Applicability   Applicability
+	RulesetIdentityBasis RulesetIdentityBasis
+	Desired              setting.Value
+	Result               ReconciliationResult
+	Applicability        Applicability
 	// SideEffects は変更予定に伴う副作用。副作用がなければ nil。
 	SideEffects []SideEffect
 	// SettingsExpectedUnaffected は、副作用を示さなかった設定。変更前提にだけ含める。当たらなければ nil。
@@ -85,21 +82,6 @@ func Generate(ctx context.Context, client *github.Client, file configuration.Fil
 		repositories = append(repositories, r)
 	}
 	return Plan{Repositories: repositories}, nil
-}
-
-// NotApplicableError は、変更計画の適用不能な変更予定を、変更計画の並びで対象と設定を挙げた error を返す。なければ nil を返す。
-// 理由の文言は変更計画の表示が持ち、利用者は表示の Applicability: の行で読むため、error には含めない。
-func (p Plan) NotApplicableError() error {
-	var found []string
-	for _, r := range p.Repositories {
-		for _, s := range r.NotApplicableChanges() {
-			found = append(found, fmt.Sprintf("%s: %s is not applicable", r.Target, s.Unit.String()))
-		}
-	}
-	if len(found) == 0 {
-		return nil
-	}
-	return errors.New("plan cannot be applied: " + strings.Join(found, "; "))
 }
 
 // Count は、照合結果が result の設定の数を返す。
@@ -179,13 +161,7 @@ func (s SettingPlan) IsPlannedChange() bool {
 
 // generateRepositoryPlan は、一つの対象リポジトリを計画時に観測し、リポジトリの計画を生成する。
 func generateRepositoryPlan(ctx context.Context, client *github.Client, target configuration.RepositoryDeclaration) (RepositoryPlan, error) {
-	named := github.NamedResources{
-		Environments:                    managedEnvironments(target.DesiredState),
-		EnvironmentsReadForDeletionLoss: environmentsDeclaredAbsent(target.DesiredState),
-		Rulesets:                        managedRulesets(target.DesiredState),
-		Branch:                          declaredDefaultBranch(target.DesiredState),
-	}
-	observed, err := client.ObserveRepositoryForNamedResources(ctx, target.Reference, named, observedAreas(target.DesiredState)...)
+	observed, err := client.Observe(ctx, target.Reference, planScope(target.DesiredState))
 	if err != nil {
 		return RepositoryPlan{}, err
 	}
