@@ -120,6 +120,16 @@ func TestExecute_InvalidInput(t *testing.T) {
 	}
 }
 
+// TestProductionDependencies は、本番の依存の after が、渡した時間が経つまで受信できないチャネルを返すことを確かめる。
+// 時刻を待たずに呼んだ直後だけを見るため、結果は実行環境の速さによらない。
+func TestProductionDependencies(t *testing.T) {
+	select {
+	case <-productionDependencies().after(time.Hour):
+		t.Error("after(time.Hour) was received at once, want it to wait for the duration")
+	default:
+	}
+}
+
 func TestNewRootCmd_LogLevel(t *testing.T) {
 	level := new(slog.LevelVar)
 	root := newRootCmd(Environment{Getenv: fakeGetenv(nil)}, level, dependencies{})

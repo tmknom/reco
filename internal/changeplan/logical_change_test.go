@@ -1,6 +1,7 @@
 package changeplan
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -10,24 +11,27 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// TestUpdateOperation_CreatesEnvironment は、すべての種類について、Environment を作る二つの種類だけが Environment の作成に当たることを確かめる。
 func TestUpdateOperation_CreatesEnvironment(t *testing.T) {
-	cases := []struct {
-		name string
-		kind UpdateOperationKind
-		want bool
-	}{
-		{name: "creation without a mode is a creation", kind: EnvironmentCreation, want: true},
-		{name: "creation with a mode is a creation", kind: EnvironmentCreationWithMode, want: true},
-		// 方式を送る作成と同じ形の要求を送り、取り違えやすいため、作成でない種類の代表にする
-		{name: "mode update of an existing environment is not a creation", kind: DeploymentBranchPolicyModeUpdate, want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := (UpdateOperation{Kind: tc.kind}).CreatesEnvironment(); got != tc.want {
-				t.Errorf("CreatesEnvironment() = %t, want %t", got, tc.want)
+	creations := []UpdateOperationKind{EnvironmentCreation, EnvironmentCreationWithMode}
+	for kind := SettingUpdate; kind <= DefaultSetupUpdate; kind++ {
+		want := slices.Contains(creations, kind)
+		t.Run(fmt.Sprintf("kind %d is a creation: %t", kind, want), func(t *testing.T) {
+			if got := (UpdateOperation{Kind: kind}).CreatesEnvironment(); got != want {
+				t.Errorf("CreatesEnvironment() = %t, want %t", got, want)
 			}
 		})
 	}
+
+	// 最後の種類の次の値で止まることは、上のループの上限が最後の種類であることも確かめる
+	t.Run("undefined kind panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("CreatesEnvironment() did not panic")
+			}
+		}()
+		(UpdateOperation{Kind: DefaultSetupUpdate + 1}).CreatesEnvironment()
+	})
 }
 
 // TestUpdateOperation_Endpoint は、更新操作が更新要求を送る更新エンドポイントを、設定の識別から引けるかの規則を確かめる。
@@ -1804,7 +1808,6 @@ func TestUpdateOperation_ReflectsAfterProcessing(t *testing.T) {
 		{name: "the state with languages awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: state.Unit, Settings: []configuration.ManagedSetting{state, languages}}, want: true},
 		{name: "the query suite alone awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: querySuite.Unit, Settings: []configuration.ManagedSetting{querySuite}}, want: true},
 		{name: "the threat model alone awaits the processing", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: threatModel.Unit, Settings: []configuration.ManagedSetting{threatModel}}, want: true},
-		{name: "a setting update is reflected at once", operation: UpdateOperation{Kind: SettingUpdate, Unit: setting.Unit{Key: setting.AllowAutoMerge}, Value: setting.BoolValue(true)}, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1813,6 +1816,26 @@ func TestUpdateOperation_ReflectsAfterProcessing(t *testing.T) {
 			}
 		})
 	}
+
+	// 種類だけで当たらないことを確かめるため、当たる設定を持たせる
+	for kind := SettingUpdate; kind < DefaultSetupUpdate; kind++ {
+		t.Run(fmt.Sprintf("kind %d with languages is reflected at once", kind), func(t *testing.T) {
+			operation := UpdateOperation{Kind: kind, Unit: languages.Unit, Settings: []configuration.ManagedSetting{languages}}
+			if operation.ReflectsAfterProcessing() {
+				t.Error("ReflectsAfterProcessing() = true, want false")
+			}
+		})
+	}
+
+	// 最後の種類の次の値で止まることは、DefaultSetupUpdate が最後の種類で、表と上のループがすべての種類を確かめていることも確かめる
+	t.Run("undefined kind panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("ReflectsAfterProcessing() did not panic")
+			}
+		}()
+		(UpdateOperation{Kind: DefaultSetupUpdate + 1}).ReflectsAfterProcessing()
+	})
 }
 
 // TestPlan_ChangesToApprove は、変更計画から承認の対象を、承認を求める前に全体で導き切る規則を確かめる。

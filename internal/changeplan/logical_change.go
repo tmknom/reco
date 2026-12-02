@@ -138,14 +138,35 @@ func (c LogicalChange) ExcludedFromOutsideSettings() []setting.Unit {
 // ReflectsAfterProcessing は、この更新操作が、GitHub が受け付けたあとも処理を続け、その処理が終わるまで取得の結果に値を反映しない更新操作かを返す
 // (ドメインモデルの現在状態・観測結果・観測失敗)。当たるのは、Default setup の状態の下位の設定のどれかを送る更新操作である (Security の設計の更新方式)。
 func (o UpdateOperation) ReflectsAfterProcessing() bool {
-	return o.Kind == DefaultSetupUpdate && slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
-		return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key)
-	})
+	switch o.Kind {
+	case DefaultSetupUpdate:
+		return slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
+			return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key)
+		})
+	case SettingUpdate, MergeMethodsUpdate,
+		EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
+		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
+		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
+		return false
+	}
+	return invariant.UnhandledCase[bool](o.Kind)
 }
 
 // CreatesEnvironment は、この更新操作が Environment の作成かを返す。
 func (o UpdateOperation) CreatesEnvironment() bool {
-	return o.Kind == EnvironmentCreation || o.Kind == EnvironmentCreationWithMode
+	switch o.Kind {
+	case EnvironmentCreation, EnvironmentCreationWithMode:
+		return true
+	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate, DeploymentBranchPolicyModeUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
+		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
+		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
+		return false
+	}
+	return invariant.UnhandledCase[bool](o.Kind)
 }
 
 // Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、設定の識別から引けるときだけ、それと真を返す。
@@ -447,23 +468,36 @@ func targetsSelectedPolicy(s SettingPlan) bool {
 // Environment の削除は、作り直された Environment と承認の前に示していない値を持つ Environment を消さないよう、checkEnvironmentDeletionBasis で基準を確かめる。
 // Endpoint の戻り値を使わないのは、引けることの検査だけを目的とするため。最後に引くのは、マージ方式の破れを宛先の破れより具体的な理由で示すため。
 func checkUpdateEndpoint(operation UpdateOperation) {
-	switch {
-	case operation.Kind == SettingUpdate && slices.Contains(setting.MergeMethods(), operation.Unit.Key):
-		invariant.Violated[struct{}]("changeplan: %s is a merge method updated on its own", operation.Unit.String())
-	case operation.Kind == MergeMethodsUpdate && (len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-		return !slices.Contains(setting.MergeMethods(), s.Unit.Key)
-	})):
-		invariant.Violated[struct{}]("changeplan: merge methods update of %s does not send only merge methods", operation.Unit.String())
-	case operation.Kind == SettingUpdate && operation.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup:
-		invariant.Violated[struct{}]("changeplan: %s is a default setup setting updated on its own", operation.Unit.String())
-	case operation.Kind == DefaultSetupUpdate && (len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-		return s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup
-	})):
-		invariant.Violated[struct{}]("changeplan: default setup update of %s does not send only default setup settings", operation.Unit.String())
-	case operation.Kind == RulesetValueUpdate || operation.Kind == RulesetDeletion:
+	switch operation.Kind {
+	case SettingUpdate:
+		if slices.Contains(setting.MergeMethods(), operation.Unit.Key) {
+			invariant.Violated[struct{}]("changeplan: %s is a merge method updated on its own", operation.Unit.String())
+		}
+		if operation.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup {
+			invariant.Violated[struct{}]("changeplan: %s is a default setup setting updated on its own", operation.Unit.String())
+		}
+	case MergeMethodsUpdate:
+		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
+			return !slices.Contains(setting.MergeMethods(), s.Unit.Key)
+		}) {
+			invariant.Violated[struct{}]("changeplan: merge methods update of %s does not send only merge methods", operation.Unit.String())
+		}
+	case DefaultSetupUpdate:
+		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
+			return s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup
+		}) {
+			invariant.Violated[struct{}]("changeplan: default setup update of %s does not send only default setup settings", operation.Unit.String())
+		}
+	case RulesetValueUpdate, RulesetDeletion:
 		operation.AnticipatedRulesetID()
-	case operation.Kind == EnvironmentDeletion:
+	case EnvironmentDeletion:
 		checkEnvironmentDeletionBasis(operation)
+	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
+		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
+		RulesetCreation:
+		// 種類のほかに、承認の前に確かめる条件がない
 	}
 	operation.Endpoint()
 }

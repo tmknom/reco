@@ -13,15 +13,21 @@ import (
 // 表示仕様の、返った組を示してよい場合に当たるため、unknownValueText を使わない。
 const unknownSecurityUpdatesText = "unavailable (GitHub returned " + github.UnknownSecurityUpdatesCombination + ", which reco does not know)"
 
-// writeSecurity は security を書く。
-func writeSecurity(b *strings.Builder, d github.Dependabot, s github.SecretScanning, p github.PrivateVulnerabilityReporting, c github.CodeScanningDefaultSetup) {
-	b.WriteString("    security:\n")
+// writeDependabot は security の dependabot_alerts と dependabot_security_updates を書く。
+func writeDependabot(b *strings.Builder, d github.Dependabot) {
 	fmt.Fprintf(b, "      dependabot_alerts: %t\n", d.Alerts)
 	b.WriteString(securityUpdatesSettingLine(d.SecurityUpdates))
+}
+
+// writeSecretScanning は security の secret_scanning と secret_scanning_push_protection を書く。
+func writeSecretScanning(b *strings.Builder, s github.SecretScanning) {
 	b.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
 	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
+}
+
+// writePrivateVulnerabilityReporting は security の private_vulnerability_reporting を書く。
+func writePrivateVulnerabilityReporting(b *strings.Builder, p github.PrivateVulnerabilityReporting) {
 	b.WriteString(publicRepositorySettingLine("private_vulnerability_reporting", p.Enabled))
-	writeCodeScanningDefaultSetup(b, c)
 }
 
 // securityUpdatesSettingLine は Dependabot security updates の行を返す。

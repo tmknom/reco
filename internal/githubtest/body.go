@@ -8,8 +8,6 @@ import (
 
 // 応答本文は、各取得エンドポイントの応答のうち reco が読む項目だけを持つ。
 // 値の組み合わせはテストごとに違うため、項目名だけをここに閉じ、値は各テストが構造体で書く。
-// 文字列の値は %q で埋め込む。Go の引用は ASCII の印字可能な文字では JSON の文字列と同じ形になり、テストはその範囲の値だけを使う。
-// 変数の名前と値、リポジトリの説明、Homepage、Topics は、制御文字や ASCII 以外の文字を含む値をテストに使うため、encoding/json で書く。
 
 // RepositoryBody は、リポジトリの取得の応答本文である。
 // Private のゼロ値は公開のリポジトリを、Admin のゼロ値は admin のアクセスを持たないトークンの所有者を表す。
@@ -233,47 +231,43 @@ const DeletionRuleBody = `{"type": "deletion"}`
 func (b RepositoryBody) JSON() string {
 	securityAndAnalysis := ""
 	if !b.Private && b.Admin {
-		securityAndAnalysis = fmt.Sprintf(`, "security_and_analysis": {"secret_scanning": {"status": %q}, "secret_scanning_push_protection": {"status": %q}}`,
-			securityStatus(b.SecretScanning), securityStatus(b.SecretScanningPushProtection))
+		securityAndAnalysis = fmt.Sprintf(`, "security_and_analysis": {"secret_scanning": {"status": %s}, "secret_scanning_push_protection": {"status": %s}}`,
+			jsonString(securityStatus(b.SecretScanning)), jsonString(securityStatus(b.SecretScanningPushProtection)))
 	}
 	return fmt.Sprintf(`{"id": %d, "allow_auto_merge": %t, "delete_branch_on_merge": %t, `+
 		`"allow_squash_merge": %t, "allow_merge_commit": %t, "allow_rebase_merge": %t, "allow_update_branch": %t, `+
-		`"squash_merge_commit_title": %q, "squash_merge_commit_message": %q, "merge_commit_title": %q, "merge_commit_message": %q, `+
+		`"squash_merge_commit_title": %s, "squash_merge_commit_message": %s, "merge_commit_title": %s, "merge_commit_message": %s, `+
 		`"has_issues": %t, "has_projects": %t, "has_wiki": %t, "web_commit_signoff_required": %t, `+
-		`"description": %s, "homepage": %s, "topics": %s, "is_template": %t, "has_pull_requests": %t, "pull_request_creation_policy": %q, `+
-		`"default_branch": %q, "archived": %t, "private": %t, "permissions": {"admin": %t}%s}`,
+		`"description": %s, "homepage": %s, "topics": %s, "is_template": %t, "has_pull_requests": %t, "pull_request_creation_policy": %s, `+
+		`"default_branch": %s, "archived": %t, "private": %t, "permissions": {"admin": %t}%s}`,
 		b.ID, b.AllowAutoMerge, b.DeleteBranchOnMerge, b.AllowSquashMerge, b.AllowMergeCommit, b.AllowRebaseMerge, b.AllowUpdateBranch,
-		orDefault(b.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"), orDefault(b.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
-		orDefault(b.MergeCommitTitle, "MERGE_MESSAGE"), orDefault(b.MergeCommitMessage, "PR_TITLE"),
+		jsonString(orDefault(b.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE")), jsonString(orDefault(b.SquashMergeCommitMessage, "COMMIT_MESSAGES")),
+		jsonString(orDefault(b.MergeCommitTitle, "MERGE_MESSAGE")), jsonString(orDefault(b.MergeCommitMessage, "PR_TITLE")),
 		b.HasIssues, b.HasProjects, b.HasWiki, b.WebCommitSignoffRequired,
 		nullableJSONString(b.Description), nullableJSONString(b.Homepage), jsonStrings(b.Topics), b.IsTemplate, b.HasPullRequests,
-		orDefault(b.PullRequestCreationPolicy, "all"), orDefault(b.DefaultBranch, "main"), b.Archived,
+		jsonString(orDefault(b.PullRequestCreationPolicy, "all")), jsonString(orDefault(b.DefaultBranch, "main")), b.Archived,
 		b.Private, b.Admin, securityAndAnalysis)
 }
 
 // JSON は応答本文を返す。
 func (b ActionsPermissionsBody) JSON() string {
-	return fmt.Sprintf(`{"enabled": true, "allowed_actions": %q, "sha_pinning_required": %t}`, b.AllowedActions, b.SHAPinningRequired)
+	return fmt.Sprintf(`{"enabled": true, "allowed_actions": %s, "sha_pinning_required": %t}`, jsonString(b.AllowedActions), b.SHAPinningRequired)
 }
 
 // JSON は応答本文を返す。
 func (b SelectedActionsBody) JSON() string {
-	patterns := make([]string, len(b.PatternsAllowed))
-	for i, p := range b.PatternsAllowed {
-		patterns[i] = fmt.Sprintf("%q", p)
-	}
-	return fmt.Sprintf(`{"github_owned_allowed": %t, "verified_allowed": %t, "patterns_allowed": [%s]}`,
-		b.GitHubOwnedAllowed, b.VerifiedAllowed, strings.Join(patterns, ", "))
+	return fmt.Sprintf(`{"github_owned_allowed": %t, "verified_allowed": %t, "patterns_allowed": %s}`,
+		b.GitHubOwnedAllowed, b.VerifiedAllowed, jsonStrings(b.PatternsAllowed))
 }
 
 // JSON は応答本文を返す。
 func (b WorkflowPermissionsBody) JSON() string {
-	return fmt.Sprintf(`{"default_workflow_permissions": %q, "can_approve_pull_request_reviews": %t}`, b.DefaultWorkflowPermissions, b.CanApprovePullRequestReviews)
+	return fmt.Sprintf(`{"default_workflow_permissions": %s, "can_approve_pull_request_reviews": %t}`, jsonString(b.DefaultWorkflowPermissions), b.CanApprovePullRequestReviews)
 }
 
 // JSON は応答本文を返す。
 func (b ActionsAccessBody) JSON() string {
-	return fmt.Sprintf(`{"access_level": %q}`, b.AccessLevel)
+	return fmt.Sprintf(`{"access_level": %s}`, jsonString(b.AccessLevel))
 }
 
 // JSON は応答本文を返す。
@@ -296,7 +290,7 @@ func (b CodeScanningDefaultSetupBody) JSON() string {
 
 // JSON は応答本文を返す。
 func (b ForkPullRequestApprovalBody) JSON() string {
-	return fmt.Sprintf(`{"approval_policy": %q}`, b.ApprovalPolicy)
+	return fmt.Sprintf(`{"approval_policy": %s}`, jsonString(b.ApprovalPolicy))
 }
 
 // JSON は応答本文を返す。
@@ -336,7 +330,7 @@ func (b EnvironmentBody) JSON() string {
 	if r := b.RequiredReviewers; r != nil {
 		reviewers := make([]string, len(r.Reviewers))
 		for i, reviewer := range r.Reviewers {
-			reviewers[i] = fmt.Sprintf(`{"type": %q, "reviewer": {"id": %d}}`, reviewer.Type, reviewer.ID)
+			reviewers[i] = fmt.Sprintf(`{"type": %s, "reviewer": {"id": %d}}`, jsonString(reviewer.Type), reviewer.ID)
 		}
 		rules = append(rules, fmt.Sprintf(`{"type": "required_reviewers", "prevent_self_review": %t, "reviewers": [%s]}`,
 			r.PreventSelfReview, strings.Join(reviewers, ", ")))
@@ -349,8 +343,8 @@ func (b EnvironmentBody) JSON() string {
 		rules = append(rules, `{"type": "branch_policy"}`)
 		policy = fmt.Sprintf(`{"protected_branches": %t, "custom_branch_policies": %t}`, p.ProtectedBranches, p.CustomBranchPolicies)
 	}
-	return fmt.Sprintf(`{"id": %d, "name": %q, "can_admins_bypass": %t, "protection_rules": [%s], "deployment_branch_policy": %s}`,
-		b.ID, b.Name, b.CanAdminsBypass, strings.Join(rules, ", "), policy)
+	return fmt.Sprintf(`{"id": %d, "name": %s, "can_admins_bypass": %t, "protection_rules": [%s], "deployment_branch_policy": %s}`,
+		b.ID, jsonString(b.Name), b.CanAdminsBypass, strings.Join(rules, ", "), policy)
 }
 
 // JSON は応答本文を返す。
@@ -364,7 +358,7 @@ func (b DeploymentBranchPoliciesBody) JSON() string {
 
 // JSON は応答本文を返す。
 func (b DeploymentPatternBody) JSON() string {
-	return fmt.Sprintf(`{"id": %d, "name": %q, "type": %q}`, b.ID, b.Name, b.Type)
+	return fmt.Sprintf(`{"id": %d, "name": %s, "type": %s}`, b.ID, jsonString(b.Name), jsonString(b.Type))
 }
 
 // JSON は応答本文を返す。
@@ -396,8 +390,8 @@ func (b RulesetBody) JSON() string {
 	for i, a := range b.BypassActors {
 		actors[i] = a.JSON()
 	}
-	return fmt.Sprintf(`{"id": %d, "name": %s, "target": %q, "enforcement": %q, "conditions": {"ref_name": {"include": %s, "exclude": %s}}, "bypass_actors": [%s], "rules": [%s]}`,
-		b.ID, jsonString(b.Name), b.Target, b.Enforcement, jsonStrings(b.Include), jsonStrings(b.Exclude), strings.Join(actors, ", "), strings.Join(b.Rules, ", "))
+	return fmt.Sprintf(`{"id": %d, "name": %s, "target": %s, "enforcement": %s, "conditions": {"ref_name": {"include": %s, "exclude": %s}}, "bypass_actors": [%s], "rules": [%s]}`,
+		b.ID, jsonString(b.Name), jsonString(b.Target), jsonString(b.Enforcement), jsonStrings(b.Include), jsonStrings(b.Exclude), strings.Join(actors, ", "), strings.Join(b.Rules, ", "))
 }
 
 // JSON は Bypass の要素を返す。
@@ -406,7 +400,7 @@ func (b BypassActorBody) JSON() string {
 	if b.ActorType != "DeployKey" {
 		id = fmt.Sprint(b.ActorID)
 	}
-	return fmt.Sprintf(`{"actor_type": %q, "actor_id": %s, "bypass_mode": %q}`, b.ActorType, id, b.BypassMode)
+	return fmt.Sprintf(`{"actor_type": %s, "actor_id": %s, "bypass_mode": %s}`, jsonString(b.ActorType), id, jsonString(b.BypassMode))
 }
 
 // JSON はルールの要素を返す。
