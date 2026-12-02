@@ -1178,10 +1178,10 @@ func TestUpdateRequestLabel_EnvironmentVariables(t *testing.T) {
 	}
 }
 
-// TestUpdateRequestLabel_PreventSelfReviewAndWaitTimer は、自己承認の禁止とデプロイの待機時間の更新操作を、その管理設定の宣言の名前で示すことを確かめる。
+// TestUpdateRequestLabel_ProtectionSettings は、自己承認の禁止、デプロイの待機時間、管理者による迂回の更新操作を、その管理設定の宣言の名前で示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateRequestLabel_PreventSelfReviewAndWaitTimer(t *testing.T) {
+func TestUpdateRequestLabel_ProtectionSettings(t *testing.T) {
 	approved := withReviewers(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), false, 1)
 	cases := []struct {
 		name      string
@@ -1190,13 +1190,18 @@ func TestUpdateRequestLabel_PreventSelfReviewAndWaitTimer(t *testing.T) {
 	}{
 		{
 			name:      "prevent_self_review update is named by the setting",
-			operation: preventSelfReviewOrWaitTimerChange(t, "production", approved, setting.EnvironmentPreventSelfReview, setting.BoolValue(true)).Operations[0],
+			operation: protectionItemChange(t, "production", approved, setting.EnvironmentPreventSelfReview, setting.BoolValue(true)).Operations[0],
 			want:      "environments.production.prevent_self_review",
 		},
 		{
 			name:      "wait_timer update is named by the setting",
-			operation: preventSelfReviewOrWaitTimerChange(t, "production", approved, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)).Operations[0],
+			operation: protectionItemChange(t, "production", approved, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)).Operations[0],
 			want:      "environments.production.wait_timer",
+		},
+		{
+			name:      "can_admins_bypass update is named by the setting",
+			operation: protectionItemChange(t, "production", approved, setting.EnvironmentAdminBypass, setting.BoolValue(true)).Operations[0],
+			want:      "environments.production.can_admins_bypass",
 		},
 	}
 	for _, tc := range cases {

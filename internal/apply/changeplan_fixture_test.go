@@ -265,9 +265,9 @@ func reviewersChange(t *testing.T, name string, approved github.Environment, des
 	return onlyLogicalChange(t, newRepositoryPlan(t, observedExistencePlan(environment, approved), reviewers))
 }
 
-// preventSelfReviewOrWaitTimerChange は、計画時に approved と観測した、宣言の名前 name の Environment の、自己承認の禁止かデプロイの待機時間 key を desired にする論理的な設定変更。
+// protectionItemChange は、計画時に approved と観測した、宣言の名前 name の Environment の、保護設定の項目 key を desired にする論理的な設定変更。
 // 基準を手で写さず、changeplan が導いたものを使う。
-func preventSelfReviewOrWaitTimerChange(t *testing.T, name string, approved github.Environment, key setting.Key, desired setting.Value) changeplan.LogicalChange {
+func protectionItemChange(t *testing.T, name string, approved github.Environment, key setting.Key, desired setting.Value) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
 	unit := setting.Unit{Key: key, Environment: environment}

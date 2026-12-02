@@ -105,10 +105,21 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			before: []github.ObservationResult{{Environments: environments(observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll))}},
 			after: github.ObservationResult{Environments: environments(func() github.Environment {
 				e := observedEnvironment(7, "staging", setting.DeploymentBranchPolicyProtectedBranches)
-				e.Protection.CanAdminsBypass = true
+				e.Protection.AdminBypass = true
 				return e
 			}())},
 			want: []unexpectedOutsideChange{{Setting: "environments.staging.can_admins_bypass", Before: "false", After: "true"}},
+		},
+		{
+			// 管理者による迂回の PUT も Environment の PUT のため、方式とほかの保護設定の項目を比べ、自分が変える値は比べない
+			name:   "admin bypass update returns the changed mode and wait_timer but not can_admins_bypass it changes",
+			change: protectionItemChange(t, "staging", withAdminBypass(stagingAll, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)),
+			before: []github.ObservationResult{stagingWith(withAdminBypass(stagingAll, true), 30)},
+			after:  stagingWith(stagingProtected, 10),
+			want: []unexpectedOutsideChange{
+				{Setting: "environments.staging.deployment_branch_policy", Before: "all", After: "protected_branches"},
+				{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "10 minutes"},
+			},
 		},
 		{
 			// 個別パターンの更新操作も Environment を宛先とするため、それぞれの直前と比べると変化が更新操作の数だけ並ぶ
@@ -145,21 +156,21 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 		},
 		{
 			name:   "wait_timer update returns the changed mode",
-			change: preventSelfReviewOrWaitTimerChange(t, "staging", stagingAll, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)),
+			change: protectionItemChange(t, "staging", stagingAll, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)),
 			before: []github.ObservationResult{{Environments: environments(stagingAll)}},
 			after:  stagingWith(stagingProtected, 30),
 			want:   []unexpectedOutsideChange{{Setting: "environments.staging.deployment_branch_policy", Before: "all", After: "protected_branches"}},
 		},
 		{
 			name:   "prevent_self_review update returns the changed wait_timer",
-			change: preventSelfReviewOrWaitTimerChange(t, "staging", withReviewers(stagingAll, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)),
+			change: protectionItemChange(t, "staging", withReviewers(stagingAll, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)),
 			before: []github.ObservationResult{stagingWith(withReviewers(stagingAll, false, 1), 30)},
 			after:  stagingWith(withReviewers(stagingAll, true, 1), 10),
 			want:   []unexpectedOutsideChange{{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "10 minutes"}},
 		},
 		{
 			name:   "prevent_self_review update does not return the prevent_self_review it changes",
-			change: preventSelfReviewOrWaitTimerChange(t, "staging", withReviewers(stagingAll, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)),
+			change: protectionItemChange(t, "staging", withReviewers(stagingAll, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)),
 			before: []github.ObservationResult{{Environments: environments(withReviewers(stagingAll, false, 1))}},
 			after:  github.ObservationResult{Environments: environments(withReviewers(stagingAll, true, 1))},
 			want:   nil,
@@ -294,7 +305,7 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			before: []github.ObservationResult{{Environments: environments(deletableEnvironment(7, "production"))}},
 			after: github.ObservationResult{Environments: environments(func() github.Environment {
 				e := deletableEnvironment(7, "production")
-				e.Protection.CanAdminsBypass = false
+				e.Protection.AdminBypass = false
 				return e
 			}())},
 			want: nil,
@@ -678,11 +689,11 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 	observed := func(protection github.EnvironmentProtection, others ...github.Environment) github.ObservationResult {
 		return observedWith(setting.DeploymentBranchPolicyAll, protection, others...)
 	}
-	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, CanAdminsBypass: true}
+	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}
 	stagingReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}
 	stagingPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}
 	// changedReviewers は、base の担当者と can_admins_bypass を変えた保護設定
-	changedReviewers := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(3)), PreventSelfReview: true, CanAdminsBypass: false}
+	changedReviewers := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(3)), PreventSelfReview: true, AdminBypass: false}
 	cases := []struct {
 		name          string
 		excluded      []setting.Unit
@@ -720,7 +731,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		{
 			name:   "changed mode is named under the declared environment name with the mode names before the protection",
 			before: observed(base),
-			after:  observedWith(setting.DeploymentBranchPolicyProtectedBranches, github.EnvironmentProtection{WaitTimer: 10, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, CanAdminsBypass: true}),
+			after:  observedWith(setting.DeploymentBranchPolicyProtectedBranches, github.EnvironmentProtection{WaitTimer: 10, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}),
 			want: []unexpectedOutsideChange{
 				{Setting: "environments.staging.deployment_branch_policy", Before: "all", After: "protected_branches"},
 				{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "10 minutes"},
@@ -778,7 +789,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			before: observed(base, observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)),
 			after: observed(base, func() github.Environment {
 				e := observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)
-				e.Protection.CanAdminsBypass = true
+				e.Protection.AdminBypass = true
 				return e
 			}()),
 			want: nil,
@@ -786,7 +797,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		{
 			name:   "a changed item is named under the declared environment name",
 			before: observed(base),
-			after:  observed(github.EnvironmentProtection{ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, CanAdminsBypass: true}),
+			after:  observed(github.EnvironmentProtection{ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}),
 			want:   []unexpectedOutsideChange{{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "0 minutes"}},
 		},
 	}
@@ -807,7 +818,7 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 	staging := mustEnvironmentName(t, "staging")
 	unknown := github.Unavailable[setting.ReviewerSet](github.UnavailableUnknownValue)
 	noRule := github.Observed(setting.ReviewerSetOfRule(nil))
-	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, CanAdminsBypass: true}
+	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}
 	// with は、base を change で変えた保護設定。
 	with := func(change func(*github.EnvironmentProtection)) github.EnvironmentProtection {
 		p := base
@@ -824,8 +835,15 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 			name:     "excluded items are not compared while the other items are",
 			excluded: []setting.Unit{{Key: setting.EnvironmentWaitTimer, Environment: staging}, {Key: setting.EnvironmentPreventSelfReview, Environment: staging}},
 			before:   base,
-			after:    github.EnvironmentProtection{WaitTimer: 5, ReviewerSet: github.Observed(reviewerRule(1, 2)), CanAdminsBypass: false},
+			after:    github.EnvironmentProtection{WaitTimer: 5, ReviewerSet: github.Observed(reviewerRule(1, 2)), AdminBypass: false},
 			want:     []unexpectedOutsideChange{{Setting: "environments.staging.can_admins_bypass", Before: "true", After: "false"}},
+		},
+		{
+			// can_admins_bypass を変える更新は、自分の変更を予期しない変化として報告しない
+			name:     "excluded can_admins_bypass is not compared",
+			excluded: []setting.Unit{{Key: setting.EnvironmentAdminBypass, Environment: staging}},
+			before:   base,
+			after:    with(func(p *github.EnvironmentProtection) { p.AdminBypass = false }),
 		},
 		{
 			// 管理の単位は Environment の名前を大文字小文字を区別せずに比べる (setting.Unit.Same)

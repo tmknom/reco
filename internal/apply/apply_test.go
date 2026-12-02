@@ -770,10 +770,10 @@ func TestRun_ReviewerSet(t *testing.T) {
 	})
 }
 
-// TestRun_PreventSelfReviewAndWaitTimer は、担当者の集合、自己承認の禁止、デプロイの待機時間の宣言を、計画の生成から実行までつなぐことを確かめる。
+// TestRun_ProtectionSettings は、担当者の集合、自己承認の禁止、デプロイの待機時間、管理者による迂回の宣言を、計画の生成から実行までつなぐことを確かめる。
 //
 //trace:checks INV-001 INV-004 INV-005 FR-011
-func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
+func TestRun_ProtectionSettings(t *testing.T) {
 	reviewers := func(preventSelfReview bool, ids ...int64) *githubtest.RequiredReviewersBody {
 		body := &githubtest.RequiredReviewersBody{PreventSelfReview: preventSelfReview}
 		for _, id := range ids {
@@ -785,11 +785,12 @@ func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
 	const putProduction = "PUT /repos/owner/repo/environments/production"
 
 	// 自己承認の禁止は担当者がいない状態では GitHub が拒むため担当者のあとに送り、どの PUT もその設定だけを送る
-	t.Run("reviewers, prevent_self_review and wait_timer are sent in three update requests in this order each with only its own key", func(t *testing.T) {
-		unprotected := githubtest.EnvironmentBody{ID: 7, Name: "production"}
-		reviewed := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(false, 1)}
-		selfReviewPrevented := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(true, 1)}
-		waiting := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(true, 1), WaitTimer: new(30)}
+	t.Run("reviewers, prevent_self_review, wait_timer and can_admins_bypass are sent in four update requests in this order each with only its own key", func(t *testing.T) {
+		unprotected := githubtest.EnvironmentBody{ID: 7, Name: "production", CanAdminsBypass: true}
+		reviewed := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(false, 1), CanAdminsBypass: true}
+		selfReviewPrevented := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(true, 1), CanAdminsBypass: true}
+		waiting := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(true, 1), WaitTimer: new(30), CanAdminsBypass: true}
+		bypassDenied := githubtest.EnvironmentBody{ID: 7, Name: "production", RequiredReviewers: reviewers(true, 1), WaitTimer: new(30)}
 		baseURL, server := newSequenceServer(t,
 			okRepository(1, false, false), okEnvironments(unprotected),
 			okRepository(1, false, false), okEnvironments(unprotected), okEnvironment(reviewed),
@@ -797,7 +798,9 @@ func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
 			okRepository(1, false, false), okEnvironments(reviewed), okEnvironment(selfReviewPrevented),
 			okRepository(1, false, false), okEnvironments(selfReviewPrevented),
 			okRepository(1, false, false), okEnvironments(selfReviewPrevented), okEnvironment(waiting),
-			okRepository(1, false, false), okEnvironments(waiting))
+			okRepository(1, false, false), okEnvironments(waiting),
+			okRepository(1, false, false), okEnvironments(waiting), okEnvironment(bypassDenied),
+			okRepository(1, false, false), okEnvironments(bypassDenied))
 		var out bytes.Buffer
 
 		err := Run(context.Background(), Config{
@@ -811,6 +814,7 @@ func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
             id: 1
         prevent_self_review: true
         wait_timer: 30
+        can_admins_bypass: false
 `)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:           &out,
 			Approve:       func(context.Context) error { return nil },
@@ -822,7 +826,7 @@ func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
 			t.Fatalf("Run() error = %v", err)
 		}
 		change := slices.Concat(reads, []string{putProduction}, reads)
-		if want := slices.Concat(reads, change, change, change); !slices.Equal(server.RequestLines(), want) {
+		if want := slices.Concat(reads, change, change, change, change); !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		var bodies []map[string]any
@@ -835,12 +839,51 @@ func TestRun_PreventSelfReviewAndWaitTimer(t *testing.T) {
 			{"reviewers": []any{map[string]any{"type": "User", "id": float64(1)}}},
 			{"prevent_self_review": true},
 			{"wait_timer": float64(30)},
+			{"can_admins_bypass": false},
 		}
 		if !reflect.DeepEqual(bodies, wantBodies) {
 			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
 		}
 		if !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
 			t.Errorf("Out = %q, want the repository updated", out.String())
+		}
+	})
+
+	// can_admins_bypass は公式の REST API のドキュメントにないフィールドで、GitHub が無視するようになっても 200 だけで完了にしない
+	t.Run("can_admins_bypass accepted with 200 but unchanged after the update fails as a desired state mismatch", func(t *testing.T) {
+		allowed := githubtest.EnvironmentBody{ID: 7, Name: "production", CanAdminsBypass: true}
+		responses := []response{
+			okRepository(1, false, false), okEnvironments(allowed),
+			okRepository(1, false, false), okEnvironments(allowed), okEnvironment(allowed),
+		}
+		// 期待状態と一致しないあいだは観測し直すため、最初の観測と観測し直しの分だけ同じ応答を返す
+		for range len(reobservationDelays) + 1 {
+			responses = append(responses, okRepository(1, false, false), okEnvironments(allowed))
+		}
+		baseURL, _ := newSequenceServer(t, responses...)
+		var out bytes.Buffer
+
+		err := Run(context.Background(), Config{
+			Token: "test-token",
+			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        can_admins_bypass: false
+`)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:           &out,
+			Approve:       func(context.Context) error { return nil },
+			After:         elapsedAtOnce,
+			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
+		})
+
+		if err == nil {
+			t.Error("Run() error = nil, want an error")
+		}
+		for _, line := range []string{"Update request: succeeded", "Desired state: does not match"} {
+			if !strings.Contains(out.String(), line) {
+				t.Errorf("Out = %q, want it to contain %q", out.String(), line)
+			}
 		}
 	})
 }

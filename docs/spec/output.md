@@ -319,6 +319,7 @@ repositories:
             id: 583231 # octocat
         prevent_self_review: true
         wait_timer: 30 # minutes
+        can_admins_bypass: false
         variables:
           - name: "REGION"
             value: "ap-northeast-1"

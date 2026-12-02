@@ -31,7 +31,7 @@ type UpdateOperation struct {
 	// Unit は、この更新操作が更新要求を送る先の管理の単位。MergeMethodsUpdate と DefaultSetupUpdate では、送る管理設定の先頭である。
 	Unit setting.Unit
 	// Value は、SettingUpdate が送る設定の値と、Repository Variable と Environment Variable の作成と値の変更が送る変数の値と、Ruleset の作成と値の変更が送る Ruleset の値と、
-	// ReviewerSetUpdate が送る担当者の集合と、PreventSelfReviewUpdate と WaitTimerUpdate が送る値。
+	// ReviewerSetUpdate が送る担当者の集合と、PreventSelfReviewUpdate、WaitTimerUpdate、AdminBypassUpdate が送る値。
 	// 変数、Ruleset、Environment の削除は値を送らず、ゼロ値である。
 	Value setting.Value
 	// Mode は、EnvironmentCreationWithMode と DeploymentBranchPolicyModeUpdate が送るデプロイ元制限の方式。
@@ -70,6 +70,8 @@ const (
 	PreventSelfReviewUpdate
 	// WaitTimerUpdate は、Environment のデプロイの待機時間を送る。
 	WaitTimerUpdate
+	// AdminBypassUpdate は、Environment の管理者による迂回を送る。
+	AdminBypassUpdate
 	// RepositoryVariableCreation は、Repository Variable を名前と値で作る。
 	RepositoryVariableCreation
 	// RepositoryVariableValueUpdate は、存在する Repository Variable の値だけを変える。
@@ -145,7 +147,7 @@ func (o UpdateOperation) ReflectsAfterProcessing() bool {
 		})
 	case SettingUpdate, MergeMethodsUpdate,
 		EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
-		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
 		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
@@ -160,7 +162,7 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 	case EnvironmentCreation, EnvironmentCreationWithMode:
 		return true
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate, DeploymentBranchPolicyModeUpdate,
-		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
 		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
@@ -177,7 +179,7 @@ func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
 		return github.UpdateEndpointOf(o.Unit.Key), true
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
-		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
 		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
@@ -493,7 +495,7 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 	case EnvironmentDeletion:
 		checkEnvironmentDeletionBasis(operation)
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
-		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate,
+		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
 		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation:

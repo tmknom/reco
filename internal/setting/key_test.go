@@ -91,6 +91,7 @@ func TestKeyArea(t *testing.T) {
 		{key: EnvironmentReviewerSet, want: AreaEnvironments},
 		{key: EnvironmentPreventSelfReview, want: AreaEnvironments},
 		{key: EnvironmentWaitTimer, want: AreaEnvironments},
+		{key: EnvironmentAdminBypass, want: AreaEnvironments},
 		{key: EnvironmentVariable, want: AreaEnvironmentVariables},
 		{key: DependabotAlerts, want: AreaDependabot},
 		{key: DependabotSecurityUpdates, want: AreaDependabot},

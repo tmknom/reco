@@ -120,9 +120,10 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 					{Name: "NOTE", Value: "a \"b\" #c\n    general:\n      delete_branch_on_merge: false"},
 				}}.JSON()),
 				"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 3, Environments: []githubtest.EnvironmentBody{
-					{ID: 2, Name: environmentName, DeploymentBranchPolicy: selected},
+					// can_admins_bypass は true と false の両方を、設定宣言として読み戻せる
+					{ID: 2, Name: environmentName, DeploymentBranchPolicy: selected, CanAdminsBypass: true},
 					{ID: 3, Name: "empty", DeploymentBranchPolicy: selected},
-					// 保護設定を持たせる。show が保護設定を表示すれば、plan が未知のキーとして拒否する
+					// 待機時間を持たせ、保護設定の項目の行も設定宣言として読み戻せることを確かめる
 					{ID: 4, Name: "staging", DeploymentBranchPolicy: &githubtest.DeploymentBranchPolicyBody{ProtectedBranches: true}, WaitTimer: &waitTimer},
 				}}.JSON()),
 				"GET /repos/owner/repo/environments/" + environmentName + "/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{TotalCount: 2, Patterns: []githubtest.DeploymentPatternBody{

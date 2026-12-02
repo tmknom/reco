@@ -72,6 +72,8 @@ const (
 	EnvironmentPreventSelfReview Key = "environments.prevent_self_review"
 	// EnvironmentWaitTimer は、Environment の中のデプロイの待機時間の形。
 	EnvironmentWaitTimer Key = "environments.wait_timer"
+	// EnvironmentAdminBypass は、Environment の中の管理者による迂回の形。
+	EnvironmentAdminBypass Key = "environments.can_admins_bypass"
 	// EnvironmentVariable は、Environment に属する Environment Variable そのもの (期待値は存在し、値を伴うことか、存在しないこと) の形。
 	EnvironmentVariable Key = "environments.variables"
 	// RulesetResource は、Ruleset そのもの (期待値は存在し、値を伴うことか、存在しないこと) の形。
@@ -144,7 +146,7 @@ func (k Key) Area() Area {
 		return AreaOIDCSubject
 	case RepositoryVariable:
 		return AreaRepositoryVariables
-	case EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer:
+	case EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass:
 		return AreaEnvironments
 	case EnvironmentVariable:
 		return AreaEnvironmentVariables

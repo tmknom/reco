@@ -43,6 +43,8 @@ func (u Unit) String() string {
 		return "environments." + u.Environment.String() + ".prevent_self_review"
 	case EnvironmentWaitTimer:
 		return "environments." + u.Environment.String() + ".wait_timer"
+	case EnvironmentAdminBypass:
+		return "environments." + u.Environment.String() + ".can_admins_bypass"
 	case EnvironmentVariable:
 		return "environments." + u.Environment.String() + ".variables." + u.Variable.String()
 	case RepositoryVariable:

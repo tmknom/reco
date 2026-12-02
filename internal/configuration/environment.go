@@ -42,7 +42,7 @@ func (d document) environments(n *yaml.Node, path string) ([]EnvironmentDeclarat
 func (d document) environment(n *yaml.Node, path string) (EnvironmentDeclaration, error) {
 	// settingKeys は、Environment の中の設定のキー。任意のキーと、存在しないことの宣言と並べられないキーを、どちらもこの一覧から読む。
 	// キーを足したときに拒否の側だけ足し忘れると、存在しないことの宣言に並べた宣言を黙って捨てるため
-	settingKeys := []string{"deployment_branch_policy", "reviewers", "prevent_self_review", "wait_timer", "variables"}
+	settingKeys := []string{"deployment_branch_policy", "reviewers", "prevent_self_review", "wait_timer", "can_admins_bypass", "variables"}
 	entries, err := d.mappingEntries(n, path, []string{"name"}, slices.Concat(settingKeys, []string{"state"}))
 	if err != nil {
 		return EnvironmentDeclaration{}, err
@@ -96,6 +96,13 @@ func (d document) environment(n *yaml.Node, path string) (EnvironmentDeclaration
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.WaitTimer = &waitTimer
+	}
+	if value, ok := entries["can_admins_bypass"]; ok {
+		adminBypass, err := d.boolValue(value, path+".can_admins_bypass")
+		if err != nil {
+			return EnvironmentDeclaration{}, err
+		}
+		declaration.AdminBypass = &adminBypass
 	}
 	if declaration.ReviewerSet != nil && declaration.ReviewerSet.HasNoReviewers() && declaration.PreventSelfReview != nil && *declaration.PreventSelfReview {
 		return EnvironmentDeclaration{}, invalid(entries["prevent_self_review"], path+".prevent_self_review", "must not be true when reviewers is []; GitHub keeps prevent_self_review only while the environment has reviewers")

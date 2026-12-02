@@ -79,6 +79,14 @@ func (o EnvironmentObservation) WaitTimer() SettingObservation[setting.Value] {
 	})
 }
 
+// AdminBypass は、その Environment の中の管理者による迂回の設定の観測結果を返す。
+// 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
+func (o EnvironmentObservation) AdminBypass() SettingObservation[setting.Value] {
+	return o.observeSetting(func(e Environment) setting.Value {
+		return setting.BoolValue(e.Protection.AdminBypass)
+	})
+}
+
 // observeSetting は、存在する Environment の設定の値を read で取り出して観測値にする。
 // 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
 func (o EnvironmentObservation) observeSetting(read func(Environment) setting.Value) SettingObservation[setting.Value] {

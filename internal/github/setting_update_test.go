@@ -247,8 +247,8 @@ func TestClientUpdateSetting(t *testing.T) {
 		_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), undefined, setting.BoolValue(true))
 	})
 
-	// 担当者、自己承認の禁止、待機時間の更新要求は名前との組で引くため、設定の識別だけでは引けず、要求を送る前に止まる。
-	for _, key := range []setting.Key{setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer} {
+	// 担当者、自己承認の禁止、待機時間、管理者による迂回の更新要求は名前との組で引くため、設定の識別だけでは引けず、要求を送る前に止まる。
+	for _, key := range []setting.Key{setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass} {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
 			defer func() {
 				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {

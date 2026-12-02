@@ -379,6 +379,63 @@ func TestUpdateEnvironmentWaitTimerErrorNamesTheOperation(t *testing.T) {
 	}
 }
 
+// TestUpdateEnvironmentAdminBypass は、本文が can_admins_bypass のキーだけで、false も省略せずに真偽値で送ることを確かめる。
+//
+//trace:checks INV-001 FR-011
+func TestUpdateEnvironmentAdminBypass(t *testing.T) {
+	cases := []struct {
+		name     string
+		allowed  bool
+		wantBody string
+	}{
+		{name: "false is sent, not omitted", allowed: false, wantBody: `{"can_admins_bypass":false}`},
+		{name: "true is sent", allowed: true, wantBody: `{"can_admins_bypass":true}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var received atomic.Int32
+			var gotMethod, gotPath, gotContentType string
+			var gotBody []byte
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				received.Add(1)
+				gotMethod, gotPath, gotContentType = r.Method, r.URL.EscapedPath(), r.Header.Get("Content-Type")
+				gotBody, _ = io.ReadAll(r.Body)
+				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
+			})
+
+			outcome, err := c.UpdateEnvironmentAdminBypass(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.allowed)
+			if err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("UpdateEnvironmentAdminBypass() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			}
+
+			if n := received.Load(); n != 1 {
+				t.Errorf("server received %d requests, want 1", n)
+			}
+			if gotMethod != http.MethodPut || gotPath != "/repos/owner/repo/environments/Prod%2FEu" {
+				t.Errorf("request = %s %s, want PUT /repos/owner/repo/environments/Prod%%2FEu", gotMethod, gotPath)
+			}
+			if gotContentType != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", gotContentType)
+			}
+			if string(gotBody) != tc.wantBody {
+				t.Errorf("request body = %s, want %s", gotBody, tc.wantBody)
+			}
+		})
+	}
+}
+
+// TestUpdateEnvironmentAdminBypassErrorNamesTheOperation は、管理者による迂回の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
+//
+//trace:checks FR-013
+func TestUpdateEnvironmentAdminBypassErrorNamesTheOperation(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
+
+	_, err := c.UpdateEnvironmentAdminBypass(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), false)
+	if err == nil || !strings.HasPrefix(err.Error(), `set can_admins_bypass of environment "Prod/Eu" example/project-a: `) {
+		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
+	}
+}
+
 // TestUpdateEnvironmentOutcome は、Environment の更新の応答から成否を判定し、再送しないことを確かめる。
 // 方式の更新と作成は同じ非公開の更新要求を通るため、作成で確かめる。
 //

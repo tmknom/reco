@@ -456,7 +456,7 @@ repositories:
 | `patterns[].name` | 文字列（必須） | ブランチ名またはタグ名のパターン（`release/*` など） |
 | `state` | `absent` | その名前の Environment がないこと。`name` 以外のキーと同時に書けない（[Environment の削除](#environment-の削除)） |
 
-- 書いた名前の Environment がなければ、reco は作成する。`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`variables` のどれも省いた Environment は、あるかどうかだけを管理する
+- 書いた名前の Environment がなければ、reco は作成する。`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`、`variables` のどれも省いた Environment は、あるかどうかだけを管理する
 - 書かなかった Environment は、変更も削除もしない。設定ファイルから名前を消しても、GitHub 上の Environment は残る。消すには `state: absent` を書く
 - 名前は、半角の英数字、空白、記号だけで書く。大文字と小文字だけが違う名前は同じ Environment とみなすため、同じリポジトリに並べられない
 - 保護ルールのあるブランチが一つもなければ、`protected_branches` でもすべてのブランチからデプロイできる（GitHub の仕様）。ブランチの保護ルールは reco では作れない
@@ -526,6 +526,27 @@ repositories:
 - 承認の設定（画面の「Required reviewers」）がない Environment の `prevent_self_review` は `false`、待機時間のない Environment の `wait_timer` は `0` と比べる。担当者が1人もいない承認の設定が GitHub 上に残っているとき（`reco show` が `# reviewers: no reviewers ...` と示す）は、その設定が持つ `prevent_self_review` の値と比べる
 - 非公開リポジトリでは、料金プランによって待機時間を設定できない（公式資料は GitHub Free、Pro、Team を挙げる）。GitHub Free の非公開リポジトリでは、`wait_timer` を変える `apply` は、`0` にする変更も含めて `422` で失敗する
 
+### 管理者による迂回
+
+`environments` の各 Environment には、`can_admins_bypass`（GitHub の画面の「Allow administrators to bypass configured protection rules」）を書けます。管理者が、その Environment の保護ルール（担当者の承認や待機時間など）を迂回してデプロイできるかの設定です。
+
+```yaml
+repositories:
+  - name: example/project-a
+    environments:
+      - name: production
+        can_admins_bypass: false
+```
+
+| キー | 値 | 意味 |
+|---|---|---|
+| `can_admins_bypass` | `true` / `false` | `true` は管理者による迂回を許し、`false` は禁止する |
+
+- 書かなければ、reco はこの設定を変えない。新しく作る Environment でも、reco は `true` も `false` も送らない
+- GitHub が作ったばかりの Environment は `true`（迂回を許す）を持つ。GitHub 上にない Environment に `false` を書くと、reco は Environment を作ってから `false` にする。そのあいだは、迂回できる Environment が残る
+- 担当者や待機時間のない Environment にも、非公開リポジトリの Environment にも書ける。ただし、GitHub が値を保存することと、保護として効くことは別である。非公開リポジトリでは料金プランによって保護ルールそのものを使えず（公式資料は GitHub Free、Pro、Team を挙げる）、reco はこの設定が実際にデプロイを止めるかを確かめない
+- このキーは、GitHub の公式の REST API のドキュメントに記載のないフィールドで、reco は実際の動作を確かめて使っている。GitHub が挙動を変えて値を返さなくなったときは、Environment を読む `show`、`plan`、`apply` が止まる。値を受け付けなくなったときは、`apply` が `Desired state: does not match` を示して失敗する
+
 ### Environment Variables
 
 `environments` の各 Environment の `variables` には、その Environment を使うジョブから `vars.<名前>` で読む Environment Variables を、名前ごとに並べます。
@@ -561,7 +582,7 @@ Environment を消すには、要素を消すのではなく、`name` と `state
         state: absent
 ```
 
-- `state: absent` の要素には、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`variables` のどれも書けない。`variables` の中が `state: absent` の変数だけでも、設定ファイルの誤りになる
+- `state: absent` の要素には、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`、`variables` のどれも書けない。`variables` の中が `state: absent` の変数だけでも、設定ファイルの誤りになる
 - `name` だけの要素は、Environment があることの宣言のままで、削除にはならない
 - 同じ名前を、`state: absent` の要素とそうでない要素に分けて書けない
 - Environment があれば、`plan` は `present -> absent` と、消える保護設定（`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`）を示し、`apply` が消す。Environment がなければ、変更はない。消えたあとは、その要素を設定ファイルから消してよい

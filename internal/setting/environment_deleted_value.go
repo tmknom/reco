@@ -7,7 +7,7 @@ type EnvironmentDeletedValue struct {
 	ReviewerSet            ReviewerSet
 	PreventSelfReview      bool
 	WaitTimer              int
-	CanAdminsBypass        bool
+	AdminBypass            bool
 }
 
 // Equal は、すべての項目が照合と同じ判定で同じかを返す。個別パターンと担当者の並び、担当者の login は比べない。
@@ -16,5 +16,5 @@ func (v EnvironmentDeletedValue) Equal(other EnvironmentDeletedValue) bool {
 		v.ReviewerSet.equal(other.ReviewerSet) &&
 		v.PreventSelfReview == other.PreventSelfReview &&
 		v.WaitTimer == other.WaitTimer &&
-		v.CanAdminsBypass == other.CanAdminsBypass
+		v.AdminBypass == other.AdminBypass
 }

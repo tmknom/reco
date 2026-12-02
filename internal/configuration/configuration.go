@@ -65,6 +65,8 @@ type EnvironmentDeclaration struct {
 	PreventSelfReview *bool
 	// WaitTimer は nil なら期待値の省略で、デプロイの待機時間 (分) は管理範囲に含まれない。0 は待機時間がないことの宣言を指す非 nil。
 	WaitTimer *int
+	// AdminBypass は nil なら期待値の省略で、管理者による迂回は管理範囲に含まれない。
+	AdminBypass *bool
 	// Variables は宣言の並びのまま持ち、variables を省略した Environment では nil。
 	Variables []VariableDeclaration
 }
@@ -218,6 +220,10 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 			unit := setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: e.Name}
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.WaitTimerValue(*e.WaitTimer)})
 		}
+		if e.AdminBypass != nil {
+			unit := setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: e.Name}
+			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.BoolValue(*e.AdminBypass)})
+		}
 		for _, v := range e.Variables {
 			managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: e.Name, Variable: v.Name}, Desired: v.Desired})
 		}
@@ -364,7 +370,7 @@ func (d DesiredState) value(key setting.Key) (value setting.Value, ok bool) {
 			return setting.CodeScanningThreatModelValue(*model), true
 		}
 		return setting.Value{}, false
-	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentVariable, setting.RulesetResource:
+	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースに関わる管理の単位は名前との組で識別するため、この関数では引けない。
 	}
 	return invariant.Violated[setting.Value]("unknown setting %q", key), false

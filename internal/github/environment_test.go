@@ -125,7 +125,7 @@ func TestObserveEnvironments(t *testing.T) {
 					WaitTimer:         15,
 					ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 7}}})),
 					PreventSelfReview: true,
-					CanAdminsBypass:   true,
+					AdminBypass:       true,
 				},
 			},
 			{ID: 3, Name: "guarded", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches, Protection: unprotectedEnvironment()},
@@ -460,7 +460,7 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 		ID: 1, Name: "legacy",
 		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
 		DeploymentPatterns:         &readPatterns,
-		Protection:                 EnvironmentProtection{WaitTimer: 30, ReviewerSet: Observed(reviewers), PreventSelfReview: true, CanAdminsBypass: true},
+		Protection:                 EnvironmentProtection{WaitTimer: 30, ReviewerSet: Observed(reviewers), PreventSelfReview: true, AdminBypass: true},
 	}
 	with := func(change func(*Environment)) Environment {
 		e := protected
@@ -481,7 +481,7 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 				ReviewerSet:            reviewers,
 				PreventSelfReview:      true,
 				WaitTimer:              30,
-				CanAdminsBypass:        true,
+				AdminBypass:            true,
 			}),
 		},
 		{

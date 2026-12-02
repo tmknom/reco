@@ -203,6 +203,15 @@ func TestPlannedChangeText(t *testing.T) {
 			want: "  environments.production.wait_timer: 0 minutes -> 30 minutes\n",
 		},
 		{
+			// 迂回を許すことは値の差分がそのまま示す変更の意味で、注記の対象にしない (Environments の設計の適用可能性と副作用)
+			name: "can_admins_bypass mismatch to true shows the values on one line without a note",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: mustEnvironmentName(t, "production")}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: "  environments.production.can_admins_bypass: false -> true\n",
+		},
+		{
 			name: "private fork pull request workflows mismatch shows the values on separate lines and notes each enabled transmission in order",
 			s: changeplan.SettingPlan{
 				Unit:     setting.Unit{Key: setting.PrivateForkPullRequestWorkflows},

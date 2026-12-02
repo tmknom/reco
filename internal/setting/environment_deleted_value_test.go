@@ -15,7 +15,7 @@ func TestEnvironmentDeletedValueEqual(t *testing.T) {
 		ReviewerSet:       observedReviewerSet(map[Reviewer]string{reviewerUser1: "octocat"}, reviewerUser1),
 		PreventSelfReview: true,
 		WaitTimer:         30,
-		CanAdminsBypass:   true,
+		AdminBypass:       true,
 	}
 	cases := []struct {
 		name   string
@@ -45,7 +45,7 @@ func TestEnvironmentDeletedValueEqual(t *testing.T) {
 			v.WaitTimer = 0
 		}, want: false},
 		{name: "different admin bypass is not equal", modify: func(v *EnvironmentDeletedValue) {
-			v.CanAdminsBypass = false
+			v.AdminBypass = false
 		}, want: false},
 	}
 	for _, tc := range cases {

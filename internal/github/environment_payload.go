@@ -127,7 +127,7 @@ type reviewerPayload struct {
 // GitHub は担当者をすべて外すと保護ルールごと値をなくし、担当者だけを設定し直すと自己承認の禁止を偽で作るため。
 // 担当者のいない保護ルールは、自己承認の禁止を偽とみなさず保護ルールが持つ値にする。GitHub はこの保護ルールに真を残し、担当者を戻すと真のまま戻すため。
 func decodeEnvironmentProtection(rules []json.RawMessage, canAdminsBypass bool) (EnvironmentProtection, []UninterpretedPart, error) {
-	protection := EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), CanAdminsBypass: canAdminsBypass}
+	protection := EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: canAdminsBypass}
 	var uninterpreted []UninterpretedPart
 	var hasWaitTimer, hasRequiredReviewers bool
 	for _, raw := range rules {

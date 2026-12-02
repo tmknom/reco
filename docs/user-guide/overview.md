@@ -83,6 +83,7 @@ reco が管理可能な設定は、次のとおりです。具体的な設定方
 | その Environment を使うデプロイジョブの実行を承認できる担当者 | 「Environments」ページの Environment の「Required reviewers」 | `environments[].reviewers` |
 | デプロイジョブを起動した利用者が、自分のジョブを承認できないようにするか | 「Required reviewers」の下の「Prevent self-review」 | `environments[].prevent_self_review` |
 | デプロイジョブを実行するまで待たせる時間（分） | 「Environments」ページの Environment の「Wait timer」 | `environments[].wait_timer` |
+| 管理者が、Environment の保護ルールを迂回してデプロイできるか | 「Environments」ページの Environment の「Allow administrators to bypass configured protection rules」 | `environments[].can_admins_bypass` |
 | その Environment を使うジョブから読む Environment Variables の名前と値（Environment がなければ作成する） | 「Environments」ページの Environment の「Environment variables」の欄 | `environments[].variables` |
 | 依存関係の脆弱性を Dependabot alerts で知らせるか | 「Advanced Security」ページの「Dependabot alerts」の項目 | `security.dependabot_alerts` |
 | 脆弱性を直す Pull Request を Dependabot security updates に作らせるか | 「Advanced Security」ページの「Dependabot security updates」の項目 | `security.dependabot_security_updates` |
