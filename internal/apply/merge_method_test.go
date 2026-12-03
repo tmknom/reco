@@ -35,8 +35,8 @@ func TestRun_MergeMethods(t *testing.T) {
 		if got, want := server.Bodies()[2], map[string]any{"allow_squash_merge": true, "allow_merge_commit": false}; !reflect.DeepEqual(got, want) {
 			t.Errorf("PATCH body = %v, want %v", got, want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -111,8 +111,8 @@ func TestRun_MergeMethods(t *testing.T) {
 		if wantDelays := []time.Duration{time.Second}; !slices.Equal(delays.delays, wantDelays) {
 			t.Errorf("delays = %v, want %v", delays.delays, wantDelays)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 

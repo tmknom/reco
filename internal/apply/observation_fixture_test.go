@@ -13,7 +13,7 @@ func actionsEnabled(policy setting.AllowedActionsPolicy, shaPinningRequired bool
 		Enabled:            true,
 		AllowedActions:     github.Observed(policy),
 		SHAPinningRequired: github.Observed(shaPinningRequired),
-		SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotSelected),
+		SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
 	}
 }
 

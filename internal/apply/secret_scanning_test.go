@@ -36,8 +36,8 @@ func TestRun_SecretScanningDisabling(t *testing.T) {
 		if want := []string{getRepository, getRepository, patchRepository, getRepository}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -84,8 +84,8 @@ func TestRun_SecretScanningOrder(t *testing.T) {
 		if wantDelays := []time.Duration{time.Second}; !slices.Equal(delays.delays, wantDelays) {
 			t.Errorf("delays = %v, want %v", delays.delays, wantDelays)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 }

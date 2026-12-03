@@ -43,8 +43,8 @@ func TestRun_Topics(t *testing.T) {
 		if !strings.Contains(shown, `Topics to remove: ["cli"]`) || !strings.Contains(shown, `Topics to add: ["yaml"]`) {
 			t.Errorf("shown before approval = %q, want the names to remove and add", shown)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -90,8 +90,8 @@ func TestRun_Topics(t *testing.T) {
 		if wantDelays := []time.Duration{time.Second}; !slices.Equal(delays.delays, wantDelays) {
 			t.Errorf("delays = %v, want %v", delays.delays, wantDelays)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 }

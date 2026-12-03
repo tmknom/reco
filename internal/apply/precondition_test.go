@@ -14,7 +14,7 @@ import (
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesAnticipatedValue(t *testing.T) {
 	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
-	notSelected := github.Unavailable[setting.Value](github.UnavailableNotSelected)
+	notInUse := github.Unavailable[setting.Value](github.UnavailableNotInUse)
 	criteria := func(patterns ...string) setting.Value {
 		return setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{PatternsAllowed: patterns})
 	}
@@ -25,7 +25,7 @@ func TestMatchesAnticipatedValue(t *testing.T) {
 		want        bool
 	}{
 		{name: "unavailable for the same reason is the same", anticipated: changeplan.AnticipateUnchanged(disabled), current: disabled, want: true},
-		{name: "unavailable for another reason differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: notSelected, want: false},
+		{name: "unavailable for another reason differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: notInUse, want: false},
 		{name: "observed value where unavailable was approved differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: github.Observed(criteria("a/*")), want: false},
 		{name: "unavailable where a value was approved differs", anticipated: changeplan.AnticipateValue(criteria("a/*")), current: disabled, want: false},
 		{name: "another observed value differs", anticipated: changeplan.AnticipateValue(criteria("a/*")), current: github.Observed(criteria("b/*")), want: false},
@@ -327,7 +327,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	}{
 		{name: "absent at approval and still absent is the same", basis: absentBasis, current: []github.Environment{observedEnvironment(9, "staging", setting.DeploymentBranchPolicyAll)}, want: true},
 		{name: "absent at approval and existing now differs", basis: absentBasis, current: []github.Environment{approved}, want: false},
-		{name: "absent at approval and undetermined now differs", basis: absentBasis, current: []github.Environment{undetermined}, want: false},
+		{name: "absent at approval and existence unknown now differs", basis: absentBasis, current: []github.Environment{undetermined}, want: false},
 		{
 			name: "existing with the same ID is the same even if the spelling and the mode differ", basis: approvedBasis,
 			current: []github.Environment{observedEnvironment(7, "PRODUCTION", setting.DeploymentBranchPolicyProtectedBranches)}, want: true,
@@ -361,8 +361,8 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 		current []github.Environment
 	}{
 		{
-			name:    "undetermined at approval panics even if still undetermined",
-			basis:   changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableNameUndetermined))},
+			name:    "existence unknown at approval panics even if still unknown",
+			basis:   changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableExistenceUnknown))},
 			current: []github.Environment{undetermined},
 		},
 		{name: "zero value at approval panics even if the environment exists", basis: changeplan.PreconditionBasis{Unit: unit}, current: []github.Environment{approved}},

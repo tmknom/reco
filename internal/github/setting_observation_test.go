@@ -12,12 +12,12 @@ func TestSettingObservation(t *testing.T) {
 	})
 
 	t.Run("unavailable has no value and keeps its reason", func(t *testing.T) {
-		o := Unavailable[bool](UnavailableNotSelected)
+		o := Unavailable[bool](UnavailableNotInUse)
 		if got, ok := o.Value(); got || ok {
 			t.Errorf("Value() = (%t, %t), want (false, false)", got, ok)
 		}
-		if got := o.UnavailableReason(); got != UnavailableNotSelected {
-			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableNotSelected)
+		if got := o.UnavailableReason(); got != UnavailableNotInUse {
+			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableNotInUse)
 		}
 	})
 

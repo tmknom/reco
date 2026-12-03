@@ -23,7 +23,7 @@ func writeChangeReport(w io.Writer, records []repositoryRecord) error {
 	var b strings.Builder
 	var all []changeRecord
 	var reportErr error
-	updated := 0
+	completedRepositories := 0
 	for _, r := range records {
 		var repository strings.Builder
 		if err := invariant.Catch(func() { writeRepositoryReport(&repository, r) }); err != nil {
@@ -34,11 +34,11 @@ func writeChangeReport(w io.Writer, records []repositoryRecord) error {
 		}
 		all = append(all, r.changes...)
 		if r.result() == repositoryCompleted {
-			updated++
+			completedRepositories++
 		}
 	}
 	if allCompleted(all) {
-		fmt.Fprintf(&b, "\nApply complete.\nRepositories updated: %d\n", updated)
+		fmt.Fprintf(&b, "\nApply complete.\nRepositories completed: %d\n", completedRepositories)
 	}
 	if note := changeNote(all); note != "" {
 		b.WriteString("\n" + note + "\n")
@@ -59,8 +59,8 @@ const (
 // 分けて示しても情報が増えないため、論理的な設定変更の数によらずリポジトリの行に一つ示す。
 func writeRepositoryReport(b *strings.Builder, r repositoryRecord) {
 	switch r.result() {
-	case repositoryNoChange:
-		fmt.Fprintf(b, "  %s: no change\n", r.target)
+	case repositoryNoChangeNeeded:
+		fmt.Fprintf(b, "  %s: no change needed\n", r.target)
 	case repositoryCompleted:
 		fmt.Fprintf(b, "  %s: %s\n", r.target, resultLabel(completed))
 	case repositoryStopped:
@@ -129,7 +129,7 @@ func changeLabel(change changeplan.LogicalChange) string {
 func resultLabel(r changeResult) string {
 	switch r {
 	case completed:
-		return "updated"
+		return "completed"
 	case failed:
 		return "failed"
 	default:
@@ -247,7 +247,7 @@ func changesDeploymentPattern(operation changeplan.UpdateOperation) bool {
 // possibleCause は、設定に既知の原因の候補を返す。候補がなければ空文字列を返す。
 // 候補を添える条件は、General の設計、Environments の設計、Security の設計の更新方式が定める。
 func possibleCause(record changeRecord) string {
-	if !record.updatesSucceeded() || record.confirmation.outcome != desiredStateMismatch {
+	if !record.updatesSucceeded() || record.confirmation.outcome != desiredStateMismatched {
 		return ""
 	}
 	switch units := record.change.Units(); {
@@ -325,12 +325,12 @@ func updateOutcomeText(u github.UpdateOutcome) string {
 // 二つ以上の管理設定をまとめた論理的な設定変更の不一致にだけ、一致しなかった管理設定を添える (表示仕様の Desired state: の区分)。
 func confirmationText(record changeRecord) string {
 	switch record.confirmation.outcome {
-	case desiredStateMatches:
+	case desiredStateMatched:
 		if record.hasUnknownOutcome() {
 			return "matches (update outcome still unknown)"
 		}
 		return "matches"
-	case desiredStateMismatch:
+	case desiredStateMismatched:
 		if len(record.change.DesiredState) == 1 {
 			return "does not match"
 		}
@@ -362,7 +362,7 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 	switch u.reason {
 	case github.UnavailableActionsDisabled:
 		return "not in effect (GitHub Actions is disabled)"
-	case github.UnavailableNotSelected:
+	case github.UnavailableNotInUse:
 		return `not in effect (allowed_actions is not "selected")`
 	case github.UnavailablePublicRepository:
 		return "not in effect (the repository is public)"
@@ -370,7 +370,7 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 		return "not in effect (the environment does not exist)"
 	case github.UnavailablePrivateRepository:
 		return "not in effect (the repository is private)"
-	case github.UnavailableNameUndetermined:
+	case github.UnavailableExistenceUnknown:
 		switch {
 		case u.unit.Key == setting.RulesetResource:
 			return "not confirmed (ruleset existence unknown)"

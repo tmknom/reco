@@ -58,7 +58,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 		fmt.Fprintf(&b, "    Note: %s\n", plannedChangeNoteText(note))
 	}
 	if len(s.ResumedSettings) > 0 {
-		fmt.Fprintf(&b, "    Previous settings: %s\n", resumedSettingsText(s.ResumedSettings))
+		fmt.Fprintf(&b, "    Resumed settings: %s\n", resumedSettingsText(s.ResumedSettings))
 	}
 	for _, effect := range s.SideEffects {
 		fmt.Fprintf(&b, "    Side effect: %s\n", sideEffectText(s, effect))
@@ -84,13 +84,13 @@ func repositoryStateText(reason github.UnavailableReason) string {
 	switch reason {
 	case github.UnavailableActionsDisabled:
 		return "(GitHub Actions disabled)"
-	case github.UnavailableNotSelected:
+	case github.UnavailableNotInUse:
 		return "(not in use)"
 	case github.UnavailablePublicRepository:
 		return "(public repository)"
 	case github.UnavailableEnvironmentAbsent:
 		return "(environment absent)"
-	case github.UnavailableNameUndetermined:
+	case github.UnavailableExistenceUnknown:
 		return "(existence unknown)"
 	case github.UnavailablePrivateRepository:
 		return "(private repository)"
@@ -111,16 +111,16 @@ func repositoryStateText(reason github.UnavailableReason) string {
 func notApplicableReasonText(s changeplan.SettingPlan) string {
 	key := s.Unit.Key
 	switch s.Applicability.Reason() {
-	case changeplan.NotApplicableActionsRemainDisabled:
+	case changeplan.NotApplicableActionsDisabled:
 		return "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
 	case changeplan.NotApplicablePublicRepository:
 		return "the repository is public; remove " + removalKeyName(key) + ", which applies only to private repositories"
-	case changeplan.NotApplicableNameUndetermined:
+	case changeplan.NotApplicableExistenceUnknown:
 		if key == setting.RulesetResource {
 			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
 		}
 		return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
-	case changeplan.NotApplicableDependabotAlertsRemainDisabled:
+	case changeplan.NotApplicableDependabotAlertsDisabled:
 		return "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it"
 	case changeplan.NotApplicablePrivateRepository:
 		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す
@@ -132,7 +132,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 			return "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
 		}
 		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
-	case changeplan.NotApplicableSecretScanningRemainsDisabled:
+	case changeplan.NotApplicableSecretScanningDisabled:
 		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
 		return "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
@@ -148,7 +148,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		return fmt.Sprintf("%d days exceeds the maximum of %d days that GitHub allows for this repository; declare %s: %d or less", s.Desired.RetentionDays(), maximum, key.DeclaredKeyName(), maximum)
 	case changeplan.NotApplicableNoReviewers:
 		return "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
-	case changeplan.NotApplicableMergeMethodRemainsDisabled:
+	case changeplan.NotApplicableMergeMethodDisabled:
 		if method, ok := key.CorrespondingMergeMethod(); ok {
 			methodName, name := method.DeclaredKeyName(), key.DeclaredKeyName()
 			return methodName + " is disabled, and GitHub does not accept changes to " + name + " while it is disabled; declare " + methodName + ": true or remove " + name
@@ -167,7 +167,7 @@ func notApplicableReasonText(s changeplan.SettingPlan) string {
 		return "GitHub did not return the value; remove " + key.DeclaredKeyName() + " from the configuration"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
-	case changeplan.NotApplicableAbsentDeploymentEnvironments:
+	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:
 		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(s.Applicability.AbsentEnvironments()) +
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
@@ -212,7 +212,7 @@ func noMergeMethodEnabledText(keys []setting.Key) string {
 	return invariant.Violated[string]("changeplandisplay: %d merge methods left disabled", len(names))
 }
 
-// resumedSettingsText は、再開する設定を、Previous settings: の行の文で返す。
+// resumedSettingsText は、再開する設定を、Resumed settings: の行の文で返す。
 // 設定の名前は英語の列挙にし、値を示せない理由の代名詞を挙げる設定の数に合わせる。
 func resumedSettingsText(keys []setting.Key) string {
 	names := make([]string, len(keys))
@@ -250,7 +250,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		return "GitHub also enables the dependency graph"
 	case changeplan.SideEffectDependencyGraphDisabled:
 		return "GitHub also disables the dependency graph"
-	case changeplan.SideEffectSecurityUpdatesDisabled:
+	case changeplan.SideEffectDependabotSecurityUpdatesDisabled:
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
@@ -307,13 +307,13 @@ func sideEffectEnvironmentDeletionLoss(s changeplan.SettingPlan) changeplan.Envi
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。
 func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 	switch note {
-	case changeplan.NoteForkWorkflowsGetWriteTokens:
+	case changeplan.NoteWriteTokensSentToForkWorkflows:
 		return "Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions"
-	case changeplan.NoteForkWorkflowsGetSecretsAndVariables:
+	case changeplan.NoteSecretsAndVariablesSentToForkWorkflows:
 		return "Workflows triggered by pull requests from forks can use secrets and variables"
-	case changeplan.NoteOIDCSubjectChanges:
+	case changeplan.NoteOIDCSubjectChanged:
 		return "This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching"
-	case changeplan.NoteDefaultBranchChanges:
+	case changeplan.NoteDefaultBranchChanged:
 		// 移ると確かめたものと公式資料が記載するものだけを挙げる。開いている Pull Request の宛先は移らないため挙げない (General の設計の適用可能性と副作用)
 		return "New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it"
 	}

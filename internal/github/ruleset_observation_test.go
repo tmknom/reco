@@ -37,9 +37,9 @@ func TestRulesetObservation_SettingObservation(t *testing.T) {
 			want:        Unavailable[setting.Value](UnavailablePrivateRepository),
 		},
 		{
-			name:        "an undetermined name is unavailable as the name undetermined",
-			observation: unavailableRulesetObservation(UnavailableNameUndetermined),
-			want:        Unavailable[setting.Value](UnavailableNameUndetermined),
+			name:        "an undetermined name is unavailable as existence unknown",
+			observation: unavailableRulesetObservation(UnavailableExistenceUnknown),
+			want:        Unavailable[setting.Value](UnavailableExistenceUnknown),
 		},
 	}
 	for _, tc := range cases {
@@ -80,7 +80,7 @@ func TestRulesetObservation_UninterpretedParts(t *testing.T) {
 		{name: "an existing ruleset with uninterpreted parts has its parts", observation: existingRulesetObservation(UninterpretedRuleset(1, "protect", parts)), want: parts},
 		{name: "an existing interpreted ruleset has none", observation: existingRulesetObservation(InterpretedRuleset(1, "protect", interpretedRulesetValue()))},
 		{name: "an absent ruleset has none", observation: absentRulesetObservation()},
-		{name: "an unavailable ruleset has none", observation: unavailableRulesetObservation(UnavailableNameUndetermined)},
+		{name: "an unavailable ruleset has none", observation: unavailableRulesetObservation(UnavailableExistenceUnknown)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

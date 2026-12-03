@@ -7,14 +7,14 @@ import "github.com/tmknom/reco/internal/setting"
 type PlannedChangeNote int
 
 const (
-	// NoteForkWorkflowsGetWriteTokens は、Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ GITHUB_TOKEN が渡ること。
-	NoteForkWorkflowsGetWriteTokens PlannedChangeNote = iota + 1
-	// NoteForkWorkflowsGetSecretsAndVariables は、Fork からの Pull Request で起動したワークフローが、Secrets と Variables を使えること。
-	NoteForkWorkflowsGetSecretsAndVariables
-	// NoteOIDCSubjectChanges は、OIDC トークンの subject クレームの組み立て方が変わること。
-	NoteOIDCSubjectChanges
-	// NoteDefaultBranchChanges は、デフォルトブランチを前提にするものが新しいブランチに移ること。
-	NoteDefaultBranchChanges
+	// NoteWriteTokensSentToForkWorkflows は、Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ GITHUB_TOKEN が渡ること。
+	NoteWriteTokensSentToForkWorkflows PlannedChangeNote = iota + 1
+	// NoteSecretsAndVariablesSentToForkWorkflows は、Fork からの Pull Request で起動したワークフローが、Secrets と Variables を使えること。
+	NoteSecretsAndVariablesSentToForkWorkflows
+	// NoteOIDCSubjectChanged は、OIDC トークンの subject クレームの組み立て方が変わること。
+	NoteOIDCSubjectChanged
+	// NoteDefaultBranchChanged は、デフォルトブランチを前提にするものが新しいブランチに移ること。
+	NoteDefaultBranchChanged
 )
 
 // Notes は、この変更予定に添える変更予定の注記を、YAML 設定仕様の表の並びで返す。なければ nil を返す。
@@ -23,10 +23,10 @@ const (
 // 計画の観測値と期待値だけで決まるため、フィールドに持たず導く。
 func (s SettingPlan) Notes() []PlannedChangeNote {
 	if s.Unit.Key == setting.OIDCSubject && s.Result == Mismatch {
-		return []PlannedChangeNote{NoteOIDCSubjectChanges}
+		return []PlannedChangeNote{NoteOIDCSubjectChanged}
 	}
 	if s.Unit.Key == setting.DefaultBranch && s.Result == Mismatch {
-		return []PlannedChangeNote{NoteDefaultBranchChanges}
+		return []PlannedChangeNote{NoteDefaultBranchChanged}
 	}
 	if s.Unit.Key != setting.PrivateForkPullRequestWorkflows || s.Result != Mismatch {
 		return nil
@@ -35,10 +35,10 @@ func (s SettingPlan) Notes() []PlannedChangeNote {
 	before, after := observed.PrivateForkPullRequestWorkflowConditions(), s.Desired.PrivateForkPullRequestWorkflowConditions()
 	var notes []PlannedChangeNote
 	if !(before.RunWorkflowsFromForkPullRequests && before.SendWriteTokensToWorkflows) && after.SendWriteTokensToWorkflows {
-		notes = append(notes, NoteForkWorkflowsGetWriteTokens)
+		notes = append(notes, NoteWriteTokensSentToForkWorkflows)
 	}
 	if !(before.RunWorkflowsFromForkPullRequests && before.SendSecretsAndVariables) && after.SendSecretsAndVariables {
-		notes = append(notes, NoteForkWorkflowsGetSecretsAndVariables)
+		notes = append(notes, NoteSecretsAndVariablesSentToForkWorkflows)
 	}
 	return notes
 }

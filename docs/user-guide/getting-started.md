@@ -129,10 +129,10 @@ Apply these changes? [y/N]: # ⇐ y と入力する
 ```bash
 Apply these changes? [y/N]: y
 Applying changes...
-  example/project-a: updated
+  example/project-a: completed
 
 Apply complete.
-Repositories updated: 1
+Repositories completed: 1
 ```
 
 承認を求められた際に、`y` か `yes` 以外を入力すると、何も変更せずに終了します。

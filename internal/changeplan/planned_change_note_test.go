@@ -31,18 +31,18 @@ func TestSettingPlan_Notes(t *testing.T) {
 		{
 			name: "enabling write tokens notes them",
 			plan: plan(off, conditions{RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: true}, Mismatch),
-			want: []PlannedChangeNote{NoteForkWorkflowsGetWriteTokens},
+			want: []PlannedChangeNote{NoteWriteTokensSentToForkWorkflows},
 		},
 		{
 			name: "enabling secrets and variables notes them",
 			plan: plan(off, conditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}, Mismatch),
-			want: []PlannedChangeNote{NoteForkWorkflowsGetSecretsAndVariables},
+			want: []PlannedChangeNote{NoteSecretsAndVariablesSentToForkWorkflows},
 		},
 		{
 			// GitHub は実行を許可しないあいだ送信を false で返すが、reco はこの関係を取得契約にしないため、効いている値で比べる
 			name: "enabling runs with transmissions observed as true but not in effect notes both",
 			plan: plan(conditions{SendWriteTokensToWorkflows: true, SendSecretsAndVariables: true}, conditions{RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: true, SendSecretsAndVariables: true}, Mismatch),
-			want: []PlannedChangeNote{NoteForkWorkflowsGetWriteTokens, NoteForkWorkflowsGetSecretsAndVariables},
+			want: []PlannedChangeNote{NoteWriteTokensSentToForkWorkflows, NoteSecretsAndVariablesSentToForkWorkflows},
 		},
 		{
 			name: "keeping write tokens enabled while changing approval notes nothing",
@@ -72,12 +72,12 @@ func TestSettingPlan_Notes(t *testing.T) {
 		{
 			name: "oidc subject mismatch in use_default notes the subject change",
 			plan: oidcPlan(oidcDefault(nil), oidcKeys(nil, "repo"), Mismatch),
-			want: []PlannedChangeNote{NoteOIDCSubjectChanges},
+			want: []PlannedChangeNote{NoteOIDCSubjectChanged},
 		},
 		{
 			name: "oidc subject mismatch only in the declared immutable subject notes the subject change",
 			plan: oidcPlan(oidcDefault(new(false)), oidcDefault(new(true)), Mismatch),
-			want: []PlannedChangeNote{NoteOIDCSubjectChanges},
+			want: []PlannedChangeNote{NoteOIDCSubjectChanged},
 		},
 		{
 			name: "oidc subject match notes nothing",
@@ -86,7 +86,7 @@ func TestSettingPlan_Notes(t *testing.T) {
 		{
 			name: "default branch mismatch notes that what relies on the default branch moves",
 			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Result: Mismatch},
-			want: []PlannedChangeNote{NoteDefaultBranchChanges},
+			want: []PlannedChangeNote{NoteDefaultBranchChanged},
 		},
 		{
 			name: "default branch match notes nothing",

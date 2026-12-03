@@ -155,7 +155,7 @@ func TestPresentPlan(t *testing.T) {
 	// 表示はできるが、論理的な設定変更を導くと対になるポリシーの変更予定がなく panic する
 	t.Run("planned change that cannot form a logical change panics", func(t *testing.T) {
 		criteria := changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotSelected),
+			Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotInUse),
 			Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true}), Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
 		}
 		defer func() {

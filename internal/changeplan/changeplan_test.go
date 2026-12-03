@@ -51,7 +51,7 @@ func TestSettingPlan_IsConfirmedCreation(t *testing.T) {
 			name: "variable declared absent and observed absent is not a creation",
 			plan: SettingPlan{Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "REGION")}, Observed: absent, Desired: setting.Absent(), Result: Match},
 		},
-		{name: "environment whose existence cannot be determined is not a creation", plan: SettingPlan{Unit: environment, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Present(), Result: NotComparable}},
+		{name: "environment whose existence cannot be determined is not a creation", plan: SettingPlan{Unit: environment, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestSettingPlan_IsDeletion(t *testing.T) {
 		{name: "absent ruleset declared absent is a match, not a deletion", plan: SettingPlan{Unit: ruleset, Observed: absent, Desired: setting.Absent(), Result: Match}},
 		{
 			name: "ruleset declared absent whose existence cannot be determined is not a deletion",
-			plan: SettingPlan{Unit: ruleset, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Absent(), Result: NotComparable},
+			plan: SettingPlan{Unit: ruleset, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(), Result: NotComparable},
 		},
 	}
 	for _, tc := range cases {
@@ -203,7 +203,7 @@ func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 	notApplicable := SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsRemainDisabled),
+		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
 	}
 	applicable := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Result: Mismatch, Applicability: Applicable()}
 	match := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Result: Match}
@@ -242,7 +242,7 @@ func TestSettingPlan_EnablesActionsByPolicy(t *testing.T) {
 		},
 		{
 			name: "allowed_actions unavailable for another reason does not enable actions",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotSelected), Result: NotComparable},
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotInUse), Result: NotComparable},
 			want: false,
 		},
 		{
@@ -870,7 +870,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments", "GET /repos/owner/repo/rulesets"}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		want := []planned{{"rulesets.protect", Mismatch, NotApplicableAbsentEnvironments([]string{"production"})}}
+		want := []planned{{"rulesets.protect", Mismatch, NotApplicableEnvironmentsAbsent([]string{"production"})}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -1158,7 +1158,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-			Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsRemainDisabled),
+			Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)

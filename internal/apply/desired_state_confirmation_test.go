@@ -10,25 +10,25 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestConfirmationMismatch は、不一致の確認結果が一致しなかった管理設定を必ず伴うことを確かめる。
+// TestConfirmationMismatched は、不一致の確認結果が一致しなかった管理設定を必ず伴うことを確かめる。
 //
 //trace:checks FR-012
-func TestConfirmationMismatch(t *testing.T) {
+func TestConfirmationMismatched(t *testing.T) {
 	t.Run("mismatch carries the mismatched settings in the given order", func(t *testing.T) {
 		units := []setting.Unit{{Key: setting.AllowSquashMerge}, {Key: setting.AllowMergeCommit}}
-		got := confirmationMismatch(units)
-		if got.outcome != desiredStateMismatch || !slices.Equal(got.mismatched, units) {
-			t.Errorf("confirmationMismatch() = %v, %v, want %v, %v", got.outcome, got.mismatched, desiredStateMismatch, units)
+		got := confirmationMismatched(units)
+		if got.outcome != desiredStateMismatched || !slices.Equal(got.mismatched, units) {
+			t.Errorf("confirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, desiredStateMismatched, units)
 		}
 	})
 
 	t.Run("mismatch without a mismatched setting panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("confirmationMismatch() did not panic")
+				t.Error("confirmationMismatched() did not panic")
 			}
 		}()
-		confirmationMismatch(nil)
+		confirmationMismatched(nil)
 	})
 }
 
@@ -43,12 +43,12 @@ func TestConfirmDesiredState(t *testing.T) {
 		{
 			name:     "desired value matches",
 			observed: github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: true}},
-			want:     desiredStateMatches,
+			want:     desiredStateMatched,
 		},
 		{
 			name:     "other value is a mismatch",
 			observed: github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: false}},
-			want:     desiredStateMismatch,
+			want:     desiredStateMismatched,
 		},
 		{
 			name:     "different ID is not confirmed even if the value matches",
@@ -75,7 +75,7 @@ func TestConfirmDesiredState(t *testing.T) {
 			name:     "criteria differing from the desired value only in the order of patterns match",
 			change:   selectedActionsChange(),
 			observed: actionsSelected(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"b/*", "a/*"}}),
-			want:     desiredStateMatches,
+			want:     desiredStateMatched,
 		},
 		{
 			name:       "unavailable criteria are unavailable rather than a mismatch",
@@ -88,20 +88,20 @@ func TestConfirmDesiredState(t *testing.T) {
 			name:     "policy and criteria both desired, with criteria differing only in the order of patterns, match",
 			change:   toSelectedChange(),
 			observed: actionsSelected(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"b/*", "a/*"}}),
-			want:     desiredStateMatches,
+			want:     desiredStateMatched,
 		},
 		{
 			name:     "selected policy with the criteria GitHub set back is a mismatch of the second desired value",
 			change:   toSelectedChange(),
 			observed: actionsSelected(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{}}),
-			want:     desiredStateMismatch,
+			want:     desiredStateMismatched,
 		},
 		{
 			// ドメインモデルの期待状態の確認結果。観測できた値に期待値と異なるものがあれば、観測不能が残っても不一致になる
 			name:     "policy other than selected is a mismatch even though the criteria are unavailable",
 			change:   toSelectedChange(),
 			observed: actionsEnabled(setting.AllowedActionsAll, false),
-			want:     desiredStateMismatch,
+			want:     desiredStateMismatched,
 		},
 		{
 			// 計画が作らない並び。観測不能の設定が先に並んでも、観測できた値の不一致が優先されることを確かめる
@@ -110,7 +110,7 @@ func TestConfirmDesiredState(t *testing.T) {
 				toSelectedChange().DesiredState[1], toSelectedChange().DesiredState[0],
 			}},
 			observed: actionsEnabled(setting.AllowedActionsAll, false),
-			want:     desiredStateMismatch,
+			want:     desiredStateMismatched,
 		},
 		{
 			name:       "actions disabled is unavailable for both desired values with the reason",
@@ -168,44 +168,44 @@ func TestConfirmDesiredState_Environments(t *testing.T) {
 			name:         "creation without a mode matches when the environment exists under a spelling differing only in case",
 			change:       creationChange(t, "production"),
 			environments: environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)),
-			want:         desiredStateMatches,
+			want:         desiredStateMatched,
 		},
 		{
 			name:         "creation is a mismatch when the environment is absent",
 			change:       creationChange(t, "production"),
 			environments: environments(approvedStaging),
-			want:         desiredStateMismatch,
+			want:         desiredStateMismatched,
 		},
 		{
 			name:         "creation is unavailable when the existence cannot be determined",
 			change:       creationChange(t, "production"),
 			environments: environments(undetermined),
 			want:         desiredStateUnavailable,
-			wantReason:   github.UnavailableNameUndetermined,
+			wantReason:   github.UnavailableExistenceUnknown,
 		},
 		{
 			name:         "creation with a mode matches when the environment has the mode",
 			change:       creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
 			environments: environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyProtectedBranches)),
-			want:         desiredStateMatches,
+			want:         desiredStateMatched,
 		},
 		{
 			name:         "creation with a mode is a mismatch when the environment has another mode",
 			change:       creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
 			environments: environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)),
-			want:         desiredStateMismatch,
+			want:         desiredStateMismatched,
 		},
 		{
 			name:         "mode change matches even if the environment was recreated with another ID",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: environments(observedEnvironment(8, "staging", setting.DeploymentBranchPolicyProtectedBranches)),
-			want:         desiredStateMatches,
+			want:         desiredStateMatched,
 		},
 		{
 			name:         "mode change is a mismatch when the mode differs",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: environments(approvedStaging),
-			want:         desiredStateMismatch,
+			want:         desiredStateMismatched,
 		},
 		{
 			name:         "mode change is unavailable when the environment is absent",
@@ -219,7 +219,7 @@ func TestConfirmDesiredState_Environments(t *testing.T) {
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: environments(observedEnvironment(9, "stagïng", setting.DeploymentBranchPolicyProtectedBranches)),
 			want:         desiredStateUnavailable,
-			wantReason:   github.UnavailableNameUndetermined,
+			wantReason:   github.UnavailableExistenceUnknown,
 		},
 		{
 			// 方式を送らない変更でも、デプロイ元制限の値の全体を期待状態として確かめる
@@ -227,7 +227,7 @@ func TestConfirmDesiredState_Environments(t *testing.T) {
 			change: deploymentPatternsChange(t, "staging", selectedEnvironment(7, "Staging", []setting.DeploymentPattern{branchPattern("feature/*")}, 11),
 				selectedPolicy(branchPattern("main"), branchPattern("release/*"))),
 			environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{branchPattern("main")}, 12)),
-			want:         desiredStateMismatch,
+			want:         desiredStateMismatched,
 		},
 	}
 	for _, tc := range cases {
@@ -254,32 +254,32 @@ func TestConfirmDesiredState_RepositoryVariables(t *testing.T) {
 			name:      "creation matches when the variable exists with the declared value",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables: variables(github.Variable{Name: "GO_VERSION", Value: "1.27"}),
-			want:      desiredStateMatches,
+			want:      desiredStateMatched,
 		},
 		{
 			name:      "creation is a mismatch when the variable exists with another value",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables: variables(github.Variable{Name: "GO_VERSION", Value: "1.26"}),
-			want:      desiredStateMismatch,
+			want:      desiredStateMismatched,
 		},
 		{
 			name:      "value change is a mismatch when the variable is absent",
 			change:    variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
 			variables: variables(),
-			want:      desiredStateMismatch,
+			want:      desiredStateMismatched,
 		},
 		{
 			name:      "deletion matches when the list lacks the variable",
 			change:    variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables: variables(github.Variable{Name: "OTHER", Value: "x"}),
-			want:      desiredStateMatches,
+			want:      desiredStateMatched,
 		},
 		{
 			// 削除の要求への成功応答だけでは、存在しないことを確かめたことにならない
 			name:      "deletion is a mismatch when the list still has the variable",
 			change:    variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables: variables(github.Variable{Name: "GO_VERSION", Value: "1.26"}),
-			want:      desiredStateMismatch,
+			want:      desiredStateMismatched,
 		},
 	}
 	for _, tc := range cases {
@@ -315,8 +315,8 @@ func TestConfirmDesiredState_RulesetValue(t *testing.T) {
 		observed setting.Ruleset
 		want     confirmationOutcome
 	}{
-		{name: "same value matches", observed: value(false), want: desiredStateMatches},
-		{name: "value whose do_not_enforce_on_create alone differs is a mismatch", observed: value(true), want: desiredStateMismatch},
+		{name: "same value matches", observed: value(false), want: desiredStateMatched},
+		{name: "value whose do_not_enforce_on_create alone differs is a mismatch", observed: value(true), want: desiredStateMismatched},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,19 +342,19 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 		{
 			name:     "deletion matches when the list lacks the declared name",
 			rulesets: []github.Ruleset{github.InterpretedRuleset(7, "other", protectRuleset(setting.RulesetEnforcementActive))},
-			want:     desiredStateMatches,
+			want:     desiredStateMatched,
 		},
 		{
 			// 削除の要求への成功応答だけでは、存在しないことを確かめたことにならない
 			name:     "deletion is a mismatch when the declared name still has an interpreted value",
 			rulesets: []github.Ruleset{github.InterpretedRuleset(42, "Protect", protectRuleset(setting.RulesetEnforcementDisabled))},
-			want:     desiredStateMismatch,
+			want:     desiredStateMismatched,
 		},
 		{
 			name:       "deletion is not confirmed when only a name that cannot be compared exists",
 			rulesets:   []github.Ruleset{github.InterpretedRuleset(7, "Protéct", protectRuleset(setting.RulesetEnforcementActive))},
 			want:       desiredStateUnavailable,
-			wantReason: github.UnavailableNameUndetermined,
+			wantReason: github.UnavailableExistenceUnknown,
 		},
 		{
 			name:       "deletion is not confirmed when the declared name exists with uninterpreted parts",
@@ -387,15 +387,15 @@ func TestConfirmDesiredState_EnvironmentDeletion(t *testing.T) {
 		want       confirmationOutcome
 		wantReason github.UnavailableReason
 	}{
-		{name: "deletion matches when the list lacks the declared name", existing: []github.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll)}, want: desiredStateMatches},
+		{name: "deletion matches when the list lacks the declared name", existing: []github.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll)}, want: desiredStateMatched},
 		{
 			// 削除のあとにワークフローが作った、保護ルールのない Environment も不一致にする
 			name: "deletion is a mismatch when an environment of the declared name exists", existing: []github.Environment{observedEnvironment(9, "Production", setting.DeploymentBranchPolicyAll)},
-			want: desiredStateMismatch,
+			want: desiredStateMismatched,
 		},
 		{
 			name: "deletion is not confirmed when only a name that cannot be compared exists", existing: []github.Environment{observedEnvironment(9, "prodüction", setting.DeploymentBranchPolicyAll)},
-			want: desiredStateUnavailable, wantReason: github.UnavailableNameUndetermined,
+			want: desiredStateUnavailable, wantReason: github.UnavailableExistenceUnknown,
 		},
 	}
 	for _, tc := range cases {
@@ -426,7 +426,7 @@ func TestConfirmDesiredState_EnvironmentVariables(t *testing.T) {
 		want       confirmationOutcome
 		wantReason github.UnavailableReason
 	}{
-		{name: "variable with the declared value matches", existing: staging(github.Variable{Name: "REGION", Value: "ap-northeast-1"}), want: desiredStateMatches},
+		{name: "variable with the declared value matches", existing: staging(github.Variable{Name: "REGION", Value: "ap-northeast-1"}), want: desiredStateMatched},
 		{name: "absent environment is unavailable by its absence", existing: nil, want: desiredStateUnavailable, wantReason: github.UnavailableEnvironmentAbsent},
 	}
 	for _, tc := range cases {
@@ -450,12 +450,12 @@ func TestConfirmDesiredState_EnvironmentCreationWithAbsentVariable(t *testing.T)
 		want           confirmationOutcome
 		wantMismatched []setting.Unit
 	}{
-		{name: "created environment without the variable matches", existing: []github.Environment{withVariables(observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll))}, want: desiredStateMatches},
+		{name: "created environment without the variable matches", existing: []github.Environment{withVariables(observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll))}, want: desiredStateMatched},
 		{
 			// 作成では先頭の期待値だけでなく、加えた変数の存在しないことも比べる
 			name:           "created environment with the variable does not match by the variable",
 			existing:       []github.Environment{withVariables(observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll), github.Variable{Name: "DEBUG", Value: "x"})},
-			want:           desiredStateMismatch,
+			want:           desiredStateMismatched,
 			wantMismatched: []setting.Unit{change.DesiredState[1].Unit},
 		},
 	}

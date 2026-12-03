@@ -36,8 +36,8 @@ func TestJudgeApplicability(t *testing.T) {
 			Desired: setting.VariableValue("eu"), Result: NotComparable,
 		}
 	}
-	undeterminedEnvironment := SettingPlan{
-		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Present(), Result: NotComparable,
+	existenceUnknownEnvironment := SettingPlan{
+		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable,
 	}
 	cases := []struct {
 		name string
@@ -62,8 +62,8 @@ func TestJudgeApplicability(t *testing.T) {
 			want: Applicable(),
 		},
 		{
-			name: "selected_actions not comparable because the policy is not selected is applicable",
-			in:   notComparable(setting.SelectedActions, github.UnavailableNotSelected),
+			name: "selected_actions not comparable because it is not in use under the policy is applicable",
+			in:   notComparable(setting.SelectedActions, github.UnavailableNotInUse),
 			want: Applicable(),
 		},
 		{
@@ -80,7 +80,7 @@ func TestJudgeApplicability(t *testing.T) {
 			name:     "sha_pinning_required not comparable because actions is disabled is not applicable when actions stays disabled",
 			in:       shaPinningDisabled,
 			settings: []SettingPlan{generalMismatch, shaPinningDisabled},
-			want:     NotApplicable(NotApplicableActionsRemainDisabled),
+			want:     NotApplicable(NotApplicableActionsDisabled),
 		},
 		{
 			name:     "sha_pinning_required not comparable because actions is disabled is applicable when the same plan enables actions",
@@ -101,14 +101,14 @@ func TestJudgeApplicability(t *testing.T) {
 		},
 		{
 			name: "environment whose existence cannot be determined is not applicable",
-			in:   undeterminedEnvironment,
-			want: NotApplicable(NotApplicableNameUndetermined),
+			in:   existenceUnknownEnvironment,
+			want: NotApplicable(NotApplicableExistenceUnknown),
 		},
 		{
 			name:     "mode of an environment whose existence cannot be determined is not applicable",
-			in:       environmentPolicy(production, github.UnavailableNameUndetermined),
-			settings: []SettingPlan{undeterminedEnvironment, environmentPolicy(production, github.UnavailableNameUndetermined)},
-			want:     NotApplicable(NotApplicableNameUndetermined),
+			in:       environmentPolicy(production, github.UnavailableExistenceUnknown),
+			settings: []SettingPlan{existenceUnknownEnvironment, environmentPolicy(production, github.UnavailableExistenceUnknown)},
+			want:     NotApplicable(NotApplicableExistenceUnknown),
 		},
 		{
 			name: "secret_scanning not comparable because the repository is private is not applicable",
@@ -190,9 +190,9 @@ func TestJudgeApplicability(t *testing.T) {
 		},
 		{
 			name:     "variable of an environment whose existence cannot be determined is not applicable",
-			in:       environmentVariable(production, github.UnavailableNameUndetermined),
-			settings: []SettingPlan{undeterminedEnvironment, environmentVariable(production, github.UnavailableNameUndetermined)},
-			want:     NotApplicable(NotApplicableNameUndetermined),
+			in:       environmentVariable(production, github.UnavailableExistenceUnknown),
+			settings: []SettingPlan{existenceUnknownEnvironment, environmentVariable(production, github.UnavailableExistenceUnknown)},
+			want:     NotApplicable(NotApplicableExistenceUnknown),
 		},
 		{
 			name: "allowed_actions not comparable because of an unknown value is not applicable",
@@ -219,9 +219,9 @@ func TestJudgeApplicability(t *testing.T) {
 		in       SettingPlan
 		settings []SettingPlan
 	}{
-		{name: "allowed_actions not comparable for a reason other than disabled actions panics", in: notComparable(setting.AllowedActions, github.UnavailableNotSelected)},
+		{name: "allowed_actions not comparable for a reason other than disabled actions panics", in: notComparable(setting.AllowedActions, github.UnavailableNotInUse)},
 		{name: "not comparable setting without a fetch condition panics", in: notComparable(setting.AllowAutoMerge, github.UnavailableActionsDisabled)},
-		{name: "sha_pinning_required not comparable for a reason other than disabled actions panics", in: notComparable(setting.SHAPinningRequired, github.UnavailableNotSelected)},
+		{name: "sha_pinning_required not comparable for a reason other than disabled actions panics", in: notComparable(setting.SHAPinningRequired, github.UnavailableNotInUse)},
 		{name: "access_level not comparable for a reason other than a public repository panics", in: notComparable(setting.ActionsAccessLevel, github.UnavailableActionsDisabled)},
 		{name: "setting other than access_level not comparable because the repository is public panics", in: notComparable(setting.AllowAutoMerge, github.UnavailablePublicRepository)},
 		{name: "approval_policy not comparable for a reason other than a private repository panics", in: notComparable(setting.ForkPullRequestApproval, github.UnavailablePublicRepository)},
@@ -392,7 +392,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 	}{
 		{name: "creation of an absent ruleset is applicable", in: mismatch(setting.Absent()), want: Applicable()},
 		{name: "ruleset not comparable because the repository is private is not applicable", in: notComparable(github.UnavailablePrivateRepository), want: NotApplicable(NotApplicablePrivateRepository)},
-		{name: "ruleset whose existence cannot be determined is not applicable", in: notComparable(github.UnavailableNameUndetermined), want: NotApplicable(NotApplicableNameUndetermined)},
+		{name: "ruleset whose existence cannot be determined is not applicable", in: notComparable(github.UnavailableExistenceUnknown), want: NotApplicable(NotApplicableExistenceUnknown)},
 		{name: "ruleset with uninterpreted parts is not applicable", in: notComparable(github.UnavailableUninterpretedParts), want: NotApplicable(NotApplicableUninterpretedParts)},
 		{
 			name: "value change of an observed ruleset is applicable",
@@ -401,7 +401,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 		},
 		{name: "deletion of an observed ruleset is applicable", in: absentDeclared(github.Observed(setting.RulesetValue(statusChecksRuleset(false, true)))), want: Applicable()},
 		{name: "declared absence not comparable because of uninterpreted parts is not applicable", in: absentDeclared(github.Unavailable[setting.Value](github.UnavailableUninterpretedParts)), want: NotApplicable(NotApplicableUninterpretedParts)},
-		{name: "declared absence not comparable because the name cannot be determined is not applicable", in: absentDeclared(github.Unavailable[setting.Value](github.UnavailableNameUndetermined)), want: NotApplicable(NotApplicableNameUndetermined)},
+		{name: "declared absence not comparable because the name cannot be determined is not applicable", in: absentDeclared(github.Unavailable[setting.Value](github.UnavailableExistenceUnknown)), want: NotApplicable(NotApplicableExistenceUnknown)},
 		{name: "declared absence not comparable because the repository is private is not applicable", in: absentDeclared(github.Unavailable[setting.Value](github.UnavailablePrivateRepository)), want: NotApplicable(NotApplicablePrivateRepository)},
 	}
 	for _, tc := range cases {
@@ -419,7 +419,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 	}{
 		{name: "ruleset not comparable because actions is disabled panics", in: notComparable(github.UnavailableActionsDisabled)},
 		{name: "repository setting not comparable because of uninterpreted parts panics", in: newSettingPlan(setting.Unit{Key: setting.AllowAutoMerge}, github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), setting.BoolValue(true))},
-		{name: "repository setting not comparable because a name cannot be compared panics", in: newSettingPlan(setting.Unit{Key: setting.AllowAutoMerge}, github.Unavailable[setting.Value](github.UnavailableNameUndetermined), setting.BoolValue(true))},
+		{name: "repository setting not comparable because a name cannot be compared panics", in: newSettingPlan(setting.Unit{Key: setting.AllowAutoMerge}, github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), setting.BoolValue(true))},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
@@ -479,23 +479,23 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 			want:     Applicable(),
 		},
 		{
-			name:     "enabling with alerts disabled and undeclared is not applicable because alerts remain disabled",
+			name:     "enabling with alerts disabled and undeclared is not applicable because alerts are disabled",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),
 			observed: observation(false, setting.DependabotSecurityUpdatesDisabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsRemainDisabled),
+			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
 		},
 		{
 			name:     "disabling with alerts disabled and undeclared is not applicable because GitHub rejects it too",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
 			observed: observation(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsRemainDisabled),
+			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
 		},
 		{
 			name:     "disabling with alerts disabled and declared false is not applicable",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
 			alerts:   []SettingPlan{alertsPlan(false, false)},
 			observed: observation(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsRemainDisabled),
+			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
 		},
 		{
 			name:     "alerts mismatch is applicable",
@@ -555,7 +555,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			name:     "enabling with secret scanning disabled and undeclared is not applicable because GitHub does not apply it",
 			in:       boolPlan(setting.RepositoryPushProtection, false, true),
 			observed: observation(false, false),
-			want:     NotApplicable(NotApplicableSecretScanningRemainsDisabled),
+			want:     NotApplicable(NotApplicableSecretScanningDisabled),
 		},
 		{
 			name:     "disabling with secret scanning disabled and undeclared is applicable because only enabling is not applied",
@@ -710,23 +710,23 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 			want:     Applicable(),
 		},
 		{
-			name:     "mismatch with squash merge disabled and undeclared is not applicable because the merge method remains disabled",
+			name:     "mismatch with squash merge disabled and undeclared is not applicable because the merge method is disabled",
 			in:       squashPlan(current, declared),
 			observed: github.General{AllowMergeCommit: true},
-			want:     NotApplicable(NotApplicableMergeMethodRemainsDisabled),
+			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "mismatch with squash merge disabled and declared false is not applicable",
 			in:       squashPlan(current, declared),
 			methods:  []SettingPlan{methodPlan(setting.AllowSquashMerge, false, false)},
 			observed: github.General{AllowMergeCommit: true},
-			want:     NotApplicable(NotApplicableMergeMethodRemainsDisabled),
+			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "merge commit mismatch with merge commit disabled and squash merge enabled is not applicable",
 			in:       mergeCommitPlan,
 			observed: github.General{AllowSquashMerge: true},
-			want:     NotApplicable(NotApplicableMergeMethodRemainsDisabled),
+			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "not comparable because of an unknown value is not applicable",
@@ -904,10 +904,10 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	}{
 		{name: "creation requiring an observed environment is applicable", in: creation(requiring("staging")), want: Applicable()},
 		{name: "creation requiring no environment is applicable", in: creation(requiring()), want: Applicable()},
-		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableAbsentEnvironments([]string{"Staging"})},
+		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableEnvironmentsAbsent([]string{"Staging"})},
 		{
 			name: "value change lists every absent environment in the declared order", in: valueChange(requiring("qa", "staging", "development")),
-			want: NotApplicableAbsentEnvironments([]string{"qa", "development"}),
+			want: NotApplicableEnvironmentsAbsent([]string{"qa", "development"}),
 		},
 		{
 			name: "environment created by the same plan exists at the update", in: creation(requiring("production")),
@@ -915,16 +915,16 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		},
 		{
 			name: "environment created by the same plan exists only in its declared spelling", in: creation(requiring("production")),
-			others: []SettingPlan{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableAbsentEnvironments([]string{"production"}),
+			others: []SettingPlan{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableEnvironmentsAbsent([]string{"production"}),
 		},
 		{
 			// 既存の Legacy と大文字小文字だけが違う宣言は作成にならず、GitHub 上の綴りは Legacy のまま
 			name: "environment declared in another letter case keeps the observed spelling", in: creation(requiring("legacy")),
-			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableAbsentEnvironments([]string{"legacy"}),
+			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableEnvironmentsAbsent([]string{"legacy"}),
 		},
 		{
 			name: "environment deleted by the same plan does not exist at the update", in: valueChange(requiring("Legacy")),
-			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableAbsentEnvironments([]string{"Legacy"}),
+			others: []SettingPlan{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableEnvironmentsAbsent([]string{"Legacy"}),
 		},
 		{
 			name: "deletion of a ruleset requiring an absent environment is applicable",
@@ -951,7 +951,7 @@ func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 		{name: "no merge method enabled without merge methods left disabled", reason: NotApplicableNoMergeMethodEnabled},
 		{name: "reason without unmanaged settings given unmanaged settings", reason: NotApplicablePublicRepository, unmanaged: []setting.Key{setting.AllowRebaseMerge}},
 		{name: "above the maximum allowed must be built with NotApplicableAboveMaximum", reason: NotApplicableAboveMaximumAllowed},
-		{name: "absent deployment environments must be built with NotApplicableAbsentEnvironments", reason: NotApplicableAbsentDeploymentEnvironments},
+		{name: "deployment environments absent must be built with NotApplicableEnvironmentsAbsent", reason: NotApplicableDeploymentEnvironmentsAbsent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -965,13 +965,13 @@ func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 	}
 }
 
-func TestNotApplicableAbsentEnvironments_PanicsWithoutEnvironments(t *testing.T) {
+func TestNotApplicableEnvironmentsAbsent_PanicsWithoutEnvironments(t *testing.T) {
 	defer func() {
 		if recover() == nil {
-			t.Error("NotApplicableAbsentEnvironments() did not panic")
+			t.Error("NotApplicableEnvironmentsAbsent() did not panic")
 		}
 	}()
-	_ = NotApplicableAbsentEnvironments(nil)
+	_ = NotApplicableEnvironmentsAbsent(nil)
 }
 
 func TestApplicability(t *testing.T) {
@@ -997,8 +997,8 @@ func TestApplicability(t *testing.T) {
 			wantNotApplicable: true, wantReason: NotApplicableAboveMaximumAllowed, wantMaximum: 90,
 		},
 		{
-			name: "absent deployment environments has the environments", in: NotApplicableAbsentEnvironments([]string{"qa", "development"}),
-			wantNotApplicable: true, wantReason: NotApplicableAbsentDeploymentEnvironments, wantEnvironments: []string{"qa", "development"},
+			name: "deployment environments absent has the environments", in: NotApplicableEnvironmentsAbsent([]string{"qa", "development"}),
+			wantNotApplicable: true, wantReason: NotApplicableDeploymentEnvironmentsAbsent, wantEnvironments: []string{"qa", "development"},
 		},
 	}
 	for _, tc := range cases {

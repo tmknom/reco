@@ -120,7 +120,7 @@ func TestApplyPlan(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), wantRequests) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), wantRequests)
 		}
-		wantReport := "Applying changes...\n  owner/first: no change\n  owner/second: updated\n  owner/third: updated\n\nApply complete.\nRepositories updated: 2\n"
+		wantReport := "Applying changes...\n  owner/first: no change needed\n  owner/second: completed\n  owner/third: completed\n\nApply complete.\nRepositories completed: 2\n"
 		if got := strings.TrimPrefix(out.String(), shown); got != wantReport {
 			t.Errorf("Out after approval = %q, want %q", got, wantReport)
 		}
@@ -290,12 +290,12 @@ func TestApplyPlan(t *testing.T) {
 		if want := []time.Duration{time.Second}; !slices.Equal(delays.delays, want) {
 			t.Errorf("delays = %v, want %v", delays.delays, want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want it to contain %q", out.String(), "owner/repo: updated")
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want it to contain %q", out.String(), "owner/repo: completed")
 		}
 	})
 
-	t.Run("failed second change returns an error without reporting the repository updated", func(t *testing.T) {
+	t.Run("failed second change returns an error without reporting the repository completed", func(t *testing.T) {
 		baseURL, _ := newSequenceServer(t,
 			okRepository(1, false, false), okRepository(1, false, true), okRepository(1, false, true),
 			okRepository(1, false, true), okRepository(1, true, true), response{status: http.StatusInternalServerError})
@@ -307,8 +307,8 @@ func TestApplyPlan(t *testing.T) {
 		if err == nil {
 			t.Error("applyPlan() error = nil, want an error")
 		}
-		if strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want no repository updated line", out.String())
+		if strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want no repository completed line", out.String())
 		}
 	})
 
@@ -372,7 +372,7 @@ func TestApplyPlan(t *testing.T) {
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		for _, want := range []string{"Applying changes...\n", "owner/repo: updated", "Apply complete."} {
+		for _, want := range []string{"Applying changes...\n", "owner/repo: completed", "Apply complete."} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("got Out %q, want it to contain %q", out.String(), want)
 			}
@@ -395,8 +395,8 @@ func TestApplyPlan(t *testing.T) {
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		if strings.Contains(out.String(), ": updated") {
-			t.Errorf("got Out %q, want no updated line", out.String())
+		if strings.Contains(out.String(), ": completed") {
+			t.Errorf("got Out %q, want no completed line", out.String())
 		}
 	})
 
@@ -556,8 +556,8 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 		if body := server.Requests()[2].Body; !reflect.DeepEqual(body, wantBody) {
 			t.Errorf("update request body = %v, want %v", body, wantBody)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -582,8 +582,8 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 }
@@ -659,8 +659,8 @@ func TestRun_ReviewerSet(t *testing.T) {
 		if bodies := putBodies(server); !reflect.DeepEqual(bodies, wantBodies) {
 			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -693,7 +693,7 @@ func TestRun_ReviewerSet(t *testing.T) {
 		if bodies := putBodies(server); !reflect.DeepEqual(bodies, wantBodies) {
 			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
 		}
-		for _, line := range []string{"environments.production: updated", "environments.production.reviewers: failed", "Update request: rejected"} {
+		for _, line := range []string{"environments.production: completed", "environments.production.reviewers: failed", "Update request: rejected"} {
 			if !strings.Contains(out.String(), line) {
 				t.Errorf("Out = %q, want it to contain %q", out.String(), line)
 			}
@@ -844,8 +844,8 @@ func TestRun_ProtectionSettings(t *testing.T) {
 		if !reflect.DeepEqual(bodies, wantBodies) {
 			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -947,8 +947,8 @@ func TestRun(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if !strings.Contains(out.String(), "actions.workflow_permissions.default_workflow_permissions: write -> read") ||
-			!strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want the workflow permissions change and the repository updated", out.String())
+			!strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want the workflow permissions change and the repository completed", out.String())
 		}
 	})
 
@@ -967,8 +967,8 @@ func TestRun(t *testing.T) {
 		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo", "PATCH /repos/owner/repo", "GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want the repository completed", out.String())
 		}
 	})
 
@@ -986,8 +986,8 @@ func TestRun(t *testing.T) {
 		if want := []string{"GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want the repository to be updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want the repository completed", out.String())
 		}
 	})
 
@@ -1009,8 +1009,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.access.access_level: none -> user") || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the access level change, and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "actions.access.access_level: none -> user") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, the access level change, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1032,8 +1032,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_contributor_approval.approval_policy: first_time_contributors -> all_external_contributors") || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the approval policy change, and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_contributor_approval.approval_policy: first_time_contributors -> all_external_contributors") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, the approval policy change, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1058,8 +1058,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_workflows_private_repos:") || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the execution conditions change, and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_workflows_private_repos:") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, the execution conditions change, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1089,8 +1089,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "Side effect:") || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the side effect, and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "Side effect:") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, the side effect, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1111,8 +1111,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1134,8 +1134,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1156,7 +1156,7 @@ func TestRun(t *testing.T) {
 				okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("all", true),
 			},
 			wantBodies: []map[string]any{nil, nil, nil, nil, {"enabled": true}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
-			wantOut:    "Previous settings: GitHub Actions resumes with allowed_actions and selected_actions kept",
+			wantOut:    "Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept",
 		},
 		{
 			name:   "policy and sha_pinning_required changes are applied in two update requests",
@@ -1197,8 +1197,8 @@ func TestRun(t *testing.T) {
 			if want := []int{7}; !slices.Equal(requestsAtWait, want) {
 				t.Errorf("requests received at each wait = %v, want %v", requestsAtWait, want)
 			}
-			if calls != 1 || !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(out.String(), "owner/repo: updated") {
-				t.Errorf("approve calls = %d, Out = %q, want one approval, %q, and the repository updated", calls, out.String(), tc.wantOut)
+			if calls != 1 || !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(out.String(), "owner/repo: completed") {
+				t.Errorf("approve calls = %d, Out = %q, want one approval, %q, and the repository completed", calls, out.String(), tc.wantOut)
 			}
 		})
 	}
@@ -1208,7 +1208,7 @@ func TestRun(t *testing.T) {
 		"        selected_actions:\n          github_owned_allowed: false\n          verified_allowed: true\n          patterns_allowed: [\"a/*\"]\n"
 	putSelectedActions := "PUT /repos/owner/repo/actions/permissions/selected-actions"
 	readSelected := []string{getRepository, getActionsPermissions, getSelectedActions}
-	readNotSelected := []string{getRepository, getActionsPermissions}
+	readNotInUse := []string{getRepository, getActionsPermissions}
 	// 1つ目のあとに GitHub が戻した3項目と、宣言した3項目
 	afterFirst := []response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false)}
 	afterSecond := []response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, true, "a/*")}
@@ -1225,13 +1225,13 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := slices.Concat(readNotSelected, readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
+		want := slices.Concat(readNotInUse, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if calls != 1 || !strings.Contains(out.String(), "actions.permissions.allowed_actions: all -> selected\n  actions.permissions.selected_actions:\n") ||
-			!strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, both planned settings, and the repository updated", calls, out.String())
+			!strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, both planned settings, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1247,13 +1247,13 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := slices.Concat(readNotSelected, readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
+		want := slices.Concat(readNotInUse, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if calls != 1 || strings.Count(out.String(), "(GitHub Actions disabled)") != 2 ||
-			!strings.Contains(out.String(), "(enables GitHub Actions)") || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, both not-comparable settings, and the repository updated", calls, out.String())
+			!strings.Contains(out.String(), "(enables GitHub Actions)") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval, both not-comparable settings, and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1277,8 +1277,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1312,8 +1312,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("got Out %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want the repository completed", out.String())
 		}
 	})
 
@@ -1332,8 +1332,8 @@ func TestRun(t *testing.T) {
 		if want := []string{"GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1385,8 +1385,8 @@ func TestRun(t *testing.T) {
 		if !reflect.DeepEqual(bodies, wantBodies) {
 			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1423,8 +1423,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1461,8 +1461,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1497,8 +1497,8 @@ func TestRun(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: updated") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository updated", calls, out.String())
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
 
@@ -1743,7 +1743,7 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsRemainDisabled),
+		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
 	}
 }
 

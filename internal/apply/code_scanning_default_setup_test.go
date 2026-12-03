@@ -39,7 +39,7 @@ var (
 //
 //trace:checks FR-011 FR-012
 func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
-	t.Run("configuring sends state and is updated once the state is configured after 202", func(t *testing.T) {
+	t.Run("configuring sends state and is completed once the state is configured after 202", func(t *testing.T) {
 		accepted := response{status: http.StatusAccepted, body: `{"run_id":42,"run_url":"https://api.github.com/repos/owner/repo/actions/runs/42"}`}
 		out, shown, server, err := runApproved(t, securityConfigPrefix+configuredLine, &delayRecorder{},
 			codeScanningDefaultSetupObservation(notConfiguredSetup),
@@ -59,12 +59,12 @@ func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		// 構成すると言語が既定値に変わるが、更新直前は未構成を理由とする観測不能のため比べず、予期しない変化にしない
-		if !strings.Contains(out.String(), "owner/repo: updated") || strings.Contains(out.String(), "Other settings:") {
-			t.Errorf("Out = %q, want the repository updated without other settings", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") || strings.Contains(out.String(), "Other settings:") {
+			t.Errorf("Out = %q, want the repository completed without other settings", out.String())
 		}
 	})
 
-	t.Run("not configuring shows the discarded settings before approval and is updated after 200", func(t *testing.T) {
+	t.Run("not configuring shows the discarded settings before approval and is completed after 200", func(t *testing.T) {
 		out, shown, server, err := runApproved(t, securityConfigPrefix+notConfiguredLine, &delayRecorder{},
 			codeScanningDefaultSetupObservation(extendedSetup),
 			codeScanningDefaultSetupObservation(extendedSetup), []response{{status: http.StatusOK, body: "{}"}},
@@ -82,8 +82,8 @@ func TestRun_CodeScanningDefaultSetupState(t *testing.T) {
 			}
 		}
 		want := slices.Concat(defaultSetupReads, defaultSetupReads, []string{patchCodeScanningDefaultSetup}, defaultSetupReads)
-		if !slices.Equal(server.RequestLines(), want) || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("requests = %v, Out = %q, want %v and the repository updated", server.RequestLines(), out.String(), want)
+		if !slices.Equal(server.RequestLines(), want) || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("requests = %v, Out = %q, want %v and the repository completed", server.RequestLines(), out.String(), want)
 		}
 	})
 
@@ -189,12 +189,12 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 		if want := []map[string]any{{"state": "configured", "languages": []any{"go"}, "query_suite": "extended"}}; !reflect.DeepEqual(patchBodies(server), want) {
 			t.Errorf("request bodies = %v, want %v", patchBodies(server), want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
-	t.Run("a query suite reflected after 31 seconds is updated within the extended re-observation", func(t *testing.T) {
+	t.Run("a query suite reflected after 31 seconds is completed within the extended re-observation", func(t *testing.T) {
 		delays := &delayRecorder{}
 		observations := [][]response{
 			codeScanningDefaultSetupObservation(defaultSuiteSetup),
@@ -215,8 +215,8 @@ func TestRun_CodeScanningDefaultSetupSettingsUnderState(t *testing.T) {
 		if want := extendedDelays[:7]; !slices.Equal(delays.delays, want) {
 			t.Errorf("delays = %v, want %v", delays.delays, want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") || strings.Contains(out.String(), "Other settings:") {
-			t.Errorf("Out = %q, want the repository updated without other settings", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") || strings.Contains(out.String(), "Other settings:") {
+			t.Errorf("Out = %q, want the repository completed without other settings", out.String())
 		}
 	})
 

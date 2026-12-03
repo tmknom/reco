@@ -779,7 +779,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			want:   nil,
 		},
 		{
-			name:   "undetermined after the update is not compared",
+			name:   "existence unknown after the update is not compared",
 			before: observed(base),
 			after:  github.ObservationResult{Environments: environments(observedEnvironment(9, "stagïng", setting.DeploymentBranchPolicyAll))},
 			want:   nil,
