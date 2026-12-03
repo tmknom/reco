@@ -96,6 +96,8 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 - すべての文脈が共有する語（[ドメインモデル](domain.md) 4.9節。設定とリポジトリリソースの識別、設定の値、GitHub が設定のあいだに定める関係）は、どの文脈の package にも依存しない package に置き、文脈ごとの判断を持ち込まない。複数の文脈（宣言と観測、宣言と計画）が同じ定義を使い、片方だけが変わることを防ぐため。リポジトリリソースの存在も設定の値と同じ型で表し、reco が観測するが宣言を受け付けない設定の値もここに置く。管理の単位は、設定の識別とリポジトリリソースの名前の組で識別し、名前を識別の文字列に埋め込まない。名前は `.` を含み得るため、埋め込むと別の管理の単位を区別できなくなる。リポジトリリソースの名前は、宣言で受け付ける名前の形に限った型で表す。観測の文脈は GitHub が返した名前を文字列のまま持ち、宣言の名前と同じかをこの型の判定で決める
 - 管理範囲の列挙は、宣言の文脈の package に置く。照合と、計画時の観測の範囲の選択が、同じ列挙から管理設定を決めるため
 - 変更計画の表示（リポジトリごとの節、変更予定の行、`Side effect:`、集計）は、利用者の操作の package の外の一つの package に置く。Plan と Apply が同じ変更予定を別々の形で示すことを防ぐため。この package は変更計画に依存するため、Show からは使わない
+- JSON の出力のうち、設定の識別、設定の値、観測結果の表現は、利用者の操作の package の外の一つの package に置く。Show、Plan、Apply が、同じ設定と同じ観測結果を別々の形で示すことを防ぐため。この package は、すべての文脈が共有する語と、観測と GitHub への要求の文脈にだけ依存し、変更計画には依存しない。Show が使うためである
+- JSON の形は出力のための型として定義し、すべての文脈が共有する語と観測結果の型には持たせない。それらの型を変えても、JSON の形が変わらないようにするため。JSON の形は出力のための型と [JSON Schema](../spec/json-output.schema.json) の二か所にあるため、片方だけを直すとテストが失敗する状態に保つ
 - Show は、表示を設定宣言と同じ構造の YAML で書くが（[表示仕様](../spec/output.md) 5章）、Configuration に依存しない。Show が観測だけで成り立つようにするため。二つの構造の一致は、CLI のテストで Show の表示を設定宣言として読み戻して確かめる
 - 観測不能をどう示すかは、利用者の操作ごとの表示が決める。同じ観測不能でも、利用者がその場面で知りたいことが利用者の操作ごとに違うため
 
@@ -108,7 +110,7 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 | 計画 | Change Planning（Reconciliation を含む） | `internal/changeplan` |
 | 承認と実行 | Apply のうち承認の要求、Change Execution | `internal/apply`（承認方法の選択の解釈と承認の入出力は `cmd`） |
 | すべての文脈が共有する語 | なし | `internal/setting`、`internal/repository` |
-| どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/changeplandisplay` |
+| どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/changeplandisplay`、`internal/jsonoutput` |
 
 package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Apply に限れません。GitHub へ更新要求を送るメソッドを、それを定める GitHub Access のほかには `internal/apply` だけが直接呼ぶことは、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。
 

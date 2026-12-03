@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reco JSON output",
+  "description": "Shared definitions of setting identifiers, setting values, and observations in the JSON output of reco. Definitions whose names end with _fields are fragments without a type, combined with allOf into complete objects.",
+  "$defs": {
+    "existence": {
+      "description": "Whether a repository resource exists. Present only when reco confirmed the existence.",
+      "enum": ["present", "absent"]
+    },
+    "unavailable_reason": {
+      "description": "Why reco could not confirm a value or an existence.",
+      "enum": [
+        "actions_disabled",
+        "not_in_use",
+        "public_repository",
+        "environment_absent",
+        "existence_unknown",
+        "private_repository",
+        "uninterpreted_parts",
+        "unknown_value",
+        "not_returned",
+        "default_setup_not_configured"
+      ]
+    },
+    "identifier_fields": {
+      "description": "Identifies a setting or a repository resource by its key and the names of the resources it belongs to. The key determines which names are present.",
+      "properties": {
+        "key": {"type": "string"},
+        "environment": {"type": "string"},
+        "variable": {"type": "string"},
+        "ruleset": {"type": "string"}
+      },
+      "required": ["key"],
+      "oneOf": [
+        {
+          "description": "A repository setting, identified by its key alone.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.delete_branch_on_merge",
+                "general.allow_auto_merge",
+                "general.allow_squash_merge",
+                "general.allow_merge_commit",
+                "general.allow_rebase_merge",
+                "general.allow_update_branch",
+                "general.squash_merge_commit",
+                "general.merge_commit",
+                "general.has_issues",
+                "general.has_projects",
+                "general.has_wiki",
+                "general.web_commit_signoff_required",
+                "general.description",
+                "general.homepage",
+                "general.topics",
+                "general.is_template",
+                "general.has_pull_requests",
+                "general.pull_request_creation_policy",
+                "general.default_branch",
+                "actions.permissions.enabled",
+                "actions.permissions.allowed_actions",
+                "actions.permissions.selected_actions",
+                "actions.permissions.sha_pinning_required",
+                "actions.workflow_permissions.default_workflow_permissions",
+                "actions.workflow_permissions.can_approve_pull_request_reviews",
+                "actions.access.access_level",
+                "actions.fork_pr_contributor_approval.approval_policy",
+                "actions.fork_pr_workflows_private_repos",
+                "actions.artifact_and_log_retention.days",
+                "actions.oidc_subject",
+                "security.dependabot_alerts",
+                "security.dependabot_security_updates",
+                "security.secret_scanning",
+                "security.secret_scanning_push_protection",
+                "security.private_vulnerability_reporting",
+                "security.code_scanning_default_setup.state",
+                "security.code_scanning_default_setup.languages",
+                "security.code_scanning_default_setup.query_suite",
+                "security.code_scanning_default_setup.threat_model"
+              ]
+            },
+            "environment": false,
+            "variable": false,
+            "ruleset": false
+          }
+        },
+        {
+          "description": "An environment, or a setting in an environment.",
+          "properties": {
+            "key": {
+              "enum": [
+                "environments",
+                "environments.deployment_branch_policy",
+                "environments.reviewers",
+                "environments.prevent_self_review",
+                "environments.wait_timer",
+                "environments.can_admins_bypass"
+              ]
+            },
+            "variable": false,
+            "ruleset": false
+          },
+          "required": ["environment"]
+        },
+        {
+          "description": "An environment variable.",
+          "properties": {
+            "key": {"enum": ["environments.variables"]},
+            "ruleset": false
+          },
+          "required": ["environment", "variable"]
+        },
+        {
+          "description": "A repository variable.",
+          "properties": {
+            "key": {"enum": ["actions.variables"]},
+            "environment": false,
+            "ruleset": false
+          },
+          "required": ["variable"]
+        },
+        {
+          "description": "A ruleset.",
+          "properties": {
+            "key": {"enum": ["rulesets"]},
+            "environment": false,
+            "variable": false
+          },
+          "required": ["ruleset"]
+        }
+      ]
+    },
+    "identifier": {
+      "type": "object",
+      "$ref": "#/$defs/identifier_fields"
+    },
+    "observation_fields": {
+      "description": "What reco confirmed about a setting or a repository resource. A value and an unavailable reason never appear together, and null is never used.",
+      "properties": {
+        "existence": {"$ref": "#/$defs/existence"},
+        "value": {"type": ["boolean", "integer", "string", "array", "object"]},
+        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"}
+      },
+      "oneOf": [
+        {
+          "description": "A setting whose value was confirmed.",
+          "properties": {
+            "existence": false,
+            "unavailable_reason": false
+          },
+          "required": ["value"]
+        },
+        {
+          "description": "A setting or a repository resource whose value or existence was not confirmed.",
+          "properties": {
+            "existence": false,
+            "value": false
+          },
+          "required": ["unavailable_reason"]
+        },
+        {
+          "description": "An existing repository resource, with its value if the kind of resource has one.",
+          "properties": {
+            "existence": {"enum": ["present"]},
+            "unavailable_reason": false
+          },
+          "required": ["existence"]
+        },
+        {
+          "description": "An absent repository resource.",
+          "properties": {
+            "existence": {"enum": ["absent"]},
+            "value": false,
+            "unavailable_reason": false
+          },
+          "required": ["existence"]
+        },
+        {
+          "description": "An existing repository resource whose value contains parts that reco does not interpret.",
+          "properties": {
+            "existence": {"enum": ["present"]},
+            "value": false,
+            "unavailable_reason": {"enum": ["uninterpreted_parts"]}
+          },
+          "required": ["existence", "unavailable_reason"]
+        }
+      ]
+    },
+    "observation_by_key_fields": {
+      "description": "The type of the value and whether an existence may appear, determined by the key. The union of the key enumerations is the set of keys.",
+      "required": ["key"],
+      "oneOf": [
+        {
+          "description": "Boolean settings.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.delete_branch_on_merge",
+                "general.allow_auto_merge",
+                "general.allow_squash_merge",
+                "general.allow_merge_commit",
+                "general.allow_rebase_merge",
+                "general.allow_update_branch",
+                "general.has_issues",
+                "general.has_projects",
+                "general.has_wiki",
+                "general.web_commit_signoff_required",
+                "general.is_template",
+                "general.has_pull_requests",
+                "actions.permissions.enabled",
+                "actions.permissions.sha_pinning_required",
+                "actions.workflow_permissions.can_approve_pull_request_reviews",
+                "security.dependabot_alerts",
+                "security.dependabot_security_updates",
+                "security.secret_scanning",
+                "security.secret_scanning_push_protection",
+                "security.private_vulnerability_reporting",
+                "environments.prevent_self_review",
+                "environments.can_admins_bypass"
+              ]
+            },
+            "existence": false,
+            "value": {"type": "boolean"}
+          }
+        },
+        {
+          "description": "String settings, including enumerations spelled as in the configuration declaration.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.description",
+                "general.homepage",
+                "general.pull_request_creation_policy",
+                "general.default_branch",
+                "actions.permissions.allowed_actions",
+                "actions.workflow_permissions.default_workflow_permissions",
+                "actions.access.access_level",
+                "actions.fork_pr_contributor_approval.approval_policy",
+                "security.code_scanning_default_setup.state",
+                "security.code_scanning_default_setup.query_suite",
+                "security.code_scanning_default_setup.threat_model"
+              ]
+            },
+            "existence": false,
+            "value": {"type": "string"}
+          }
+        },
+        {
+          "description": "Integer settings: retention days and wait timer minutes.",
+          "properties": {
+            "key": {
+              "enum": [
+                "actions.artifact_and_log_retention.days",
+                "environments.wait_timer"
+              ]
+            },
+            "existence": false,
+            "value": {"type": "integer"}
+          }
+        },
+        {
+          "description": "Settings whose value is a list of strings, in the order GitHub returned or the order declared.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.topics",
+                "security.code_scanning_default_setup.languages"
+              ]
+            },
+            "existence": false,
+            "value": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        {
+          "description": "Merge messages.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.squash_merge_commit",
+                "general.merge_commit"
+              ]
+            },
+            "existence": false,
+            "value": {"$ref": "#/$defs/merge_message_value"}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.permissions.selected_actions"]},
+            "existence": false,
+            "value": {"$ref": "#/$defs/selected_actions_value"}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.fork_pr_workflows_private_repos"]},
+            "existence": false,
+            "value": {"$ref": "#/$defs/fork_pr_workflows_private_repos_value"}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.oidc_subject"]},
+            "existence": false,
+            "value": {"$ref": "#/$defs/oidc_subject_value"}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["environments.deployment_branch_policy"]},
+            "existence": false,
+            "value": {"$ref": "#/$defs/deployment_branch_policy_value"}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["environments.reviewers"]},
+            "existence": false,
+            "value": {"$ref": "#/$defs/reviewers_value"}
+          }
+        },
+        {
+          "description": "Repository variables and environment variables. The value of an existing variable is a string.",
+          "properties": {
+            "key": {
+              "enum": [
+                "actions.variables",
+                "environments.variables"
+              ]
+            },
+            "value": {"type": "string"}
+          }
+        },
+        {
+          "description": "Environments. An environment has no value of its own.",
+          "properties": {
+            "key": {"enum": ["environments"]},
+            "value": false
+          }
+        },
+        {
+          "description": "Rulesets.",
+          "properties": {
+            "key": {"enum": ["rulesets"]},
+            "value": {"$ref": "#/$defs/ruleset_value"}
+          }
+        }
+      ]
+    },
+    "merge_message_value": {
+      "type": "object",
+      "properties": {
+        "title": {"type": "string"},
+        "message": {"type": "string"}
+      },
+      "required": ["title", "message"]
+    },
+    "selected_actions_value": {
+      "type": "object",
+      "properties": {
+        "github_owned_allowed": {"type": "boolean"},
+        "verified_allowed": {"type": "boolean"},
+        "patterns_allowed": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["github_owned_allowed", "verified_allowed", "patterns_allowed"]
+    },
+    "fork_pr_workflows_private_repos_value": {
+      "type": "object",
+      "properties": {
+        "run_workflows_from_fork_pull_requests": {"type": "boolean"},
+        "send_write_tokens_to_workflows": {"type": "boolean"},
+        "send_secrets_and_variables": {"type": "boolean"},
+        "require_approval_for_fork_pr_workflows": {"type": "boolean"}
+      },
+      "required": [
+        "run_workflows_from_fork_pull_requests",
+        "send_write_tokens_to_workflows",
+        "send_secrets_and_variables",
+        "require_approval_for_fork_pr_workflows"
+      ]
+    },
+    "oidc_subject_value": {
+      "description": "include_claim_keys appears only when use_default is false. use_immutable_subject is absent when a desired value omits it.",
+      "type": "object",
+      "properties": {
+        "use_default": {"type": "boolean"},
+        "include_claim_keys": {"type": "array", "items": {"type": "string"}},
+        "use_immutable_subject": {"type": "boolean"}
+      },
+      "required": ["use_default"],
+      "if": {"properties": {"use_default": {"const": false}}},
+      "then": {"required": ["include_claim_keys"]},
+      "else": {"properties": {"include_claim_keys": false}}
+    },
+    "deployment_branch_policy_value": {
+      "description": "patterns appears only when mode is selected.",
+      "type": "object",
+      "properties": {
+        "mode": {"type": "string"},
+        "patterns": {"type": "array", "items": {"$ref": "#/$defs/deployment_pattern"}}
+      },
+      "required": ["mode"],
+      "if": {"properties": {"mode": {"const": "selected"}}},
+      "then": {"required": ["patterns"]},
+      "else": {"properties": {"patterns": false}}
+    },
+    "deployment_pattern": {
+      "type": "object",
+      "properties": {
+        "type": {"type": "string"},
+        "name": {"type": "string"}
+      },
+      "required": ["type", "name"]
+    },
+    "reviewers_value": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/reviewer"}
+    },
+    "reviewer": {
+      "type": "object",
+      "properties": {
+        "type": {"type": "string"},
+        "id": {"type": "integer"}
+      },
+      "required": ["type", "id"]
+    },
+    "ruleset_value": {
+      "description": "The value of a ruleset. The name is in the identifier, not in the value.",
+      "type": "object",
+      "properties": {
+        "target": {"type": "string"},
+        "enforcement": {"type": "string"},
+        "conditions": {
+          "description": "An empty object when the ruleset has no ref_name condition, which differs from a ref_name with empty include and exclude.",
+          "type": "object",
+          "properties": {
+            "ref_name": {
+              "type": "object",
+              "properties": {
+                "include": {"type": "array", "items": {"type": "string"}},
+                "exclude": {"type": "array", "items": {"type": "string"}}
+              },
+              "required": ["include", "exclude"]
+            }
+          }
+        },
+        "bypass_actors": {"type": "array", "items": {"$ref": "#/$defs/bypass_actor"}},
+        "rules": {"type": "array", "items": {"$ref": "#/$defs/ruleset_rule"}}
+      },
+      "required": ["target", "enforcement", "conditions", "bypass_actors", "rules"]
+    },
+    "bypass_actor": {
+      "description": "A DeployKey has no actor_id.",
+      "type": "object",
+      "properties": {
+        "actor_type": {"type": "string"},
+        "actor_id": {"type": "integer"},
+        "bypass_mode": {"type": "string"}
+      },
+      "required": ["actor_type", "bypass_mode"],
+      "if": {"properties": {"actor_type": {"const": "DeployKey"}}},
+      "then": {"properties": {"actor_id": false}},
+      "else": {"required": ["actor_id"]}
+    },
+    "ruleset_rule": {
+      "description": "A rule of a ruleset. The rule types with parameters require them, and the other rule types have none.",
+      "type": "object",
+      "properties": {
+        "type": {"type": "string"},
+        "parameters": {}
+      },
+      "required": ["type"],
+      "allOf": [
+        {
+          "if": {"properties": {"type": {"const": "pull_request"}}},
+          "then": {"properties": {"parameters": {"$ref": "#/$defs/pull_request_parameters"}}, "required": ["parameters"]}
+        },
+        {
+          "if": {"properties": {"type": {"const": "required_status_checks"}}},
+          "then": {"properties": {"parameters": {"$ref": "#/$defs/required_status_checks_parameters"}}, "required": ["parameters"]}
+        },
+        {
+          "if": {"properties": {"type": {"const": "required_deployments"}}},
+          "then": {"properties": {"parameters": {"$ref": "#/$defs/required_deployments_parameters"}}, "required": ["parameters"]}
+        },
+        {
+          "if": {"properties": {"type": {"const": "code_scanning"}}},
+          "then": {"properties": {"parameters": {"$ref": "#/$defs/code_scanning_parameters"}}, "required": ["parameters"]}
+        },
+        {
+          "if": {"properties": {"type": {"enum": ["pull_request", "required_status_checks", "required_deployments", "code_scanning"]}}},
+          "else": {"properties": {"parameters": false}}
+        }
+      ]
+    },
+    "pull_request_parameters": {
+      "type": "object",
+      "properties": {
+        "required_approving_review_count": {"type": "integer"},
+        "dismiss_stale_reviews_on_push": {"type": "boolean"},
+        "require_code_owner_review": {"type": "boolean"},
+        "require_last_push_approval": {"type": "boolean"},
+        "required_review_thread_resolution": {"type": "boolean"},
+        "allowed_merge_methods": {"type": "array", "items": {"type": "string"}},
+        "require_extra_approval_for_unattributed_changes": {"type": "boolean"}
+      },
+      "required": [
+        "required_approving_review_count",
+        "dismiss_stale_reviews_on_push",
+        "require_code_owner_review",
+        "require_last_push_approval",
+        "required_review_thread_resolution",
+        "allowed_merge_methods",
+        "require_extra_approval_for_unattributed_changes"
+      ]
+    },
+    "required_status_checks_parameters": {
+      "type": "object",
+      "properties": {
+        "required_status_checks": {"type": "array", "items": {"$ref": "#/$defs/status_check"}},
+        "strict_required_status_checks_policy": {"type": "boolean"},
+        "do_not_enforce_on_create": {"type": "boolean"}
+      },
+      "required": ["required_status_checks", "strict_required_status_checks_policy", "do_not_enforce_on_create"]
+    },
+    "status_check": {
+      "description": "integration_id is absent when the check accepts a status from any integration.",
+      "type": "object",
+      "properties": {
+        "context": {"type": "string"},
+        "integration_id": {"type": "integer"}
+      },
+      "required": ["context"]
+    },
+    "required_deployments_parameters": {
+      "type": "object",
+      "properties": {
+        "required_deployment_environments": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["required_deployment_environments"]
+    },
+    "code_scanning_parameters": {
+      "type": "object",
+      "properties": {
+        "code_scanning_tools": {"type": "array", "items": {"$ref": "#/$defs/code_scanning_tool"}}
+      },
+      "required": ["code_scanning_tools"]
+    },
+    "code_scanning_tool": {
+      "type": "object",
+      "properties": {
+        "tool": {"type": "string"},
+        "alerts_threshold": {"type": "string"},
+        "security_alerts_threshold": {"type": "string"}
+      },
+      "required": ["tool", "alerts_threshold", "security_alerts_threshold"]
+    }
+  }
+}

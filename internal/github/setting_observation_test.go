@@ -1,6 +1,39 @@
 package github
 
-import "testing"
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"slices"
+	"testing"
+)
+
+// TestUnavailableReasons は、UnavailableReasons が setting_observation.go で宣言したすべての理由を宣言の並びで返すことを確かめる。
+// 定数の一覧を宣言から読むのは、定数を足して一覧に足し忘れたことを、写した期待値では検出できないため。
+// 理由は型を書いた最初の定数から iota + 1 で続けて宣言するため、宣言の i 番目 (0 から数える) の値は i + 1 になる。
+func TestUnavailableReasons(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "setting_observation.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse setting_observation.go: %v", err)
+	}
+	var want []UnavailableReason
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		first := gen.Specs[0].(*ast.ValueSpec)
+		if ident, ok := first.Type.(*ast.Ident); !ok || ident.Name != "UnavailableReason" {
+			continue
+		}
+		for i := range gen.Specs {
+			want = append(want, UnavailableReason(i+1))
+		}
+	}
+	if got := UnavailableReasons(); !slices.Equal(got, want) {
+		t.Errorf("UnavailableReasons() = %v, want %v", got, want)
+	}
+}
 
 //trace:checks FR-004 QR-002
 func TestSettingObservation(t *testing.T) {

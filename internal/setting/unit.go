@@ -27,9 +27,7 @@ func (u Unit) Same(other Unit) bool {
 // String は、表示に示す設定の名前の形で識別を返す。
 // Key の形と名前の有無が食い違う識別は、どの管理の単位か決まらないため、止まる。
 func (u Unit) String() string {
-	area := u.Key.Area()
-	hasVariable := area == AreaRepositoryVariables || area == AreaEnvironmentVariables
-	if (u.Environment != EnvironmentName{}) != u.Key.HasEnvironmentName() || (u.Variable != VariableName{}) != hasVariable || (u.Ruleset != RulesetName{}) != (u.Key == RulesetResource) {
+	if (u.Environment != EnvironmentName{}) != u.Key.HasEnvironmentName() || (u.Variable != VariableName{}) != u.Key.HasVariableName() || (u.Ruleset != RulesetName{}) != u.Key.HasRulesetName() {
 		return invariant.Violated[string]("setting: unit %q has a mismatched name (environment %q, variable %q, ruleset %q)", u.Key, u.Environment, u.Variable, u.Ruleset)
 	}
 	switch u.Key {

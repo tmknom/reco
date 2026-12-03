@@ -1,7 +1,11 @@
 package setting
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -9,6 +13,38 @@ func TestRepositorySettingUnits_FollowsConfigurationOrder(t *testing.T) {
 	want := []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, HasPullRequests, PullRequestCreation, DefaultBranch, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 	if got := RepositorySettingUnits(); !slices.Equal(got, want) {
 		t.Errorf("RepositorySettingUnits() = %v, want %v", got, want)
+	}
+}
+
+// TestKeys は、Keys が key.go で型 Key として宣言したすべての定数を宣言の並びで返すことを確かめる。
+// 定数の一覧を宣言から読むのは、定数を足して Keys に足し忘れたことを、写した期待値では検出できないため。
+func TestKeys(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "key.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse key.go: %v", err)
+	}
+	var want []Key
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			valueSpec := spec.(*ast.ValueSpec)
+			if ident, ok := valueSpec.Type.(*ast.Ident); !ok || ident.Name != "Key" {
+				continue
+			}
+			for _, value := range valueSpec.Values {
+				unquoted, err := strconv.Unquote(value.(*ast.BasicLit).Value)
+				if err != nil {
+					t.Fatalf("unquote %v: %v", value, err)
+				}
+				want = append(want, Key(unquoted))
+			}
+		}
+	}
+	if got := Keys(); !slices.Equal(got, want) {
+		t.Errorf("Keys() = %v, want %v", got, want)
 	}
 }
 
@@ -130,6 +166,45 @@ func TestKey_HasEnvironmentName(t *testing.T) {
 		t.Run(string(tt.key), func(t *testing.T) {
 			if got := tt.key.HasEnvironmentName(); got != tt.want {
 				t.Errorf("HasEnvironmentName() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestKey_HasVariableName(t *testing.T) {
+	tests := []struct {
+		key  Key
+		want bool
+	}{
+		{key: RepositoryVariable, want: true},
+		{key: EnvironmentVariable, want: true},
+		{key: EnvironmentResource, want: false},
+		{key: RulesetResource, want: false},
+		{key: AllowAutoMerge, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.key), func(t *testing.T) {
+			if got := tt.key.HasVariableName(); got != tt.want {
+				t.Errorf("HasVariableName() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestKey_HasRulesetName(t *testing.T) {
+	tests := []struct {
+		key  Key
+		want bool
+	}{
+		{key: RulesetResource, want: true},
+		{key: RepositoryVariable, want: false},
+		{key: EnvironmentResource, want: false},
+		{key: AllowAutoMerge, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.key), func(t *testing.T) {
+			if got := tt.key.HasRulesetName(); got != tt.want {
+				t.Errorf("HasRulesetName() = %v, want %v", got, tt.want)
 			}
 		})
 	}
