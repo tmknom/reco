@@ -10,12 +10,8 @@ import (
 //
 //trace:checks FR-004
 func TestAreas(t *testing.T) {
-	resourceKeys := []Key{
-		RepositoryVariable, EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet,
-		EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass, EnvironmentVariable, RulesetResource,
-	}
 	areas := Areas()
-	for _, key := range append(RepositorySettingUnits(), resourceKeys...) {
+	for _, key := range Keys() {
 		if area := key.Area(); !slices.Contains(areas, area) {
 			t.Errorf("Areas() = %v, want it to contain %v of %q", areas, area, key)
 		}

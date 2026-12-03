@@ -33,6 +33,12 @@ const (
 	UnavailableDefaultSetupNotConfigured
 )
 
+// UnavailableReasons は、すべての観測不能の理由を宣言の並びで返す。理由を別の形式 (JSON の語、JSON Schema) にも持つとき、足し忘れをテストで検出するために使う。
+// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
+func UnavailableReasons() []UnavailableReason {
+	return []UnavailableReason{UnavailableActionsDisabled, UnavailableNotInUse, UnavailablePublicRepository, UnavailableEnvironmentAbsent, UnavailableExistenceUnknown, UnavailablePrivateRepository, UnavailableUninterpretedParts, UnavailableUnknownValue, UnavailableNotReturned, UnavailableDefaultSetupNotConfigured}
+}
+
 // SettingObservation は、一つの設定の観測結果で、観測値か、理由を伴う観測不能のどちらか一方を持つ。
 // 値と理由を両方持つ状態を作れないよう、フィールドを公開せずコンストラクタでだけ作る。
 // どちらも持たないゼロ値は作れるが、観測値としては読めず、理由を読もうとすると止まる。

@@ -134,6 +134,24 @@ linters:
               desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/configuration
               desc: show does not use the configuration declaration, reconciliation, or change plan
+        json-output-without-plan:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/jsonoutput/**"
+          allow:
+            - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/github
+            - github.com/tmknom/reco/internal/invariant
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: show uses the JSON output of settings and observations, so it depends only on shared terms and observations, not on the configuration declaration or the change plan
+        jsonschema-outside-tests:
+          list-mode: lax
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/google/jsonschema-go
+              desc: only tests validate JSON output against the schema
         declaration-without-observation:
           list-mode: lax
           files:

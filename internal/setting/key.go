@@ -80,6 +80,12 @@ const (
 	RulesetResource Key = "rulesets"
 )
 
+// Keys は、すべての Key を定数の宣言の並びで返す。Key の値を別の形式 (JSON Schema など) にも持つとき、足し忘れをテストで検出するために使う。
+// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
+func Keys() []Key {
+	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, HasPullRequests, PullRequestCreation, DefaultBranch, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, RepositoryVariable, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel, EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass, EnvironmentVariable, RulesetResource}
+}
+
 // RepositorySettingUnits は、リポジトリ設定の管理の単位 (reco が期待値の宣言を受け付ける設定) を YAML 設定仕様の章と表の並びで返す。
 // 設定グループは一つの Key で表す。リポジトリリソースに関わる管理の単位は、宣言の名前ごとに決まるため含めない。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
@@ -123,6 +129,17 @@ func (k Key) DeclaredKeyName() string {
 func (k Key) HasEnvironmentName() bool {
 	area := k.Area()
 	return area == AreaEnvironments || area == AreaEnvironmentVariables
+}
+
+// HasVariableName は、k の形の管理の単位が Variable の名前を含むか (Repository Variable か Environment Variable そのものか) を返す。
+func (k Key) HasVariableName() bool {
+	area := k.Area()
+	return area == AreaRepositoryVariables || area == AreaEnvironmentVariables
+}
+
+// HasRulesetName は、k の形の管理の単位が Ruleset の名前を含むか (Ruleset そのものか) を返す。
+func (k Key) HasRulesetName() bool {
+	return k == RulesetResource
 }
 
 // Area は、k が属する設定の領域を返す。
