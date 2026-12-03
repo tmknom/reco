@@ -351,7 +351,7 @@ func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan
 			return github.ObservationResult{}, confirmationObservationFailed(), err
 		}
 		confirmation := confirmDesiredState(r.RepositoryID, change, observed)
-		if (confirmation.outcome != desiredStateMismatch && confirmation.outcome != desiredStateUnavailable) || i == len(retryDelays) {
+		if (confirmation.outcome != desiredStateMismatched && confirmation.outcome != desiredStateUnavailable) || i == len(retryDelays) {
 			return observed, confirmation, nil
 		}
 		if err := waitFor(ctx, after, retryDelays[i]); err != nil {

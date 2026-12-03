@@ -59,7 +59,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, matchingRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -88,7 +88,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, matchingRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateUnknown,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   failed,
 		},
 		{
@@ -97,7 +97,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, disabledRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMismatch,
+			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
 		},
 		{
@@ -196,7 +196,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			wantRequests: slices.Concat(beforeRequests, []string{putProtect}, matchingRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -213,7 +213,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			wantRequests: slices.Concat(beforeRequests, []string{putProtect}, unchangedRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMismatch,
+			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
 		},
 	}
@@ -283,7 +283,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect, getRepository, getRulesets}),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -322,7 +322,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect}, remainingRequests),
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMismatch,
+			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
 		},
 		{

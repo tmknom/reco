@@ -12,9 +12,9 @@ import (
 func TestSideEffects(t *testing.T) {
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"example/*"}}
 	policyValue := setting.AllowedActionsPolicyValue
-	notSelected := func(policy setting.AllowedActionsPolicy) github.ObservationResult {
+	notInUse := func(policy setting.AllowedActionsPolicy) github.ObservationResult {
 		return github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-			Enabled: true, AllowedActions: github.Observed(policy), SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotSelected),
+			Enabled: true, AllowedActions: github.Observed(policy), SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
 		}}
 	}
 	selected := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
@@ -64,8 +64,8 @@ func TestSideEffects(t *testing.T) {
 		},
 		{
 			name:     "all to local_only has no side effect because no criteria exist",
-			plan:     policyPlan(notSelected(setting.AllowedActionsAll), setting.AllowedActionsLocalOnly),
-			observed: notSelected(setting.AllowedActionsAll),
+			plan:     policyPlan(notInUse(setting.AllowedActionsAll), setting.AllowedActionsLocalOnly),
+			observed: notInUse(setting.AllowedActionsAll),
 			want:     nil,
 		},
 		{
@@ -125,7 +125,7 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 		{
 			name:     "disabling alerts disables the dependency graph and the undeclared enabled security updates",
 			observed: observation(true, setting.DependabotSecurityUpdatesEnabled),
-			want:     []SideEffect{graphDisabled, {Kind: SideEffectSecurityUpdatesDisabled, Observed: updatesValue(setting.DependabotSecurityUpdatesEnabled)}},
+			want:     []SideEffect{graphDisabled, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: updatesValue(setting.DependabotSecurityUpdatesEnabled)}},
 		},
 		{
 			name:           "disabling alerts keeps the undeclared disabled security updates as a setting expected unaffected",
@@ -136,7 +136,7 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 		{
 			name:     "disabling alerts may disable the undeclared security updates of an unknown value",
 			observed: unknownUpdates,
-			want:     []SideEffect{graphDisabled, {Kind: SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			want:     []SideEffect{graphDisabled, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
 		},
 		{
 			name:            "disabling alerts leaves declared security updates to the plan",
@@ -437,7 +437,7 @@ func TestSideEffectKind_ObservedSetting(t *testing.T) {
 		wantOK bool
 	}{
 		{kind: SideEffectSelectedActionsDiscarded, want: setting.SelectedActions, wantOK: true},
-		{kind: SideEffectSecurityUpdatesDisabled, want: setting.DependabotSecurityUpdates, wantOK: true},
+		{kind: SideEffectDependabotSecurityUpdatesDisabled, want: setting.DependabotSecurityUpdates, wantOK: true},
 		{kind: SideEffectPushProtectionDisabled, want: setting.RepositoryPushProtection, wantOK: true},
 		{kind: SideEffectPreventSelfReviewDiscarded, want: setting.EnvironmentPreventSelfReview, wantOK: true},
 		{kind: SideEffectDefaultSetupLanguagesDiscarded, want: setting.DefaultSetupLanguages, wantOK: true},

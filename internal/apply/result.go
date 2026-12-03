@@ -18,7 +18,7 @@ type repositoryRecord struct {
 type repositoryResult int
 
 const (
-	repositoryNoChange repositoryResult = iota
+	repositoryNoChangeNeeded repositoryResult = iota
 	repositoryCompleted
 	repositoryNotCompleted
 	// repositoryStopped は、先行する対象リポジトリの異常によって、どの論理的な設定変更にも要求を送らなかったこと。
@@ -63,7 +63,7 @@ const (
 func (r repositoryRecord) result() repositoryResult {
 	switch {
 	case len(r.changes) == 0:
-		return repositoryNoChange
+		return repositoryNoChangeNeeded
 	case allCompleted(r.changes):
 		return repositoryCompleted
 	case r.changes[0].stoppedByPrecedingAnomaly():
@@ -138,7 +138,7 @@ func (r changeRecord) result() changeResult {
 	switch {
 	case !r.updateStarted():
 		return notAttempted
-	case r.internalError == nil && r.updatesSucceeded() && r.confirmation.outcome == desiredStateMatches && len(r.unexpectedOutsideChanges) == 0:
+	case r.internalError == nil && r.updatesSucceeded() && r.confirmation.outcome == desiredStateMatched && len(r.unexpectedOutsideChanges) == 0:
 		return completed
 	default:
 		return failed

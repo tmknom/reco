@@ -319,7 +319,7 @@ func TestEnvironments_Lookup(t *testing.T) {
 		{
 			name:       "only undetermined name is unavailable",
 			existing:   []Environment{{ID: 1, Name: "café"}},
-			wantReason: UnavailableNameUndetermined,
+			wantReason: UnavailableExistenceUnknown,
 		},
 	}
 	for _, tt := range tests {

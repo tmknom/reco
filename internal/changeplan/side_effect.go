@@ -29,9 +29,9 @@ const (
 	SideEffectDependencyGraphEnabled
 	// SideEffectDependencyGraphDisabled は、Dependency graph が無効になること。
 	SideEffectDependencyGraphDisabled
-	// SideEffectSecurityUpdatesDisabled は、Dependabot security updates が無効になること。
+	// SideEffectDependabotSecurityUpdatesDisabled は、Dependabot security updates が無効になること。
 	// Dependabot security updates が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
-	SideEffectSecurityUpdatesDisabled
+	SideEffectDependabotSecurityUpdatesDisabled
 	// SideEffectPushProtectionDisabled は、リポジトリの push protection が無効になること。
 	// push protection が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
 	SideEffectPushProtectionDisabled
@@ -67,7 +67,7 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 	switch k {
 	case SideEffectSelectedActionsDiscarded:
 		return setting.SelectedActions, true
-	case SideEffectSecurityUpdatesDisabled:
+	case SideEffectDependabotSecurityUpdatesDisabled:
 		return setting.DependabotSecurityUpdates, true
 	case SideEffectPushProtectionDisabled:
 		return setting.RepositoryPushProtection, true
@@ -224,7 +224,7 @@ func dependencyOnPrerequisite(key setting.Key) (setting.Dependency, bool) {
 func dependentDisabledSideEffect(dependent setting.Key) SideEffectKind {
 	switch dependent {
 	case setting.DependabotSecurityUpdates:
-		return SideEffectSecurityUpdatesDisabled
+		return SideEffectDependabotSecurityUpdatesDisabled
 	case setting.RepositoryPushProtection:
 		return SideEffectPushProtectionDisabled
 	default:

@@ -9,14 +9,14 @@ type UnavailableReason int
 const (
 	// UnavailableActionsDisabled は、GitHub Actions が無効であることを表す。
 	UnavailableActionsDisabled UnavailableReason = iota + 1
-	// UnavailableNotSelected は、Actions 許可ポリシーが selected でないことを表す。
-	UnavailableNotSelected
+	// UnavailableNotInUse は、Actions 許可ポリシーが selected でないことを表す。
+	UnavailableNotInUse
 	// UnavailablePublicRepository は、リポジトリが公開であることを表す。
 	UnavailablePublicRepository
 	// UnavailableEnvironmentAbsent は、属する先の Environment が存在しないことを表す。
 	UnavailableEnvironmentAbsent
-	// UnavailableNameUndetermined は、引いた名前と同じ名前のリポジトリリソースはないが、同じかどうかを判定できない名前のリポジトリリソースがあることを表す。
-	UnavailableNameUndetermined
+	// UnavailableExistenceUnknown は、引いた名前と同じ名前のリポジトリリソースはないが、同じかどうかを判定できない名前のリポジトリリソースがあることを表す。
+	UnavailableExistenceUnknown
 	// UnavailablePrivateRepository は、リポジトリが非公開であることを表す。
 	UnavailablePrivateRepository
 	// UnavailableUninterpretedParts は、リポジトリリソースの値か、Environment の削除で失われる中の設定が、reco の解釈しない部分を含むことを表す。

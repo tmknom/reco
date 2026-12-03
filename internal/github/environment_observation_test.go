@@ -30,7 +30,7 @@ func TestEnvironmentObservation(t *testing.T) {
 		}{
 			{observation: existing, want: Observed(setting.Present())},
 			{observation: absent, want: Observed(setting.Absent())},
-			{observation: unavailable, want: Unavailable[setting.Value](UnavailableNameUndetermined)},
+			{observation: unavailable, want: Unavailable[setting.Value](UnavailableExistenceUnknown)},
 		}
 		for _, tc := range cases {
 			if got := tc.observation.SettingObservation(); !reflect.DeepEqual(got, tc.want) {
@@ -79,8 +79,8 @@ func TestEnvironmentObservation(t *testing.T) {
 		if _, ok := o.Value(); ok {
 			t.Fatal("Value() ok = true, want false")
 		}
-		if got := o.UnavailableReason(); got != UnavailableNameUndetermined {
-			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableNameUndetermined)
+		if got := o.UnavailableReason(); got != UnavailableExistenceUnknown {
+			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableExistenceUnknown)
 		}
 	})
 
@@ -127,7 +127,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("unavailable environment makes its reviewer set unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.ReviewerSet(), Unavailable[setting.Value](UnavailableNameUndetermined)
+		got, want := unavailable.ReviewerSet(), Unavailable[setting.Value](UnavailableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ReviewerSet() = %+v, want %+v", got, want)
 		}
@@ -162,7 +162,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("unavailable environment makes its prevent_self_review unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.PreventSelfReview(), Unavailable[setting.Value](UnavailableNameUndetermined)
+		got, want := unavailable.PreventSelfReview(), Unavailable[setting.Value](UnavailableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("PreventSelfReview() = %+v, want %+v", got, want)
 		}
@@ -183,7 +183,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("unavailable environment makes its wait_timer unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.WaitTimer(), Unavailable[setting.Value](UnavailableNameUndetermined)
+		got, want := unavailable.WaitTimer(), Unavailable[setting.Value](UnavailableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("WaitTimer() = %+v, want %+v", got, want)
 		}
@@ -220,7 +220,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("unavailable environment makes its variable unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](UnavailableNameUndetermined)
+		got, want := unavailable.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](UnavailableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("Variable(REGION) = %+v, want %+v", got, want)
 		}

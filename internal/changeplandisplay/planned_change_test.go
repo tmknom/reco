@@ -15,7 +15,7 @@ func TestPlannedChangeText(t *testing.T) {
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true, PatternsAllowed: []string{"example/*"}}
 	policy := setting.AllowedActionsPolicyValue
 	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
-	notSelected := github.Unavailable[setting.Value](github.UnavailableNotSelected)
+	notInUse := github.Unavailable[setting.Value](github.UnavailableNotInUse)
 	const possibleLoss = "    Side effect: GitHub may discard selected_actions if allowed_actions was \"selected\" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)\n"
 	cases := []struct {
 		name string
@@ -44,7 +44,7 @@ func TestPlannedChangeText(t *testing.T) {
 		{
 			name: "not-comparable criteria group under a policy other than selected shows not in use as the repository state on separate lines",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.SelectedActions}, Observed: notSelected, Desired: setting.SelectedActionsCriteriaValue(criteria),
+				Unit: setting.Unit{Key: setting.SelectedActions}, Observed: notInUse, Desired: setting.SelectedActionsCriteriaValue(criteria),
 				Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
 			},
 			want: "  actions.permissions.selected_actions:\n" +
@@ -98,7 +98,7 @@ func TestPlannedChangeText(t *testing.T) {
 				ResumedSettings: []setting.Key{setting.SHAPinningRequired},
 			},
 			want: "  actions.permissions.allowed_actions: (GitHub Actions disabled) -> local_only (enables GitHub Actions)\n" +
-				"    Previous settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)\n" +
+				"    Resumed settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)\n" +
 				possibleLoss,
 		},
 		{
@@ -109,7 +109,7 @@ func TestPlannedChangeText(t *testing.T) {
 				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions, setting.SHAPinningRequired},
 			},
 			want: "  actions.permissions.enabled: false -> true\n" +
-				"    Previous settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n",
+				"    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n",
 		},
 		{
 			name: "reenabling actions with sha_pinning_required declared lists only the policy and the criteria",
@@ -119,13 +119,13 @@ func TestPlannedChangeText(t *testing.T) {
 				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions},
 			},
 			want: "  actions.permissions.enabled: false -> true\n" +
-				"    Previous settings: GitHub Actions resumes with allowed_actions and selected_actions kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n",
+				"    Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n",
 		},
 		{
 			name: "not-applicable change shows the applicability with the reason under it",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsRemainDisabled),
+				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
 			},
 			want: "  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true\n" +
 				"    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)\n",
@@ -267,7 +267,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
 				SideEffects: []changeplan.SideEffect{
 					{Kind: changeplan.SideEffectDependencyGraphDisabled},
-					{Kind: changeplan.SideEffectSecurityUpdatesDisabled, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused))},
+					{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused))},
 				},
 			},
 			want: "  security.dependabot_alerts: true -> false\n" +
@@ -290,7 +290,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.Unit{Key: setting.DependabotSecurityUpdates},
 				Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 				Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled),
-				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsRemainDisabled),
+				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled),
 			},
 			want: "  security.dependabot_security_updates: false -> true\n" +
 				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)\n",
@@ -414,7 +414,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "push protection with disabled secret scanning shows the reason to declare secret scanning",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryPushProtection}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-				Result: changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableSecretScanningRemainsDisabled),
+				Result: changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableSecretScanningDisabled),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
 				"    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)\n",
@@ -453,7 +453,7 @@ func TestPlannedChangeText(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
-				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
 			},
 			want: "  security.dependabot_alerts: true -> false\n" +
 				"    Side effect: GitHub may also disable dependabot_security_updates (reco does not know its current value)\n",
@@ -506,7 +506,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.Unit{Key: setting.MergeCommit},
 				Observed: github.Observed(setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})),
 				Desired:  setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
-				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodRemainsDisabled),
+				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled),
 			},
 			want: "  general.merge_commit:\n" +
 				"    title: MERGE_MESSAGE, message: PR_TITLE\n" +
@@ -519,7 +519,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.Unit{Key: setting.SquashMergeCommit},
 				Observed: github.Observed(squashMergeCommitValue(setting.SquashMergeCommitTitleCommitOrPRTitle, setting.SquashMergeCommitMessageCommitMessages)),
 				Desired:  squashMergeCommitValue(setting.SquashMergeCommitTitlePRTitle, setting.SquashMergeCommitMessagePRBody),
-				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodRemainsDisabled),
+				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled),
 			},
 			want: "  general.squash_merge_commit:\n" +
 				"    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES\n" +
@@ -616,14 +616,14 @@ func TestRepositoryStateText_UndefinedReasonPanics(t *testing.T) {
 }
 
 // マージ方式が無効のままという理由はマージメッセージだけが持つため、ほかの設定でこの理由の文言を組み立てない。
-func TestNotApplicableReasonText_MergeMethodRemainsDisabledOfOtherSettingPanics(t *testing.T) {
+func TestNotApplicableReasonText_MergeMethodDisabledOfOtherSettingPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
 			t.Error("notApplicableReasonText() did not panic for a setting other than a merge message")
 		}
 	}()
 	_ = notApplicableReasonText(changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.AllowSquashMerge}, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodRemainsDisabled),
+		Unit: setting.Unit{Key: setting.AllowSquashMerge}, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled),
 	})
 }
 
@@ -656,7 +656,7 @@ func TestSideEffectText_SecurityUpdatesUnavailableForAnotherReasonPanics(t *test
 		}
 	}()
 	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
-	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
 }
 
 // 一覧を持たない副作用の種類は、一覧を読む計画がなければ示せない。
@@ -850,7 +850,7 @@ func TestPlannedChangeText_EnvironmentVariables(t *testing.T) {
 	variable := func(observed github.SettingObservation[setting.Value], desired string, result changeplan.ReconciliationResult, applicability changeplan.Applicability) changeplan.SettingPlan {
 		return changeplan.SettingPlan{Unit: unit, Observed: observed, Desired: setting.VariableValue(desired), Result: result, Applicability: applicability}
 	}
-	undetermined := variable(github.Unavailable[setting.Value](github.UnavailableNameUndetermined), "ap-northeast-1", changeplan.NotComparable, changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined))
+	existenceUnknown := variable(github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), "ap-northeast-1", changeplan.NotComparable, changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown))
 	cases := []struct {
 		name string
 		s    changeplan.SettingPlan
@@ -880,7 +880,7 @@ func TestPlannedChangeText_EnvironmentVariables(t *testing.T) {
 		},
 		{
 			name: "variable of an environment whose existence is unknown shows the state and why it is not applicable",
-			s:    undetermined,
+			s:    existenceUnknown,
 			want: "  environments.production.variables.REGION: (existence unknown) -> \"ap-northeast-1\"\n" +
 				"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n",
 		},
@@ -1073,16 +1073,16 @@ func TestPlannedChangeText_Environments(t *testing.T) {
 		{
 			name: "environment whose existence is unknown shows the state and why it is not applicable",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Present(), Result: changeplan.NotComparable,
-				Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: changeplan.NotComparable,
+				Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 			},
 			want: "  environments.production: (existence unknown) -> present\n" + notApplicable,
 		},
 		{
 			name: "mode of an environment whose existence is unknown shows the same state",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined),
-				Desired: protected, Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+				Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
+				Desired: protected, Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 			},
 			want: "  environments.production.deployment_branch_policy: (existence unknown) -> protected_branches\n" + notApplicable,
 		},

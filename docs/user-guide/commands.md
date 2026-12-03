@@ -192,7 +192,7 @@ Repositories checked: 1
 | `Side effect:` | この変更に伴って GitHub が消すか変える値 |
 | `security.code_scanning_default_setup.state: configured -> not-configured` の下の3つの `Side effect:` | CodeQL の Default setup を未構成にすると、GitHub が捨てる今の解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）。括弧の中が今の値で、reco の知らない値なら `(reco does not know its current value)` と出る |
 | `security.code_scanning_default_setup.<キー>: (default setup not configured) -> <書いた値>` | CodeQL の Default setup が未構成のため、解析する言語、Query suite、Threat model の今の値がない。同じ設定ファイルに `state: configured` があれば、状態と一緒に一つの要求で構成する。なければ `Applicability: not applicable` が出る |
-| `Previous settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること |
+| `Resumed settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること |
 | `Plan:` | 変える予定のリポジトリの数と、変える設定の数 |
 | `Repositories checked:` | 読み取ったリポジトリの数 |
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |
@@ -214,10 +214,10 @@ Repositories checked: 1
 
 Apply these changes? [y/N]: y
 Applying changes...
-  example/project-a: updated
+  example/project-a: completed
 
 Apply complete.
-Repositories updated: 1
+Repositories completed: 1
 ```
 
 `apply` は次の順に進みます。
@@ -231,11 +231,11 @@ Repositories updated: 1
 
 | 表示 | 意味 |
 |---|---|
-| `updated` | 変更を反映し、設定ファイルのとおりになったことを確かめた |
-| `no change` | 変える予定がなかった |
+| `completed` | 変更を反映し、設定ファイルのとおりになったことを確かめた |
+| `no change needed` | 変える予定がなかった |
 | `failed` | 変更を始めたが、完了を確かめられなかった |
 | `not attempted` | 変更を始めなかった |
-| `Apply complete.` | すべてのリポジトリが `updated` か `no change` だった |
+| `Apply complete.` | すべてのリポジトリが `completed` か `no change needed` だった |
 
 変更計画に `Plan cannot be applied.` が出たときは、承認を求めず、どのリポジトリの設定も変えずにエラーで終わります。直し方は [Troubleshooting](troubleshooting.md#plan-cannot-be-applied-と表示された) にあります。
 
@@ -259,19 +259,19 @@ Repositories checked: 1
 
 Apply these changes? [y/N]: y
 Applying changes...
-  example/project-a: updated
+  example/project-a: completed
 
 Apply complete.
-Repositories updated: 1
+Repositories completed: 1
 ```
 
 削除は、消える保護設定と変数と Secret の数によらず、1件の変更と数えます。結果には、消えた値も変数と Secret の名前も出ません。承認のあとにその Environment か、消える予定の保護設定、変数、Secret が変わっていたら、reco は消さずに止まります（[Troubleshooting](troubleshooting.md#environment-の削除が完了しなかった)）。
 
-リポジトリのすべての変更が完了すれば、結果はリポジトリの行の `updated` だけです。変更が2件以上あり、完了しなかったものがあるときは、リポジトリの行の下に変更ごとの結果が出ます。
+リポジトリのすべての変更が完了すれば、結果はリポジトリの行の `completed` だけです。変更が2件以上あり、完了しなかったものがあるときは、リポジトリの行の下に変更ごとの結果が出ます。
 
-マージ方式（`general.allow_squash_merge`、`general.allow_merge_commit`、`general.allow_rebase_merge`）の変更は、変更計画では設定ごとに出ますが、`apply` は変えるマージ方式をまとめて1回の更新で GitHub に送ります。結果が変更ごとに出るときは、`general.allow_squash_merge + general.allow_merge_commit: updated` のように、まとめた設定を ` + ` でつないだ1行になります。マージ方式を無効にする変更と、そのマージ方式のコミットメッセージ（`general.squash_merge_commit` か `general.merge_commit`）の変更があるときは、GitHub が無効のマージ方式のコミットメッセージを変えさせないため、コミットメッセージを先に変えます。
+マージ方式（`general.allow_squash_merge`、`general.allow_merge_commit`、`general.allow_rebase_merge`）の変更は、変更計画では設定ごとに出ますが、`apply` は変えるマージ方式をまとめて1回の更新で GitHub に送ります。結果が変更ごとに出るときは、`general.allow_squash_merge + general.allow_merge_commit: completed` のように、まとめた設定を ` + ` でつないだ1行になります。マージ方式を無効にする変更と、そのマージ方式のコミットメッセージ（`general.squash_merge_commit` か `general.merge_commit`）の変更があるときは、GitHub が無効のマージ方式のコミットメッセージを変えさせないため、コミットメッセージを先に変えます。
 
-Repository Variables と Environment Variables は、設定ファイルに書いた順に一つずつ作成するか、値を変えるか、削除します。Environment Variables は、その Environment の作成と、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass` の変更のあとに変えます。変数の変更ごとの結果は、`actions.variables.<名前>: updated` や `environments.<Environment の名前>.variables.<名前>: not attempted` のように出ます。
+Repository Variables と Environment Variables は、設定ファイルに書いた順に一つずつ作成するか、値を変えるか、削除します。Environment Variables は、その Environment の作成と、`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass` の変更のあとに変えます。変数の変更ごとの結果は、`actions.variables.<名前>: completed` や `environments.<Environment の名前>.variables.<名前>: not attempted` のように出ます。
 
 どこかの変更が完了しなかったら、reco は残りの変更を始めずに止まります。すでに反映した変更は元に戻りません。`failed` や `not attempted` が出たときにすることは [Troubleshooting](troubleshooting.md#apply-が途中で止まった) にあります。
 
@@ -295,10 +295,10 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 Applying changes...
-  example/project-a: updated
+  example/project-a: completed
 
 Apply complete.
-Repositories updated: 1
+Repositories completed: 1
 ```
 
 `--auto-approve` を付けても、変更計画は省かずに表示します。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。

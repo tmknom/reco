@@ -177,7 +177,7 @@ func TestText_ActionsPermissions(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true, PatternsAllowed: []string{"example/*"}}
 	policy := setting.AllowedActionsPolicyValue
-	notSelected := github.Unavailable[setting.Value](github.UnavailableNotSelected)
+	notInUse := github.Unavailable[setting.Value](github.UnavailableNotInUse)
 	const header = "Configuration: ./reco.yaml\n\nRepository: owner/repo\n"
 	cases := []struct {
 		name     string
@@ -188,7 +188,7 @@ func TestText_ActionsPermissions(t *testing.T) {
 			name: "all to selected counts the policy mismatch and the not-comparable criteria group as two changes",
 			settings: []changeplan.SettingPlan{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsAll)), Desired: policy(setting.AllowedActionsSelected), Result: changeplan.Mismatch, Applicability: changeplan.Applicable()},
-				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: notSelected, Desired: setting.SelectedActionsCriteriaValue(criteria), Result: changeplan.NotComparable, Applicability: changeplan.Applicable()},
+				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: notInUse, Desired: setting.SelectedActionsCriteriaValue(criteria), Result: changeplan.NotComparable, Applicability: changeplan.Applicable()},
 			},
 			want: header +
 				"  actions.permissions.allowed_actions: all -> selected\n" +
@@ -222,7 +222,7 @@ func TestText_Repositories(t *testing.T) {
 	}
 	notApplicable := changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsRemainDisabled),
+		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
 	}
 	workflowMismatch := changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.DefaultWorkflowPermissions}, Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)),

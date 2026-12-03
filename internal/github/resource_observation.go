@@ -34,7 +34,7 @@ func lookupResource[T any](items []T, nameOf func(T) string, compare func(observ
 		}
 	}
 	if undetermined {
-		return resourceObservation[T]{state: resourceUnavailable, reason: UnavailableNameUndetermined}
+		return resourceObservation[T]{state: resourceUnavailable, reason: UnavailableExistenceUnknown}
 	}
 	return resourceObservation[T]{state: resourceAbsent}
 }

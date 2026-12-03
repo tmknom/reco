@@ -116,7 +116,7 @@ Applying changes...
   example/project-a: failed
     Update request: succeeded
     Desired state: does not match
-  example/project-b: no change
+  example/project-b: no change needed
   example/project-c: not attempted
     Stopped: a preceding repository did not complete
 

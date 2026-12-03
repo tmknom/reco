@@ -27,14 +27,14 @@ func TestLookupResource(t *testing.T) {
 			want:  resourceObservation[string]{state: resourceAbsent},
 		},
 		{
-			name:  "only an undetermined name is unavailable as the name undetermined",
+			name:  "only an undetermined name is unavailable as existence unknown",
 			items: []string{undetermined},
-			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableNameUndetermined},
+			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableExistenceUnknown},
 		},
 		{
 			name:  "a different name after an undetermined name is still unavailable",
 			items: []string{undetermined, "staging"},
-			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableNameUndetermined},
+			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableExistenceUnknown},
 		},
 		{
 			name:  "an undetermined name before the same name does not hide the same name",

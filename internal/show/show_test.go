@@ -28,7 +28,7 @@ func TestWriteObservationResult(t *testing.T) {
 		Enabled:            true,
 		AllowedActions:     github.Observed(setting.AllowedActionsAll),
 		SHAPinningRequired: github.Observed(true),
-		SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotSelected),
+		SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
 	}
 	readOnly := &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false}
 	notShared := &github.ActionsAccess{AccessLevel: github.Observed(setting.AccessNone)}

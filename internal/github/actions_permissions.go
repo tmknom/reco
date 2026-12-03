@@ -98,7 +98,7 @@ func selectedActionsUnavailability(allowed SettingObservation[setting.AllowedAct
 		return allowed.UnavailableReason(), true
 	}
 	if policy != setting.AllowedActionsSelected {
-		return UnavailableNotSelected, true
+		return UnavailableNotInUse, true
 	}
 	return 0, false
 }

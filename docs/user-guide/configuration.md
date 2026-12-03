@@ -656,7 +656,7 @@ CodeQL の Default setup の設定で気をつけることは次のとおりで�
 - 未構成のリポジトリで `state` を書かずに `languages`、`query_suite`、`threat_model` だけを書くと、`plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。reco は書かれていない構成をしない。`state: configured` も書く
 - `not-configured` にすると、GitHub は解析する言語、Query suite、Threat model の保存値を捨てる。あとで `configured` に戻しても、以前の値には戻らない。`plan` は、捨てられる値を `Side effect:` の行で示す
 - `query_suite` か `threat_model` を変えるか、言語を足す `apply` と、未構成から `languages` を書いて構成する `apply` は、GitHub が構成の検証（Actions の `CodeQL Setup` の実行）を終えるまで値が変わらないため、1〜2分ほどかかる。reco は最大で約4分待ち、それでも変わらなければ `failed` と `Possible cause:` の行を示す（[Troubleshooting](troubleshooting.md)）
-- `apply` の `updated` は、書いた値が GitHub の設定に反映されたことまでを示す。構成の検証の結果と、その後の解析の完了は確かめない
+- `apply` の `completed` は、書いた値が GitHub の設定に反映されたことまでを示す。構成の検証の結果と、その後の解析の完了は確かめない
 - GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒には書かない
 - 構成済みのまま Actions を無効にすると、GitHub は Default setup を未構成として扱い、`show` と `plan` も未構成と示す。Actions を有効に戻すと、GitHub は以前の構成を戻す。reco は、Actions を無効にする `plan` で、Default setup が未構成として扱われるようになることを示さない
 - Default setup を構成すると、GitHub は Advanced setup（自分で用意したワークフローなど）からアップロードされる CodeQL の解析結果を処理しなくなる。reco は Advanced setup の有無を確かめず、`plan` にも示さない。Advanced setup で CodeQL を使っているリポジトリでは、構成する前に GitHub の設定画面で確かめる

@@ -42,8 +42,8 @@ func TestRun_DependabotAlertsDisabling(t *testing.T) {
 		}
 		// 承認した副作用で無効になった Dependabot security updates は、別の更新エンドポイントの設定で、予期しない変化に数えない
 		want := slices.Concat(dependabotReads, dependabotReads, []string{deleteDependabotAlerts}, dependabotReads)
-		if !slices.Equal(server.RequestLines(), want) || !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("requests = %v, Out = %q, want %v and the repository updated", server.RequestLines(), out.String(), want)
+		if !slices.Equal(server.RequestLines(), want) || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("requests = %v, Out = %q, want %v and the repository completed", server.RequestLines(), out.String(), want)
 		}
 	})
 
@@ -101,8 +101,8 @@ func TestRun_DependabotOrder(t *testing.T) {
 		if wantDelays := []time.Duration{time.Second}; !slices.Equal(delays.delays, wantDelays) {
 			t.Errorf("delays = %v, want %v", delays.delays, wantDelays)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 

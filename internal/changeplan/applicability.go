@@ -11,7 +11,7 @@ import (
 // Applicability は、変更予定 (不一致または比較不能と照合した設定) を安全に変更できるかの判断。
 // ゼロ値は、一致した設定に判断がないことを表し、三つ目の判断ではない。
 // フィールドを公開しないのは、適用不能だけが理由を伴い、理由に添える未管理設定や上限は伴う理由のときだけ持つ状態を、
-// Applicable、NotApplicable、NotApplicableAboveMaximum、NotApplicableAbsentEnvironments を通してしか作れなくするため。
+// Applicable、NotApplicable、NotApplicableAboveMaximum、NotApplicableEnvironmentsAbsent を通してしか作れなくするため。
 type Applicability struct {
 	applicable         bool
 	reason             NotApplicableReason
@@ -25,19 +25,19 @@ type Applicability struct {
 type NotApplicableReason int
 
 const (
-	// NotApplicableActionsRemainDisabled は、Actions が無効で、同じリポジトリの期待状態が Actions の有効を含まないこと。
-	NotApplicableActionsRemainDisabled NotApplicableReason = iota + 1
+	// NotApplicableActionsDisabled は、Actions が無効で、同じリポジトリの期待状態が Actions の有効を含まないこと。
+	NotApplicableActionsDisabled NotApplicableReason = iota + 1
 	// NotApplicablePublicRepository は、リポジトリが公開で、その設定が公開リポジトリに適用されないこと。
 	NotApplicablePublicRepository
-	// NotApplicableNameUndetermined は、宣言の名前と同じかどうかを判定できない名前のリポジトリリソースがあり、宣言の名前のリポジトリリソースが存在するかを確かめられないこと。
-	NotApplicableNameUndetermined
-	// NotApplicableDependabotAlertsRemainDisabled は、Dependabot alerts が無効で、同じリポジトリの期待状態が Dependabot alerts の有効を含まないこと。
-	NotApplicableDependabotAlertsRemainDisabled
+	// NotApplicableExistenceUnknown は、宣言の名前と同じかどうかを判定できない名前のリポジトリリソースがあり、宣言の名前のリポジトリリソースが存在するかを確かめられないこと。
+	NotApplicableExistenceUnknown
+	// NotApplicableDependabotAlertsDisabled は、Dependabot alerts が無効で、同じリポジトリの期待状態が Dependabot alerts の有効を含まないこと。
+	NotApplicableDependabotAlertsDisabled
 	// NotApplicablePrivateRepository は、リポジトリが非公開で、その設定を非公開リポジトリでは変えられないこと。
 	// 設定が非公開リポジトリに適用されないのか、reco が非公開リポジトリでは扱わないのかは、表示が設定から決める。
 	NotApplicablePrivateRepository
-	// NotApplicableSecretScanningRemainsDisabled は、Secret scanning が無効で、同じリポジトリの期待状態が Secret scanning の有効を含まないこと。
-	NotApplicableSecretScanningRemainsDisabled
+	// NotApplicableSecretScanningDisabled は、Secret scanning が無効で、同じリポジトリの期待状態が Secret scanning の有効を含まないこと。
+	NotApplicableSecretScanningDisabled
 	// NotApplicableNoMergeMethodEnabled は、更新後に有効なマージ方式が一つも残らないこと。無効のまま残るマージ方式を伴う。
 	NotApplicableNoMergeMethodEnabled
 	// NotApplicableUninterpretedParts は、存在するリポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含むこと。
@@ -47,19 +47,19 @@ const (
 	NotApplicableAboveMaximumAllowed
 	// NotApplicableNoReviewers は、更新時点に Environment の担当者がいない状態になる見込みで、自己承認の禁止を送らずには期待値にならないこと。
 	NotApplicableNoReviewers
-	// NotApplicableMergeMethodRemainsDisabled は、マージメッセージに対応するマージ方式が無効で、同じリポジトリの期待状態がその有効を含まないこと。
-	NotApplicableMergeMethodRemainsDisabled
+	// NotApplicableMergeMethodDisabled は、マージメッセージに対応するマージ方式が無効で、同じリポジトリの期待状態がその有効を含まないこと。
+	NotApplicableMergeMethodDisabled
 	// NotApplicableUnknownValue は、現在の値が reco の知らない値であること。
 	NotApplicableUnknownValue
 	// NotApplicableNotReturned は、GitHub が現在の値を返さなかったこと。
 	NotApplicableNotReturned
 	// NotApplicableSecretScanningUnknown は、Secret scanning の有効状態が reco の知らない値で、同じリポジトリの期待状態が Secret scanning の有効を含まず、有効と確かめられないこと。
-	// 無効であるとは確かめていないため、NotApplicableSecretScanningRemainsDisabled と分ける。
+	// 無効であるとは確かめていないため、NotApplicableSecretScanningDisabled と分ける。
 	NotApplicableSecretScanningUnknown
 	// NotApplicableDefaultSetupNotConfigured は、CodeQL Default setup が未構成で、同じリポジトリの期待状態が構成済みを含まないこと。
 	NotApplicableDefaultSetupNotConfigured
-	// NotApplicableAbsentDeploymentEnvironments は、Ruleset の required_deployments が、更新の時点に存在しない見込みの Environment を指すこと。存在しない名前を伴う。
-	NotApplicableAbsentDeploymentEnvironments
+	// NotApplicableDeploymentEnvironmentsAbsent は、Ruleset の required_deployments が、更新の時点に存在しない見込みの Environment を指すこと。存在しない名前を伴う。
+	NotApplicableDeploymentEnvironmentsAbsent
 	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
 	NotApplicableDeclaredBranchAbsent
 )
@@ -72,9 +72,9 @@ func Applicable() Applicability {
 // NotApplicable は、理由 reason による適用不能の判断を返す。unmanagedSettings は、理由に添える、成り立っていない条件に関わる未管理設定。
 // 未管理設定を伴う理由は NotApplicableNoMergeMethodEnabled (無効のまま残るマージ方式) だけで、そのときは一つ以上を伴う。
 // 理由がないか、理由と未管理設定の有無が食い違う判断と、上限か存在しない名前を伴う理由は、表示が対処を示せないため止まる。
-// 上限を伴う理由は NotApplicableAboveMaximum で、存在しない名前を伴う理由は NotApplicableAbsentEnvironments で作る。
+// 上限を伴う理由は NotApplicableAboveMaximum で、存在しない名前を伴う理由は NotApplicableEnvironmentsAbsent で作る。
 func NotApplicable(reason NotApplicableReason, unmanagedSettings ...setting.Key) Applicability {
-	if reason == 0 || reason == NotApplicableAboveMaximumAllowed || reason == NotApplicableAbsentDeploymentEnvironments ||
+	if reason == 0 || reason == NotApplicableAboveMaximumAllowed || reason == NotApplicableDeploymentEnvironmentsAbsent ||
 		(reason == NotApplicableNoMergeMethodEnabled) != (len(unmanagedSettings) > 0) {
 		return invariant.Violated[Applicability]("changeplan: not-applicable reason %d with %d unmanaged settings", int(reason), len(unmanagedSettings))
 	}
@@ -86,13 +86,13 @@ func NotApplicableAboveMaximum(maximum int) Applicability {
 	return Applicability{reason: NotApplicableAboveMaximumAllowed, maximumAllowed: maximum}
 }
 
-// NotApplicableAbsentEnvironments は、required_deployments が更新の時点に存在しない見込みの Environment の名前 environments を指すことによる適用不能の判断を返す。
+// NotApplicableEnvironmentsAbsent は、required_deployments が更新の時点に存在しない見込みの Environment の名前 environments を指すことによる適用不能の判断を返す。
 // 名前のない判断は、どの名前を直せばよいかを表示が示せないため止まる。
-func NotApplicableAbsentEnvironments(environments []string) Applicability {
+func NotApplicableEnvironmentsAbsent(environments []string) Applicability {
 	if len(environments) == 0 {
-		return invariant.Violated[Applicability]("changeplan: absent deployment environments without names")
+		return invariant.Violated[Applicability]("changeplan: deployment environments absent without names")
 	}
-	return Applicability{reason: NotApplicableAbsentDeploymentEnvironments, absentEnvironments: slices.Clone(environments)}
+	return Applicability{reason: NotApplicableDeploymentEnvironmentsAbsent, absentEnvironments: slices.Clone(environments)}
 }
 
 // IsApplicable は、適用可能と判断したかを返す。
@@ -141,18 +141,18 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		}
 		// GitHub は Dependabot alerts が無効のあいだ、Dependabot security updates の更新を向きによらず拒否する
 		if s.Unit.Key == setting.DependabotSecurityUpdates && !enabledAtUpdate(setting.DependabotAlerts, settings, observed) {
-			return NotApplicable(NotApplicableDependabotAlertsRemainDisabled)
+			return NotApplicable(NotApplicableDependabotAlertsDisabled)
 		}
 		// GitHub は Secret scanning が無効のあいだ、push protection を有効にする更新に成功を応答して値を変えない
 		if s.Unit.Key == setting.RepositoryPushProtection && s.Desired.Bool() && !enabledAtUpdate(setting.SecretScanningEnabled, settings, observed) {
 			if observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}).HasUnknownValue() {
 				return NotApplicable(NotApplicableSecretScanningUnknown)
 			}
-			return NotApplicable(NotApplicableSecretScanningRemainsDisabled)
+			return NotApplicable(NotApplicableSecretScanningDisabled)
 		}
 		// GitHub は対応するマージ方式が無効のあいだ、マージメッセージの更新を拒否する。reco はマージ方式を宣言なしに有効にしない
 		if method, ok := s.Unit.Key.CorrespondingMergeMethod(); ok && !enabledAtUpdate(method, settings, observed) {
-			return NotApplicable(NotApplicableMergeMethodRemainsDisabled)
+			return NotApplicable(NotApplicableMergeMethodDisabled)
 		}
 		// GitHub は上限を超える値の更新を拒否し、値を変えない
 		if s.Unit.Key == setting.RetentionDays && s.Desired.RetentionDays() > observed.Retention.MaximumAllowedDays {
@@ -166,7 +166,7 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		}
 		// GitHub は存在しない Environment へのデプロイを求める Ruleset の作成と更新を拒否する。reco は宣言されていない Environment を作らない
 		if absent := deploymentEnvironmentsAbsentAtUpdate(s, settings, observed); len(absent) > 0 {
-			return NotApplicableAbsentEnvironments(absent)
+			return NotApplicableEnvironmentsAbsent(absent)
 		}
 		// 宣言したブランチがなければ適用不能 (General の設計の適用可能性と副作用)。計画時の観測は、観測値と違う宣言のブランチの存在を読んでいる
 		if s.Unit.Key == setting.DefaultBranch && !observed.NamedBranchExists(s.Desired.DefaultBranch()) {
@@ -177,9 +177,9 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 	}
 	reason := s.Observed.UnavailableReason()
 	switch {
-	case (s.Unit.Key.HasEnvironmentName() || s.Unit.Key == setting.RulesetResource) && reason == github.UnavailableNameUndetermined:
+	case (s.Unit.Key.HasEnvironmentName() || s.Unit.Key == setting.RulesetResource) && reason == github.UnavailableExistenceUnknown:
 		// 作成すれば、GitHub が同じとみなす既存のリポジトリリソースを変え得る。存在しないことの宣言は、存在するかを確かめられず、存在するなら消える値を承認の前に示せない。同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableNameUndetermined)
+		return NotApplicable(NotApplicableExistenceUnknown)
 	case s.Unit.Key == setting.RulesetResource && reason == github.UnavailableUninterpretedParts:
 		// 期待値に変える更新は解釈しない部分も置き換え、削除は解釈しない部分も消し、reco が承認の前に示せない値を変えるか失わせる。同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicableUninterpretedParts)
@@ -200,13 +200,13 @@ func judgeApplicability(s SettingPlan, settings []SettingPlan, observed github.O
 		return Applicable()
 	case s.Unit.Key == setting.AllowedActions && reason == github.UnavailableActionsDisabled:
 		return Applicable()
-	case s.Unit.Key == setting.SelectedActions && (reason == github.UnavailableNotSelected || reason == github.UnavailableActionsDisabled):
+	case s.Unit.Key == setting.SelectedActions && (reason == github.UnavailableNotInUse || reason == github.UnavailableActionsDisabled):
 		return Applicable()
 	case s.Unit.Key == setting.SHAPinningRequired && reason == github.UnavailableActionsDisabled:
 		if expectsActionsEnabled(settings) {
 			return Applicable()
 		}
-		return NotApplicable(NotApplicableActionsRemainDisabled)
+		return NotApplicable(NotApplicableActionsDisabled)
 	case (s.Unit.Key == setting.ActionsAccessLevel || s.Unit.Key == setting.PrivateForkPullRequestWorkflows) && reason == github.UnavailablePublicRepository:
 		// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
 		return NotApplicable(NotApplicablePublicRepository)

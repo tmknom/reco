@@ -92,14 +92,14 @@ func TestRun_EnvironmentDeletion(t *testing.T) {
 			name:         "deletion is sent once and completes when the read after the update finds the environment absent",
 			responses:    slices.Concat(read(), read(), []response{noContent()}, gone),
 			wantRequests: slices.Concat(readRequests, readRequests, []string{deleteProduction}, goneRequests),
-			wantOut:      []string{"owner/repo: updated", "Apply complete."},
+			wantOut:      []string{"owner/repo: completed", "Apply complete."},
 		},
 		{
 			// 一覧にあった Environment への 404 は観測の失敗になるため、削除した Environment の中を読むと、反映を待たずに失敗にする
 			name:         "environment left in the list by a delayed reflection is read again without its contents and completes",
 			responses:    slices.Concat(readSelected, readSelected, []response{noContent()}, delayed, gone),
 			wantRequests: slices.Concat(readSelectedRequests, readSelectedRequests, []string{deleteProduction}, goneRequests, goneRequests),
-			wantOut:      []string{"owner/repo: updated", "Apply complete."},
+			wantOut:      []string{"owner/repo: completed", "Apply complete."},
 		},
 		{
 			name: "secret added after approval stops the deletion before it is sent",

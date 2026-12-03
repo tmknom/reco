@@ -422,7 +422,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: protect, Observed: github.Observed(setting.Absent()),
 				Desired: setting.RulesetValue(rules(deployments("production", "qa"))),
-				Result:  changeplan.Mismatch, Applicability: changeplan.NotApplicableAbsentEnvironments([]string{"production", "qa"}),
+				Result:  changeplan.Mismatch, Applicability: changeplan.NotApplicableEnvironmentsAbsent([]string{"production", "qa"}),
 			},
 			want: "  rulesets.protect: absent -> present\n" +
 				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
@@ -512,12 +512,12 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "ruleset whose existence is unknown shows the state, the whole declared value, and why it is not applicable",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "legacy"), Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined),
+				Unit: rulesetUnit(t, "legacy"), Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled,
 					Conditions: refName([]string{"~ALL"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{},
 				}),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 			},
 			want: "  rulesets.legacy: (existence unknown) -> present\n" +
 				"    target: branch\n" +
@@ -629,8 +629,8 @@ func TestPlannedChangeText_RulesetInvariantsPanic(t *testing.T) {
 		{
 			name: "not comparable with a declared value without ref_name panics",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.RulesetValue(withoutRefName),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+				Unit: protect, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.RulesetValue(withoutRefName),
+				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 			},
 		},
 		{
@@ -650,8 +650,8 @@ func TestPlannedChangeText_RulesetInvariantsPanic(t *testing.T) {
 		{
 			name: "uninterpreted parts with another reason",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.RulesetValue(value),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+				Unit: protect, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.RulesetValue(value),
+				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 				UninterpretedParts: parts,
 			},
 		},

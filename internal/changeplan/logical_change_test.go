@@ -279,7 +279,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 
 	t.Run("policy to selected and the criteria not comparable become one logical change of two updates at the policy position", func(t *testing.T) {
-		got, err := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notComparableCriteria(github.UnavailableNotSelected), workflow).LogicalChanges()
+		got, err := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notComparableCriteria(github.UnavailableNotInUse), workflow).LogicalChanges()
 		if err != nil {
 			t.Fatalf("LogicalChanges() error = %v", err)
 		}
@@ -323,13 +323,13 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		},
 		{
 			name:     "criteria not comparable without the policy to selected panics",
-			settings: []SettingPlan{notComparableCriteria(github.UnavailableNotSelected)},
+			settings: []SettingPlan{notComparableCriteria(github.UnavailableNotInUse)},
 		},
 		{
 			name: "policy already selected with the criteria not comparable panics",
 			settings: []SettingPlan{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsSelected)), Desired: policy(setting.AllowedActionsSelected), Result: Match},
-				notComparableCriteria(github.UnavailableNotSelected),
+				notComparableCriteria(github.UnavailableNotInUse),
 			},
 		},
 		{
@@ -357,8 +357,8 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 
 	t.Run("not-applicable criteria paired with an applicable policy to selected is an error", func(t *testing.T) {
 		// 対の1つ目が適用可能でも、2つ目の適用可能性も確かめる
-		notApplicable := notComparableCriteria(github.UnavailableNotSelected)
-		notApplicable.Applicability = NotApplicable(NotApplicableActionsRemainDisabled)
+		notApplicable := notComparableCriteria(github.UnavailableNotInUse)
+		notApplicable.Applicability = NotApplicable(NotApplicableActionsDisabled)
 		if got, err := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notApplicable).LogicalChanges(); err == nil {
 			t.Errorf("LogicalChanges() = %+v, error = nil, want an error", got)
 		}
@@ -1315,14 +1315,14 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 		{
 			name: "applicable not comparable existence panics",
 			settings: []SettingPlan{{
-				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Present(),
+				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(),
 				Result: NotComparable, Applicability: Applicable(),
 			}},
 		},
 		{
 			name: "applicable mode not comparable for another reason panics",
 			settings: []SettingPlan{creation, {
-				Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined),
+				Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
 				Desired: protected, Result: NotComparable, Applicability: Applicable(),
 			}},
 		},
@@ -1361,8 +1361,8 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	})
 
 	t.Run("not-applicable environment is rejected naming the environment", func(t *testing.T) {
-		undetermined := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Result: NotComparable, Applicability: NotApplicable(NotApplicableNameUndetermined)}
-		_, err := newRepositoryPlan(undetermined).LogicalChanges()
+		existenceUnknown := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Result: NotComparable, Applicability: NotApplicable(NotApplicableExistenceUnknown)}
+		_, err := newRepositoryPlan(existenceUnknown).LogicalChanges()
 		if want := "owner/repo: environments.production cannot be applied"; err == nil || err.Error() != want {
 			t.Errorf("LogicalChanges() error = %v, want %q", err, want)
 		}
@@ -1768,7 +1768,7 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	t.Run("disabling alerts is relevant to the security updates shown as a side effect and to the ones not shown", func(t *testing.T) {
 		paused := github.Observed(updatesValue(setting.DependabotSecurityUpdatesPaused))
 		withSideEffect := alerts(true, false)
-		withSideEffect.SideEffects = []SideEffect{{Kind: SideEffectDependencyGraphDisabled}, {Kind: SideEffectSecurityUpdatesDisabled, Observed: paused}}
+		withSideEffect.SideEffects = []SideEffect{{Kind: SideEffectDependencyGraphDisabled}, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: paused}}
 		disabled := github.Observed(updatesValue(setting.DependabotSecurityUpdatesDisabled))
 		disabledUpdates := PreconditionBasis{Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, AnticipatedValue: AnticipateUnchanged(disabled)}
 		expectedUnaffected := alerts(true, false, SettingExpectedUnaffected{Key: setting.DependabotSecurityUpdates, Observed: disabled})
@@ -1875,7 +1875,7 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
 	notApplicable := SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsRemainDisabled),
+		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
 	}
 
 	t.Run("each repository plan has its logical changes at the same position, empty without planned changes", func(t *testing.T) {
@@ -1917,7 +1917,7 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 			name: "not-applicable environment is named with its environment name",
 			repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "cafe")}, Result: NotComparable,
-				Applicability: NotApplicable(NotApplicableNameUndetermined),
+				Applicability: NotApplicable(NotApplicableExistenceUnknown),
 			}}}},
 			want: "plan cannot be applied: owner/zeta: environments.cafe is not applicable",
 		},

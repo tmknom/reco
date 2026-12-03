@@ -11,7 +11,7 @@ func completedRecord(change changeplan.LogicalChange) changeRecord {
 	for i := range operations {
 		operations[i] = operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}
 	}
-	return changeRecord{change: change, operations: operations, confirmation: confirmationMatches()}
+	return changeRecord{change: change, operations: operations, confirmation: confirmationMatched()}
 }
 
 // started は、変更前提が成立して開始し、update に終わった更新操作の記録。

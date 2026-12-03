@@ -39,8 +39,8 @@ func TestRun_MergeMessages(t *testing.T) {
 		if got := server.Bodies()[2]; !reflect.DeepEqual(got, squashMergeCommitBody) {
 			t.Errorf("PATCH body = %v, want %v", got, squashMergeCommitBody)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -56,8 +56,8 @@ func TestRun_MergeMessages(t *testing.T) {
 		if got, want := []map[string]any{bodies[2], bodies[5]}, []map[string]any{{"allow_squash_merge": true}, squashMergeCommitBody}; !reflect.DeepEqual(got, want) {
 			t.Errorf("PATCH bodies = %v, want %v", got, want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 
@@ -73,8 +73,8 @@ func TestRun_MergeMessages(t *testing.T) {
 		if got, want := []map[string]any{bodies[2], bodies[5]}, []map[string]any{squashMergeCommitBody, {"allow_squash_merge": false}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("PATCH bodies = %v, want %v", got, want)
 		}
-		if !strings.Contains(out.String(), "owner/repo: updated") {
-			t.Errorf("Out = %q, want the repository updated", out.String())
+		if !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("Out = %q, want the repository completed", out.String())
 		}
 	})
 

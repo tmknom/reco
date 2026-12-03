@@ -129,8 +129,8 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	t.Run("deletion of an environment whose name cannot be compared shows existence unknown and the reason", func(t *testing.T) {
 		s := changeplan.SettingPlan{
 			Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
-			Observed: github.Unavailable[setting.Value](github.UnavailableNameUndetermined), Desired: setting.Absent(),
-			Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableNameUndetermined),
+			Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
+			Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
 		}
 		want := "  environments.legacy: (existence unknown) -> absent\n" +
 			"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n"

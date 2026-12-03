@@ -143,8 +143,8 @@ func TestSelectedActionsUnavailability(t *testing.T) {
 			wantReason:      UnavailableUnknownValue,
 			wantUnavailable: true,
 		},
-		{name: "all is not selected", allowed: Observed(setting.AllowedActionsAll), wantReason: UnavailableNotSelected, wantUnavailable: true},
-		{name: "local_only is not selected", allowed: Observed(setting.AllowedActionsLocalOnly), wantReason: UnavailableNotSelected, wantUnavailable: true},
+		{name: "all leaves selected_actions not in use", allowed: Observed(setting.AllowedActionsAll), wantReason: UnavailableNotInUse, wantUnavailable: true},
+		{name: "local_only leaves selected_actions not in use", allowed: Observed(setting.AllowedActionsLocalOnly), wantReason: UnavailableNotInUse, wantUnavailable: true},
 		{name: "selected is fetched", allowed: Observed(setting.AllowedActionsSelected)},
 	}
 	for _, tc := range cases {

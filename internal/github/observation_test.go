@@ -146,7 +146,7 @@ func TestObserveAreas(t *testing.T) {
 				Enabled:            true,
 				AllowedActions:     Observed(setting.AllowedActionsAll),
 				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected),
+				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
 			},
 		},
 		{
@@ -158,7 +158,7 @@ func TestObserveAreas(t *testing.T) {
 				Enabled:            true,
 				AllowedActions:     Observed(setting.AllowedActionsLocalOnly),
 				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected),
+				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
 			},
 		},
 		{
@@ -218,7 +218,7 @@ func TestObserveAreas(t *testing.T) {
 				Enabled:            true,
 				AllowedActions:     Observed(setting.AllowedActionsAll),
 				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected),
+				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
 			},
 			wantWP: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 			wantAA: &ActionsAccess{AccessLevel: Observed(setting.AccessUser)},
@@ -795,7 +795,7 @@ func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 	}{
 		{
 			name:     "enabled returns true observed for enabled actions",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected)},
+			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
 			key:      setting.ActionsEnabled,
 			want:     Observed(setting.BoolValue(true)),
 		},
@@ -807,7 +807,7 @@ func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 		},
 		{
 			name:     "allowed_actions returns the observed policy",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsLocalOnly), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected)},
+			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsLocalOnly), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
 			key:      setting.AllowedActions,
 			want:     Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
 		},
@@ -819,7 +819,7 @@ func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 		},
 		{
 			name:     "sha_pinning_required returns the observed value",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SHAPinningRequired: Observed(true), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected)},
+			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SHAPinningRequired: Observed(true), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
 			key:      setting.SHAPinningRequired,
 			want:     Observed(setting.BoolValue(true)),
 		},
@@ -837,9 +837,9 @@ func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 		},
 		{
 			name:     "selected_actions keeps the unavailable reason",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotSelected)},
+			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
 			key:      setting.SelectedActions,
-			want:     Unavailable[setting.Value](UnavailableNotSelected),
+			want:     Unavailable[setting.Value](UnavailableNotInUse),
 		},
 	}
 	for _, tc := range cases {

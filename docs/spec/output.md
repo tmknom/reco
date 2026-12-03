@@ -141,7 +141,7 @@ Repositories checked: 1
 
 - **`Applicability: not applicable (<理由>)`**：適用不能な変更予定に添える。理由は、何が成り立っていないかと、設定ファイルの直し方を示す。宣言を消す直し方では、消すキーを示す。マッピングの唯一のキーである設定は、そのマッピングのキーを示す。設定のキーだけを消すと値のないマッピングが残り、入力検証で拒否されるため（[YAML 設定仕様](configuration.md) 14.1節）。唯一のキーでない設定がマッピングのキーを示す場合と、設定のキーに加えて、ほかのキーが残らなければマッピングを消すことを示す場合は、設定ごとの設計の「適用可能性と副作用」が定める。理由がリポジトリリソースの値か中の設定の、reco が解釈しない部分であるときは、この行の下に、解釈しなかったものを `show` と同じ形で1行に一つずつ示す（5.3節）。利用者が、既存のリポジトリリソースのどこを reco が扱えないかを、承認を求められる前に読めるようにするため
 - **`Note:`**：変更予定の注記（[ドメインモデル](../design/domain.md) の計画）を示す。宣言した変更が GitHub 上で何を意味するかの事実を述べ、reco による設定の良し悪しの評価は含めない。適用可能性を変えず、承認とは別の確認も求めない。宣言の外で起きる変化ではないため、`Side effect:` とは別の行にする。変更結果の末尾の注記（4.3節）とは、字下げと示す場面で区別される
-- **`Previous settings:`**：再開する設定（[ドメインモデル](../design/domain.md) の計画）を示す。値を示せないときは、残っていた値で再開することと、値を示せない理由を示す。値が失われるわけではないため、`Side effect:` とは別の行にし、`Side effect:` の前に示す
+- **`Resumed settings:`**：再開する設定（[ドメインモデル](../design/domain.md) の計画）を示す。値を示せないときは、残っていた値で再開することと、値を示せない理由を示す。値が失われるわけではないため、`Side effect:` とは別の行にし、`Side effect:` の前に示す
 - **`Side effect:`**：宣言した変更に伴って GitHub が管理範囲外の設定を削除するか変える場合に、その設定と、reco が観測する設定なら現在値を示す。reco が観測しない設定は、起きる変化だけを示す。値を取得できず失われるかどうかが分からないときは、失われる可能性と値を示せない理由を示す。失われることは確かで、値だけを示せないとき（GitHub が知らない値を返した設定など）は、失われることと値を示せない理由を示す。リポジトリリソースの削除に伴って、それに属するリポジトリリソースが消える場合は、種類ごとに1行で、消えるリポジトリリソースの名前と値を示す。GitHub が値を返さない種類では、名前と、値を示せないことを示す。消えるリポジトリリソースが一つもない種類の行は示さない
 
 `Side effect:` を添えた変更予定は適用可能であり、利用者が承認すれば実行します。`Side effect:` は、変更が完了したあとも残る影響だけを示します。一つの変更の更新操作のあいだだけ生じる中間状態（[アーキテクチャ設計](../design/architecture.md) 5.4）は示しません。完了すれば残らず、利用者が承認の前に避ける手段もないためです。中間状態が残るのは変更が完了しなかった場合で、そのときは変更結果の `failed` と、変更結果の注記で示します（4.3節）。
@@ -149,7 +149,7 @@ Repositories checked: 1
 ```text
 Repository: example/project-a
   actions.permissions.allowed_actions: (GitHub Actions disabled) -> local_only (enables GitHub Actions)
-    Previous settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)
+    Resumed settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)
     Side effect: GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)
   environments.old-preview: present -> absent
     deployment_branch_policy: all
@@ -194,26 +194,26 @@ Repository: example/project-a
 
 変更結果は、`Applying changes...` の行に続けて、選択したすべてのリポジトリを、設定宣言の `repositories` の並びで示します。結果は、リポジトリごとに次のとおり示します。
 
-- **変更不要だった**：リポジトリの行に `no change` を示す。先行するリポジトリが完了しなかった場合も同じである
-- **すべての論理的な設定変更が完了した**：リポジトリの行に `updated` を示す
+- **変更不要だった**：リポジトリの行に `no change needed` を示す。先行するリポジトリが完了しなかった場合も同じである
+- **すべての論理的な設定変更が完了した**：リポジトリの行に `completed` を示す
 - **論理的な設定変更が1件で、完了しなかった（先行するリポジトリが完了しなかった場合を除く）**：リポジトリの行に `failed` か `not attempted` を示し、理由の行（4.3節）を添える
 - **論理的な設定変更が2件以上で、完了しなかったものを含む（先行するリポジトリが完了しなかった場合を除く）**：リポジトリの行に結果を示さず、論理的な設定変更ごとに結果を実行順に示し、完了しなかったものに理由の行を添える
 - **先行するリポジトリが完了しなかったため、どの論理的な設定変更も開始しなかった**：論理的な設定変更の数によらず、リポジトリの行に `not attempted` と理由の行を示す
 
-すべてのリポジトリが `updated` か `no change` のときに限り、`Apply complete.` と、`updated` のリポジトリの数を示す `Repositories updated:` の行を示します。`no change` のリポジトリは数に含めません。
+すべてのリポジトリが `completed` か `no change needed` のときに限り、`Apply complete.` と、`completed` のリポジトリの数を示す `Repositories completed:` の行を示します。`no change needed` のリポジトリは数に含めません。
 
 結果区分は次のとおりです。
 
 | 結果区分 | 意味 |
 |---|---|
-| `updated` | 必要な更新操作の成功と、論理的な設定変更全体の期待状態の一致を確認でき、変更対象外の設定の予期しない変化を検出しなかった |
+| `completed` | 必要な更新操作の成功と、論理的な設定変更全体の期待状態の一致を確認でき、変更対象外の設定の予期しない変化を検出しなかった |
 | `failed` | 更新操作の明示的な拒否、更新要求の成否不明（HTTP リダイレクト応答を含む）、更新開始後の前提不成立、成功応答後の状態確認失敗・不一致、変更対象外の設定の予期しない変化などによって変更が完了しなかった。副作用がなかったことは意味しない |
 | `not attempted` | 当該の論理的な設定変更について、更新操作を一度も開始していない。開始直前の前提不成立で開始できなかった場合と、先行する異常によって実行を止めた場合を含む |
-| `no change` | 管理範囲内の設定が期待状態と一致することを確認でき、更新が不要だった |
+| `no change needed` | 管理範囲内の設定が期待状態と一致することを確認でき、更新が不要だった |
 
 論理的な設定変更ごとに結果を示すときは、論理的な設定変更を、それが変える管理設定の名前で示します。二つ以上の管理設定を変える論理的な設定変更は、変更計画に示す順に ` + ` でつないで示します（`general.allow_squash_merge + general.allow_merge_commit`）。同じ管理設定を変える更新操作が複数あっても、その管理設定の名前は一度だけ示します。設定グループの項目は、個別の変更として示しません。変更結果を一つにまとめても、承認の前に提示する変更予定は管理設定ごとの行のままです。どの変更予定を一つの論理的な設定変更にまとめるかは、設定ごとの設計の「論理的な設定変更と更新操作」が定めます。
 
-リポジトリリソースの作成と削除も、完了すれば `updated` と示します。何を作成し、何を削除したかは、承認の前に提示した変更予定が示します。リポジトリリソースの変更結果はリポジトリリソースの名前だけを示し、値と更新要求の本文を示しません。削除でも、失われた値を示しません。値は承認の前に提示しており、変更結果で繰り返すと、長い値が結果を埋もれさせるためです。
+リポジトリリソースの作成と削除も、完了すれば `completed` と示します。何を作成し、何を削除したかは、承認の前に提示した変更予定が示します。リポジトリリソースの変更結果はリポジトリリソースの名前だけを示し、値と更新要求の本文を示しません。削除でも、失われた値を示しません。値は承認の前に提示しており、変更結果で繰り返すと、長い値が結果を埋もれさせるためです。
 
 ### 4.3 理由の行と変更結果の注記
 
@@ -229,13 +229,13 @@ Repository: example/project-a
 
 | `Desired state:` の区分 | 意味 |
 |---|---|
-| `matches` | 期待状態と一致した。更新操作の成否が不明なら、そのことを添え、`updated` にはしない |
+| `matches` | 期待状態と一致した。更新操作の成否が不明なら、そのことを添え、`completed` にはしない |
 | `does not match` | 期待値と異なる値か、存在しないはずのリポジトリリソースの存在を観測した。二つ以上の管理設定を変える論理的な設定変更では、期待値と異なる値を観測した管理設定を変更計画に示す順に添える。期待値と比べる設定が観測不能だった管理設定は、値を確認できていないため添えない |
 | `not in effect` | 期待値と比べる設定が、GitHub の取得条件か属する先の不在のため観測不能だった。理由を添え、利用者が確かめるべきリポジトリの状態を示す。値そのものは確認できていないため、`does not match` とは示さない |
 | `not confirmed` | 再観測の失敗、リポジトリ ID の変化、存在を判定できない名前、解釈しない部分、知らない値、値が返らないことのために、値を期待値と比べられなかった。理由を添える。設定が効いていないことは意味しない |
 | `not checked` | 最初の更新操作が拒否され、更新後の確認を行わなかった |
 
-先行する更新操作が成功していれば、後続を開始できなかった場合も後続が失敗した場合も、更新後の確認の結果と変更対象外の設定の予期しない変化を示します。この確認で期待状態との一致を確認しても、必要な更新操作の成功を確認していないため、`updated` にしません。更新要求の応答を確認できない場合は成否不明とし、その後の再観測で期待状態が一致しても `updated` にしません。成否不明になった原因は、理由の行では区別せず、エラーとして示します（[CLI 仕様](cli.md) 5章）。
+先行する更新操作が成功していれば、後続を開始できなかった場合も後続が失敗した場合も、更新後の確認の結果と変更対象外の設定の予期しない変化を示します。この確認で期待状態との一致を確認しても、必要な更新操作の成功を確認していないため、`completed` にしません。更新要求の応答を確認できない場合は成否不明とし、その後の再観測で期待状態が一致しても `completed` にしません。成否不明になった原因は、理由の行では区別せず、エラーとして示します（[CLI 仕様](cli.md) 5章）。
 
 いずれかの論理的な設定変更で更新操作を開始しており、完了しなかった論理的な設定変更があるときは、変更結果の末尾に **変更結果の注記**（`Note:`）を添えます。開始した更新操作に成否不明があれば自動で再送していないことを、なければ自動ロールバックを行っていないことを示し、どちらにも `reco plan` で残りの変更を確かめられることを添えます。一つの変更の途中で止まった場合も、`plan` は先行する更新操作のあとの現在値を変更計画に示すため、利用者は残った中間状態と残りの変更を同じ表示で確かめられます。この判定は、選択したすべてのリポジトリの論理的な設定変更について行い、先に完了したリポジトリのあとで別のリポジトリが完了しなかった場合も添えます。更新操作を一度も開始していなければ、適用済みの変更が残らないため添えません。
 
@@ -244,7 +244,7 @@ Repository: example/project-a
 ```text
 Applying changes...
   example/project-a
-    general.allow_auto_merge: updated
+    general.allow_auto_merge: completed
     actions.permissions.allowed_actions + actions.permissions.selected_actions: failed
       Update request (actions.permissions.allowed_actions): succeeded
       Update request (actions.permissions.selected_actions): rejected
@@ -259,7 +259,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 ```text
 Applying changes...
-  example/project-a: updated
+  example/project-a: completed
   example/project-b: not attempted
     Precondition: general.allow_auto_merge changed since approval
   example/project-c: not attempted

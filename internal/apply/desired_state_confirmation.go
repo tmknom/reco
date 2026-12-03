@@ -25,8 +25,8 @@ type confirmationOutcome int
 
 const (
 	desiredStateNotChecked confirmationOutcome = iota
-	desiredStateMatches
-	desiredStateMismatch
+	desiredStateMatched
+	desiredStateMismatched
 	desiredStateObservationFailed
 	desiredStateIdentityMismatch
 	desiredStateUnavailable
@@ -39,16 +39,16 @@ type unavailableManagedSetting struct {
 	reason github.UnavailableReason
 }
 
-func confirmationMatches() desiredStateConfirmation {
-	return desiredStateConfirmation{outcome: desiredStateMatches}
+func confirmationMatched() desiredStateConfirmation {
+	return desiredStateConfirmation{outcome: desiredStateMatched}
 }
 
-// confirmationMismatch は、一致しなかった管理設定 units を伴う不一致を返す。
-func confirmationMismatch(units []setting.Unit) desiredStateConfirmation {
+// confirmationMismatched は、一致しなかった管理設定 units を伴う不一致を返す。
+func confirmationMismatched(units []setting.Unit) desiredStateConfirmation {
 	if len(units) == 0 {
 		return invariant.Violated[desiredStateConfirmation]("apply: desired state does not match without a mismatched setting")
 	}
-	return desiredStateConfirmation{outcome: desiredStateMismatch, mismatched: units}
+	return desiredStateConfirmation{outcome: desiredStateMismatched, mismatched: units}
 }
 
 func confirmationObservationFailed() desiredStateConfirmation {
@@ -76,7 +76,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 		return confirmationIdentityMismatch()
 	}
 	if mismatched := mismatchedManagedSettings(change, observed); len(mismatched) > 0 {
-		return confirmationMismatch(mismatched)
+		return confirmationMismatched(mismatched)
 	}
 	for _, managed := range change.DesiredState {
 		current := observed.Setting(managed.Unit)
@@ -84,7 +84,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 			return confirmationUnavailable(managed.Unit, current.UnavailableReason())
 		}
 	}
-	return confirmationMatches()
+	return confirmationMatched()
 }
 
 // mismatchedManagedSettings は、change の期待状態のうち、observed で期待値と異なる値を観測した管理設定を、期待状態の並びで返す。観測不能だった管理設定は含めない。

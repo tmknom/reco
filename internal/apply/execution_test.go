@@ -32,7 +32,7 @@ func TestObserveBeforeUpdate(t *testing.T) {
 	selected := []response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false)}
 	localOnly := []response{okRepository(1, false, false), okAllowedActions("local_only", false)}
 	readSelected := []string{getRepository, getActionsPermissions, getSelectedActions}
-	readNotSelected := []string{getRepository, getActionsPermissions}
+	readNotInUse := []string{getRepository, getActionsPermissions}
 	repeat := func(n int, rs []response) []response {
 		var out []response
 		for range n {
@@ -68,7 +68,7 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			name:                    "policy still before the first update and then selected holds after reading again once",
 			change:                  toSelectedChange(),
 			responses:               append(slices.Clone(localOnly), selected...),
-			wantRequests:            append(slices.Clone(readNotSelected), readSelected...),
+			wantRequests:            append(slices.Clone(readNotInUse), readSelected...),
 			wantReobservationDelays: allDelays[:1],
 			want:                    operationRecord{precondition: preconditionOf(preconditionHolds)},
 		},
@@ -76,7 +76,7 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			name:                    "policy still before the first update on all six reads is a current value change of allowed_actions",
 			change:                  toSelectedChange(),
 			responses:               repeat(6, localOnly),
-			wantRequests:            repeatRequests(6, readNotSelected),
+			wantRequests:            repeatRequests(6, readNotInUse),
 			wantReobservationDelays: allDelays,
 			want:                    operationRecord{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
 		},
@@ -84,14 +84,14 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			name:         "policy neither before the first update nor selected is a current value change without reading again",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(1, false, false), okAllowedActions("all", false)},
-			wantRequests: readNotSelected,
+			wantRequests: readNotInUse,
 			want:         operationRecord{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
 		},
 		{
 			name:         "failed read is unconfirmed without reading again",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(1, false, false), {status: http.StatusInternalServerError}},
-			wantRequests: readNotSelected,
+			wantRequests: readNotInUse,
 			want:         operationRecord{precondition: preconditionOf(preconditionUnconfirmed)},
 			wantErr:      true,
 		},
@@ -99,14 +99,14 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			name:         "different ID is an identity mismatch without reading again even if the policy is before the first update",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(2, false, false), okAllowedActions("local_only", false)},
-			wantRequests: readNotSelected,
+			wantRequests: readNotInUse,
 			want:         operationRecord{precondition: preconditionOf(preconditionIdentityMismatch)},
 		},
 		{
 			name:                    "actions still disabled as before the first update and then selected holds after reading again once",
 			change:                  enableSelectedChange(),
 			responses:               append([]response{okRepository(1, false, false), okActionsDisabled()}, selected...),
-			wantRequests:            append(slices.Clone(readNotSelected), readSelected...),
+			wantRequests:            append(slices.Clone(readNotInUse), readSelected...),
 			wantReobservationDelays: allDelays[:1],
 			want:                    operationRecord{precondition: preconditionOf(preconditionHolds)},
 		},
@@ -154,8 +154,8 @@ func TestObserveBeforeUpdate(t *testing.T) {
 
 		_, got, err := observeBeforeUpdate(ctx, newClient(baseURL), newRepositoryPlan(t), change, 1, scopeBeforeUpdate(change), nil, interrupted, &updateInterval{updateStarted: true})
 
-		if !slices.Equal(server.RequestLines(), readNotSelected) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), readNotSelected)
+		if !slices.Equal(server.RequestLines(), readNotInUse) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), readNotInUse)
 		}
 		if got != (operationRecord{precondition: preconditionOf(preconditionUnconfirmed)}) {
 			t.Errorf("observeBeforeUpdate() = %+v, want unconfirmed", got)
@@ -440,7 +440,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -461,7 +461,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  failed,
 			wantCauses:  []error{github.ErrRedirect},
 		},
@@ -483,7 +483,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
 			wantResult:  failed,
 			wantCauses:  []error{github.ErrRedirect},
@@ -511,7 +511,7 @@ func TestExecuteChange(t *testing.T) {
 			wantDelays:  allDelays,
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMismatch,
+			wantDesired: desiredStateMismatched,
 			wantResult:  failed,
 		},
 		{
@@ -525,7 +525,7 @@ func TestExecuteChange(t *testing.T) {
 			wantDelays:  allDelays[:2],
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -539,7 +539,7 @@ func TestExecuteChange(t *testing.T) {
 			wantDelays:  allDelays[:1],
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -564,7 +564,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMismatch,
+			wantDesired: desiredStateMismatched,
 			wantResult:  failed,
 			wantCauses:  []error{github.ErrRedirect},
 		},
@@ -575,7 +575,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
 			wantResult:  failed,
 		},
@@ -586,7 +586,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -608,7 +608,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  failed,
 			wantCauses:  []error{github.ErrUnexpectedResponse},
 		},
@@ -636,7 +636,7 @@ func TestExecuteChange(t *testing.T) {
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.CanApprovePullRequestReviews), Before: "false", After: "true"}},
 			wantResult:  failed,
 		},
@@ -763,7 +763,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, nil, {"enabled": true, "allowed_actions": "all"}, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -787,7 +787,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -801,7 +801,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -814,7 +814,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantOutside:  []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
 			wantResult:   failed,
 		},
@@ -853,7 +853,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantDelays:  allDelays[:1],
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -873,7 +873,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -888,7 +888,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, {"enabled": false}, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -903,7 +903,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true}, nil, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -926,7 +926,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -939,7 +939,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantOutside: []unexpectedOutsideChange{{
 				Setting: string(setting.AllowedActions), Before: "all", After: "local_only",
 			}},
@@ -1045,7 +1045,7 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			wantRequests: []string{getRepository, getActionsAccess, putActionsAccess, getRepository, getActionsAccess},
 			wantBodies:   []map[string]any{nil, nil, {"access_level": "user"}, nil, nil},
 			wantPrecond:  preconditionHolds,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -1266,7 +1266,7 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 			wantRequests: []string{getRepository, getSubject, putSubject, getRepository, getSubject},
 			wantBodies:   []map[string]any{nil, nil, {"use_default": false, "include_claim_keys": []any{"repo", "context"}}, nil, nil},
 			wantPrecond:  preconditionHolds,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -1278,7 +1278,7 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getSubject, putSubject, getRepository, getSubject},
 			wantPrecond:  preconditionHolds,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 	}
@@ -1352,7 +1352,7 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 			}, nil, nil, nil, nil},
 			wantDelays:  []time.Duration{time.Second},
 			wantPrecond: preconditionHolds,
-			wantDesired: desiredStateMatches,
+			wantDesired: desiredStateMatched,
 			wantResult:  completed,
 		},
 		{
@@ -1389,7 +1389,7 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 			},
 			wantDelays:  allDelays,
 			wantPrecond: preconditionHolds,
-			wantDesired: desiredStateMismatch,
+			wantDesired: desiredStateMismatched,
 			wantResult:  failed,
 		},
 	}
@@ -1445,7 +1445,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 	beforeSecond := []response{okRepository(1, false, false), okAllowedActions("selected", false), setBack}
 	// 宣言した値と許可パターンの順序だけが異なる
 	afterBoth := []response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, true, "b/*", "a/*")}
-	readNotSelected := []string{getRepository, getActionsPermissions}
+	readNotInUse := []string{getRepository, getActionsPermissions}
 	readSelected := []string{getRepository, getActionsPermissions, getSelectedActions}
 	join := func(parts ...[]response) []response { return slices.Concat(parts...) }
 	requests := func(parts ...[]string) []string { return slices.Concat(parts...) }
@@ -1476,14 +1476,14 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			wantDelays:   interval,
 			change:       toSelectedChange(),
 			responses:    join(beforeFirst, []response{noContent}, beforeSecond, []response{noContent}, afterBoth),
-			wantRequests: requests(readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests: requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantBodies: []map[string]any{
 				nil, nil, firstBody,
 				nil, nil, nil, secondBody,
 				nil, nil, nil,
 			},
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -1493,9 +1493,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:     toSelectedChange(),
 			responses: join(beforeFirst, []response{noContent, okRepository(1, false, false), okAllowedActions("all", false)},
 				[]response{okRepository(1, false, false), okAllowedActions("all", false)}),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readNotSelected, readNotSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readNotInUse, readNotInUse),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), {precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 		},
 		{
@@ -1504,9 +1504,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:     toSelectedChange(),
 			responses: join(beforeFirst, []response{noContent, okRepository(1, false, false), {status: http.StatusInternalServerError}},
 				beforeSecond),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readNotSelected, readSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readNotInUse, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), {precondition: preconditionOf(preconditionUnconfirmed)}},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 			wantCause:      github.ErrUnexpectedResponse,
 		},
@@ -1514,7 +1514,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			name:           "rejected first update sends no read before the second",
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{{status: http.StatusForbidden, body: `{"message": "Forbidden"}`}}),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}),
 			wantOperations: []operationRecord{holds(github.UpdateRejected)},
 			wantResult:     failed,
 			wantCause:      github.ErrForbidden,
@@ -1524,9 +1524,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			name:           "unknown first update reads once for diagnosis and does not start the second even if selected is read",
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{redirect}, beforeSecond),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateUnknown)},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 			wantCause:      github.ErrRedirect,
 		},
@@ -1537,9 +1537,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:     toSelectedChange(),
 			responses: join(beforeFirst, []response{noContent}, beforeSecond, []response{{status: http.StatusConflict, body: `{"message": "Conflict"}`}},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), setBack}),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateRejected)},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantOutside:    []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
 			wantResult:     failed,
 			wantCause:      github.ErrConflict,
@@ -1549,9 +1549,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			wantDelays:     interval,
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{noContent}, beforeSecond, []response{redirect}, afterBoth),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateUnknown)},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     failed,
 			wantCause:      github.ErrRedirect,
 		},
@@ -1562,9 +1562,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			responses: join(beforeFirst, []response{noContent},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), setBack}, []response{noContent},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), okSelectedActions(false, true, "a/*", "b/*")}),
-			wantRequests:   requests(readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantOutside:    []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
 			wantResult:     failed,
 		},
@@ -1573,12 +1573,12 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change: toSelectedChange(),
 			responses: join(beforeFirst, []response{noContent},
 				[]response{okRepository(1, false, false), okAllowedActions("local_only", false)}, beforeSecond, []response{noContent}, afterBoth),
-			wantRequests: requests(readNotSelected, []string{putActionsPermissions},
-				readNotSelected, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests: requests(readNotInUse, []string{putActionsPermissions},
+				readNotInUse, readSelected, []string{putSelectedActions}, readSelected),
 			// 間隔の1秒のあとに、観測し直しの1秒が続く
 			wantDelays:     []time.Duration{time.Second, time.Second},
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -1588,14 +1588,14 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:     enableSelectedChange(),
 			responses: join([]response{okRepository(1, false, false), okActionsDisabled(), noContent}, beforeSecond, []response{noContent},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), okSelectedActions(false, true, "a/*", "b/*")}),
-			wantRequests: requests(readNotSelected, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
+			wantRequests: requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantBodies: []map[string]any{
 				nil, nil, firstBody,
 				nil, nil, nil, secondBody,
 				nil, nil, nil,
 			},
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 	}
@@ -1649,7 +1649,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 
 		got := executeChange(ctx, newClient(baseURL), newRepositoryPlan(t), change, interrupted, &updateInterval{})
 
-		if want := requests(readNotSelected, []string{putActionsPermissions}); !slices.Equal(server.RequestLines(), want) {
+		if want := requests(readNotInUse, []string{putActionsPermissions}); !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if want := []operationRecord{holds(github.UpdateSucceeded), {precondition: preconditionOf(preconditionUnconfirmed)}}; !slices.Equal(got.operations, want) {
@@ -2040,14 +2040,14 @@ func TestExecuteRepositories(t *testing.T) {
 			responses:          slices.Concat(completes(1), completes(3)),
 			wantRequests:       slices.Concat(completesRequests(first), completesRequests(third)),
 			wantRequestsAtWait: []int{3},
-			wantResults:        []repositoryResult{repositoryCompleted, repositoryNoChange, repositoryCompleted},
+			wantResults:        []repositoryResult{repositoryCompleted, repositoryNoChangeNeeded, repositoryCompleted},
 		},
 		{
-			name:         "repository without changes after a failure stays no change and the next one is stopped",
+			name:         "repository without changes after a failure stays no change needed and the next one is stopped",
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, nil}, {"owner/third", 3, aam}},
 			responses:    []response{okRepository(1, false, false), forbidden},
 			wantRequests: []string{"GET " + first, "PATCH " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryNoChange, repositoryStopped},
+			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryNoChangeNeeded, repositoryStopped},
 		},
 	}
 	for _, tc := range cases {
@@ -2488,7 +2488,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2511,7 +2511,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateUnknown,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   failed,
 		},
 		{
@@ -2525,7 +2525,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			wantDelays:   []time.Duration{time.Second},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2538,7 +2538,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, putStagingTarget, getRepository, getEnvironments},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantOutside:  []unexpectedOutsideChange{{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "0 minutes"}},
 			wantResult:   failed,
 		},
@@ -2620,7 +2620,7 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getVariables, postVariable, getRepository, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2653,7 +2653,7 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getVariables, postVariable, getRepository, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateUnknown,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   failed,
 		},
 		{
@@ -2666,7 +2666,7 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getVariables, patchVariable, getRepository, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2680,7 +2680,7 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getVariables, deleteVariable, getRepository, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 	}
@@ -2749,7 +2749,7 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, getVariables, postVariable, getRepository, getEnvironments, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2771,7 +2771,7 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, getVariables, deleteVariable, getRepository, getEnvironments, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 		{
@@ -2786,7 +2786,7 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments, getVariables},
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatches,
+			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
 		},
 	}
@@ -2832,7 +2832,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 		return "DELETE /repos/owner/repo/environments/production/deployment-branch-policies/" + id
 	}
 	readSelected := []string{getRepository, getEnvironments, getPatterns}
-	readNotSelected := []string{getRepository, getEnvironments}
+	readNotInUse := []string{getRepository, getEnvironments}
 	waitTimer, changedWaitTimer := 30, 10
 	selectedOf := func(id int64, wait *int) githubtest.EnvironmentBody {
 		return githubtest.EnvironmentBody{ID: id, Name: "production", DeploymentBranchPolicy: selectedBody(), WaitTimer: wait}
@@ -2873,10 +2873,10 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 				observeSelected(7, nil, pattern(10, main)), {okDeploymentPattern(pattern(11, version))},
 				observeSelected(7, nil, pattern(10, main), pattern(11, version)),
 			},
-			wantRequests:   [][]string{readNotSelected, {putProduction}, readSelected, {postPattern}, readSelected, {postPattern}, readSelected},
+			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded, succeeded},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -2890,7 +2890,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			wantRequests:   [][]string{readSelected, {deletePattern("20")}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -2903,7 +2903,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("20")}, readSelected},
 			wantOperations: []operationRecord{succeeded},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -2927,7 +2927,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
 			wantOperations: []operationRecord{succeeded, {precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 		},
 		{
@@ -2941,7 +2941,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, readSelected},
 			wantDelays:     []time.Duration{time.Second},
 			wantOperations: []operationRecord{succeeded, {precondition: preconditionChanged(policy)}},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 		},
 		{
@@ -2956,7 +2956,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantResult:     completed,
 		},
 		{
@@ -2976,10 +2976,10 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 				observeSelected(9, nil, pattern(20, main)),
 				observeSelected(9, nil, pattern(20, main)),
 			},
-			wantRequests:   [][]string{readNotSelected, {putProduction}, readSelected, {postPattern}, readSelected, readSelected},
+			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded, {precondition: preconditionChanged(existence)}},
-			wantDesired:    desiredStateMismatch,
+			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 		},
 		{
@@ -2992,10 +2992,10 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 				observeSelected(7, &changedWaitTimer), {okDeploymentPattern(pattern(10, main))},
 				observeSelected(7, &changedWaitTimer, pattern(10, main)),
 			},
-			wantRequests:   [][]string{readNotSelected, {putProduction}, readSelected, {postPattern}, readSelected},
+			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatches,
+			wantDesired:    desiredStateMatched,
 			wantOutside:    []unexpectedOutsideChange{{Setting: "environments.production.wait_timer", Before: "30 minutes", After: "10 minutes"}},
 			wantResult:     failed,
 		},

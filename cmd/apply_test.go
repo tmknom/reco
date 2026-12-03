@@ -63,8 +63,8 @@ func TestApply_Approved(t *testing.T) {
 	if code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 	}
-	if !strings.Contains(stdout, "owner/repo: updated") {
-		t.Errorf("got stdout %q, want owner/repo: updated", stdout)
+	if !strings.Contains(stdout, "owner/repo: completed") {
+		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
 	}
 	if stderr != approvalPrompt {
 		t.Errorf("got stderr %q, want only the approval prompt", stderr)
@@ -118,8 +118,8 @@ func TestApply_ApprovedWithWorkflowPermissions(t *testing.T) {
 	if code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 	}
-	if !strings.Contains(stdout, "owner/repo: updated") {
-		t.Errorf("got stdout %q, want owner/repo: updated", stdout)
+	if !strings.Contains(stdout, "owner/repo: completed") {
+		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
 	}
 	repo, workflow := "/repos/owner/repo", "/repos/owner/repo/actions/permissions/workflow"
 	want := []githubtest.Request{
@@ -170,8 +170,8 @@ func TestApply_ApprovedWithActionsPermissions(t *testing.T) {
 	if code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 	}
-	if !strings.Contains(stdout, "owner/repo: updated") {
-		t.Errorf("got stdout %q, want owner/repo: updated", stdout)
+	if !strings.Contains(stdout, "owner/repo: completed") {
+		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
 	}
 	repo, permissions := "/repos/owner/repo", "/repos/owner/repo/actions/permissions"
 	want := []githubtest.Request{
@@ -232,8 +232,8 @@ func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
 	if code := execute(context.Background(), []string{"apply"}, env, dependencies{after: after, githubOptions: opts}); code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "owner/repo: updated") {
-		t.Errorf("got stdout %q, want owner/repo: updated", stdout.String())
+	if !strings.Contains(stdout.String(), "owner/repo: completed") {
+		t.Errorf("got stdout %q, want owner/repo: completed", stdout.String())
 	}
 	if want := []time.Duration{time.Second}; !slices.Equal(delays, want) {
 		t.Errorf("got delays %v, want %v", delays, want)
@@ -443,7 +443,7 @@ func TestApply_ApprovedMultipleRepositories(t *testing.T) {
 	if stderr.String() != approvalPrompt {
 		t.Errorf("got stderr %q, want the approval prompt once", stderr.String())
 	}
-	for _, want := range []string{"owner/repo: updated\n  owner/second: updated\n", "Repositories updated: 2"} {
+	for _, want := range []string{"owner/repo: completed\n  owner/second: completed\n", "Repositories completed: 2"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("got stdout %q, want it to contain %q", stdout.String(), want)
 		}
@@ -631,8 +631,8 @@ func TestApply_AutoApproved(t *testing.T) {
 			if stdout != wantStdout {
 				t.Errorf("got stdout %q, want the same as interactive approval %q", stdout, wantStdout)
 			}
-			if !strings.Contains(stdout, "Side effect:") || !strings.Contains(stdout, "owner/repo: updated") {
-				t.Errorf("got stdout %q, want the side effect in the change plan and the repository updated", stdout)
+			if !strings.Contains(stdout, "Side effect:") || !strings.Contains(stdout, "owner/repo: completed") {
+				t.Errorf("got stdout %q, want the side effect in the change plan and the repository completed", stdout)
 			}
 			if !slices.Equal(server.RequestLines(), interactive.RequestLines()) || !reflect.DeepEqual(server.Bodies(), interactive.Bodies()) {
 				t.Errorf("got requests %v, want the same requests as interactive approval %v", server.Requests(), interactive.Requests())
