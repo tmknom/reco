@@ -45,12 +45,6 @@ func TestRequestApproval_NotTerminal(t *testing.T) {
 	}
 }
 
-type failingWriter struct{ err error }
-
-func (w failingWriter) Write([]byte) (int, error) {
-	return 0, w.err
-}
-
 //trace:checks INV-003
 func TestRequestApproval_PromptWriteFailure(t *testing.T) {
 	writeFailure := errors.New("write failure")

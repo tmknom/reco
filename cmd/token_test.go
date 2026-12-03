@@ -55,6 +55,13 @@ func TestSelectToken_GitHubCLIFailure(t *testing.T) {
 	if !errors.Is(err, errGitHubCLIFailed) {
 		t.Fatalf("selectToken() = %q, %v, want errGitHubCLIFailed", got, err)
 	}
+	// 失敗結果の分類が、文言ではなく値で認証情報の取得不能と判別できること
+	if !errors.Is(err, errNoToken) {
+		t.Errorf("selectToken() error = %v, want errNoToken", err)
+	}
+	if want := "no token: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: "; !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("selectToken() error = %q, want prefix %q", err, want)
+	}
 }
 
 // 中断は認証情報の問題ではないため、ログインや環境変数を案内しない。

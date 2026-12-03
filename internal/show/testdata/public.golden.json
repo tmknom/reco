@@ -1,0 +1,73 @@
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repository": {
+    "settings": [
+      {"key": "general.delete_branch_on_merge", "value": false},
+      {"key": "general.allow_auto_merge", "value": false},
+      {"key": "general.allow_squash_merge", "value": true},
+      {"key": "general.allow_merge_commit", "value": false},
+      {"key": "general.allow_rebase_merge", "value": false},
+      {"key": "general.allow_update_branch", "value": false},
+      {"key": "general.squash_merge_commit", "value": {"title": "COMMIT_OR_PR_TITLE", "message": "COMMIT_MESSAGES"}},
+      {"key": "general.merge_commit", "value": {"title": "MERGE_MESSAGE", "message": "PR_TITLE"}},
+      {"key": "general.has_issues", "value": false},
+      {"key": "general.has_projects", "value": false},
+      {"key": "general.has_wiki", "value": false},
+      {"key": "general.web_commit_signoff_required", "value": false},
+      {"key": "general.description", "value": ""},
+      {"key": "general.homepage", "value": ""},
+      {"key": "general.topics", "value": ["go"]},
+      {"key": "general.is_template", "value": false},
+      {"key": "general.has_pull_requests", "value": true},
+      {"key": "general.pull_request_creation_policy", "value": "all"},
+      {"key": "general.default_branch", "value": "main"},
+      {"key": "actions.permissions.enabled", "value": true},
+      {"key": "actions.permissions.allowed_actions", "value": "selected"},
+      {"key": "actions.permissions.selected_actions", "value": {"github_owned_allowed": true, "verified_allowed": false, "patterns_allowed": ["actions/*"]}},
+      {"key": "actions.permissions.sha_pinning_required", "value": true},
+      {"key": "actions.workflow_permissions.default_workflow_permissions", "value": "read"},
+      {"key": "actions.workflow_permissions.can_approve_pull_request_reviews", "value": false},
+      {"key": "actions.access.access_level", "unavailable_reason": "public_repository"},
+      {"key": "actions.fork_pr_contributor_approval.approval_policy", "value": "first_time_contributors"},
+      {"key": "actions.fork_pr_workflows_private_repos", "unavailable_reason": "public_repository"},
+      {"key": "actions.artifact_and_log_retention.days", "value": 90},
+      {"key": "actions.oidc_subject", "value": {"use_default": true, "use_immutable_subject": true}},
+      {"key": "environments.deployment_branch_policy", "environment": "staging", "value": {"mode": "all"}},
+      {"key": "environments.reviewers", "environment": "staging", "value": []},
+      {"key": "environments.prevent_self_review", "environment": "staging", "value": false},
+      {"key": "environments.wait_timer", "environment": "staging", "value": 0},
+      {"key": "environments.can_admins_bypass", "environment": "staging", "value": false},
+      {"key": "environments.deployment_branch_policy", "environment": "Production", "value": {"mode": "protected_branches"}},
+      {"key": "environments.reviewers", "environment": "Production", "value": [{"type": "User", "id": 7}]},
+      {"key": "environments.prevent_self_review", "environment": "Production", "value": true},
+      {"key": "environments.wait_timer", "environment": "Production", "value": 30},
+      {"key": "environments.can_admins_bypass", "environment": "Production", "value": true},
+      {"key": "security.dependabot_alerts", "value": true},
+      {"key": "security.dependabot_security_updates", "value": true},
+      {"key": "security.secret_scanning", "value": true},
+      {"key": "security.secret_scanning_push_protection", "value": false},
+      {"key": "security.private_vulnerability_reporting", "value": true},
+      {"key": "security.code_scanning_default_setup.state", "value": "configured"},
+      {"key": "security.code_scanning_default_setup.languages", "value": ["go"]},
+      {"key": "security.code_scanning_default_setup.query_suite", "value": "extended"},
+      {"key": "security.code_scanning_default_setup.threat_model", "value": "remote"}
+    ],
+    "resources": [
+      {"key": "actions.variables", "items": [{"variable": "GO_VERSION", "value": "a<b>&c"}]},
+      {"key": "environments", "items": [{"environment": "staging"}, {"environment": "Production"}]},
+      {"key": "environments.variables", "environment": "staging", "items": []},
+      {"key": "environments.variables", "environment": "Production", "items": [{"variable": "REGION", "value": "eu"}]},
+      {"key": "rulesets", "items": [
+        {"ruleset": "main", "value": {
+          "target": "branch",
+          "enforcement": "active",
+          "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+          "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}],
+          "rules": [{"type": "deletion"}]
+        }},
+        {"ruleset": "strict-review", "unavailable_reason": "uninterpreted_parts"}
+      ]}
+    ]
+  }
+}

@@ -3,7 +3,7 @@
 ## コマンドの一覧
 
 ```bash
-reco [--log-level LEVEL] show  --repo OWNER/REPO
+reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO]
 reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
 ```
@@ -22,6 +22,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
 | `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
 | `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
+| `--format FORMAT` | `show` | 出力の形。`default`（設定ファイルと同じ形の YAML）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)）。大文字では書けない | `default` |
 | `--help`（`-h`） | すべて | 使い方を表示する | |
 | `--version`（`-v`） | コマンドを付けない `reco` | バージョンを表示する | |
 
@@ -142,6 +143,66 @@ Environment の GitHub App による保護ルールのように、設定ファ�
 Ruleset は、ルールを迂回できる主体（`bypass_actors`）も含めて `rulesets` に表示します。Ruleset を持つ公開リポジトリの `show` は、Ruleset への書き込みのアクセスを持たないトークンではエラーになります。GitHub が、そのトークンには迂回できる主体を返さないためです。
 
 Repository Variables と Environment Variables は、名前と値をそのまま表示します。改行や制御文字を含む値は、`\n` のようなエスケープで1行に示し、長い値も省略しません。表示は stdout に出るため、CI で `show` を実行すると値がログに残ります。`plan` と `apply` が表示する変更計画にも、設定ファイルに書いた Repository Variables と Environment Variables のうち、GitHub 上にないものは書いた値が、値が違うものは今の値と書いた値が、`state: absent` を書いたものは消える今の値が出ます。パスワードやトークンのような秘密情報は、Variables ではなく Secrets に入れてください。
+
+### JSON で受け取る
+
+`--format json` を付けると、`show` は同じ設定を、スクリプトや CI で読む JSON で標準出力に書きます。
+
+```bash
+$ reco show --repo example/project-a --format json
+```
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repository": {
+    "settings": [
+      {"key": "general.delete_branch_on_merge", "value": true},
+      {"key": "actions.access.access_level", "unavailable_reason": "public_repository"},
+      {"key": "environments.wait_timer", "environment": "staging", "value": 0}
+    ],
+    "resources": [
+      {"key": "actions.variables", "items": [{"variable": "GO_VERSION", "value": "1.26"}]},
+      {"key": "environments", "items": [{"environment": "staging"}]},
+      {"key": "environments.variables", "environment": "staging", "items": []},
+      {"key": "rulesets", "unavailable_reason": "private_repository"}
+    ]
+  }
+}
+```
+
+例は要素を減らし、1行にまとめています。
+
+- `settings` は、reco が扱う設定を一つずつ並べる。`key` は設定ファイルのキーを `.` でつないだもので、Environment の中の設定は `environment` に Environment の名前を持つ
+- 値を読み取れた設定は `value` を、読み取れなかった設定は理由の `unavailable_reason` を持つ。YAML ではコメントの行になる設定や、ほかの行から分かるため YAML では表示しない設定も、JSON では `unavailable_reason` で示す
+- `resources` は、Repository Variables、Environment、Environment ごとの Variables、Ruleset の一覧を持つ。一つもないときは `items: []`、一覧を読み取れなかったときは `items` の代わりに `unavailable_reason` を持つ
+
+JSON を読むときは、次の点に気をつけます。
+
+- 値があるかは `has("value")` で確かめる。jq などで `.value` をそのまま条件にすると、読み取れなかった真偽値の設定を `false` と読み違える。偽であることは `.value == false` と比べる
+- `unavailable_reason`、`key`、失敗したときの `cause` には、reco の新しい版で値が足されることがある。知らない値を、成功や問題なしと読まない
+- `format_version` が知らない値なら、JSON の形が変わっている。読まずに止める
+- Repository Variables と Environment Variables の値も、そのまま含まれる。JSON を保存したり共有したりするときは、YAML の表示と同じく値が残ることに注意する
+
+読み取りに失敗したときは、`status` が `errored` の JSON を書き、終了コード `1` で終わります。途中まで読み取った設定は書きません。
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "errored",
+  "error": {
+    "code": "observation_failed",
+    "cause": "not_found",
+    "repository": "example/project-a",
+    "message": "fetch repository example/project-a: not found or not accessible (HTTP 404)"
+  }
+}
+```
+
+`error.code` で、何をすればよいかを分けられます。`credentials_unavailable` はトークンを用意し直す、`observation_failed` は `cause` を見て、`rate_limited` なら待ってから実行し直し、`unauthorized` や `not_found` ならトークンやリポジトリの指定を直す、`interrupted` は中断した実行です。`message` は人が読むための文で、同じ文が標準エラー出力のエラーにも出ます。文言で分岐しないでください。
+
+オプションの誤り（`--format JSON` のような書き間違いや、`--repo` の書き忘れ）では、JSON を書かずに終了コード `1` で終わります。スクリプトでは、終了コードと、標準出力が JSON として読めることの両方を確かめてください。
 
 ## `plan`
 
@@ -317,9 +378,15 @@ reco は、GitHub へのアクセスに使うトークンを、次の順で一�
 
 | 出力先 | 出るもの |
 |---|---|
-| 標準出力（stdout） | `show` の現在の設定、変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
+| 標準出力（stdout） | `show` の現在の設定（`--format json` では JSON だけ）、変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
 | 標準エラー出力（stderr） | 承認を求める行、`--auto-approve` で承認したことを知らせる行、エラー、診断ログ |
 
 ## 終了コード
 
-reco は、成功したときは終了コード `0`、失敗したときは `1` で終わります。`plan` も、変更計画に `Plan cannot be applied.` が出たときは、変更計画を最後まで表示したあと `1` で終わります。
+reco は、成功したときは終了コード `0`、失敗したときは `1` で終わります。`plan` も、変更計画に `Plan cannot be applied.` が出たときは、変更計画を最後まで表示したあと `1` で終わります。`--format json` を付けても終了コードは変わらず、JSON の `status` が `succeeded` のときだけ `0` です。
+
+## References
+
+- [JSON 表示仕様](../spec/json-output.md)：`--format json` の JSON の形、`unavailable_reason` と `error.code`、`cause` の値の意味、値が足される列挙、JSON に含まれる値
+- [CLI 仕様](../spec/cli.md)：コマンドとオプション、`--format` の値、承認、認証情報の取得元、出力先、JSON を書かない場合、終了コード
+- [表示仕様](../spec/output.md)：`show`、`plan`、`apply` の表示の行と、その行が伝えること

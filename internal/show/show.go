@@ -12,7 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// Config は Run の入力。
+// Config は Run と RunJSON の入力。
 type Config struct {
 	Token         string
 	Target        repository.Reference
@@ -22,13 +22,27 @@ type Config struct {
 
 // Run は対象リポジトリを観測し、観測結果を Out に書く。
 func Run(ctx context.Context, cfg Config) error {
-	client := github.New(cfg.Token, cfg.GitHubOptions...)
-	// 失敗の文言は対象名を含むため、ここでは包み直さない
-	observed, err := client.Observe(ctx, cfg.Target, github.EntireScope())
+	observed, err := observe(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	return writeObservationResult(cfg.Out, cfg.Target, observed)
+}
+
+// RunJSON は対象リポジトリを観測し、観測結果を機械可読な結果として Out に書く。観測に失敗したら Out に何も書かない。
+func RunJSON(ctx context.Context, cfg Config) error {
+	observed, err := observe(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return writeJSON(cfg.Out, observed)
+}
+
+// observe は、対象リポジトリのすべての設定の領域を観測する。出力形式が観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
+func observe(ctx context.Context, cfg Config) (github.ObservationResult, error) {
+	client := github.New(cfg.Token, cfg.GitHubOptions...)
+	// 失敗の文言は対象名を含むため、ここでは包み直さない
+	return client.Observe(ctx, cfg.Target, github.EntireScope())
 }
 
 // writeObservationResult は観測結果を、表示仕様の show の形式で書く。

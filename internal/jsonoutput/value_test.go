@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 func TestEncodeValue(t *testing.T) {
-	element := strictSchema(t, elementRoot())
+	element := jsonoutputtest.Strict(t, schemaPath, elementRoot())
 	for _, tc := range valueSamples() {
 		t.Run(tc.name, func(t *testing.T) {
 			existence, value := encodeValue(tc.key, tc.value)
