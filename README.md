@@ -45,7 +45,7 @@ repositories:
       delete_branch_on_merge: true
 ```
 
-Set a token in `GH_TOKEN` (typically `export GH_TOKEN=$(gh auth token)`), then run:
+Log in to github.com with the GitHub CLI (`gh auth login`), or set a token in `GH_TOKEN`, then run:
 
 ```shell
 reco show --repo your-name/your-repo   # show current settings

@@ -26,7 +26,7 @@ Environment を消すと、GitHub はその Environment Variables と Environmen
 
 `--auto-approve` を付けた `apply` は、承認を求めずに、変更計画を表示した直後に設定を変え始めます。人が変更計画を読む前に、適用できるすべての変更が実行されます。Environment、変数、Ruleset の削除と、`Side effect:` の行が付いた変更も含みます。変えるのは、その実行で作った変更計画の内容だけで、読み取れないリポジトリや `Applicability: not applicable` の変更があれば止まることは、付けないときと変わりません。端末がないことを理由に、reco が自分で `--auto-approve` に切り替えることもありません。
 
-`--auto-approve` で変わるのは、変更計画を誰がいつ確かめるかです。設定ファイルが同じでも、GitHub 上の設定が変わると、変更計画は変わります。たとえば、`state: absent` と書いたものの、まだ消していない Environment に、ほかの人が Environment Variable や Environment Secret を足すと、次の `--auto-approve` の `apply` は、足された変数と Secret ごと、その Environment を確認なしに消します。`--auto-approve` を使うときは、直前に `plan` で変更計画を確かめるか、`--repo` で対象を絞り、変えてよい変更だけが出る状態で実行します。
+`--auto-approve` で変わるのは、変更計画を誰がいつ確かめるかです。設定ファイルが同じでも、GitHub 上の設定が変わると、変更計画は変わります。たとえば、`state: absent` と書いたものの、まだ消していない Environment に、ほかの人が Environment Variable や Environment Secret を足すと、次の `--auto-approve` の `apply` は、足された変数と Secret ごと、その Environment を確認なしに消します。`--auto-approve` を使うときは、直前に `plan` で変更計画を確かめるか、`--repo` で対象を絞り、変えてよい変更だけが出る状態で実行します。環境変数でトークンを渡さなければ、reco は `gh` のアクティブなアカウントのトークンを使い、どのアカウントで変えるかは表示しません。`--auto-approve` を使うときは、使うアカウントのトークンを環境変数で渡します（[Authentication](authentication.md)）。
 
 ## 承認のあとで設定が変わったら止まる
 
@@ -42,7 +42,7 @@ GitHub が更新を受け付けただけでは、reco は完了（`updated`）�
 
 ## トークンを表に出さない
 
-reco は、渡されたトークンを GitHub へのアクセスにだけ使います。トークンをファイルに保存せず、出力やエラーにも表示しません。
+reco は、環境変数で渡されたトークンと `gh` から受け取ったトークンを、GitHub へのアクセスにだけ使います。トークンをファイルに保存せず、出力やエラーにも表示しません。`gh` が書いた出力も、エラーの理由を含め、表示しません。
 
 `show` は Repository Variables と Environment Variables の値をそのまま表示し、変更計画は、設定ファイルに書いた Repository Variables と Environment Variables の今の値と書いた値を表示します。reco はこれらの値を秘密情報として扱いません。GitHub も Variables を機密でない設定値の保存先としているためです。秘密情報は Variables ではなく Secrets に入れます。
 

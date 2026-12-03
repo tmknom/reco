@@ -17,7 +17,7 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 		Short: "Apply the changes that bring the current settings to the configuration after approval",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			token, err := selectToken(env.Getenv)
+			token, err := selectToken(c.Context(), env.Getenv, deps.githubCLIToken)
 			if err != nil {
 				return err
 			}

@@ -63,7 +63,7 @@ Written for reco users, not implementers. When behavior users rely on changes, c
 - [Overview](docs/user-guide/overview.md): What reco solves and the settings it manages - Use when changing supported settings or scope, which this summary repeats
 - [Getting Started](docs/user-guide/getting-started.md): Tutorial of a first `show`, `plan`, and `apply` on one setting - Use when changing the output of `show`, `plan`, `apply`, or `No changes.` for a simple change, because the tutorial quotes it
 - [Installation](docs/user-guide/installation.md): Binaries from GitHub Releases and the GHCR image - Use when changing distribution, artifact names, or the container image
-- [Authentication](docs/user-guide/authentication.md): The token and repository role reco needs - Use when changing credential selection or the role a setting requires
+- [Authentication](docs/user-guide/authentication.md): How reco picks a token from `GH_TOKEN`, `GITHUB_TOKEN`, or the GitHub CLI, and the repository role reco needs - Use when changing credential selection, how reco runs `gh`, or the role a setting requires
 - [Configuration Guide](docs/user-guide/configuration.md): How to write the configuration file, key by key - Use when changing a configuration key, its meaning, or a pitfall users must know when declaring it
 - [Command Reference](docs/user-guide/commands.md): Commands, options, output examples, approval, and exit codes - Use when changing CLI behavior or output that users read or script against
 - [Operations](docs/user-guide/operations.md): Managing multiple repositories day to day - Use when changing `--repo` selection, repository ordering, stop behavior, or how management of a setting ends

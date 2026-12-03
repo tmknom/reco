@@ -59,24 +59,41 @@ reco はアーカイブ済みのリポジトリを扱いません（[要求定�
 
 ## 3. 認証情報
 
-| 環境変数 | 選択規則 |
-|---|---|
-| `GH_TOKEN` | 空でなければ優先して使用 |
-| `GITHUB_TOKEN` | `GH_TOKEN` が未設定または空の場合に使用 |
+reco は、トークンを次の順で一つだけ選びます。
 
-両方が未設定または空の場合は、GitHub API へのアクセス前にエラーとします。選択したトークンで認証に失敗しても、もう一方へ切り替えません。トークン用のコマンドラインオプションは設けず、`gh` コマンドや資格情報ストアからの取得、トークンの自動生成・保存も行いません。
+| 優先順位 | 取得元 | 使う条件 |
+|---:|---|---|
+| 1 | 環境変数 `GH_TOKEN` | 空でない |
+| 2 | 環境変数 `GITHUB_TOKEN` | `GH_TOKEN` が未設定または空で、`GITHUB_TOKEN` が空でない |
+| 3 | GitHub CLI（`gh auth token --hostname github.com`） | 両方の環境変数が未設定または空 |
+
+どこからもトークンを得られない場合は、GitHub API へのアクセス前にエラーとします。選択したトークンで認証に失敗しても、別の取得元へ切り替えません。環境変数の優先順位は [GitHub CLI の環境変数仕様](https://cli.github.com/manual/gh_help_environment) と同じです。トークン用のコマンドラインオプションと、GitHub CLI からの取得を止めるオプションは設けません。資格情報ストアの直接の読み取りと、トークンの自動生成・保存も行いません。
+
+GitHub CLI からは、次のように取得します。
+
+- 起動するのは、`show`・`plan`・`apply` が GitHub API にアクセスする前の一度だけである。環境変数を選んだ実行と、`--help`、`--version`、オプションの解析のエラーでは、`gh` を探さず、起動しない
+- `gh` は PATH から探し、シェルを介さず、上の固定の引数で起動する。PATH の `.`、空の要素、相対パスの要素（カレントディレクトリに由来する要素）から見つかった実行ファイルは起動しない
+- 子プロセスは reco の環境変数を引き継ぎ、`GH_PROMPT_DISABLED` を設定し、標準入力をつながない。アカウントは指定しないため、`gh` のアクティブなアカウントのトークンになる。`gh` は、期限が近く更新できるトークンを、更新してから出力することがある（[gh auth token](https://cli.github.com/manual/gh_auth_token)）
+- 終了コードが `0` で、行末を含む stdout 全体が 1024 バイト以下で、行末の LF または CRLF を一つ除いた残りが、空白と制御文字を含まない ASCII の表示可能文字だけからなる空でない1行のときだけ、その1行をトークンとして使う。`gh` が終了したあと、`gh` が起動したプロセスが stdout を開いたままでも、`gh` の終了コードが `0` ならそれまでの出力を使う
+- 10秒で終わらないとき、または中断（`SIGINT`、`SIGTERM`）を受けたときは、`gh` を止める
+
+GitHub CLI からトークンを得られない場合のエラーは、次の分類を示します。`gh` の stdout と stderr は、通常出力、エラー、ログに出しません。
+
+| 分類 | 条件 |
+|---|---|
+| `gh` が見つからない | PATH から `gh` を見つけられない |
+| `gh` を起動しない | PATH を前から探して最初に見つかった `gh` が、カレントディレクトリに由来する |
+| `gh` が失敗した | 終了コードが `0` でない |
+| `gh` が応答しない | 10秒で終わらない |
+| `gh` の出力が不正 | 出力が上の形でない |
+
+動作を確かめた `gh` は 2.106.0（macOS）です。ログインしていないホストを指定すると `gh auth token` が終了コード `1` と空の stdout で終わることを確かめましたが、GitHub.com に一度もログインしていない状態は確かめていません。Windows で `gh.exe` を探して起動する動作も確かめていません。
 
 認証トークン・認証ヘッダーの秘密情報は、通常出力、エラー、ログに表示・記録しません。外部 API の応答を診断に使う場合も秘密情報をそのまま出力しません。エラー表示では `401`、`403`、`404` を区別して示し、`404` だけからリポジトリの不存在を断定しません。`403` または `429` がレート制限によるものと判定できる場合は、権限不足ではなくレート制限として示します。
 
-環境変数の優先順位は [GitHub CLI の環境変数仕様](https://cli.github.com/manual/gh_help_environment) と同じですが、reco が GitHub CLI の認証機構を利用することは意味しません。
+reco は、GitHub CLI のトークンを使う使い方を主に想定し、必要な権限の確認と案内はこのトークンを前提にします（[GitHub REST API 共通仕様](../research/rest-api.md) 7章）。fine-grained personal access token など、ほかのトークンは環境変数で渡せます。トークンの権限が足りず、GitHub が読み取り要求を拒んだときは観測操作の失敗としてエラー終了し、更新要求を拒んだときはその更新操作の失敗になります。権限の不足により GitHub が値を応答に含めない場合も、観測操作の失敗としてエラー終了します。
 
-reco は、利用者が `gh auth token` で取得したトークンを `GH_TOKEN` に渡す使い方を主に想定し、必要な権限の確認と案内はこのトークンを前提にします（[GitHub REST API 共通仕様](../research/rest-api.md) 7章）。fine-grained personal access token など、ほかのトークンも同じ環境変数で渡せます。トークンの権限が足りず、GitHub が読み取り要求を拒んだときは観測操作の失敗としてエラー終了し、更新要求を拒んだときはその更新操作の失敗になります。権限の不足により GitHub が値を応答に含めない場合も、観測操作の失敗としてエラー終了します。
-
-```text
-$ GH_TOKEN=$(gh auth token) reco plan
-```
-
-このトークンの scope は利用者の権限を超えないため、操作できるかはトークン所有者の対象リポジトリでのロールで決まります。reco が動作を確認した条件は、トークン所有者が対象リポジトリの Admin ロールを持つことです。Write 以上のロールを持たないリポジトリでは、`show`・`plan`・`apply` は観測操作の失敗としてエラー終了します（[GitHub リポジトリ API 仕様](../research/repositories.md) 1章）。Write・Maintain ロールでの動作は確認していません。
+GitHub CLI のトークンの scope は利用者の権限を超えないため、操作できるかはトークン所有者の対象リポジトリでのロールで決まります。reco が動作を確認した条件は、トークン所有者が対象リポジトリの Admin ロールを持つことです。Write 以上のロールを持たないリポジトリでは、`show`・`plan`・`apply` は観測操作の失敗としてエラー終了します（[GitHub リポジトリ API 仕様](../research/repositories.md) 1章）。Write・Maintain ロールでの動作は確認していません。
 
 Environment に存在しないことを宣言した `plan` と `apply` は、その Environment が存在すれば、宣言を受け付けない種類である Environment Secret の一覧も読みます。`apply` は、承認を得てその Environment を削除します。Secret の一覧の読み取りには、リポジトリの collaborator であることと、personal access token (classic) なら `repo` scope、fine-grained personal access token なら Environments の read の権限が要ります。Environment の削除には、personal access token (classic) なら `repo` scope、fine-grained personal access token なら Administration の write の権限が要ります（[GitHub Actions シークレット API 仕様](../research/actions-secrets.md) 1章、[GitHub デプロイ環境 API 仕様](../research/deployment-environments.md) 1章）。Secret の一覧を読めないトークンでは、Environment の削除を宣言した `plan` と `apply` は観測操作の失敗でエラー終了し、Secret がないとは読みません。fine-grained personal access token での動作は確認していません。
 
@@ -165,7 +182,7 @@ GitHub は、名前変更前の名前で指定したリポジトリへの要求�
 | `show`：観測成功（観測不能な値を含み得る） | `0` |
 | `plan`：適用不能な変更・観測操作の失敗 | `1` |
 | `apply`：適用不能な変更・承認拒否・承認不能・変更失敗・更新操作の成否不明・変更前提の不成立・承認後の内部エラー | `1` |
-| 入力不正、認証・権限・API 通信の失敗、対象の不一致や確認不能 | `1` |
+| 入力不正、認証情報を得られない、認証・権限・API 通信の失敗、対象の不一致や確認不能 | `1` |
 | GitHub API の HTTP リダイレクト応答（読み取り・更新） | `1` |
 | 更新成功応答後の再観測失敗・期待状態との不一致・変更対象外の設定の予期しない変化 | `1` |
 

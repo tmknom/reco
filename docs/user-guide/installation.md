@@ -79,14 +79,11 @@ Copy-Item -Force reco_0.1.1_windows_arm64.exe "$env:LOCALAPPDATA\Programs\reco\r
 reco --version
 ```
 
-続けて、トークンを渡して、リポジトリの現在の設定を表示します。`OWNER/REPO` は自分のリポジトリに読み替えてください。
+続けて、リポジトリの現在の設定を表示します。`OWNER/REPO` は自分のリポジトリに読み替えてください。reco は、`gh auth login` でログインした GitHub CLI のトークンを使います（[Authentication](authentication.md)）。
 
 ```bash
-export GH_TOKEN=$(gh auth token)
 reco show --repo OWNER/REPO
 ```
-
-Windows の PowerShell では、1行目を `$env:GH_TOKEN = gh auth token` に置き換えます。
 
 ## コンテナイメージで動かす
 
@@ -96,7 +93,7 @@ Windows の PowerShell では、1行目を `$env:GH_TOKEN = gh auth token` に�
 docker pull ghcr.io/tmknom/reco:v0.1.1
 ```
 
-設定ファイルのあるディレクトリで、次のように実行します。
+コンテナイメージには `gh` が入っていないため、トークンを `GH_TOKEN` 環境変数で渡します。設定ファイルのあるディレクトリで、次のように実行します。
 
 ```bash
 GH_TOKEN=$(gh auth token) docker run --rm -it -e GH_TOKEN \
@@ -107,4 +104,4 @@ GH_TOKEN=$(gh auth token) docker run --rm -it -e GH_TOKEN \
 ## References
 
 - [Verification](verification.md)：実行ファイルとコンテナイメージが reco のリリース用ワークフローで作られたものかを、GitHub Attestations で検証する手順
-- [Authentication](authentication.md)：`gh auth token` のトークンを渡す理由と、トークンの持ち主に要るロール
+- [Authentication](authentication.md)：reco が `gh` のトークンを使う条件、環境変数でトークンを渡す方法、トークンの持ち主に要るロール

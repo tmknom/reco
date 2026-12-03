@@ -18,7 +18,8 @@ func TestRun_ReadsTokenFromProcessEnvironment(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 
-	const selectionFailure = "GH_TOKEN or GITHUB_TOKEN must be set"
+	// 環境変数が空のときは gh を PATH から探すため、PATH のない環境では gh が見つからずにトークンの選択が失敗する
+	const selectionFailure = "gh not found in PATH"
 	configPath := filepath.Join(t.TempDir(), "reco.yaml")
 	cases := []struct {
 		name string

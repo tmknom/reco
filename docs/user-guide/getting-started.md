@@ -5,14 +5,8 @@
 ## 用意するもの
 
 - [Installation](installation.md) の手順でインストールした `reco`
-- GitHub CLI（`gh`）へのログイン
+- GitHub CLI（`gh`）への github.com のログイン。reco は `gh` のトークンを使う
 - Admin ロールを持つ GitHub のリポジトリ
-
-トークンを `GH_TOKEN` 環境変数にセットします。
-
-```bash
-export GH_TOKEN=$(gh auth token)
-```
 
 以下の `example/project-a` は、コマンドでも `reco.yaml` でも、自分のリポジトリ（`OWNER/REPO` の形）に読み替えてください。
 
@@ -164,6 +158,6 @@ Repositories checked: 1
 - [Installation](installation.md)：`reco` のインストール方法
 - [Configuration](configuration.md)：管理できるほかの設定と、未記載の設定の扱い
 - [Commands](commands.md)：各コマンドの出力の読み方と、承認として受け付ける入力
-- [Authentication](authentication.md)：`gh auth token` のトークンを渡す理由と、トークンの持ち主に要るロール
+- [Authentication](authentication.md)：reco が `gh` のトークンを使う条件、環境変数でトークンを渡す方法、トークンの持ち主に要るロール
 - [Operations](operations.md)：管理するリポジトリを増やす手順
 - [Troubleshooting](troubleshooting.md)：エラーで止まったときにすること

@@ -326,11 +326,11 @@ sdlc validate --config sdlc.yaml
 |---|---|---|
 | 入口 | [reco ユーザーガイド](../user-guide/README.md) | 目的ごとに読む文書。主な文書と詳細文書を分け、読んでほしい文書ほど上に並べる |
 | 主な文書 | [Overview](../user-guide/overview.md) | 導入の判断に要る結論（解決する問題、基本の流れ、管理できる設定と、設定画面の項目と設定ファイルのキーの対応） |
-| 主な文書 | [Installation](../user-guide/installation.md) | reco をインストールして `GH_TOKEN` を渡して動かすまでの手順 |
-| 主な文書 | [Authentication](../user-guide/authentication.md) | `gh auth token` のトークンの渡し方と、トークンの持ち主に要るロール |
+| 主な文書 | [Installation](../user-guide/installation.md) | reco をインストールして動かすまでの手順 |
+| 主な文書 | [Authentication](../user-guide/authentication.md) | トークンの取得元（`gh` と環境変数）と、トークンの持ち主に要るロール |
 | 主な文書 | [Getting Started](../user-guide/getting-started.md) | 一つの設定で `show`、`plan`、`apply` を試す一本道の手順。手順の途中にリンクを置かず、参照先は References にまとめる |
 | 主な文書 | [Configuration](../user-guide/configuration.md) | 設定ファイルの構造、設定項目ごとのキー・値・意味、未記載の設定の扱い、複数のリポジトリの並べ方、よくある書き方の誤り |
-| 主な文書 | [Commands](../user-guide/commands.md) | コマンドとオプション、各コマンドの実行例と通常の出力の読み方、承認、認証情報の環境変数、出力先、終了コード |
+| 主な文書 | [Commands](../user-guide/commands.md) | コマンドとオプション、各コマンドの実行例と通常の出力の読み方、承認、認証情報の取得元、出力先、終了コード |
 | 主な文書 | [Operations](../user-guide/operations.md) | リポジトリを管理に加える、対象を絞る、並べる順序、定期的な確認、値を戻す、管理をやめる手順 |
 | 主な文書 | [Troubleshooting](../user-guide/troubleshooting.md) | エラーや失敗時の出力ごとの、その行の意味、原因の候補、次にすること |
 | 詳細文書 | [Safety](../user-guide/safety.md) | reco が設定を変えるときに安全を保つ仕組みと、reco がしないこと |

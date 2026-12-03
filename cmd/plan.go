@@ -3,11 +3,10 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/plan"
 )
 
-func newPlanCmd(env Environment, opts ...github.Option) *cobra.Command {
+func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	config := newConfigFlag()
 	c := &cobra.Command{
@@ -15,7 +14,7 @@ func newPlanCmd(env Environment, opts ...github.Option) *cobra.Command {
 		Short: "Show the changes that would bring the current settings to the configuration",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			token, err := selectToken(env.Getenv)
+			token, err := selectToken(c.Context(), env.Getenv, deps.githubCLIToken)
 			if err != nil {
 				return err
 			}
@@ -24,7 +23,7 @@ func newPlanCmd(env Environment, opts ...github.Option) *cobra.Command {
 				Configuration: config.file(env.WorkDir),
 				Selection:     repo.selection(),
 				Out:           c.OutOrStdout(),
-				GitHubOptions: opts,
+				GitHubOptions: deps.githubOptions,
 			})
 		},
 	}
