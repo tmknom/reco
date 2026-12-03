@@ -16,6 +16,19 @@ func TestRepositorySettingUnits_FollowsConfigurationOrder(t *testing.T) {
 	}
 }
 
+// Environment の中の設定を足して一覧に足し忘れたことを検出するため、期待値を写さず、Environment の領域のキーから導く。
+func TestEnvironmentSettingUnits_AreTheSettingsInEnvironments(t *testing.T) {
+	var want []Key
+	for _, key := range Keys() {
+		if key.Area() == AreaEnvironments && key != EnvironmentResource {
+			want = append(want, key)
+		}
+	}
+	if got := EnvironmentSettingUnits(); !slices.Equal(got, want) {
+		t.Errorf("EnvironmentSettingUnits() = %v, want %v", got, want)
+	}
+}
+
 // TestKeys は、Keys が key.go で型 Key として宣言したすべての定数を宣言の並びで返すことを確かめる。
 // 定数の一覧を宣言から読むのは、定数を足して Keys に足し忘れたことを、写した期待値では検出できないため。
 func TestKeys(t *testing.T) {

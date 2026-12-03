@@ -52,11 +52,10 @@ func TestClassifyFailure(t *testing.T) {
 		{name: "422 is unprocessable", status: 422, want: ErrUnprocessable},
 		{name: "429 without rate limit headers is rate limited", status: 429, header: http.Header{}, want: ErrRateLimited},
 	}
-	kinds := []error{ErrRedirect, ErrUnauthorized, ErrForbidden, ErrRateLimited, ErrNotFound, ErrConflict, ErrUnprocessable, ErrUnexpectedResponse, ErrCommunicationFailure}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := classifyFailure(tc.status, tc.header)
-			for _, kind := range kinds {
+			for _, kind := range ObservationFailureKinds() {
 				if got, want := errors.Is(err, kind), errors.Is(tc.want, kind); got != want {
 					t.Errorf("errors.Is(%v, %v) = %v, want %v", err, kind, got, want)
 				}

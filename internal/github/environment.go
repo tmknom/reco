@@ -62,6 +62,49 @@ type EnvironmentID int64
 // DeploymentPatternID は、GitHub が個別パターンに付ける ID。値の一部ではなく、個別パターンを取り除く要求の宛先に使う。
 type DeploymentPatternID int64
 
+// EnvironmentSetting は、Environment の中の一つの設定の観測結果。
+type EnvironmentSetting struct {
+	Key         setting.Key
+	Observation SettingObservation[setting.Value]
+}
+
+// Settings は、その Environment の中の設定の観測結果を、setting.EnvironmentSettingUnits の並びで返す。
+func (e Environment) Settings() []EnvironmentSetting {
+	keys := setting.EnvironmentSettingUnits()
+	settings := make([]EnvironmentSetting, len(keys))
+	for i, key := range keys {
+		settings[i] = EnvironmentSetting{Key: key, Observation: e.settingObservation(key)}
+	}
+	return settings
+}
+
+// settingObservation は、その Environment の中の設定 key の観測結果を返す。
+// 保護ルールがなければ、自己承認の禁止と管理者による迂回は false、待機時間は 0 分の観測値になる。
+func (e Environment) settingObservation(key setting.Key) SettingObservation[setting.Value] {
+	switch key {
+	case setting.EnvironmentDeploymentBranchPolicy:
+		return valueObservation(e.DeploymentBranchPolicy(), setting.DeploymentBranchPolicyValue)
+	case setting.EnvironmentReviewerSet:
+		return valueObservation(e.Protection.ReviewerSet, setting.ReviewerSetValue)
+	case setting.EnvironmentPreventSelfReview:
+		return Observed(setting.BoolValue(e.Protection.PreventSelfReview))
+	case setting.EnvironmentWaitTimer:
+		return Observed(setting.WaitTimerValue(e.Protection.WaitTimer))
+	case setting.EnvironmentAdminBypass:
+		return Observed(setting.BoolValue(e.Protection.AdminBypass))
+	case setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
+		setting.SquashMergeCommit, setting.MergeCommit, setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired, setting.Description,
+		setting.Homepage, setting.Topics, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch, setting.ActionsEnabled,
+		setting.AllowedActions, setting.SelectedActions, setting.SHAPinningRequired, setting.DefaultWorkflowPermissions, setting.CanApprovePullRequestReviews,
+		setting.ActionsAccessLevel, setting.ForkPullRequestApproval, setting.PrivateForkPullRequestWorkflows, setting.RetentionDays, setting.OIDCSubject,
+		setting.RepositoryVariable, setting.DependabotAlerts, setting.DependabotSecurityUpdates, setting.SecretScanningEnabled, setting.RepositoryPushProtection,
+		setting.PrivateVulnerabilityReportingEnabled, setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite,
+		setting.DefaultSetupThreatModel, setting.EnvironmentResource, setting.EnvironmentVariable, setting.RulesetResource:
+		return invariant.Violated[SettingObservation[setting.Value]]("github: %s is not a setting in environment %q", key, e.Name)
+	}
+	return invariant.UnhandledCase[SettingObservation[setting.Value]](key)
+}
+
 // DeploymentBranchPolicy は、デプロイ元制限の観測結果を返す。方式が selected なら、読んだ個別パターンを読んだ順で含む。
 // 方式が selected で個別パターンが観測不能なら、方式と個別パターンの組を同じ理由の観測不能にする。方式だけの値は、個別パターンのない宣言と同じ値に読めるため。
 func (e Environment) DeploymentBranchPolicy() SettingObservation[setting.DeploymentBranchPolicy] {

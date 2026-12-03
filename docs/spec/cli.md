@@ -2,7 +2,7 @@
 
 ## 1. 目的と適用範囲
 
-本ドキュメントは、reco のコマンド、オプション、認証情報の選択、承認方法と承認の受け付け方、出力先、エラーの形、終了コードを定めます。対象は、利用者が reco を操作し、その結果を機械的に受け取るための外部契約です。`plan`、`apply`、`show` が表示する内容は [表示仕様](output.md) が定めます。設定の照合や更新を実現する内部構成・API 操作順序は規定しません。
+本ドキュメントは、reco のコマンド、オプション、認証情報の選択、承認方法と承認の受け付け方、出力先、エラーの形、終了コードを定めます。対象は、利用者が reco を操作し、その結果を機械的に受け取るための外部契約です。`plan`、`apply`、`show` が表示する内容は [表示仕様](output.md) が、`--format json` で書く JSON の構造は [JSON 表示仕様](json-output.md) が定めます。設定の照合や更新を実現する内部構成・API 操作順序は規定しません。
 
 ## 2. コマンドとオプション
 
@@ -13,7 +13,7 @@ reco は次のコマンドを提供します。
 ```text
 reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO]
 reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
-reco [--log-level LEVEL] show  --repo OWNER/REPO
+reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 ```
 
 | コマンド | 利用者が行うこと | 設定ファイル | GitHub 設定の更新 |
@@ -32,6 +32,9 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO
 | `--repo OWNER/REPO` | 全コマンド | `plan` / `apply` は省略時に宣言された全リポジトリを選択。`show` では必須 |
 | `--log-level LEVEL` | 全コマンド | `info`。`debug`、`info`、`warn`、`error` など、Go の `log/slog` が解釈できる値 |
 | `--auto-approve` | `apply` | 省略時は対話承認。指定すると自動承認（4章）。`--auto-approve=false` は省略と同じ |
+| `--format FORMAT` | `show` | `default`。`default`（人が読む表示）か `json`（機械可読な結果。5章）。大文字小文字を区別する |
+
+`--format` は出力形式だけを選び、観測の範囲、認証情報の選択、終了コードを変えません（[要求定義](requirements.md) の FR-014）。短縮形と別名はなく、端末かどうかで形式を切り替えません。一回の実行に一つだけ指定できます。
 
 `--auto-approve` はコマンドラインだけで指定でき、環境変数や設定ファイルからは指定できません。短縮形と別名はありません。利用者がその実行について明示的に選んだときだけ自動承認とするためです（[要求定義](requirements.md) の FR-009）。
 
@@ -39,7 +42,7 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO
 
 `--help` (`-h`) は `reco` と各コマンドに、`--version` (`-v`) はコマンドを伴わない `reco` に指定でき、使い方またはバージョンを表示して終了します。コマンドを指定せずに `reco` だけを実行した場合も使い方を表示します。これらと `help`、`completion` コマンドの細かな振る舞いは、`--version` の出力を除いて本仕様で規定しません。`--version` は、ビルド時に埋め込んだバージョンだけを1行で表示し、埋め込まれていなければ `dev` を表示します。リリースの工程が、この出力をタグのバージョンと完全一致で照合するためです。
 
-未定義のコマンド・オプション、不要な位置引数、値のないオプション、不正なオプション値は、処理の開始前にエラーとします。`--repo` は一回の実行に一つだけ指定できます。`show` には `--config` を指定できません。指定した設定ファイルが存在しない、または読み取れない場合もエラーとします。
+未定義のコマンド・オプション、不要な位置引数、値のないオプション、不正なオプション値（`--format` の `JSON`、`yaml`、空文字列などを含む）は、処理の開始前にエラーとします。`--repo` は一回の実行に一つだけ指定できます。`show` には `--config` を指定できません。指定した設定ファイルが存在しない、または読み取れない場合もエラーとします。
 
 ### 2.3 リポジトリ指定と対象選択
 
@@ -172,6 +175,26 @@ GitHub は、名前変更前の名前で指定したリポジトリへの要求�
 | `alignment` | `QR-002` | Quality Requirement |
 | `grounding` | [GitHub リポジトリ API 仕様](../research/repositories.md) | Repository File |
 
+### 5.1 JSON モード
+
+`--format json` を指定した実行（**JSON モード**）は、stdout に一つの JSON オブジェクトだけを書きます。構造は [JSON 表示仕様](json-output.md) が定めます。観測結果を得られたときはその結果を、結果を作れずに終わったときは失敗結果（`status` が `errored` で、処理を続けられない理由だけを持つ）を書き、途中まで得た観測結果は書きません。警告と診断ログは stderr のままで、stdout に混ぜません。
+
+エラーの1行（`command failed`）は、JSON モードでも `default` と同じく stderr に表示します。失敗結果の `error.message` は、この1行の `error` と同じ文です。
+
+次の場合は、`--format json` を指定していても stdout に JSON が返りません。
+
+- **オプションの解析の失敗**：未定義のオプション、`--format` の不正な値、`--repo` の欠落や不正な値、不要な位置引数など、処理の開始前に止まった場合。stdout は空で、stderr にエラーの1行が出る
+- **stdout への書き込みの失敗**：JSON は処理の終わりに一度だけ書くため、書き込みに失敗すると stdout は空か不完全になる。エラー終了する
+- **異常終了**：`SIGKILL` などで reco が止められた場合と、reco の不具合で異常終了した場合
+
+このため、JSON を読む呼び出し元は、終了コードと、stdout が一つの妥当な JSON オブジェクトであることの両方を確かめる必要があります。`--help` と `--version` の出力は、`--format` によって変わりません。
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `alignment` | `FR-014` | Functional Requirement |
+| `alignment` | `QR-001` | Quality Requirement |
+| `alignment` | `QR-002` | Quality Requirement |
+
 ## 6. 終了コード
 
 | 状況 | 終了コード |
@@ -188,6 +211,8 @@ GitHub は、名前変更前の名前で指定したリポジトリへの要求�
 
 複数のリポジトリを選択した `apply` は、すべてのリポジトリが変更完了または変更不要のときに限り `0` を返します。
 
+出力形式によって終了コードは変わりません。JSON モードでは、JSON の `status` が `succeeded` のときに限り終了コードが `0` で、それ以外の `status` では `1` です（[JSON 表示仕様](json-output.md)）。
+
 `plan` の終了コード `0` は、差分がないことも、後の `apply` が成功することも保証しません。`apply` の変更失敗時には、既に実行された操作の影響が GitHub 上に残る可能性があります。終了コード `1` だけから、変更が一切行われなかったとは判断できません。
 
 | Relationship | Target | Target Type |
@@ -195,10 +220,12 @@ GitHub は、名前変更前の名前で指定したリポジトリへの要求�
 | `alignment` | `FR-004` | Functional Requirement |
 | `alignment` | `FR-007` | Functional Requirement |
 | `alignment` | `FR-013` | Functional Requirement |
+| `alignment` | `FR-014` | Functional Requirement |
 
 ## 7. References
 
 - [表示仕様](output.md)
+- [JSON 表示仕様](json-output.md)
 - [要求定義](requirements.md)
 - [YAML 設定仕様](configuration.md)
 - [変更の実行の設計](../design/execution.md)

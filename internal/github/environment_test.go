@@ -406,6 +406,82 @@ func TestEnvironment_DeploymentBranchPolicy(t *testing.T) {
 }
 
 //trace:checks FR-004
+func TestEnvironment_Settings(t *testing.T) {
+	reviewers := setting.ReviewerSetOf(nil)
+	// 真偽値の二つの設定は違う値にし、キーと観測結果の組を取り違えたら一致しないようにする
+	environment := Environment{
+		Name:                       "production",
+		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
+		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: true, WaitTimer: 30, AdminBypass: false},
+	}
+	want := []EnvironmentSetting{
+		{Key: setting.EnvironmentDeploymentBranchPolicy, Observation: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}))},
+		{Key: setting.EnvironmentReviewerSet, Observation: Observed(setting.ReviewerSetValue(reviewers))},
+		{Key: setting.EnvironmentPreventSelfReview, Observation: Observed(setting.BoolValue(true))},
+		{Key: setting.EnvironmentWaitTimer, Observation: Observed(setting.WaitTimerValue(30))},
+		{Key: setting.EnvironmentAdminBypass, Observation: Observed(setting.BoolValue(false))},
+	}
+	if got := environment.Settings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Settings() = %+v, want %+v", got, want)
+	}
+}
+
+//trace:checks FR-004
+func TestEnvironment_SettingObservation(t *testing.T) {
+	reviewers := setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})
+	// 真偽値の二つの設定は違う値にし、取り違えたら一致しないようにする
+	observed := Environment{
+		Name:                       "production",
+		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches,
+		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: true, WaitTimer: 30, AdminBypass: false},
+	}
+	unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
+	unavailable := Environment{
+		Name:                       "staging",
+		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+		DeploymentPatterns:         &unknownPatterns,
+		Protection:                 EnvironmentProtection{ReviewerSet: Unavailable[setting.ReviewerSet](UnavailableNotReturned), AdminBypass: true},
+	}
+	cases := []struct {
+		name        string
+		environment Environment
+		key         setting.Key
+		want        SettingObservation[setting.Value]
+	}{
+		{
+			name: "deployment_branch_policy is its deployment branch policy", environment: observed, key: setting.EnvironmentDeploymentBranchPolicy,
+			want: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches})),
+		},
+		{
+			name: "unavailable deployment patterns make deployment_branch_policy unavailable with the same reason", environment: unavailable, key: setting.EnvironmentDeploymentBranchPolicy,
+			want: Unavailable[setting.Value](UnavailableUnknownValue),
+		},
+		{name: "reviewers is its reviewer set", environment: observed, key: setting.EnvironmentReviewerSet, want: Observed(setting.ReviewerSetValue(reviewers))},
+		{
+			name: "unavailable reviewers are unavailable with the same reason", environment: unavailable, key: setting.EnvironmentReviewerSet,
+			want: Unavailable[setting.Value](UnavailableNotReturned),
+		},
+		{name: "prevent_self_review is its prevent_self_review", environment: observed, key: setting.EnvironmentPreventSelfReview, want: Observed(setting.BoolValue(true))},
+		{name: "wait_timer is its wait timer in minutes", environment: observed, key: setting.EnvironmentWaitTimer, want: Observed(setting.WaitTimerValue(30))},
+		{name: "can_admins_bypass is its admin bypass", environment: observed, key: setting.EnvironmentAdminBypass, want: Observed(setting.BoolValue(false))},
+		{name: "can_admins_bypass of another environment is its own admin bypass", environment: unavailable, key: setting.EnvironmentAdminBypass, want: Observed(setting.BoolValue(true))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.environment.settingObservation(tc.key); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("settingObservation(%s) = %+v, want %+v", tc.key, got, tc.want)
+			}
+		})
+	}
+
+	for _, key := range []setting.Key{setting.HasWiki, setting.EnvironmentResource, setting.EnvironmentVariable, setting.Key("environments.unknown")} {
+		t.Run(string(key)+" is not a setting in an environment and panics", func(t *testing.T) {
+			assertPanics(t, func() { observed.settingObservation(key) })
+		})
+	}
+}
+
+//trace:checks FR-004
 func TestEnvironment_DeploymentPatternID(t *testing.T) {
 	mainBranch := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}
 	mainTag := setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "main"}

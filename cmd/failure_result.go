@@ -1,0 +1,63 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/repository"
+)
+
+// writeFailureResultOnError は、JSON モードの利用者の操作 run を、ctx と結果を書く先 stdout を渡して実行する。
+// run が stdout に何も書かずに失敗したら、失敗結果を書く。
+// 書き込みを試みたあとに書かないのは、stdout を一つの JSON オブジェクトか空に保ち、不完全な結果のあとに別のオブジェクトを続けないため。
+// 返すエラーは run のエラーのままにし、stderr のエラーの1行と失敗結果の message を同じ文にする。
+// run に ctx を渡すのは、中断の判定に使う ctx と run が実行に使う ctx を同じものにするため。
+func writeFailureResultOnError(ctx context.Context, stdout io.Writer, target repository.Reference, run func(ctx context.Context, out io.Writer) error) error {
+	out := &resultWriter{w: stdout}
+	err := run(ctx, out)
+	if err == nil || out.attempted {
+		return err
+	}
+	if writeErr := jsonoutput.Write(stdout, jsonoutput.NewFailureResult(failureDetail(ctx, err, target))); writeErr != nil {
+		return fmt.Errorf("%w; write the failure result: %w", err, writeErr)
+	}
+	return err
+}
+
+// resultWriter は、利用者の操作が結果の書き込みを試みたかを記録する。
+type resultWriter struct {
+	w         io.Writer
+	attempted bool
+}
+
+func (r *resultWriter) Write(p []byte) (int, error) {
+	r.attempted = true
+	return r.w.Write(p)
+}
+
+// failureDetail は、ctx で実行した利用者の操作が結果を作れずに返した err を、JSON 表示仕様の失敗の分類にする。
+// 中断は、err ではなく ctx が中断されたかで、ほかの分類より先に判定する。中断で終わった要求は通信の失敗を包み、
+// 中断と同時に起きた gh の失敗は中断を包まないが、どちらも利用者が止めた実行で、再試行すべき失敗や認証情報の問題と取り違えさせないため。
+// target は、観測操作の失敗のときだけ、失敗したリポジトリとして示す。
+func failureDetail(ctx context.Context, err error, target repository.Reference) jsonoutput.ErrorDetail {
+	detail := jsonoutput.ErrorDetail{Message: err.Error()}
+	if ctx.Err() != nil {
+		detail.Code = jsonoutput.ErrorCodeInterrupted
+		return detail
+	}
+	if errors.Is(err, errNoToken) {
+		detail.Code = jsonoutput.ErrorCodeCredentialsUnavailable
+		return detail
+	}
+	if cause, ok := jsonoutput.CauseOf(err); ok {
+		detail.Code = jsonoutput.ErrorCodeObservationFailed
+		detail.Cause = cause
+		detail.Repository = target.String()
+		return detail
+	}
+	detail.Code = jsonoutput.ErrorCodeInternalError
+	return detail
+}

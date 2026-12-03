@@ -93,6 +93,13 @@ func RepositorySettingUnits() []Key {
 	return []Key{DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch, SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired, Description, Homepage, Topics, IsTemplate, HasPullRequests, PullRequestCreation, DefaultBranch, ActionsEnabled, AllowedActions, SelectedActions, SHAPinningRequired, DefaultWorkflowPermissions, CanApprovePullRequestReviews, ActionsAccessLevel, ForkPullRequestApproval, PrivateForkPullRequestWorkflows, RetentionDays, OIDCSubject, DependabotAlerts, DependabotSecurityUpdates, SecretScanningEnabled, RepositoryPushProtection, PrivateVulnerabilityReportingEnabled, DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 }
 
+// EnvironmentSettingUnits は、Environment の中の設定の管理の単位を YAML 設定仕様の表の並びで返す。
+// Environment そのものと Environment Variable は、リポジトリリソースのため含めない。
+// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
+func EnvironmentSettingUnits() []Key {
+	return []Key{EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass}
+}
+
 // MergeMethods は、GitHub がすべてを無効にすることを受け付けないマージ方式の管理の単位を、YAML 設定仕様の表の並びで返す。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func MergeMethods() []Key {

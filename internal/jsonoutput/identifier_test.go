@@ -5,11 +5,12 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 func TestIdentifierWithNames(t *testing.T) {
-	identifier := strictSchema(t, definitionRoot("identifier"))
+	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
 	cases := []struct {
 		name  string
 		key   setting.Key
@@ -45,7 +46,7 @@ func TestIdentifierWithNames(t *testing.T) {
 func TestIdentifierWithNames_NamesWithSpecialCharacters(t *testing.T) {
 	// GitHub が返した名前は、区切りに見える文字、引用符、制御文字、ASCII 以外の文字を含み得る。末尾の3バイトは U+3042 の UTF-8
 	const name = "a.b/c d\"e\u0001\xe3\x81\x82"
-	identifier := strictSchema(t, definitionRoot("identifier"))
+	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
 	cases := []struct {
 		name  string
 		key   setting.Key

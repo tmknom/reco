@@ -142,6 +142,7 @@ linters:
             - github.com/tmknom/reco/internal/setting
             - github.com/tmknom/reco/internal/github
             - github.com/tmknom/reco/internal/invariant
+            - github.com/tmknom/reco/internal/jsonoutputtest
           deny:
             - pkg: github.com/tmknom/reco/internal
               desc: show uses the JSON output of settings and observations, so it depends only on shared terms and observations, not on the configuration declaration or the change plan
@@ -149,6 +150,7 @@ linters:
           list-mode: lax
           files:
             - "!$test"
+            - "!${base-path}/internal/jsonoutputtest/**"
           deny:
             - pkg: github.com/google/jsonschema-go
               desc: only tests validate JSON output against the schema
@@ -199,6 +201,13 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco
               desc: the GitHub stub does not depend on reco packages
+        jsonoutputtest-outside-tests:
+          list-mode: lax
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/jsonoutputtest
+              desc: only tests validate JSON output against the schema
         internal-from-main:
           list-mode: lax
           files:

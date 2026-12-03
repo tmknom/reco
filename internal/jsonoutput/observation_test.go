@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -13,7 +14,7 @@ import (
 //
 //trace:checks QR-002
 func TestObservationOf(t *testing.T) {
-	element := strictSchema(t, elementRoot())
+	element := jsonoutputtest.Strict(t, schemaPath, elementRoot())
 	cases := []struct {
 		name     string
 		key      setting.Key
@@ -56,7 +57,7 @@ func TestObservationOf(t *testing.T) {
 
 func TestObservationSchema_RejectsBrokenShapes(t *testing.T) {
 	// 未知のフィールドの拒否に頼らず、公開するスキーマ自身が区別を守ることを確かめる
-	element := publishedSchema(t, elementRoot())
+	element := jsonoutputtest.Published(t, schemaPath, elementRoot())
 	cases := []struct {
 		name     string
 		instance string

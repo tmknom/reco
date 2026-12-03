@@ -50,57 +50,39 @@ func (o EnvironmentObservation) SettingObservation() SettingObservation[setting.
 // DeploymentBranchPolicy は、その Environment の中のデプロイ元制限の設定の観測結果を返す。存在する Environment のデプロイ元制限が観測不能なら、同じ理由にする。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) DeploymentBranchPolicy() SettingObservation[setting.Value] {
-	return o.observeSettingObservation(func(e Environment) SettingObservation[setting.Value] {
-		return valueObservation(e.DeploymentBranchPolicy(), setting.DeploymentBranchPolicyValue)
-	})
+	return o.observeSetting(setting.EnvironmentDeploymentBranchPolicy)
 }
 
 // ReviewerSet は、その Environment の中の担当者の集合の設定の観測結果を返す。存在する Environment の担当者の集合が観測不能なら、同じ理由にする。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) ReviewerSet() SettingObservation[setting.Value] {
-	return o.observeSettingObservation(func(e Environment) SettingObservation[setting.Value] {
-		return valueObservation(e.Protection.ReviewerSet, setting.ReviewerSetValue)
-	})
+	return o.observeSetting(setting.EnvironmentReviewerSet)
 }
 
 // PreventSelfReview は、その Environment の中の自己承認の禁止の設定の観測結果を返す。保護ルールがなければ false の観測値になる。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) PreventSelfReview() SettingObservation[setting.Value] {
-	return o.observeSetting(func(e Environment) setting.Value {
-		return setting.BoolValue(e.Protection.PreventSelfReview)
-	})
+	return o.observeSetting(setting.EnvironmentPreventSelfReview)
 }
 
 // WaitTimer は、その Environment の中のデプロイの待機時間の設定の観測結果を返す。保護ルールがなければ 0 分の観測値になる。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) WaitTimer() SettingObservation[setting.Value] {
-	return o.observeSetting(func(e Environment) setting.Value {
-		return setting.WaitTimerValue(e.Protection.WaitTimer)
-	})
+	return o.observeSetting(setting.EnvironmentWaitTimer)
 }
 
 // AdminBypass は、その Environment の中の管理者による迂回の設定の観測結果を返す。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) AdminBypass() SettingObservation[setting.Value] {
-	return o.observeSetting(func(e Environment) setting.Value {
-		return setting.BoolValue(e.Protection.AdminBypass)
-	})
+	return o.observeSetting(setting.EnvironmentAdminBypass)
 }
 
-// observeSetting は、存在する Environment の設定の値を read で取り出して観測値にする。
+// observeSetting は、存在する Environment の中の設定 key の観測結果を返す。
 // 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
-func (o EnvironmentObservation) observeSetting(read func(Environment) setting.Value) SettingObservation[setting.Value] {
-	return o.observeSettingObservation(func(e Environment) SettingObservation[setting.Value] {
-		return Observed(read(e))
-	})
-}
-
-// observeSettingObservation は、存在する Environment の設定の観測結果を read で取り出す。
-// 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
-func (o EnvironmentObservation) observeSettingObservation(read func(Environment) SettingObservation[setting.Value]) SettingObservation[setting.Value] {
+func (o EnvironmentObservation) observeSetting(key setting.Key) SettingObservation[setting.Value] {
 	switch o.state {
 	case resourceExisting:
-		return read(o.existing)
+		return o.existing.settingObservation(key)
 	case resourceAbsent:
 		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
 	default:
