@@ -55,9 +55,6 @@ const (
 	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details"
 )
 
-// uninterpretedRulesetText は、期待値と比べる Ruleset が解釈しない部分を含んでいたことを示す Desired state: の表示。確認失敗のどちらの形でも同じ文言を示す。
-const uninterpretedRulesetText = "not confirmed (the ruleset contains parts that reco does not interpret)"
-
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
 // 先行する対象リポジトリの異常で開始しなかった対象リポジトリは、どの論理的な設定変更も同じ理由の未実行で、
 // 分けて示しても情報が増えないため、論理的な設定変更の数によらずリポジトリの行に一つ示す。
@@ -226,7 +223,7 @@ func updateRequestLines(record changeRecord) []string {
 			rows = append(rows, updateRequestRow{operation: operation, patterns: []setting.DeploymentPattern{operation.Pattern}, outcome: outcome})
 		}
 		if !o.started() && o.precondition.outcome != preconditionNotChecked {
-			rows[len(rows)-1].precondition = preconditionText(record.change, i, o)
+			rows[len(rows)-1].precondition = preconditionText(record, i)
 		}
 	}
 	var lines []string
@@ -283,7 +280,7 @@ func possibleCause(record changeRecord) string {
 		return ""
 	}
 	switch units := record.change.Units(); {
-	case slices.Equal(units, []setting.Unit{{Key: setting.AllowAutoMerge}}):
+	case slices.Equal(units, []setting.Unit{{Key: setting.AllowAutoMerge}}) && record.change.DesiredState[0].Desired.Bool():
 		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	case slices.Equal(units, []setting.Unit{{Key: setting.HasWiki}}) && record.change.DesiredState[0].Desired.Bool():
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
@@ -303,10 +300,10 @@ func notAttemptedReason(record changeRecord) string {
 	if len(record.operations) == 0 {
 		return "Stopped: a preceding change did not complete"
 	}
-	return preconditionText(record.change, 0, record.operations[0])
+	return preconditionText(record, 0)
 }
 
-// preconditionText は、change の index 番目の更新操作の変更前提が成立しなかった理由を表示の 1 行で返す。
+// preconditionText は、record の index 番目の更新操作の変更前提が成立しなかった理由を表示の 1 行で返す。
 // 後続の更新操作の関係する現在値の変化は、先行する更新操作の反映の遅れでも外部主体の変更でも起き、
 // 値が承認のあとに変わったとは限らないため、予定どおりの値でないことを示す。
 // 先頭の更新操作の承認時に予定した値が、先行する論理的な設定変更の結果 (有効にした Actions) の場合も、
@@ -315,11 +312,14 @@ func notAttemptedReason(record changeRecord) string {
 // 先頭の更新操作が作成の変更では、後続の Environment の基準は先行する作成で、
 // その基準は値ではなく作成した Environment の存在と同一性のため、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
 // 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は止まる。
-func preconditionText(change changeplan.LogicalChange, index int, o operationRecord) string {
+func preconditionText(record changeRecord, index int) string {
+	change := record.change
+	o := record.operation(index)
 	changed := o.precondition.changedSetting
 	switch o.precondition.outcome {
 	case preconditionUnconfirmed:
-		return "Precondition: not confirmed (read failed)"
+		// 確認不能は更新操作の繰り返しを抜けるため、記録の更新直前の失敗はこの更新操作のものである
+		return "Precondition: " + observationFailureText(record.beforeUpdateFailure)
 	case preconditionIdentityMismatch:
 		return "Precondition: repository ID differs from the approved repository"
 	case preconditionCurrentValueChanged:
@@ -338,6 +338,20 @@ func preconditionText(change changeplan.LogicalChange, index int, o operationRec
 	default:
 		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String())
 	}
+}
+
+// observationFailureText は、変更前提か期待状態を確かめる観測操作の失敗 f の表示を、原因で分けて返す。
+// 中断かどうかは、JSON の完了を妨げた最初の出来事と食い違わないよう、同じ判定から選ぶ。
+// アーカイブ済みのリポジトリでは読み取りが成功したうえで観測を打ち切っているため、読み取りの失敗と分ける。
+func observationFailureText(f executionFailure) string {
+	event := failureBlockingEvent(f, blockingObservationFailed)
+	if event.kind == blockingInterrupted {
+		return "not confirmed (interrupted)"
+	}
+	if errors.Is(event.requestFailure, github.ErrArchivedRepository) {
+		return "not confirmed (the repository is archived)"
+	}
+	return "not confirmed (read failed)"
 }
 
 // updateOutcomeText は、更新操作の結果の表示を返す。成否不明の原因は error が示すため、ここでは区別しない。
@@ -368,7 +382,7 @@ func confirmationText(record changeRecord) string {
 		}
 		return "does not match (" + mismatchedSettingsText(record.confirmation.mismatched) + ")"
 	case desiredStateObservationFailed:
-		return "not confirmed (read failed)"
+		return observationFailureText(record.afterUpdateFailure)
 	case desiredStateIdentityMismatch:
 		return "not confirmed (repository ID changed)"
 	case desiredStateUnavailable:
@@ -400,8 +414,6 @@ func unavailableConfirmationText(c desiredStateConfirmation) string {
 
 // notInEffectText は、設定が効いていないことが確定した確認失敗の表示を返す。
 // 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに止まる。
-// 削除の期待値に解釈しない部分を含む Ruleset が残った場合は、形は Not In Effect だが not confirmed と示す。
-// 表示仕様の Desired state: の区分が、解釈しない部分を not confirmed に入れているため。
 func notInEffectText(u unavailableManagedSetting) string {
 	switch u.reason {
 	case github.UnavailableActionsDisabled:
@@ -417,8 +429,9 @@ func notInEffectText(u unavailableManagedSetting) string {
 	case github.UnavailableDefaultSetupNotConfigured:
 		return "not in effect (default setup not configured)"
 	case github.UnavailableUninterpretedParts:
+		// 削除した名前の Ruleset が残っていた場合で、値は比べられなくても、存在することで削除が効いていないと分かる
 		if u.unit.Key == setting.RulesetResource {
-			return uninterpretedRulesetText
+			return "not in effect (the ruleset contains parts that reco does not interpret)"
 		}
 	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
 	}
@@ -437,7 +450,7 @@ func notConfirmedText(u unavailableManagedSetting) string {
 		}
 	case github.UnavailableUninterpretedParts:
 		if u.unit.Key == setting.RulesetResource {
-			return uninterpretedRulesetText
+			return "not confirmed (the ruleset contains parts that reco does not interpret)"
 		}
 	case github.UnavailableUnknownValue:
 		return "not confirmed (GitHub returned a value that reco does not know)"
@@ -456,17 +469,15 @@ func writeDetails(b *strings.Builder, indent string, lines []string) {
 }
 
 // changeNote は、変更結果の末尾に添える注記を返す。添えないときは空文字列を返す。
-// 更新操作を一度も開始していなければ、GitHub に変更が残り得ないため添えない。
-// 先に完了した変更のあとで止まった場合も適用済みの変更が残るため、最後の記録だけでなく、開始したすべての更新操作から選ぶ。
+// 状態を変えた可能性のある更新操作がなければ、更新後の観測をしないのと同じ判断で、適用済みの変更が残らないとして添えない。
+// 先に完了した変更のあとで止まった場合も適用済みの変更が残るため、最後の記録だけでなく、すべての記録から選ぶ。
 func changeNote(records []changeRecord) string {
-	started, unknown := false, false
+	changed, unknown := false, false
 	for _, record := range records {
-		if record.updateStarted() {
-			started = true
-			unknown = unknown || record.hasUnknownOutcome()
-		}
+		changed = changed || record.mayHaveChangedState()
+		unknown = unknown || record.hasUnknownOutcome()
 	}
-	if !started || allCompleted(records) {
+	if !changed || allCompleted(records) {
 		return ""
 	}
 	const nextStep = " Run reco plan to see the remaining changes."

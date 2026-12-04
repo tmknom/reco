@@ -72,7 +72,7 @@ reco はアーカイブ済みのリポジトリを扱いません。`show`・`pl
 
 使い終えたリポジトリなら、設定ファイルからそのリポジトリを消します。ほかのリポジトリだけを対象にするなら、`--repo` で選んで実行することもできます。reco で管理を続けるなら、GitHub の設定画面か `gh repo unarchive` でアーカイブを解除してから実行し直します。
 
-`apply` の承認のあと、更新を始める前にアーカイブされたときも、同じエラーで止まります。その変更の結果は `not attempted` で、`Precondition: not confirmed (read failed)` の行が出ますが、原因は読み取りの失敗ではなく、エラーの行が示すアーカイブです。reco はその変更と、そのあとの変更の更新を送っていません。
+`apply` の承認のあと、更新を始める前にアーカイブされたときも、同じエラーで止まります。その変更の結果は `not attempted` で、`Precondition: not confirmed (the repository is archived)` の行が出ます。reco はその変更と、そのあとの変更の更新を送っていません。
 
 ## `Plan cannot be applied.` と表示された
 
@@ -147,6 +147,8 @@ Applying changes...
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 ```
 
+末尾の `Note:` の行は、GitHub が受け付けたか、受け付けたか分からない更新があったときに出ます。GitHub が拒否した更新（`Update request: rejected`）しかなければ出ません。
+
 `failed` の下の行は、次のことを示します。
 
 | 行 | 意味 |
@@ -159,13 +161,16 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 | `Desired state: does not match` | 読み直した値が設定ファイルのとおりでなかった |
 | `Desired state: does not match (<設定>, ...)` | 複数の設定をまとめた変更（マージ方式など）で、括弧の中の設定の値が設定ファイルのとおりでなかった。ほかの設定が設定ファイルのとおりでも、変更全体は `failed` になる |
 | `Desired state: not confirmed (read failed)` | 更新のあとで値を読み直せず、設定ファイルのとおりになったか確かめられなかった。読み直せなかった原因は、結果のあとに出るエラーの行に出る |
+| `Desired state: not confirmed (interrupted)` | 更新のあとで値を読み直し終える前に、Ctrl+C などで `apply` を止めた。設定ファイルのとおりになったかは、`plan` で確かめる |
+| `Desired state: not confirmed (the repository is archived)` | 更新のあとで値を読み直そうとしたとき、リポジトリがアーカイブされていた。[アーカイブ済みのリポジトリ](#アーカイブ済みのリポジトリ) を見る |
 | `Desired state: not confirmed (environment existence unknown)` | 宣言した名前と同じかどうかを判定できない名前の Environment が現れ、宣言した Environment があるか、削除した Environment がないかを確かめられなかった |
 | `Desired state: not confirmed (ruleset existence unknown)` | 宣言した名前と同じかどうかを判定できない名前の Ruleset が現れ、作成したか内容を置き換えた Ruleset があるか、削除した Ruleset がないかを確かめられなかった |
-| `Desired state: not confirmed (the ruleset contains parts that reco does not interpret)` | 作成したか内容を置き換えた Ruleset が、reco の解釈しない部分を含んでいたため、設定ファイルのとおりか確かめられなかった。削除のあとに出たときは、消したはずの名前の Ruleset が reco の解釈しない部分を含んで存在しており、削除は効いていない。`plan` が、解釈しなかったものを示す |
+| `Desired state: not confirmed (the ruleset contains parts that reco does not interpret)` | 作成したか内容を置き換えた Ruleset が、reco の解釈しない部分を含んでいたため、設定ファイルのとおりか確かめられなかった。`plan` が、解釈しなかったものを示す |
 | `Desired state: not confirmed (GitHub returned a value that reco does not know)` | 設定を変えたあと、GitHub がその設定に reco のまだ知らない値を返したため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
 | `Desired state: not confirmed (GitHub did not return the value)` | `web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy` のどれかを変えたあと、GitHub がその値を返さなかったため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
 | `Desired state: not confirmed (repository ID changed)` | 読み直したリポジトリが、承認したときとは別のリポジトリだった。同じ名前のリポジトリが、削除して作り直すなどして入れ替わった可能性がある |
 | `Desired state: not in effect (<理由>)` | 書いた設定が GitHub で効いていなかった。括弧の中は効いていない理由（`GitHub Actions is disabled` など） |
+| `Desired state: not in effect (the ruleset contains parts that reco does not interpret)` | Ruleset を削除したあと、消したはずの名前の Ruleset が、reco の解釈しない部分を含んで存在していた。削除は効いていない。削除の前後に、ほかの誰かが同じ名前の Ruleset を変えたか作った可能性がある。`plan` が、解釈しなかったものを示す |
 | `Desired state: not checked` | GitHub が最初の更新を拒否したため、値を読み直さなかった |
 
 次の順に進めます。
@@ -299,7 +304,10 @@ JSON の `status` が `errored` で `error.code` が `presentation_failed` の�
 | `redirect not followed (HTTP 303): GitHub returns this when the pattern already exists` | Environment に加えようとしたパターンが、GitHub 上にすでにあった可能性が高い。`plan` で今のパターンを確かめてから、`apply` し直す |
 | `Precondition: ... changed since approval` | 承認したあとに、その設定の値、Environment そのもの、変数、Ruleset そのもの、Ruleset の内容のどれかが変わった。reco が値を確かめられるかどうかが変わった場合（リポジトリが公開になり `access_level` を読めなくなった、GitHub が reco の知らない値を返すようになったなど）も、変化として示す。Environment そのものの変化は、作成する予定の名前の Environment が作られた、変える予定の Environment がなくなった、作り直されたなどの場合に当たる。`actions.variables.<名前>` では、作る予定の名前の変数が作られた、値を変えるか削除する予定の変数の値が変わった、その変数がなくなった場合に当たる。`environments.<Environment の名前>.variables.<名前>` も同じで、同じ `apply` で作った Environment がそのあとでなくなった場合にも当たる。`rulesets.<名前>` では、作る予定の名前（大文字と小文字だけが違う名前を含む）の Ruleset が作られた場合と、内容を置き換える予定の Ruleset の内容が変わった（変える予定のない部分だけが変わった場合や、ルールや迂回できる主体が足されただけの場合を含む）、なくなった、別の名前に変えられた、作り直された場合に当たる。削除する予定の Ruleset も同じで、内容が変わった、なくなった、別の名前に変えられた、作り直された場合に当たる。`security.code_scanning_default_setup.state` では、承認したあとに CodeQL の Default setup が構成されたか未構成にされた場合に当たる。`languages`、`query_suite`、`threat_model` を変える変更では、承認したあとにその値が変わった場合と、Default setup が未構成にされた（Actions が無効にされた場合を含む）場合に当たる。未構成にする変更では、`plan` が `Side effect:` に示した解析する言語、Query suite、Threat model が変わった場合も、その設定の名前で示す。構成の検証が進んでいる最中にとった `plan` は言語を `[]` と示すため、検証が終わると言語が変わってこの行が出る。削除する予定の Environment は `environments.<名前>` と示し、[Environment の削除が完了しなかった](#environment-の削除が完了しなかった) に当たる場合がある。`plan` で今の値を確かめてから、`apply` し直す |
 | `Precondition: branch "<名前>" does not exist on GitHub` | `default_branch` に書いたブランチが、承認したあと、更新を始める前に GitHub からなくなった。reco はデフォルトブランチを変えていない。ブランチを作り直してから `apply` し直すか、`default_branch` を存在するブランチの名前に直す |
-| そのほかの `Precondition:` | 更新を始める前の確認ができなかったか、一つ前の更新のあとの値が予定した値と違った。エラーの行があれば原因を取り除き、`plan` で確かめてから `apply` し直す |
+| `Precondition: not confirmed (read failed)` | 更新を始める前に今の値を読めず、承認したときから変わっていないかを確かめられなかった。reco はその更新を送っていない。読めなかった原因は、結果のあとに出るエラーの行に出る。原因を取り除き、`plan` で確かめてから `apply` し直す |
+| `Precondition: not confirmed (interrupted)` | 更新を始める前に、Ctrl+C などで `apply` を止めた。reco はその更新と、そのあとの更新を送っていない。`plan` で残っている変更を確かめてから、`apply` し直す |
+| `Precondition: not confirmed (the repository is archived)` | 承認したあと、更新を始める前に、リポジトリがアーカイブされた。[アーカイブ済みのリポジトリ](#アーカイブ済みのリポジトリ) を見る |
+| そのほかの `Precondition:` | 一つ前の更新のあとの値が予定した値と違ったときなど、更新を始める前の確認で止まった。エラーの行があれば原因を取り除き、`plan` で確かめてから `apply` し直す |
 | `request conflicts with the current state (HTTP 409)`（`create repository variable` か `create environment variable` のエラー） | 作ろうとした名前（大文字と小文字だけが違う名前を含む）の変数が、GitHub 上にすでにある。更新の直前の確認のあとに作られた可能性がある。`plan` で今の値を確かめてから、`apply` し直す |
 | `request not processable (HTTP 422)`（`update code scanning default setup` のエラー） | GitHub が CodeQL の Default setup の更新を受け付けなかった。拒否された更新は Default setup も Actions も変えない。原因は次のどれかの可能性がある。`languages` に、GitHub の綴りでない言語の名前か、リポジトリにない言語を書いた。GitHub Actions が無効のリポジトリで構成しようとした（同じ `apply` で `enabled: false` を先に適用した場合も含む）。更新の直前の確認のあとに、Default setup が未構成にされた。`languages` の綴りとリポジトリの言語、GitHub の設定画面で Actions が有効かを確かめ、直してから、`plan` で確かめて `apply` し直す |
 | `request conflicts with the current state (HTTP 409)`（`update code scanning default setup` のエラー） | CodeQL の Default setup で、別の構成の検証が進んでいる可能性がある。誰かが設定画面で構成を変えた直後か、少し前の `apply` の検証が終わっていない場合に起きる。GitHub の設定画面か Actions の `CodeQL Setup` の実行で終わったことを確かめ、`plan` で今の状態を確かめてから、`apply` し直す |

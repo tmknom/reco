@@ -307,7 +307,7 @@ Environment の `PUT` に `can_admins_bypass` だけを、`true` か `false` で
 
 - 同じ名前の Environment が作られた場合、本文のない作成はそれを何も変えず、方式を本文に含む作成はその方式を宣言した方式にする。外部主体が作った Environment の方式が `selected` で、宣言した方式が `selected` でなければ、個別パターンが失われる
 - 加えようとするパターンが先に加えられた場合は `303` で成否不明、取り除こうとするパターンが先に消された場合は `404` で更新操作の失敗になる
-- 方式、担当者の集合、デプロイの待機時間、管理者による迂回の `PUT` の前に Environment が削除された場合、`PUT` は宣言した方式、担当者、待機時間、管理者による迂回を持つ Environment を作る。自己承認の禁止の `PUT` は、担当者がいないため `422` になる。担当者の `PUT` は `422` で拒否されたときも Environment を作ることがあり、管理者による迂回だけの `PUT` も Environment を作る（[GitHub デプロイ環境 API 仕様](../../research/deployment-environments.md) 4.1）。更新後の確認は Environment の ID を比べないため、作られた Environment の値が期待状態と変更対象外の設定の両方に一致すれば、完了と報告し得る
+- 方式、担当者の集合、デプロイの待機時間、管理者による迂回の `PUT` の前に Environment が削除された場合、`PUT` は宣言した方式、担当者、待機時間、管理者による迂回を持つ Environment を作る。自己承認の禁止の `PUT` は、担当者がいないため `422` になる。担当者の `PUT` は `422` で拒否されたときも Environment を作ることがあり、管理者による迂回だけの `PUT` も Environment を作る（[GitHub デプロイ環境 API 仕様](../../research/deployment-environments.md) 4.1）。拒否された担当者の `PUT` が作った Environment は、変更結果に示さない（[ドメインモデル](../domain.md) の更新操作の結果）。更新後の確認は Environment の ID を比べないため、作られた Environment の値が期待状態と変更対象外の設定の両方に一致すれば、完了と報告し得る
 - `DELETE` の前に外部主体が中の設定を変えるか、変数や Secret を足した場合、`DELETE` はその変更ごと Environment を消す。このあいだに Environment が消された場合は `404` で、削除は更新操作の失敗になる
 - `DELETE` の前に Environment が消されて同じ名前で作り直された場合、`DELETE` は作り直された Environment を消す。`DELETE` は名前でしか宛先を示せず、ID を条件にできないためである（[ドメインモデル](../domain.md) のリポジトリリソースの同一性）。更新後の観測では宣言の名前の Environment が存在しないため、完了と報告する。消えるのは、承認の前に示していない中身を持ち得る Environment である
 

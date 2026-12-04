@@ -1805,7 +1805,7 @@ func TestRun_ArchivedAfterApproval(t *testing.T) {
 	if want := []string{getRepository, getRepository}; !slices.Equal(server.RequestLines(), want) {
 		t.Errorf("requests = %v, want %v without the PUT", server.RequestLines(), want)
 	}
-	for _, want := range []string{"owner/repo: not attempted", "Precondition: not confirmed (read failed)"} {
+	for _, want := range []string{"owner/repo: not attempted", "Precondition: not confirmed (the repository is archived)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("Out = %q, want it to contain %q", out.String(), want)
 		}

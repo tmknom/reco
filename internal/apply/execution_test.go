@@ -1689,15 +1689,6 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 		if !got.afterUpdateFailure.interrupted {
 			t.Errorf("afterUpdateFailure = %+v, want an interrupted failure", got.afterUpdateFailure)
 		}
-		wantDetails := []string{
-			"Update request (" + string(setting.AllowedActions) + "): succeeded",
-			"Update request (" + string(setting.SelectedActions) + "): not started",
-			"Precondition: not confirmed (read failed)",
-			"Desired state: not confirmed (read failed)",
-		}
-		if !slices.Equal(details(got), wantDetails) {
-			t.Errorf("details() = %q, want %q", details(got), wantDetails)
-		}
 	})
 }
 
