@@ -161,6 +161,8 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 		// wantErr は文言、wantErrIs はたどれるべき原因。空か nil なら問わない。
 		wantErr   string
 		wantErrIs error
+		// wantPresentation は、承認を求める前の提示の失敗として *apply.PresentationError を伴うか。
+		wantPresentation bool
 	}{
 		{
 			name: "not a terminal is terminal unavailable",
@@ -195,11 +197,11 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErrIs: context.Canceled,
 		},
 		{
-			name: "approval prompt write failure is not a not-approved error",
+			name: "approval prompt write failure is a presentation failure",
 			approve: func(t *testing.T) error {
 				return requestApproval(context.Background(), unreadableReader{t}, true, failingWriter{err: writeFailure})
 			},
-			wantErrIs: writeFailure,
+			wantErrIs: writeFailure, wantPresentation: true,
 		},
 		{
 			name: "interruption before the auto-approval notice is interrupted",
@@ -211,11 +213,11 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErr: "auto-approval: context canceled",
 		},
 		{
-			name: "auto-approval notice write failure is not a not-approved error",
+			name: "auto-approval notice write failure is a presentation failure",
 			approve: func(*testing.T) error {
 				return approveAutomatically(context.Background(), failingWriter{err: writeFailure})
 			},
-			wantErrIs: writeFailure,
+			wantErrIs: writeFailure, wantPresentation: true,
 		},
 	}
 	for _, tc := range cases {
@@ -234,6 +236,9 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 			}
 			if tc.wantErrIs != nil && !errors.Is(err, tc.wantErrIs) {
 				t.Errorf("got error %v, want %v", err, tc.wantErrIs)
+			}
+			if _, got := errors.AsType[*apply.PresentationError](err); got != tc.wantPresentation {
+				t.Errorf("errors.AsType(%v, *apply.PresentationError) = %v, want %v", err, got, tc.wantPresentation)
 			}
 		})
 	}

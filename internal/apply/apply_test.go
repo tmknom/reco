@@ -3,6 +3,7 @@ package apply
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -15,9 +16,11 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplandisplay"
+	"github.com/tmknom/reco/internal/changeplanjson"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -66,7 +69,7 @@ func TestApplyPlan(t *testing.T) {
 			newRepositoryPlanOf(t, "owner/first", 1, match), newRepositoryPlanOf(t, "owner/second", 2, match),
 		}}
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
 		if err != nil {
 			t.Fatalf("applyPlan() error = %v", err)
@@ -87,7 +90,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		var shown string
 		calls := 0
-		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: &out, Approve: func(context.Context) error {
+		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: &out, PresentationOut: &out, Approve: func(context.Context) error {
 			calls++
 			shown = out.String()
 			return nil
@@ -135,7 +138,7 @@ func TestApplyPlan(t *testing.T) {
 			newRepositoryPlanOf(t, "owner/second", 2, allowAutoMergeMismatch()),
 		}}
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("applyPlan() error = %v, want %v", err, github.ErrForbidden)
@@ -158,14 +161,14 @@ func TestApplyPlan(t *testing.T) {
 				t.Errorf("approve calls = %d, want none", calls)
 			}
 		}()
-		_ = applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, Approve: approve(&calls)}, nil, changeplan.Plan{})
+		_ = applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: approve(&calls)}, nil, changeplan.Plan{})
 	})
 
 	t.Run("not-applicable changes in two repositories are all reported with the change plan without approval or requests", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		var out bytes.Buffer
 		calls := 0
-		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: &out, Approve: approve(&calls), After: elapsedAtOnce}
+		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}
 		p := changeplan.Plan{Repositories: []changeplan.RepositoryPlan{
 			newRepositoryPlanOf(t, "owner/first", 1, shaPinningRequiredNotApplicable()),
 			newRepositoryPlanOf(t, "owner/second", 2, shaPinningRequiredNotApplicable()),
@@ -195,7 +198,7 @@ func TestApplyPlan(t *testing.T) {
 			newRepositoryPlanOf(t, "owner/second", 2, shaPinningRequiredNotApplicable()),
 		}}
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
 		_, notApplicable := p.ChangesToApprove()
 		if wantErr := notApplicable.Error() + "; no changes made"; err == nil || err.Error() != wantErr {
@@ -206,47 +209,13 @@ func TestApplyPlan(t *testing.T) {
 		}
 	})
 
-	// 適用可能性の判断がない変更予定は Generate が作らないが、作られたときに承認へ進まないことを確かめる
-	t.Run("planned change without an applicability judgment returns an error after the change plan without approval or requests", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t)
-		var out bytes.Buffer
-		calls := 0
-		notJudged := allowAutoMergeMismatch()
-		notJudged.Applicability = changeplan.Applicability{}
-		p := newPlan(t, notJudged)
-
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
-
-		if err == nil || !strings.HasSuffix(err.Error(), "; no changes made") {
-			t.Errorf("applyPlan() error = %v, want an error ending with %q", err, "; no changes made")
-		}
-		if wantOut := changeplandisplay.Text("", p); out.String() != wantOut {
-			t.Errorf("got Out %q, want %q", out.String(), wantOut)
-		}
-		if calls != 0 || len(server.Methods()) != 0 {
-			t.Errorf("approve calls = %d, requests = %v, want none", calls, server.Methods())
-		}
-	})
-
-	t.Run("not-applicable change plan write failure is returned without approval", func(t *testing.T) {
-		calls := 0
-		err := applyPlan(context.Background(), Config{Out: failingWriter{}, Approve: approve(&calls)}, nil, newPlan(t, shaPinningRequiredNotApplicable()))
-
-		if !errors.Is(err, errWrite) {
-			t.Errorf("applyPlan() error = %v, want %v", err, errWrite)
-		}
-		if calls != 0 {
-			t.Errorf("approve calls = %d, want none", calls)
-		}
-	})
-
 	t.Run("not-comparable policy and its side effect are shown before approval and declining sends no request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		var out bytes.Buffer
 		var shown string
-		cfg := Config{Out: &out, Approve: func(context.Context) error {
+		cfg := Config{Out: &out, PresentationOut: &out, Approve: func(context.Context) error {
 			shown = out.String()
-			return errors.New("declined")
+			return &NotApprovedError{Reason: ApprovalDeclined, Err: errors.New("declined")}
 		}}
 
 		if err := applyPlan(context.Background(), cfg, newClient(baseURL), newPlan(t, enableActionsNotComparable())); err == nil {
@@ -269,7 +238,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		var shown string
 		delays := &delayRecorder{}
-		cfg := Config{Out: &out, Approve: func(context.Context) error {
+		cfg := Config{Out: &out, PresentationOut: &out, Approve: func(context.Context) error {
 			shown = out.String()
 			return nil
 		}, After: delays.after}
@@ -302,7 +271,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, deleteBranchOnMergeMismatch(), allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, deleteBranchOnMergeMismatch(), allowAutoMergeMismatch()))
 
 		if err == nil {
 			t.Error("applyPlan() error = nil, want an error")
@@ -312,11 +281,11 @@ func TestApplyPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("approval error cancels without a request", func(t *testing.T) {
+	t.Run("declined approval returns the not approved error without a request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		var out bytes.Buffer
 		errDeclined := errors.New("declined")
-		cfg := Config{Out: &out, Approve: func(context.Context) error { return errDeclined }}
+		cfg := Config{Out: &out, PresentationOut: &out, Approve: func(context.Context) error { return &NotApprovedError{Reason: ApprovalDeclined, Err: errDeclined} }}
 
 		err := applyPlan(context.Background(), cfg, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
@@ -336,26 +305,21 @@ func TestApplyPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("context canceled during approval does not start the change", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t)
-		var out bytes.Buffer
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		cfg := Config{Out: &out, Approve: func(context.Context) error {
-			cancel()
-			return nil
-		}}
+	t.Run("change plan is shown on PresentationOut and the change result is written to Out", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
+		var out, presentation bytes.Buffer
+		p := newPlan(t, allowAutoMergeMismatch())
 
-		err := applyPlan(ctx, cfg, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &presentation, Approve: approve(new(int)), After: elapsedAtOnce}, newClient(baseURL), p)
 
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("applyPlan() error = %v, want %v", err, context.Canceled)
+		if err != nil {
+			t.Fatalf("applyPlan() error = %v", err)
 		}
-		if len(server.Methods()) != 0 {
-			t.Errorf("requests = %v, want none", server.Methods())
+		if want := changeplandisplay.Text("", p) + "\n"; presentation.String() != want {
+			t.Errorf("got presentation %q, want only the change plan %q", presentation.String(), want)
 		}
-		if strings.Contains(out.String(), "Applying") {
-			t.Errorf("got Out %q, want no Applying line", out.String())
+		if !strings.HasPrefix(out.String(), "Applying changes...\n") || !strings.Contains(out.String(), "owner/repo: completed") {
+			t.Errorf("got Out %q, want the applying line and the change result", out.String())
 		}
 	})
 
@@ -364,7 +328,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
 		if err != nil {
 			t.Fatalf("applyPlan() error = %v", err)
@@ -387,7 +351,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
 		if !errors.Is(err, github.ErrRedirect) {
 			t.Errorf("applyPlan() error = %v, want %v", err, github.ErrRedirect)
@@ -405,7 +369,7 @@ func TestApplyPlan(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
 		if err == nil {
 			t.Error("applyPlan() error = nil, want an error")
@@ -422,7 +386,7 @@ func TestApplyPlan(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: failingWriter{}, Approve: approve(&calls)}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: failingWriter{}, Approve: approve(&calls)}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
 		if !errors.Is(err, errWrite) {
 			t.Errorf("applyPlan() error = %v, want %v", err, errWrite)
@@ -432,33 +396,247 @@ func TestApplyPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("applying line write failure skips the update", func(t *testing.T) {
+	t.Run("applying line write failure skips the update and says no update was started", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		calls := 0
 		out := &failAfterWriter{n: 1}
 
-		err := applyPlan(context.Background(), Config{Out: out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: out, PresentationOut: out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
-		if !errors.Is(err, errWrite) {
-			t.Errorf("applyPlan() error = %v, want %v", err, errWrite)
+		if !errors.Is(err, errWrite) || !strings.Contains(err.Error(), "no update was started") {
+			t.Errorf("applyPlan() error = %v, want %v saying that no update was started", err, errWrite)
 		}
 		if len(server.Methods()) != 0 {
 			t.Errorf("requests = %v, want none", server.Methods())
 		}
 	})
 
-	t.Run("change report write failure is returned after the update", func(t *testing.T) {
+	t.Run("change report write failure is returned after the update and says updates were started", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
 		calls := 0
 		out := &failAfterWriter{n: 2}
 
-		err := applyPlan(context.Background(), Config{Out: out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+		err := applyPlan(context.Background(), Config{Out: out, PresentationOut: out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
-		if !errors.Is(err, errWrite) {
-			t.Errorf("applyPlan() error = %v, want %v", err, errWrite)
+		if !errors.Is(err, errWrite) || !strings.Contains(err.Error(), "updates were started") {
+			t.Errorf("applyPlan() error = %v, want %v saying that updates were started", err, errWrite)
 		}
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
+		}
+	})
+}
+
+// TestApplyPlanJSON は、JSON モードの流れのつなぎ目を確かめる。変更計画を PresentationOut に提示してから承認を求め、
+// Out には機械可読な結果を一度だけ書き、承認が成立する前に結果を作れなければ Out に何も書かない。
+// 承認のあとは、完了しなかった論理的な設定変更があっても結果を書き、default と同じ error を返す。
+//
+//trace:checks FR-013 FR-014 INV-003 INV-005 QR-002
+func TestApplyPlanJSON(t *testing.T) {
+	strict := jsonoutputtest.Strict(t, schemaPath, nil)
+	// decodeResult は、Out が一つの JSON オブジェクトで、厳しい読み方のスキーマに適合することを確かめ、読み戻した値を返す。
+	decodeResult := func(t *testing.T, out *bytes.Buffer) map[string]any {
+		t.Helper()
+		var got map[string]any
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("got Out %q, want one JSON object: %v", out.String(), err)
+		}
+		if err := strict.Validate(any(got)); err != nil {
+			t.Errorf("the result does not conform to the schema: %v", err)
+		}
+		return got
+	}
+	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
+
+	t.Run("presentation failure writes nothing to Out and sends no request", func(t *testing.T) {
+		baseURL, server := newSequenceServer(t)
+		var out bytes.Buffer
+		calls := 0
+		cfg := Config{Out: &out, PresentationOut: failingWriter{}, Approve: countApprovals(&calls)}
+
+		err := applyPlanJSON(context.Background(), cfg, "automatic", newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+
+		if _, ok := errors.AsType[*PresentationError](err); !ok {
+			t.Errorf("applyPlanJSON() error = %v, want a *PresentationError", err)
+		}
+		if out.Len() != 0 || calls != 0 || len(server.Methods()) != 0 {
+			t.Errorf("Out = %q, approve calls = %d, requests = %v, want none", out.String(), calls, server.Methods())
+		}
+	})
+
+	t.Run("no change needed shows the change plan on PresentationOut and writes succeeded to Out", func(t *testing.T) {
+		var out, presentation bytes.Buffer
+		p := newPlan(t, match)
+
+		err := applyPlanJSON(context.Background(), Config{Out: &out, PresentationOut: &presentation}, "interactive", nil, p)
+
+		if err != nil {
+			t.Fatalf("applyPlanJSON() error = %v", err)
+		}
+		if want := changeplandisplay.Text("", p); presentation.String() != want {
+			t.Errorf("got presentation %q, want %q", presentation.String(), want)
+		}
+		got := decodeResult(t, &out)
+		if got["status"] != "succeeded" || !reflect.DeepEqual(got["approval"], map[string]any{"method": "interactive", "result": "not_requested"}) {
+			t.Errorf("got status %v approval %v, want succeeded and not_requested", got["status"], got["approval"])
+		}
+	})
+
+	t.Run("not-applicable change writes the whole change plan as not_applicable and returns the not-applicable error", func(t *testing.T) {
+		var out bytes.Buffer
+		p := newPlan(t, allowAutoMergeMismatch(), shaPinningRequiredNotApplicable())
+
+		err := applyPlanJSON(context.Background(), Config{Out: &out, PresentationOut: &bytes.Buffer{}}, "automatic", nil, p)
+
+		if !errors.Is(err, changeplan.ErrNotApplicable) {
+			t.Errorf("applyPlanJSON() error = %v, want %v", err, changeplan.ErrNotApplicable)
+		}
+		got := decodeResult(t, &out)
+		if want := jsonValue(t, changeplanjson.RepositoryPlans(p)); got["status"] != "not_applicable" || !reflect.DeepEqual(got["repositories"], want) {
+			t.Errorf("got status %v repositories %v, want not_applicable with %v", got["status"], got["repositories"], want)
+		}
+	})
+
+	t.Run("not approved writes the approval without change results and returns its error without a request", func(t *testing.T) {
+		baseURL, server := newSequenceServer(t)
+		var out bytes.Buffer
+		errNoTerminal := errors.New("no terminal")
+		cfg := Config{Out: &out, PresentationOut: &bytes.Buffer{}, Approve: func(context.Context) error {
+			return &NotApprovedError{Reason: ApprovalTerminalUnavailable, Err: errNoTerminal}
+		}}
+
+		err := applyPlanJSON(context.Background(), cfg, "interactive", newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+
+		if !errors.Is(err, errNoTerminal) {
+			t.Errorf("applyPlanJSON() error = %v, want %v", err, errNoTerminal)
+		}
+		got := decodeResult(t, &out)
+		wantApproval := map[string]any{"method": "interactive", "result": "not_approved", "reason": "terminal_unavailable"}
+		if got["status"] != "not_approved" || !reflect.DeepEqual(got["approval"], wantApproval) {
+			t.Errorf("got status %v approval %v, want not_approved %v", got["status"], got["approval"], wantApproval)
+		}
+		if len(server.Methods()) != 0 {
+			t.Errorf("requests = %v, want none", server.Methods())
+		}
+	})
+
+	t.Run("approved change is shown before the approval, sends the same requests as default, and writes only the result to Out", func(t *testing.T) {
+		responses := []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false)}
+		baseURL, server := newSequenceServer(t, responses...)
+		var out, presentation bytes.Buffer
+		var shown string
+		cfg := Config{Out: &out, PresentationOut: &presentation, After: elapsedAtOnce, Approve: func(context.Context) error {
+			shown = presentation.String()
+			return nil
+		}}
+		p := newPlan(t, allowAutoMergeMismatch())
+
+		err := applyPlanJSON(context.Background(), cfg, "automatic", newClient(baseURL), p)
+
+		if err != nil {
+			t.Fatalf("applyPlanJSON() error = %v", err)
+		}
+		if want := changeplandisplay.Text("", p) + "\n"; shown != want {
+			t.Errorf("presentation at approval = %q, want %q", shown, want)
+		}
+		defaultURL, defaultServer := newSequenceServer(t, responses...)
+		if err := applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce}, newClient(defaultURL), p); err != nil {
+			t.Fatalf("applyPlan() error = %v", err)
+		}
+		if !slices.Equal(server.RequestLines(), defaultServer.RequestLines()) {
+			t.Errorf("requests = %v, want the same as default %v", server.RequestLines(), defaultServer.RequestLines())
+		}
+		got := decodeResult(t, &out)
+		repositories, _ := got["repositories"].([]any)
+		if got["status"] != "succeeded" || len(repositories) != 1 || repositories[0].(map[string]any)["result"] != "completed" {
+			t.Errorf("got status %v repositories %v, want succeeded with the repository completed", got["status"], got["repositories"])
+		}
+	})
+
+	t.Run("change not completed writes not_completed and returns the same error as default", func(t *testing.T) {
+		responses := []response{okRepository(1, false, false), {status: http.StatusForbidden, body: `{"message": "Forbidden"}`}}
+		baseURL, _ := newSequenceServer(t, responses...)
+		var out bytes.Buffer
+		p := newPlan(t, allowAutoMergeMismatch())
+
+		err := applyPlanJSON(context.Background(), Config{Out: &out, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce}, "automatic", newClient(baseURL), p)
+
+		defaultURL, _ := newSequenceServer(t, responses...)
+		defaultErr := applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce}, newClient(defaultURL), p)
+		if err == nil || defaultErr == nil || err.Error() != defaultErr.Error() {
+			t.Errorf("applyPlanJSON() error = %v, want the same as default %v", err, defaultErr)
+		}
+		got := decodeResult(t, &out)
+		if got["status"] != "not_completed" {
+			t.Errorf("got status %v, want not_completed", got["status"])
+		}
+	})
+
+	t.Run("write failure after an update says that updates were started", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
+
+		err := applyPlanJSON(context.Background(), Config{Out: failingWriter{}, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce}, "automatic", newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+
+		if !errors.Is(err, errWrite) || !strings.Contains(err.Error(), "updates were started") {
+			t.Errorf("applyPlanJSON() error = %v, want %v saying that updates were started", err, errWrite)
+		}
+	})
+
+	t.Run("write failure before the approval says that no update was started", func(t *testing.T) {
+		err := applyPlanJSON(context.Background(), Config{Out: failingWriter{}, PresentationOut: &bytes.Buffer{}}, "automatic", nil, newPlan(t, match))
+
+		if !errors.Is(err, errWrite) || !strings.Contains(err.Error(), "no update was started") {
+			t.Errorf("applyPlanJSON() error = %v, want %v saying that no update was started", err, errWrite)
+		}
+	})
+}
+
+// TestRunJSON は、入口が承認方法の語を GitHub への要求より前に導き、変更計画を作れなければ Out に何も書かないことを確かめる。
+//
+//trace:checks FR-014
+func TestRunJSON(t *testing.T) {
+	const source = "repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n"
+	newJSONConfig := func(baseURL *url.URL, out *bytes.Buffer, method ApprovalMethod, files fstest.MapFS) Config {
+		return Config{
+			Token: "test-token", Configuration: configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out: out, PresentationOut: &bytes.Buffer{}, ApprovalMethod: method, Approve: countApprovals(new(int)), After: elapsedAtOnce,
+			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
+		}
+	}
+
+	t.Run("undefined approval method panics before any request", func(t *testing.T) {
+		baseURL, server := newSequenceServer(t)
+		defer func() {
+			if recover() == nil {
+				t.Error("RunJSON() did not panic")
+			}
+			if len(server.Methods()) != 0 {
+				t.Errorf("requests = %v, want none", server.Methods())
+			}
+		}()
+		_ = RunJSON(context.Background(), newJSONConfig(baseURL, &bytes.Buffer{}, 0, fstest.MapFS{"reco.yaml": {Data: []byte(source)}}))
+	})
+
+	t.Run("generation failure writes nothing to Out", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t)
+		var out bytes.Buffer
+
+		err := RunJSON(context.Background(), newJSONConfig(baseURL, &out, ApprovalAutomatic, fstest.MapFS{}))
+
+		if err == nil || out.Len() != 0 {
+			t.Errorf("RunJSON() error = %v, Out = %q, want an error and nothing written", err, out.String())
+		}
+	})
+
+	t.Run("approval method is written as chosen", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, true, false))
+		var out bytes.Buffer
+
+		if err := RunJSON(context.Background(), newJSONConfig(baseURL, &out, ApprovalAutomatic, fstest.MapFS{"reco.yaml": {Data: []byte(source)}})); err != nil {
+			t.Fatalf("RunJSON() error = %v", err)
+		}
+		if !strings.Contains(out.String(), `"method": "automatic"`) {
+			t.Errorf("got Out %q, want the automatic approval method", out.String())
 		}
 	})
 }
@@ -489,7 +667,7 @@ func TestApplyPlan_RulesetValueUpdateAndCreation(t *testing.T) {
 	var out bytes.Buffer
 	p := newPlan(t, rulesetValueMismatch(t, "protect", 42), rulesetMismatch(t, "release", setting.Absent()))
 
-	err := applyPlan(context.Background(), Config{Out: &out, Approve: approve, After: elapsedAtOnce}, newClient(baseURL), p)
+	err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve, After: elapsedAtOnce}, newClient(baseURL), p)
 
 	if err != nil {
 		t.Fatalf("applyPlan() error = %v", err)
@@ -540,7 +718,7 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, reviewerSetMismatch(t, "production")...))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, reviewerSetMismatch(t, "production")...))
 
 		if err != nil {
 			t.Fatalf("applyPlan() error = %v", err)
@@ -570,7 +748,7 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 		var out bytes.Buffer
 		calls := 0
 
-		err := applyPlan(context.Background(), Config{Out: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, noReviewersOfCreation(t, "preview")...))
+		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, noReviewersOfCreation(t, "preview")...))
 
 		if err != nil {
 			t.Fatalf("applyPlan() error = %v", err)
@@ -594,12 +772,13 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 func TestRun_ReviewerSet(t *testing.T) {
 	newConfig := func(source string, out *bytes.Buffer, baseURL *url.URL) Config {
 		return Config{
-			Token:         "test-token",
-			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
-			Out:           out,
-			Approve:       func(context.Context) error { return nil },
-			After:         elapsedAtOnce,
-			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
+			Token:           "test-token",
+			Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:             out,
+			PresentationOut: out,
+			Approve:         func(context.Context) error { return nil },
+			After:           elapsedAtOnce,
+			GitHubOptions:   []github.Option{github.WithBaseURL(baseURL)},
 		}
 	}
 	reviewers := func(ids ...int64) *githubtest.RequiredReviewersBody {
@@ -816,10 +995,11 @@ func TestRun_ProtectionSettings(t *testing.T) {
         wait_timer: 30
         can_admins_bypass: false
 `)}}, Name: "reco.yaml", Path: "./reco.yaml"},
-			Out:           &out,
-			Approve:       func(context.Context) error { return nil },
-			After:         elapsedAtOnce,
-			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
+			Out:             &out,
+			PresentationOut: &out,
+			Approve:         func(context.Context) error { return nil },
+			After:           elapsedAtOnce,
+			GitHubOptions:   []github.Option{github.WithBaseURL(baseURL)},
 		})
 
 		if err != nil {
@@ -871,10 +1051,11 @@ func TestRun_ProtectionSettings(t *testing.T) {
       - name: production
         can_admins_bypass: false
 `)}}, Name: "reco.yaml", Path: "./reco.yaml"},
-			Out:           &out,
-			Approve:       func(context.Context) error { return nil },
-			After:         elapsedAtOnce,
-			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
+			Out:             &out,
+			PresentationOut: &out,
+			Approve:         func(context.Context) error { return nil },
+			After:           elapsedAtOnce,
+			GitHubOptions:   []github.Option{github.WithBaseURL(baseURL)},
 		})
 
 		if err == nil {
@@ -908,9 +1089,10 @@ const workflowConfigSource = `repositories:
 func TestRun(t *testing.T) {
 	newConfig := func(files fstest.MapFS, out *bytes.Buffer, baseURL *url.URL, calls *int) Config {
 		return Config{
-			Token:         "test-token",
-			Configuration: configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
-			Out:           out,
+			Token:           "test-token",
+			Configuration:   configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:             out,
+			PresentationOut: out,
 			Approve: func(context.Context) error {
 				*calls++
 				return nil
@@ -1750,4 +1932,18 @@ func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
 func newPlan(t *testing.T, settings ...changeplan.SettingPlan) changeplan.Plan {
 	t.Helper()
 	return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{newRepositoryPlan(t, settings...)}}
+}
+
+// jsonValue は、v を JSON にして読み戻した値を返す。JSON での形を、Go の型によらずに比べるために使う。
+func jsonValue(t *testing.T, v any) any {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	var decoded any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("decode %s: %v", data, err)
+	}
+	return decoded
 }

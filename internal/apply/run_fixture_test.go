@@ -20,9 +20,10 @@ func runApproved(t *testing.T, source string, delays *delayRecorder, observation
 	var out bytes.Buffer
 	var shown string
 	cfg := Config{
-		Token:         "test-token",
-		Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
-		Out:           &out,
+		Token:           "test-token",
+		Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+		Out:             &out,
+		PresentationOut: &out,
 		Approve: func(context.Context) error {
 			shown = out.String()
 			return nil

@@ -38,6 +38,7 @@ var (
 var ErrArchivedRepository = errors.New("archived repositories are not supported; unarchive it on GitHub to manage it with reco")
 
 // ObservationFailureKinds は、観測操作が失敗した種類 (GitHub への要求が失敗した種類と、アーカイブ済みのリポジトリ) をすべて返す。
+// 更新要求が失敗した種類は、GitHub への要求が失敗した種類で、この一覧に含まれる。
 // sentinel error は列挙ではなく網羅の switch を書けないため、種類を別の形式 (JSON の語など) にも持つとき、足し忘れをテストで検出するために使う。
 func ObservationFailureKinds() []error {
 	return []error{

@@ -31,6 +31,13 @@ const (
 	blockingInternalError
 )
 
+// blockingEventKinds は、すべての blockingEventKind。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var blockingEventKinds = []blockingEventKind{
+	blockingPrecedingChangeNotCompleted, blockingPrecedingRepositoryNotCompleted, blockingIdentityMismatch, blockingCurrentValueChanged,
+	blockingObservationFailed, blockingUpdateRejected, blockingUpdateOutcomeUnknown, blockingDesiredStateMismatched,
+	blockingDesiredStateNotInEffect, blockingDesiredStateNotConfirmed, blockingUnexpectedChange, blockingInterrupted, blockingInternalError,
+}
+
 // firstBlockingEvent は、i 番目の論理的な設定変更の記録について、changeRecord.firstBlockingEvent と同じものを返す。
 // 先行する対象リポジトリの異常で止めた対象リポジトリでは、どの記録も先行する対象リポジトリによるものとして返す。
 // 停止の理由を記録に持たず、対象リポジトリの区別から導く理由は repositoryRecord.result に従う。

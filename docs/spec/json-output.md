@@ -6,7 +6,7 @@
 
 [JSON Schema](json-output.schema.json) は、本ドキュメントの構造を機械が検証できる形にしたものです。正本は本ドキュメントで、JSON Schema と reco の出力が食い違えばテストが失敗します。フィールドと列挙を決める原則は [JSON 出力の設計規約](../contributing/json-output-policy.md) が定めます。
 
-`--format json` を受け付けるのは `show` と `plan` です。`apply` の JSON は定めていません。
+`--format json` は、`show`、`plan`、`apply` のすべてが受け付けます。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -23,16 +23,17 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 | `format_version` | 文字列 | 常に | JSON の外部契約の版。いまは `v1alpha1`（6章） |
 | `status` | 文字列 | 常に | コマンドの終わり方（2.2節） |
 | `repository` | オブジェクト | `show` で、`status` が `errored` でないとき | 観測結果（8章） |
-| `repositories` | 配列 | `plan` で、`status` が `errored` でないとき | 変更計画（9章） |
+| `approval` | オブジェクト | `apply` で、`status` が `errored` でないとき | 承認（10.2節） |
+| `repositories` | 配列 | `plan` と `apply` で、`status` が `errored` でないとき | 変更計画（9章）。`apply` では変更結果も持つ（10章） |
 | `error` | オブジェクト | `status` が `errored` のとき | 失敗結果（5章） |
 
-実行したコマンドの名前と Repository ID は出しません。受け手は自分が実行したコマンドを知っているためです。`show` は、`--repo` に渡したリポジトリの名前も出しません。`plan` は、`--repo` を省くと設定ファイルが対象を決めるため、リポジトリごとにリポジトリ指定を出します（9.1節）。
+実行したコマンドの名前と Repository ID は出しません。受け手は自分が実行したコマンドを知っているためです。`show` は、`--repo` に渡したリポジトリの名前も出しません。`plan` と `apply` は、`--repo` を省くと設定ファイルが対象を決めるため、リポジトリごとにリポジトリ指定を出します（9.1節）。
 
 ### 2.2 `status` と終了コード
 
 | `status` | 意味 | 終了コード |
 |---|---|---:|
-| `succeeded` | 利用者の操作が結果を作った。`show` では観測に成功した（観測不能の設定を含む場合も）。`plan` では、変更予定がないか、すべての変更予定が適用可能だった | `0` |
+| `succeeded` | 利用者の操作が結果を作った。`show` では観測に成功した（観測不能の設定を含む場合も）。`plan` では、変更予定がないか、すべての変更予定が適用可能だった。`apply` では、変更予定がなかったか、承認のあとすべての論理的な設定変更が完了した | `0` |
 | `not_applicable` | 変更計画に適用不能な変更予定がある（`plan` と `apply` で使う） | `1` |
 | `not_approved` | 承認が成立しなかった（`apply` で使う） | `1` |
 | `not_completed` | 承認のあとで、完了しなかった論理的な設定変更がある（`apply` で使う） | `1` |
@@ -147,7 +148,7 @@ JSON モードの stdout は、一つの JSON オブジェクトか、JSON を�
 
 ### 5.1 形
 
-JSON モードを選べている実行が結果を作れずに終わると、`status` が `errored` で、`error` だけを持つ失敗結果を書きます。途中まで得た観測結果は持ちません。`plan` で二つ目以降のリポジトリの観測に失敗したときも、観測できたリポジトリの変更計画は書きません。
+JSON モードを選べている実行が結果を作れずに終わると、`status` が `errored` で、`error` だけを持つ失敗結果を書きます。途中まで得た観測結果は持ちません。`plan` で二つ目以降のリポジトリの観測に失敗したときも、観測できたリポジトリの変更計画は書きません。`apply` が失敗結果を書くのは、更新を開始する前（承認が成立する前）に限ります。承認が成立したあとは、中断でも reco の不具合でも、変更結果を持つ結果を書きます（10.5節）。
 
 ```json
 {
@@ -165,8 +166,8 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 | フィールド | 有無 | 意味 |
 |---|---|---|
 | `code` | 常に | 失敗の分類（5.2節） |
-| `cause` | `code` が `observation_failed` のとき | 観測操作の失敗の種類（5.3節） |
-| `repository` | `code` が `observation_failed` のとき | 観測に失敗したリポジトリのリポジトリ指定。`show` では `--repo` に渡した綴り、`plan` では設定宣言の綴り |
+| `cause` | `code` が `observation_failed` のとき | GitHub への要求の失敗の種類（5.3節） |
+| `repository` | `code` が `observation_failed` のとき | 観測に失敗したリポジトリのリポジトリ指定。`show` では `--repo` に渡した綴り、`plan` と `apply` では設定宣言の綴り |
 | `message` | 常に | stderr のエラーの1行の `error` と同じ文。外部契約にしない |
 
 ### 5.2 失敗の分類
@@ -179,14 +180,14 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 | `credentials_unavailable` | どこからもトークンを得られない（GitHub CLI からの取得の失敗を含む） | 環境変数を設定するか、`gh` にログインする |
 | `observation_failed` | 観測操作に失敗した（GitHub への要求の失敗と、アーカイブ済みのリポジトリ） | `cause` を見て、待って再実行するか、トークンやリポジトリ指定を直す |
 | `interrupted` | 結果を作る前に中断（`SIGINT`、`SIGTERM`）を受けた | 止めた事情による |
-| `presentation_failed` | 変更計画を提示できなかった（`apply` で使う） | stderr の書き込み先を直す |
+| `presentation_failed` | 変更計画、承認プロンプト、自動承認の通知のどれかを stderr に書けなかった（`apply` で使う）。更新は開始していない | stderr の書き込み先を直す |
 | `internal_error` | 結果を作る前に、ほかの分類に当たらない失敗で止まった | 人が調べる |
 
 中断は、ほかの分類より先に判定します。中断によって GitHub への要求が終わらなかった場合も、`observation_failed` ではなく `interrupted` です。受け手が再試行すべき通信の失敗と、利用者が止めた実行を取り違えないためです。
 
-### 5.3 観測操作の失敗の種類
+### 5.3 GitHub への要求の失敗の種類
 
-`cause` は、観測操作の失敗の種類を示します。種類は、GitHub への要求の失敗の種類と、アーカイブ済みのリポジトリです。アーカイブ済みのリポジトリでは、GitHub への要求は成功していますが、reco がそこで観測を打ち切ります。`cause` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。
+`cause` は、観測操作か更新要求が失敗した種類を示します。種類は、GitHub への要求の失敗の種類と、観測操作だけに現れるアーカイブ済みのリポジトリです。アーカイブ済みのリポジトリでは、GitHub への要求は成功していますが、reco がそこで観測を打ち切ります。失敗結果の `error.cause` と、`apply` の論理的な設定変更の `cause`（10.4節）は同じ語を使います。`cause` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。
 
 | `cause` | 意味 |
 |---|---|
@@ -197,8 +198,8 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 | `unprocessable` | GitHub が要求の内容を処理できないと応答した |
 | `conflict` | GitHub が要求を対象の現在の状態と両立しないと応答した |
 | `redirect` | リダイレクト応答を受けて追従しなかった。リポジトリが名前変更か移転された可能性がある |
-| `unexpected_response` | 取得の契約に適合しない応答を受けた |
-| `communication_failure` | 接続の失敗、時間切れなどで応答を受け取りきれなかった。中断はここに含めず、`code` の `interrupted` で示す |
+| `unexpected_response` | 取得か更新の契約に適合しない応答を受けた。トークンの持ち主がそのリポジトリで十分なロールを持たないときにも返る |
+| `communication_failure` | 接続の失敗、時間切れなどで応答を受け取りきれなかった。中断はここに含めず、失敗結果では `code` の `interrupted`、論理的な設定変更では `reason` の `interrupted` で示す |
 | `archived_repository` | リポジトリがアーカイブ済みのため、観測を打ち切った |
 
 HTTP ステータスは `message` にだけあり、別のフィールドにしません。
@@ -231,8 +232,8 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 | 列挙 | 区分 |
 |---|---|
-| `status`、`existence`、`error.code`、`applicability.state` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
-| `key`、`unavailable_reason`、`cause`、`applicability.reason`、`side_effects[].kind`、`notes[].kind` | 開いた列挙。GitHub と reco の扱う設定が増えるにつれて値が増え、値の追加では版を上げない |
+| `status`、`existence`、`error.code`、`applicability.state`、`approval.method`、`approval.result`、`approval.reason`、`apply` のリポジトリの `result`、`logical_changes[].result` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
+| `key`、`unavailable_reason`、`cause`、`applicability.reason`、`side_effects[].kind`、`notes[].kind`、`logical_changes[].reason` | 開いた列挙。GitHub と reco の扱う設定が増えるにつれて値が増え、値の追加では版を上げない |
 
 受け手は、開いた列挙の知らない値を、成功、一致、問題なしと読まないでください。開いた列挙の値は、閉じた列挙のフィールドと一緒に現れ、結論は閉じた列挙のほうで読めます（`unavailable_reason` の値を知らなくても、値を確かめられなかったことは分かる）。
 
@@ -553,7 +554,131 @@ reco は注記で事実を示し、どの種類で適用を止めるかは受け
 | `alignment` | `QR-001` | Quality Requirement |
 | `alignment` | `QR-002` | Quality Requirement |
 
-## 10. 語彙
+## 10. `apply` の結果
+
+### 10.1 構造
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {"method": "automatic", "result": "approved"},
+  "repositories": [
+    {"name": "example/project", "changes": [], "result": "no_change_needed", "logical_changes": []}
+  ]
+}
+```
+
+- **`approval`**：承認（10.2節）
+- **`repositories`**：`plan` と同じ変更計画（9章）。承認が成立したときに限り、リポジトリの要素が変更結果（`result` と `logical_changes`、10.3節）も持つ
+
+リポジトリの要素が変更予定と変更結果を一緒に持つのは、受け手が「このリポジトリの何を変える予定で、どうなったか」を一か所で読めるようにするためです。変更予定の形と、出さないもの（9.9節）は `plan` と同じです。
+
+### 10.2 承認
+
+| フィールド | 有無 | 値 |
+|---|---|---|
+| `method` | 常に | `interactive`（対話承認）か `automatic`（自動承認）。承認を求めなかったときも、利用者が選んだ方法を示す |
+| `result` | 常に | `approved`、`not_approved`、`not_requested` |
+| `reason` | `result` が `not_approved` のとき | `declined`、`terminal_unavailable`、`interrupted` |
+
+| `result` | `reason` | 意味 | `status` |
+|---|---|---|---|
+| `approved` | | 承認が成立した | `succeeded` か `not_completed` |
+| `not_approved` | `declined` | 対話承認で、利用者が承認以外の入力を与えたか、入力が終わったか、入力を読めなかった | `not_approved` |
+| `not_approved` | `terminal_unavailable` | 対話承認で、標準入力が対話端末でない | `not_approved` |
+| `not_approved` | `interrupted` | 承認が成立する前に中断を受けた | `not_approved` |
+| `not_requested` | | 変更不要か、適用不能な変更予定があったため、承認を求めなかった | `succeeded` か `not_applicable` |
+
+`reason` を分けるのは、受け手がすることが違うためです。拒否は利用者の意思で何もしなくてよく、端末がないときは呼び出し方を直し（`--auto-approve` を付けるなど）、中断は止めた事情によります。承認を求めなかった理由（変更不要か適用不能か）は、`status` と `repositories` が示すため出しません。
+
+変更計画、承認プロンプト、自動承認の通知のどれかを stderr に書けなかったときは、承認を求める前の失敗で、承認の結果を持ちません。失敗結果（`presentation_failed`、5.2節）を書きます。
+
+### 10.3 リポジトリの変更結果
+
+| `result` | 意味 |
+|---|---|
+| `completed` | すべての論理的な設定変更が完了した |
+| `no_change_needed` | 変更不要だった。先行するリポジトリが完了しなかった場合も同じ |
+| `not_completed` | 完了しなかった論理的な設定変更がある |
+| `not_attempted` | 先行するリポジトリが完了しなかったため、どの論理的な設定変更も開始しなかった |
+| `not_determined` | reco の不具合で、このリポジトリの変更結果を組み立てられなかった |
+
+`logical_changes` は、論理的な設定変更を実行順に並べた配列です。`result` が `not_determined` のときは持たず、それ以外では常に持ちます（`no_change_needed` では `[]`）。`not_attempted` のリポジトリも、論理的な設定変更をすべて `not_attempted` として持ちます。
+
+`not_determined` のリポジトリは、GitHub に変更が残っている可能性があります。`reco plan` で残りの変更を確かめてください。
+
+リポジトリの単位の結果を出すのは、[表示仕様](output.md) 4.2節の規則（変更不要は先行するリポジトリが止まっても変更不要のまま、など）を受け手に再実装させないためです。
+
+### 10.4 論理的な設定変更
+
+| フィールド | 有無 | 意味 |
+|---|---|---|
+| `settings` | 常に | 変える管理設定の識別（3.1節）の配列。変更計画に示す順 |
+| `result` | 常に | `completed`、`failed`（更新操作を開始したが完了しなかった）、`not_attempted`（更新操作を一度も開始しなかった） |
+| `reason` | `result` が `completed` でないとき | 完了を妨げた最初の出来事（下の表） |
+| `cause` | `reason` が `observation_failed`、`update_rejected`、`update_outcome_unknown` のとき | GitHub への要求の失敗の種類（5.3節） |
+
+`result` が `failed` なら GitHub に変更が残り得て、`not_attempted` なら残りません。reco は、失敗した論理的な設定変更を自動でロールバックせず、更新要求を再送もしません。残った変更と残りの変更は `reco plan` で確かめてください。
+
+`reason` は、実行の順に最初に起きた、完了を妨げた出来事です。開いた列挙で、値が足されることがあります（6章）。
+
+| `reason` | 起きたこと | 取り得る `result` | `cause` |
+|---|---|---|---|
+| `preceding_change_not_completed` | 同じリポジトリの先行する論理的な設定変更が完了しなかったため、止めた | `not_attempted` | なし |
+| `preceding_repository_not_completed` | 先行するリポジトリが完了しなかったため、止めた | `not_attempted` | なし |
+| `identity_mismatch` | 変更前提で、名前が指す実体が承認したリポジトリと違った | `not_attempted`、`failed` | なし |
+| `current_value_changed` | 変更前提で、関係する現在値が承認時に予定した値と違った。宣言したブランチが存在しなかった場合を含む | `not_attempted`、`failed` | なし |
+| `observation_failed` | 更新直前か更新後の観測操作が失敗した | `not_attempted`、`failed` | あり |
+| `update_rejected` | GitHub が更新要求を拒否した | `failed` | あり |
+| `update_outcome_unknown` | 更新要求の成否が分からない | `failed` | あり |
+| `desired_state_mismatched` | 更新後に、期待値と異なる値か、存在しないはずのリポジトリリソースを観測した | `failed` | なし |
+| `desired_state_not_in_effect` | 更新後に、期待値と比べる設定が、取得条件か属する先の不在のため観測不能だった | `failed` | なし |
+| `desired_state_not_confirmed` | 更新後に、期待値と比べる設定を reco が確かめられなかった | `failed` | なし |
+| `unexpected_change` | 変更対象外の設定の予期しない変化を観測した | `failed` | なし |
+| `interrupted` | 実行の中止を求められた | `not_attempted`、`failed` | なし |
+| `internal_error` | reco の不具合で実行を続けられなかった | `not_attempted`、`failed` | なし |
+
+最初の出来事に絞るのは、受け手の行動が最初の出来事で決まるためです。二つ目の更新操作が拒否されたあと、更新後の観測で期待値と異なる値を観測したときは、拒否が原因で、異なる値はその結果です（`update_rejected`）。更新後の観測で同時に分かる、期待状態の確認結果と変更対象外の設定の予期しない変化は、期待状態の確認結果を先にします。更新要求の成否が分からなかったあと、更新後の観測で期待値を観測しても、`update_outcome_unknown` で `failed` です（[表示仕様](output.md) 4.3節の「`completed` にしない」）。更新要求の途中で中断を受けた場合は、成否が分からなくても `interrupted` です。
+
+### 10.5 `status` の流れ
+
+| 実行の経過 | `status` | `approval.result` | 変更結果 |
+|---|---|---|---|
+| 入力不正、認証情報の取得不能、観測操作の失敗、観測中の中断 | `errored` | なし | なし |
+| 変更計画、承認プロンプト、自動承認の通知のどれかを stderr に書けなかった | `errored`（`presentation_failed`） | なし | なし |
+| 変更不要 | `succeeded` | `not_requested` | なし |
+| 適用不能な変更予定がある | `not_applicable`（変更計画の全体を書く） | `not_requested` | なし |
+| 拒否、端末がない、承認の成立の前の中断 | `not_approved` | `not_approved` | なし |
+| すべての論理的な設定変更が完了した | `succeeded` | `approved` | あり |
+| 完了しなかった論理的な設定変更がある（承認のあとの中断と、reco の不具合を含む） | `not_completed` | `approved` | あり |
+
+`errored`、`not_applicable`、`not_approved` と、`approval.result` が `not_requested` の `succeeded` は、どれも更新を開始していません。`not_completed` は、`result` が `not_determined` のリポジトリがなく、`logical_changes` の `result` がすべて `not_attempted` のときに限り、更新を開始していないと読めます。承認の成立の直後に中断を受けた場合が当たります。`not_determined` のリポジトリは、変更結果を示せないだけで、更新を開始していることがあります。
+
+### 10.6 出さないもの
+
+`default` の表示の変更結果のうち、次は出しません。人は `default` の表示と stderr のエラーで読みます。
+
+- **`Applying changes...` の行と、人向けの変更結果**：進捗の表示で、終わったあとに残る情報ではないため
+- **更新操作の一覧（`Update request`）**：更新を何回に分けて送るかは内部の手順で、変更が残り得るかは `result` で分かる
+- **変更前提の付随情報**：変わった設定、いつからの変化か、存在しないブランチ
+- **期待状態の確認結果の付随情報**：異なる値の設定、観測不能の理由
+- **変更対象外の設定の予期しない変化の一覧（`Other settings:`）**
+- **原因の候補（`Possible cause:`）**
+- **論理的な設定変更ごとのエラーの文**：要求の失敗の種類は `cause` が示す
+- **変更結果の注記（`Note:`）**：述べる内容は reco の固定の振る舞いで、10.4節に書いた
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `alignment` | `FR-008` | Functional Requirement |
+| `alignment` | `FR-013` | Functional Requirement |
+| `alignment` | `FR-014` | Functional Requirement |
+| `alignment` | `INV-003` | Invariant |
+| `alignment` | `INV-005` | Invariant |
+| `alignment` | `QR-001` | Quality Requirement |
+| `alignment` | `QR-002` | Quality Requirement |
+
+## 11. 語彙
 
 JSON に使うフィールド名と列挙値の一覧です。語を足すときは、既存の語と意味が重ならないことを確かめます（[JSON 出力の設計規約](../contributing/json-output-policy.md) 8章）。
 
@@ -563,10 +688,19 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `status` | フィールド | コマンドの終わり方。トップレベルだけに使う |
 | `succeeded`、`not_applicable`、`not_approved`、`not_completed`、`errored` | `status` の値 | 2.2節 |
 | `repository` | フィールド | `show` の観測結果。`error` の中では、失敗したリポジトリのリポジトリ指定 |
-| `repositories` | フィールド | `plan` の、リポジトリごとの変更計画の配列 |
+| `repositories` | フィールド | `plan` と `apply` の、リポジトリごとの変更計画の配列。`apply` では変更結果も持つ |
 | `name` | フィールド | `repositories` の要素の、リポジトリ指定 |
 | `changes` | フィールド | 変更予定の配列 |
-| `settings` | フィールド | `show` では設定の要素の配列。`plan` の `current` の中では、Environment の削除で失われる中の設定を、設定宣言のキーごとに持つオブジェクト |
+| `settings` | フィールド | `show` では設定の要素の配列。`plan` の `current` の中では、Environment の削除で失われる中の設定を、設定宣言のキーごとに持つオブジェクト。`logical_changes` の要素の中では、変える管理設定の識別の配列 |
+| `approval` | フィールド | `apply` の承認（10.2節） |
+| `method` | フィールド | 承認方法 |
+| `interactive`、`automatic` | `method` の値 | 対話承認、自動承認 |
+| `approved`、`not_approved`、`not_requested` | `approval.result` の値 | 承認が成立した、成立しなかった、求めなかった |
+| `declined`、`terminal_unavailable`、`interrupted` | `approval.reason` の値 | 承認が成立しなかった形（10.2節） |
+| `result` | フィールド | `approval` の中では承認の結果。`repositories` の要素ではリポジトリの変更結果（10.3節）。`logical_changes` の要素では論理的な設定変更の結果（10.4節） |
+| `completed`、`no_change_needed`、`not_completed`、`not_attempted`、`not_determined` | リポジトリの `result` の値 | 10.3節 |
+| `completed`、`failed`、`not_attempted` | `logical_changes[].result` の値 | 完了した、更新操作を開始したが完了しなかった、更新操作を一度も開始しなかった |
+| `logical_changes` | フィールド | 論理的な設定変更の結果の、実行順の配列 |
 | `resources` | フィールド | リポジトリリソースのまとまりの配列 |
 | `items` | フィールド | 存在するリポジトリリソースの一覧 |
 | `key`、`environment`、`variable`、`ruleset` | フィールド | 設定とリポジトリリソースの識別（3.1節） |
@@ -576,7 +710,7 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `unavailable_reason` | フィールド | 値か存在を確かめられなかった理由（3.4節） |
 | `error` | フィールド | 失敗結果 |
 | `code` | フィールド | 失敗の分類（5.2節） |
-| `cause` | フィールド | 観測操作の失敗の種類（5.3節） |
+| `cause` | フィールド | GitHub への要求の失敗の種類（5.3節） |
 | `message` | フィールド | 人向けの文。外部契約にしない |
 | `current` | フィールド | 計画時の観測結果 |
 | `desired` | フィールド | 期待値 |
@@ -584,7 +718,7 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `applicability` | フィールド | 適用可能性 |
 | `state` | フィールド | `applicability` の、適用できるか |
 | `applicable`、`not_applicable` | `state` の値 | 適用可能、適用不能 |
-| `reason` | フィールド | 適用不能の理由（9.5節） |
+| `reason` | フィールド | `applicability` の中では適用不能の理由（9.5節）。`approval` の中では承認が成立しなかった形（10.2節）。`logical_changes` の要素では完了を妨げた最初の出来事（10.4節） |
 | `side_effects` | フィールド | 変更に伴う副作用の配列 |
 | `notes` | フィールド | 変更予定の注記の配列 |
 | `kind` | フィールド | 副作用か注記の種類（9.7節、9.8節） |
@@ -592,7 +726,7 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `variables`、`secrets` | フィールド | Environment の削除で消える Environment Variable と Environment Secret の配列 |
 | `secret` | フィールド | Environment Secret の名前 |
 
-## 11. References
+## 12. References
 
 - [要求定義](requirements.md)
 - [CLI 仕様](cli.md)

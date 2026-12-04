@@ -5,7 +5,7 @@
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--format FORMAT]
-reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
+reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--format FORMAT]
 ```
 
 | コマンド | 用途 | GitHub の設定を変えるか |
@@ -22,7 +22,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
 | `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
 | `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
-| `--format FORMAT` | `show`、`plan` | 出力の形。`default`（`show` は設定ファイルと同じ形の YAML、`plan` は変更計画の表示）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)、[変更計画を JSON で受け取る](#変更計画を-json-で受け取る)）。大文字では書けない | `default` |
+| `--format FORMAT` | すべて | 出力の形。`default`（`show` は設定ファイルと同じ形の YAML、`plan` と `apply` は変更計画と結果の表示）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)、[変更計画を JSON で受け取る](#変更計画を-json-で受け取る)、[apply の結果を JSON で受け取る](#apply-の結果を-json-で受け取る)）。大文字では書けない | `default` |
 | `--help`（`-h`） | すべて | 使い方を表示する | |
 | `--version`（`-v`） | コマンドを付けない `reco` | バージョンを表示する | |
 
@@ -427,6 +427,65 @@ Repositories completed: 1
 
 `--auto-approve` を付けても、変更計画は省かずに表示します。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。
 
+### apply の結果を JSON で受け取る
+
+`--format json` を付けると、`apply` は、変更計画、承認、変更結果を一つの JSON にして、処理の終わりに一度だけ標準出力に書きます。人が読む変更計画と、承認を求める行か `--auto-approve` の行は、標準エラー出力に出ます。`Applying changes...` の行と人が読む結果は出ません。CI などから使うときは、`--auto-approve` と組み合わせます。
+
+```bash
+$ reco apply --auto-approve --format json 2>apply.log
+```
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {"method": "automatic", "result": "approved"},
+  "repositories": [
+    {
+      "name": "example/project-a",
+      "changes": [
+        {
+          "key": "general.delete_branch_on_merge",
+          "current": {"value": false},
+          "desired": {"value": true},
+          "applicability": {"state": "applicable"},
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [{"key": "general.delete_branch_on_merge"}],
+          "result": "failed",
+          "reason": "update_rejected",
+          "cause": "forbidden"
+        }
+      ]
+    },
+    {"name": "example/project-b", "changes": [], "result": "no_change_needed", "logical_changes": []}
+  ]
+}
+```
+
+- `changes` は、`plan` の JSON と同じ変更計画
+- `approval.method` は、承認を求める行で承認する `interactive` か、`--auto-approve` の `automatic`。`approval.result` は、承認されたら `approved`、承認されなければ `not_approved`（理由は `approval.reason`）、変える予定がないか適用できない変更があって承認を求めなかったら `not_requested`
+- `result` と `logical_changes` は、承認されたときだけ出る。`logical_changes` は、GitHub に送る変更のまとまりごとの結果で、`settings` がまとめた設定を示す
+- `logical_changes[].result` が `failed` なら、変更を始めたが完了を確かめられず、GitHub に変更が残っている可能性がある。`not_attempted` なら、変更を始めていない。reco は、変更を元に戻すことも、送り直すこともしない
+- `reason` は、完了を妨げた最初の出来事。GitHub への要求が失敗したときは、その種類が `cause` に出る（`rate_limited` なら待って再実行する、`unauthorized` ならトークンを直す、など）
+
+`status` は次のように読みます。
+
+| `status` | 意味 | 変更を始めたか |
+|---|---|---|
+| `succeeded` | 変える予定がなかったか、すべての変更が完了した | `approval.result` が `approved` のときだけ始めた |
+| `not_applicable` | 適用できない変更があった | 始めていない |
+| `not_approved` | 承認されなかった | 始めていない |
+| `not_completed` | 完了しなかった変更がある | `logical_changes` に `failed` があるか、`result` が `not_determined` のリポジトリがあれば、始めた可能性がある |
+| `errored` | 承認の前に失敗した（設定ファイルの誤り、読み取りの失敗、標準エラー出力に書けなかった、など）。`error` だけを持つ | 始めていない |
+
+承認のあとに中断したときや、reco の不具合で止まったときも、それまでの結果を `not_completed` で書きます。reco の不具合で結果を組み立てられなかったリポジトリは、`result` が `not_determined` になり、`logical_changes` を持ちません。変更が残っている可能性があるため、`reco plan` で残りの変更を確かめてください。
+
 ## 認証情報の取得元
 
 reco は、GitHub へのアクセスに使うトークンを、次の順で一つだけ選びます（[Authentication](authentication.md)）。
@@ -441,8 +500,8 @@ reco は、GitHub へのアクセスに使うトークンを、次の順で一�
 
 | 出力先 | 出るもの |
 |---|---|
-| 標準出力（stdout） | `show` の現在の設定と、`plan` の変更計画（どちらも `--format json` では JSON だけ）、`apply` の変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
-| 標準エラー出力（stderr） | 承認を求める行、`--auto-approve` で承認したことを知らせる行、エラー、診断ログ |
+| 標準出力（stdout） | `show` の現在の設定、`plan` の変更計画、`apply` の変更計画と変更結果（どれも `--format json` では JSON だけ）、`--help` の使い方、`--version` のバージョン |
+| 標準エラー出力（stderr） | 承認を求める行、`--auto-approve` で承認したことを知らせる行、エラー、診断ログ。`apply --format json` では、承認の前の変更計画もここに出る |
 
 ## 終了コード
 

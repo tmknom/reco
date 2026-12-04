@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
@@ -56,6 +57,10 @@ func failureDetail(ctx context.Context, err error) jsonoutput.ErrorDetail {
 	}
 	if errors.Is(err, changeplan.ErrInvalidInput) {
 		detail.Code = jsonoutput.ErrorCodeInvalidInput
+		return detail
+	}
+	if _, ok := errors.AsType[*apply.PresentationError](err); ok {
+		detail.Code = jsonoutput.ErrorCodePresentationFailed
 		return detail
 	}
 	var observationErr *github.ObservationError

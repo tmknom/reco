@@ -12,6 +12,17 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 )
 
+// ApprovalMethod は、利用者が選んだ承認方法。承認を求めなかった実行でも一つ定まる。
+type ApprovalMethod int
+
+const (
+	ApprovalInteractive ApprovalMethod = iota + 1
+	ApprovalAutomatic
+)
+
+// approvalMethods は、すべての ApprovalMethod。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var approvalMethods = []ApprovalMethod{ApprovalInteractive, ApprovalAutomatic}
+
 // approvalRecord は、一回の設定変更の実行での承認の結果。
 // 不成立は承認が得られない形と error を必ず伴うため、notApprovedRecord でだけ作る。
 type approvalRecord struct {
@@ -31,6 +42,9 @@ const (
 	approvalNotApproved
 )
 
+// approvalResults は、すべての approvalResult。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var approvalResults = []approvalResult{approvalNotRequested, approvalApproved, approvalNotApproved}
+
 // NotApprovedReason は、承認が得られない形。
 type NotApprovedReason int
 
@@ -40,16 +54,20 @@ const (
 	ApprovalInterrupted
 )
 
-// obtainApproval は、変更計画 p を提示し、承認の対象があるときだけ cfg.Approve で承認を求めて、承認の結果と承認の対象を返す。
-// 提示の失敗と、承認の対象を導けない不具合は、承認の結果にせず error で返す。
+// notApprovedReasons は、すべての NotApprovedReason。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var notApprovedReasons = []NotApprovedReason{ApprovalDeclined, ApprovalTerminalUnavailable, ApprovalInterrupted}
+
+// obtainApproval は、変更計画 p を cfg.PresentationOut に提示し、承認の対象があるときだけ cfg.Approve で承認を求めて、承認の結果と承認の対象を返す。
+// 提示の失敗と、承認の対象を導けない不具合は、承認の結果にせず error で返す。変更計画の書き込みの失敗は *PresentationError で包み、承認の対象を導けない不具合と区別する。
+// 承認の手段が返す *NotApprovedError でない error は、包まずに返す。プロンプトと通知の書き込みの失敗は、承認の手段が *PresentationError で包むため。
 // 承認の対象を導けなければ (適用不能な変更予定があれば)、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めない。
 // 承認の手段が nil を返しても、それまでに実行の中止を求められていれば、承認が成立する前の中断として不成立にする。
 func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approvalRecord, []changeplan.RepositoryChanges, error) {
 	text := changeplandisplay.Text(cfg.Configuration.Path, p)
 	repositories, err := p.ChangesToApprove()
 	if err != nil {
-		if _, writeErr := io.WriteString(cfg.Out, text); writeErr != nil {
-			return approvalRecord{}, nil, writeErr
+		if _, writeErr := io.WriteString(cfg.PresentationOut, text); writeErr != nil {
+			return approvalRecord{}, nil, &PresentationError{Err: writeErr}
 		}
 		err = fmt.Errorf("%w; no changes made", err)
 		if !errors.Is(err, changeplan.ErrNotApplicable) {
@@ -58,13 +76,13 @@ func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approva
 		return notRequestedRecord(err), nil, nil
 	}
 	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
-		if _, err := io.WriteString(cfg.Out, text); err != nil {
-			return approvalRecord{}, nil, err
+		if _, err := io.WriteString(cfg.PresentationOut, text); err != nil {
+			return approvalRecord{}, nil, &PresentationError{Err: err}
 		}
 		return notRequestedRecord(nil), nil, nil
 	}
-	if _, err := io.WriteString(cfg.Out, text+"\n"); err != nil {
-		return approvalRecord{}, nil, err
+	if _, err := io.WriteString(cfg.PresentationOut, text+"\n"); err != nil {
+		return approvalRecord{}, nil, &PresentationError{Err: err}
 	}
 	if err := cfg.Approve(ctx); err != nil {
 		var notApproved *NotApprovedError
