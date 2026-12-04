@@ -59,7 +59,7 @@ Private vulnerability reporting の有効状態は、`GET /repos/{owner}/{repo}/
 
 ### CodeQL Default setup
 
-CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/default-setup` の本文の `state`、`languages`、`query_suite`、`threat_model` で読みます。この領域は Private vulnerability reporting のあとに読みます。要求は応答の `private` が偽のときだけ送り、真のときは4設定をリポジトリが非公開であることを理由とする観測不能とします。公式資料は Default setup を使える条件に、公開リポジトリであるか GitHub Code Security が有効であることを挙げ、GitHub Free の非公開リポジトリでは取得が `403` を返したためです（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。GitHub Actions が無効な公開リポジトリでも取得は `200` を返したため、Actions の有効状態は取得条件にしません。構成済みのまま Actions を無効にしたリポジトリでは、GitHub は構成を保ったまま、取得に未構成と同じ形を返します（同 1.1）。reco はこの応答を未構成と区別せず、状態を未構成の観測値とします。取得の本文に二つを区別するフィールドがないためです。公開と観測したあとの失敗は、`403` と `404` を含めて観測操作の失敗です。`403` を Code scanning が有効でないと読み、`404` を未構成と読むことはしません。
+CodeQL Default setup の4設定は、`GET /repos/{owner}/{repo}/code-scanning/default-setup` の本文の `state`、`languages`、`query_suite`、`threat_model` で読みます。この領域は Private vulnerability reporting のあとに読みます。Actions を宣言したリポジトリで読む場合は [Actions の設計](actions.md) の観測が定めます。要求は応答の `private` が偽のときだけ送り、真のときは4設定をリポジトリが非公開であることを理由とする観測不能とします。公式資料は Default setup を使える条件に、公開リポジトリであるか GitHub Code Security が有効であることを挙げ、GitHub Free の非公開リポジトリでは取得が `403` を返したためです（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。GitHub Actions が無効な公開リポジトリでも取得は `200` を返したため、Actions の有効状態は取得条件にしません。構成済みのまま Actions を無効にしたリポジトリでは、GitHub は構成を保ったまま、取得に未構成と同じ形を返します（同 1.1）。reco はこの応答を未構成と区別せず、状態を未構成の観測値とします。取得の本文に二つを区別するフィールドがないためです。公開と観測したあとの失敗は、`403` と `404` を含めて観測操作の失敗です。`403` を Code scanning が有効でないと読み、`404` を未構成と読むことはしません。
 
 取得契約は、`state` がそろい、`state` が `configured` のときは `languages`、`query_suite`、`threat_model` もそろうことです。OpenAPI 記述はどのフィールドも必須としませんが、その記述は `required` の一覧そのものを持たず、実際の応答は未構成、構成済み、構成の途中のどれでも4フィールドを返しました（同 3章）。欠けた応答を省略を許された値の欠落として観測不能にすると、権限の不足のような応答の異常を見逃すため、取得契約に適合しない応答とします。`null` と `languages` の `null` の要素も同じです。型の違う項目は、`state` によらず取得契約に適合しない応答です。下で読まないとする3項目も、応答の本文として解釈するときに型を確かめるためです。
 
@@ -177,7 +177,7 @@ push protection を有効にする変更の変更前提には、Secret scanning 
 
 宣言した言語がリポジトリにない場合と、GitHub の定義にない場合は、計画時に確かめず、適用可能とします。GitHub は、どちらも `422` で拒否して何も変えないため（同 4章）、承認のあとの更新操作の失敗になります。構成済みのときの取得は構成した言語を返し、リポジトリにある言語を返さないため、計画の時点で常に確かめられる根拠がありません。
 
-GitHub は、Actions が無効のあいだ、Default setup を構成する更新を `422` で拒否し、Actions も Default setup も変えません（GitHub Code scanning API 仕様 1.1）。構成済みのまま Actions を無効にすると、GitHub は構成を保ったまま取得に未構成と同じ形を返し、そのあいだの3設定の更新も `422` で拒否します。Actions を有効に戻すと、以前の構成がそのまま返ります（同 1.1）。これは、ある設定の更新を別の設定が有効なあいだに限って受け付ける関係ですが、[ドメインモデル](../domain.md) の照合結果と適用可能性の一般の規則を当てず、構成する変更予定は Actions の有効状態によらず適用可能とします。規則を当てるには、Default setup だけを宣言したリポジトリでも Actions の領域を読む必要があり、規則が示す順（Actions を無効にする前に構成する）に実行しても、Actions を無効にした時点で未構成に見えるため、宣言した構成済みの状態には至らないためです。同じ `apply` で先に実行した Actions の変更が Actions を無効にしたときも、構成の更新は拒否されます。3設定だけの宣言は、Actions が無効のリポジトリでは状態が未構成に見えるため、上の表の3つ目の行で適用不能になります。
+GitHub は、Actions が無効のあいだ、Default setup を構成する更新を `422` で拒否し、Actions も Default setup も変えません（GitHub Code scanning API 仕様 1.1）。構成済みのまま Actions を無効にすると、GitHub は構成を保ったまま取得に未構成と同じ形を返し、そのあいだの3設定の更新も `422` で拒否します。Actions を有効に戻すと、以前の構成がそのまま返ります（同 1.1）。これは、ある設定の更新を別の設定が有効なあいだに限って受け付ける関係ですが、[ドメインモデル](../domain.md) の照合結果と適用可能性の一般の規則を当てず、構成する変更予定は Actions の有効状態によらず適用可能とします。規則を当てるには、Default setup だけを宣言したリポジトリでも Actions の領域を読む必要があり、規則が示す順（Actions を無効にする前に構成する）に実行しても、Actions を無効にした時点で未構成に見えるため、宣言した構成済みの状態には至らないためです。同じ対象リポジトリで Actions を無効と宣言しながら、Default setup を構成済みとする宣言（`state: configured` か3設定）は、どちらの順に実行しても宣言した状態に至らないことが期待値だけで決まるため、入力検証で拒否します（[YAML 設定仕様](../../spec/configuration.md) 12.4節、[ドメインモデル](../domain.md) の照合結果と適用可能性）。3設定だけの宣言は、Actions が無効のリポジトリでは状態が未構成に見えるため、上の表の3つ目の行で適用不能になります。Actions を無効にする変更と有効にする変更が Default setup に及ぼす影響は、[Actions の設計](actions.md) の適用可能性と副作用が定めます。
 
 構成する変更予定は、Advanced setup の解析があるリポジトリでも適用可能とし、Advanced setup について何も添えません。GitHub は、Advanced setup の解析があるリポジトリへの構成を受け付け、構成のあとは Advanced setup からの CodeQL の解析を処理しません（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 2章）。ただし Default setup の取得は Advanced setup の有無を示さず、CodeQL のワークフローファイルがあるリポジトリで GitHub がどう扱うかも確かめていません。確かめていない対応に頼って Advanced setup の有無を示すと、誤った事実を承認の材料にするため、その観測も適用不能の条件も持ちません。
 
@@ -220,6 +220,8 @@ CodeQL Default setup の4設定の変更予定は、対象リポジトリごと�
 | 無効にする | あり（無効にする） | 依存する設定、前提の設定 |
 | なし | あり | 依存する設定 |
 | あり | なし | 前提の設定 |
+
+同じ対象リポジトリに Actions を無効にする変更予定があるときは、Default setup の論理的な設定変更を、Actions の有効状態の論理的な設定変更の直前に実行します。Actions を先に無効にすると、Default setup の取得が未構成を返すようになり（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）、未構成にする更新の変更前提（状態が構成済みであること）が成り立たなくなるためです。Actions を無効と宣言したリポジトリで宣言できる Default setup は `state: not-configured` だけのため（YAML 設定仕様 12.4節）、ここで先に実行するのは未構成にする変更です。変更計画の表示は表の並びのままです。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -292,6 +294,7 @@ Default setup の更新エンドポイント（`/repos/{owner}/{repo}/code-scann
 | 構成済みで `query_suite` だけを変える更新に `202` が返り、構成の検証の実行に76秒かかった | 31秒で打ち切らず、延ばした上限の中で一致を確かめて完了 | 状態の変更と同じ上限で打ち切り、不一致で失敗 |
 | 延ばした上限まで観測しても、Query suite が変更前の値のままだった | 期待状態の不一致で失敗。原因の候補として、構成の検証の実行が終わっていない可能性を添える | 受け付けられたので完了。または、更新が反映されなかったと断定する |
 | 宣言した言語がリポジトリになかった | 適用可能。`apply` では GitHub が `422` で拒否し、更新操作の失敗になる | 計画時の取得の言語にないので適用不能 |
+| Actions が有効で Default setup が構成済みのリポジトリで、`actions.permissions.enabled: false` と `state: not-configured` を宣言した | Default setup を未構成にする変更を先に、Actions を無効にする変更をそのあとに実行する。Actions の変更予定に Default setup の副作用は添えない | 表の並びのまま Actions を先に無効にし、未構成に見える Default setup の変更前提が成り立たずに失敗する |
 | 構成済みのまま Actions が無効になっているリポジトリで、`query_suite` だけを宣言した | 取得が未構成と同じ形を返すため、状態は未構成の観測値で、Query suite は比較不能で適用不能 | 構成は保たれているので、Query suite を照合する |
 | Query suite を変える変更を承認したあと、外部主体が Threat model を変えて構成の検証の実行が始まり、更新直前の取得はまだ変更前の値だった | 変更前提は成立し、reco は更新要求を送る。GitHub が `409` で拒否し、更新操作の失敗になる。何も変わらない | 外部主体の変更を検出したものとして未実行にする。または、GitHub が受け付けて外部主体の構成に重ねる |
 | 構成の検証の実行中に未構成にする変更を計画し、承認のあと実行が完了して、更新直前の解析する言語が `[]` でなくなっていた | 関係する現在値の変化で、変更前提は不成立。変更結果は未実行 | 未構成にすれば言語は捨てられるので、変更前提は成立する |

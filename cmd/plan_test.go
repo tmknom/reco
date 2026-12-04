@@ -83,6 +83,7 @@ func TestPlan_ActionsPermissions(t *testing.T) {
 		"GET /repos/owner/repo":                                      {Status: http.StatusOK, Body: repositoryBody},
 		"GET /repos/owner/repo/actions/permissions":                  {Status: http.StatusOK, Body: actionsPermissionsBody},
 		"GET /repos/owner/repo/actions/permissions/selected-actions": {Status: http.StatusOK, Body: selectedActionsBody},
+		"GET /repos/owner/repo/code-scanning/default-setup":          {Status: http.StatusOK, Body: notConfiguredDefaultSetupBody},
 	}))
 
 	code, stdout, stderr := runExecute(t, Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}, opts, "plan")
@@ -97,7 +98,9 @@ func TestPlan_ActionsPermissions(t *testing.T) {
 	if stderr != "" {
 		t.Errorf("got stderr %q, want empty", stderr)
 	}
-	wantPaths := []string{"/repos/owner/repo", "/repos/owner/repo/actions/permissions", "/repos/owner/repo/actions/permissions/selected-actions"}
+	wantPaths := []string{
+		"/repos/owner/repo", "/repos/owner/repo/actions/permissions", "/repos/owner/repo/actions/permissions/selected-actions", "/repos/owner/repo/code-scanning/default-setup",
+	}
 	got := server.Requests()
 	if len(got) != len(wantPaths) {
 		t.Fatalf("got requests %+v, want paths %v", got, wantPaths)

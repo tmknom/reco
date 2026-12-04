@@ -80,6 +80,8 @@ func sideEffectKindWord(kind changeplan.SideEffectKind) string {
 		return "default_setup_query_suite_discarded"
 	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
 		return "default_setup_threat_model_discarded"
+	case changeplan.SideEffectDefaultSetupTreatedAsNotConfigured:
+		return "default_setup_treated_as_not_configured"
 	}
 	return invariant.UnhandledCase[string](kind)
 }

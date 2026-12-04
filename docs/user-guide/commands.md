@@ -253,7 +253,8 @@ Repositories checked: 1
 | `Side effect:` | この変更に伴って GitHub が消すか変える値 |
 | `security.code_scanning_default_setup.state: configured -> not-configured` の下の3つの `Side effect:` | CodeQL の Default setup を未構成にすると、GitHub が捨てる今の解析する言語（`languages`）、Query suite（`query_suite`）、Threat model（`threat_model`）。括弧の中が今の値で、reco の知らない値なら `(reco does not know its current value)` と出る |
 | `security.code_scanning_default_setup.<キー>: (default setup not configured) -> <書いた値>` | CodeQL の Default setup が未構成のため、解析する言語、Query suite、Threat model の今の値がない。同じ設定ファイルに `state: configured` があれば、状態と一緒に一つの要求で構成する。なければ `Applicability: not applicable` が出る |
-| `Resumed settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること |
+| `actions.permissions.enabled: true -> false` の下の `Side effect:` | 公開リポジトリで CodeQL の Default setup が構成済みなら、GitHub が構成を残したまま Default setup を未構成として扱うこと |
+| `Resumed settings:` | Actions を有効に戻すと、設定ファイルに書いていない設定は、無効にする前の値で再開すること。公開リポジトリでは、無効にする前に構成済みだった CodeQL の Default setup も、別の行で再開することを示す |
 | `Plan:` | 変える予定のリポジトリの数と、変える設定の数 |
 | `Repositories checked:` | 読み取ったリポジトリの数 |
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |

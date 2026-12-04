@@ -124,6 +124,7 @@ func TestSideEffectKindWord(t *testing.T) {
 		{kind: changeplan.SideEffectDefaultSetupLanguagesDiscarded, want: "default_setup_languages_discarded"},
 		{kind: changeplan.SideEffectDefaultSetupQuerySuiteDiscarded, want: "default_setup_query_suite_discarded"},
 		{kind: changeplan.SideEffectDefaultSetupThreatModelDiscarded, want: "default_setup_threat_model_discarded"},
+		{kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, want: "default_setup_treated_as_not_configured"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {

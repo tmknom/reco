@@ -511,6 +511,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `default_setup_languages_discarded` | Default setup を未構成にする変更で、解析する言語が失われる | `security.code_scanning_default_setup.languages` |
 | `default_setup_query_suite_discarded` | Default setup を未構成にする変更で、Query suite が失われる | `security.code_scanning_default_setup.query_suite` |
 | `default_setup_threat_model_discarded` | Default setup を未構成にする変更で、Threat model が失われる | `security.code_scanning_default_setup.threat_model` |
+| `default_setup_treated_as_not_configured` | Actions を無効にする変更で、Default setup が未構成として扱われる（可能性を含む）。構成は GitHub が保ち、Actions を有効に戻すと再開する | `security.code_scanning_default_setup.state` |
 
 ```json
 {"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "actions_disabled"}}]}

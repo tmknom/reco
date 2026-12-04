@@ -315,6 +315,16 @@
           "required": ["setting", "current"]
         },
         {
+          "properties": {
+            "kind": {"const": "default_setup_treated_as_not_configured"},
+            "setting": {"properties": {"key": {"const": "security.code_scanning_default_setup.state"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/string_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
           "description": "Changes of the dependency graph, which reco does not observe.",
           "properties": {
             "kind": {"enum": ["dependency_graph_enabled", "dependency_graph_disabled"]},
@@ -371,7 +381,8 @@
         "environment_secrets_deleted",
         "default_setup_languages_discarded",
         "default_setup_query_suite_discarded",
-        "default_setup_threat_model_discarded"
+        "default_setup_threat_model_discarded",
+        "default_setup_treated_as_not_configured"
       ]
     },
     "side_effect_current": {

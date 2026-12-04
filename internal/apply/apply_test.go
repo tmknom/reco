@@ -1255,7 +1255,7 @@ func TestRun(t *testing.T) {
 	// 計画時の観測から導いた変更前提の基準が、更新直前の同じ観測で成立することを確かめる
 	t.Run("selected to all is applied after showing the side effect and a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false, "a/*"),
+			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false, "a/*"), okDefaultSetup("not-configured"),
 			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false, "a/*"),
 			response{status: http.StatusNoContent},
 			okRepository(1, false, false), okAllowedActions("all", false))
@@ -1267,7 +1267,7 @@ func TestRun(t *testing.T) {
 			t.Fatalf("Run() error = %v", err)
 		}
 		reads := []string{getRepository, getActionsPermissions, getSelectedActions}
-		want := slices.Concat(reads, reads, []string{putActionsPermissions, getRepository, getActionsPermissions})
+		want := slices.Concat(reads, []string{getCodeScanningDefaultSetup}, reads, []string{putActionsPermissions, getRepository, getActionsPermissions})
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1278,7 +1278,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("policy of disabled actions is not reported as no changes and is applied after a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okActionsDisabled(),
+			okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"),
 			okRepository(1, false, false), okActionsDisabled(),
 			response{status: http.StatusNoContent},
 			okRepository(1, false, false), okAllowedActions("local_only", false))
@@ -1289,7 +1289,9 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := []string{getRepository, getActionsPermissions, getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions}
+		want := []string{
+			getRepository, getActionsPermissions, getCodeScanningDefaultSetup, getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions,
+		}
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1298,12 +1300,13 @@ func TestRun(t *testing.T) {
 		}
 	})
 
+	// 計画時に未構成だった Default setup は、副作用を示さなかった設定として、更新直前の観測で未構成のままであることを確かめる
 	t.Run("disabling actions is applied in a single update after a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", true),
-			okRepository(1, false, false), okAllowedActions("all", true),
+			okRepository(1, false, false), okAllowedActions("all", true), okDefaultSetup("not-configured"),
+			okRepository(1, false, false), okAllowedActions("all", true), okDefaultSetup("not-configured"),
 			response{status: http.StatusNoContent},
-			okRepository(1, false, false), okActionsDisabled())
+			okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"))
 		var out bytes.Buffer
 		calls := 0
 		source := "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: false\n"
@@ -1312,7 +1315,8 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := []string{getRepository, getActionsPermissions, getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions}
+		reads := []string{getRepository, getActionsPermissions, getCodeScanningDefaultSetup}
+		want := slices.Concat(reads, reads, []string{putActionsPermissions}, reads)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1333,22 +1337,22 @@ func TestRun(t *testing.T) {
 			name:   "disabled actions declaring enabled true and sha_pinning_required true is enabled and then updated",
 			source: "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: true\n        sha_pinning_required: true\n",
 			responses: []response{
-				okRepository(1, false, false), okActionsDisabled(),
+				okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"),
 				okRepository(1, false, false), okActionsDisabled(), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("all", false),
 				okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("all", true),
 			},
-			wantBodies: []map[string]any{nil, nil, nil, nil, {"enabled": true}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
+			wantBodies: []map[string]any{nil, nil, nil, nil, nil, {"enabled": true}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
 			wantOut:    "Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept",
 		},
 		{
 			name:   "policy and sha_pinning_required changes are applied in two update requests",
 			source: "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        allowed_actions: local_only\n        sha_pinning_required: true\n",
 			responses: []response{
-				okRepository(1, false, false), okAllowedActions("all", false),
+				okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup("not-configured"),
 				okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("local_only", false),
 				okRepository(1, false, false), okAllowedActions("local_only", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("local_only", true),
 			},
-			wantBodies: []map[string]any{nil, nil, nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
+			wantBodies: []map[string]any{nil, nil, nil, nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
 			wantOut:    "actions.permissions.sha_pinning_required: false -> true",
 		},
 	}
@@ -1368,7 +1372,7 @@ func TestRun(t *testing.T) {
 				t.Fatalf("Run() error = %v", err)
 			}
 			readAndUpdate := []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions}
-			want := slices.Concat([]string{getRepository, getActionsPermissions}, readAndUpdate, readAndUpdate)
+			want := slices.Concat([]string{getRepository, getActionsPermissions, getCodeScanningDefaultSetup}, readAndUpdate, readAndUpdate)
 			if !slices.Equal(server.RequestLines(), want) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 			}
@@ -1376,7 +1380,7 @@ func TestRun(t *testing.T) {
 				t.Errorf("request bodies = %v, want %v", server.Bodies(), tc.wantBodies)
 			}
 			// 間隔は1つ目の更新後の観測のあと、2つ目の更新直前の観測より前に入る
-			if want := []int{7}; !slices.Equal(requestsAtWait, want) {
+			if want := []int{8}; !slices.Equal(requestsAtWait, want) {
 				t.Errorf("requests received at each wait = %v, want %v", requestsAtWait, want)
 			}
 			if calls != 1 || !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(out.String(), "owner/repo: completed") {
@@ -1397,7 +1401,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("policy change to selected is applied in two updates after showing both settings and a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t, slices.Concat(
-			[]response{okRepository(1, false, false), okAllowedActions("all", false)},
+			[]response{okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup("not-configured")},
 			[]response{okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}},
 			afterFirst, []response{{status: http.StatusNoContent}}, afterSecond)...)
 		var out bytes.Buffer
@@ -1407,7 +1411,7 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := slices.Concat(readNotInUse, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
+		want := slices.Concat(readNotInUse, []string{getCodeScanningDefaultSetup}, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1419,7 +1423,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("policy of disabled actions to selected is applied in two updates after a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t, slices.Concat(
-			[]response{okRepository(1, false, false), okActionsDisabled()},
+			[]response{okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured")},
 			[]response{okRepository(1, false, false), okActionsDisabled(), {status: http.StatusNoContent}},
 			afterFirst, []response{{status: http.StatusNoContent}}, afterSecond)...)
 		var out bytes.Buffer
@@ -1429,7 +1433,7 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		want := slices.Concat(readNotInUse, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
+		want := slices.Concat(readNotInUse, []string{getCodeScanningDefaultSetup}, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1441,7 +1445,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("selected criteria change is applied without an actions permissions update", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*"),
+			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*"), okDefaultSetup("not-configured"),
 			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*"),
 			response{status: http.StatusNoContent},
 			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, true, "a/*"))
@@ -1455,7 +1459,7 @@ func TestRun(t *testing.T) {
 			t.Fatalf("Run() error = %v", err)
 		}
 		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions", "GET /repos/owner/repo/actions/permissions/selected-actions"}
-		want := slices.Concat(reads, reads, []string{"PUT /repos/owner/repo/actions/permissions/selected-actions"}, reads)
+		want := slices.Concat(reads, []string{getCodeScanningDefaultSetup}, reads, []string{"PUT /repos/owner/repo/actions/permissions/selected-actions"}, reads)
 		if !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
@@ -1471,7 +1475,7 @@ func TestRun(t *testing.T) {
 			getWorkflow           = "GET /repos/owner/repo/actions/permissions/workflow"
 		)
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", false), okWorkflowPermissions("write", false),
+			okRepository(1, false, false), okAllowedActions("all", false), okWorkflowPermissions("write", false), okDefaultSetup("not-configured"),
 			okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false),
 			okRepository(1, true, false), okAllowedActions("all", false), response{status: http.StatusNoContent},
 			okRepository(1, true, false), okAllowedActions("local_only", false),
@@ -1486,7 +1490,7 @@ func TestRun(t *testing.T) {
 			t.Fatalf("Run() error = %v", err)
 		}
 		want := []string{
-			getRepository, getActionsPermissions, getWorkflow,
+			getRepository, getActionsPermissions, getWorkflow, getCodeScanningDefaultSetup,
 			getRepository, "PATCH /repos/owner/repo", getRepository,
 			getRepository, getActionsPermissions, "PUT /repos/owner/repo/actions/permissions", getRepository, getActionsPermissions,
 			getRepository, getWorkflow, "PUT /repos/owner/repo/actions/permissions/workflow", getRepository, getWorkflow,
@@ -1501,7 +1505,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("matching actions permissions leave only the general change to apply", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", false),
+			okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup("not-configured"),
 			okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
 		var out bytes.Buffer
 		calls := 0
@@ -1511,7 +1515,7 @@ func TestRun(t *testing.T) {
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		if want := []string{"GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
+		if want := []string{"GET", "GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
 		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {

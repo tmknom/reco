@@ -340,6 +340,22 @@ func TestPlanScope(t *testing.T) {
 			},
 		},
 		{
+			// Actions を無効にする変更の副作用と、有効にする変更の再開する設定を判断するため、code_scanning_default_setup を宣言していなくても読む
+			name:    "declared actions enabled state adds the default setup area",
+			desired: configuration.DesiredState{ActionsPermissions: configuration.ActionsPermissions{Enabled: new(false)}},
+			want: func(managed github.ObservationScope) github.ObservationScope {
+				return managed.WithAreas(setting.AreaCodeScanningDefaultSetup)
+			},
+		},
+		{
+			name:    "declared allowed actions policy adds the default setup area",
+			desired: configuration.DesiredState{ActionsPermissions: configuration.ActionsPermissions{AllowedActions: new(setting.AllowedActionsAll)}},
+			want: func(managed github.ObservationScope) github.ObservationScope {
+				return managed.WithAreas(setting.AreaCodeScanningDefaultSetup)
+			},
+		},
+		{name: "sha_pinning_required alone adds nothing", desired: configuration.DesiredState{ActionsPermissions: configuration.ActionsPermissions{SHAPinningRequired: new(true)}}},
+		{
 			name:    "declared default branch is named",
 			desired: withBranch,
 			want: func(managed github.ObservationScope) github.ObservationScope {
