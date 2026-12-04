@@ -92,6 +92,22 @@ func TestWriteActionsSettings_UndefinedReasonPanics(t *testing.T) {
 				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailablePublicRepository),
 			})
 		}},
+		{name: "selected_actions unavailable for a reason other than disabled actions, a policy other than selected, or an unknown policy panics", write: func(b *strings.Builder) {
+			writeActionsPermissions(b, github.ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     github.Observed(setting.AllowedActionsSelected),
+				SHAPinningRequired: github.Observed(false),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+			})
+		}},
+		{name: "sha_pinning_required unavailable for a reason other than disabled actions panics", write: func(b *strings.Builder) {
+			writeActionsPermissions(b, github.ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     github.Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: github.Unavailable[bool](github.UnavailableNotReturned),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
+			})
+		}},
 		{name: "default_workflow_permissions unavailable for a reason other than an unknown value panics", write: func(b *strings.Builder) {
 			writeWorkflowPermissions(b, github.WorkflowPermissions{DefaultWorkflowPermissions: github.Unavailable[setting.PermissionLevel](github.UnavailableActionsDisabled)})
 		}},

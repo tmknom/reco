@@ -20,15 +20,19 @@ func writeActionsPermissions(b *strings.Builder, p github.ActionsPermissions) {
 		fmt.Fprintf(b, "        selected_actions:\n          github_owned_allowed: %t\n          verified_allowed: %t\n",
 			criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed)
 		writePatternsAllowed(b, criteria.PatternsAllowed)
+	} else {
+		requireSelectedActionsOmittable(p.SelectedActions.UnavailableReason())
 	}
 	if required, ok := p.SHAPinningRequired.Value(); ok {
 		fmt.Fprintf(b, "        sha_pinning_required: %t\n", required)
+	} else if reason := p.SHAPinningRequired.UnavailableReason(); reason != github.UnavailableActionsDisabled {
+		// 行を省いてよいのは Actions の無効だけで (Actions の設計の観測)、ほかの理由で行を黙って省かないよう止まる
+		invariant.Violated[struct{}]("show: undefined unavailable reason %d for sha_pinning_required", int(reason))
 	}
 }
 
 // writeUnavailableAllowedActions は、観測不能の Actions 許可ポリシーを、理由 reason に応じて書く。
 // Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。知らない値なら、行をコメントにする。
-// selected_actions は、どちらの理由でも確認できない理由が上の行から分かるため、示さない。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
 func writeUnavailableAllowedActions(b *strings.Builder, reason github.UnavailableReason) {
 	switch reason {
@@ -49,6 +53,16 @@ func writePatternsAllowed(b *strings.Builder, patterns []string) {
 	b.WriteString("          patterns_allowed:\n")
 	for _, pattern := range patterns {
 		fmt.Fprintf(b, "            - %s\n", quote(pattern))
+	}
+}
+
+// requireSelectedActionsOmittable は、観測不能の選択方式の Actions 許可条件の行を省いてよい理由 reason かを確かめる (Actions の設計の観測)。
+// ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
+func requireSelectedActionsOmittable(reason github.UnavailableReason) {
+	switch reason {
+	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailableUnknownValue:
+	default:
+		invariant.Violated[struct{}]("show: undefined unavailable reason %d for selected_actions", int(reason))
 	}
 }
 

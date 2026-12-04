@@ -328,6 +328,17 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)\n",
 		},
 		{
+			name: "disabling security updates with disabled alerts shows both declaring alerts and removing its own key",
+			s: changeplan.SettingPlan{
+				Unit:     setting.Unit{Key: setting.DependabotSecurityUpdates},
+				Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
+				Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
+				Result:   changeplan.Mismatch, Applicability: changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled),
+			},
+			want: "  security.dependabot_security_updates: true -> false\n" +
+				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove dependabot_security_updates)\n",
+		},
+		{
 			name: "secret scanning of a private repository shows the repository state and the reason to remove its own key",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.SecretScanningEnabled}, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository), Desired: setting.BoolValue(true),

@@ -102,6 +102,13 @@ func TestWriteJSON(t *testing.T) {
 			t.Errorf("writeJSON() error = %v, want %v", err, errWrite)
 		}
 	})
+
+	t.Run("write failure of a plan that is not applicable returns both the write failure and the reason", func(t *testing.T) {
+		err := writeJSON(failingWriter{}, planOf(notApplicable))
+		if !errors.Is(err, errWrite) || !errors.Is(err, changeplan.ErrNotApplicable) {
+			t.Errorf("writeJSON() error = %v, want both %v and %v", err, errWrite, changeplan.ErrNotApplicable)
+		}
+	})
 }
 
 // jsonValue は、v を JSON にして読み戻した値を返す。JSON での形を、Go の型によらずに比べるために使う。

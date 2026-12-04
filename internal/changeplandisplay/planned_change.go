@@ -124,6 +124,10 @@ func NotApplicableReasonText(s changeplan.SettingPlan) string {
 		}
 		return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
 	case changeplan.NotApplicableDependabotAlertsDisabled:
+		// 宣言を消す直し方は、無効にする変更予定にだけ示す (Security の設計)
+		if s.Desired.DependabotSecurityUpdates() == setting.DependabotSecurityUpdatesDisabled {
+			return "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove " + removalKeyName(key)
+		}
 		return "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it"
 	case changeplan.NotApplicablePrivateRepository:
 		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す

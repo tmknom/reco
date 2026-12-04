@@ -47,13 +47,12 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		}
 	})
 
-	// 変更計画を書く3か所のどれで失敗しても、提示の失敗として返り、承認を求めない
+	// 変更計画を書くどの箇所で失敗しても、提示の失敗として返り、承認を求めない
 	writeFailures := []struct {
 		name    string
 		changes []changeplan.SettingPlan
 	}{
 		{name: "change plan write failure of no change needed", changes: []changeplan.SettingPlan{match}},
-		{name: "change plan write failure of a not-applicable change", changes: []changeplan.SettingPlan{shaPinningRequiredNotApplicable()}},
 		{name: "change plan write failure of an applicable change", changes: []changeplan.SettingPlan{allowAutoMergeMismatch()}},
 	}
 	for _, tc := range writeFailures {
@@ -63,8 +62,9 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 
 			got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, tc.changes...))
 
-			if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || err.Error() != errWrite.Error() {
-				t.Errorf("obtainApproval() error = %v, want a *PresentationError with the message of %v", err, errWrite)
+			want := "apply cancelled: write change plan: " + errWrite.Error() + "; no changes made"
+			if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || err.Error() != want {
+				t.Errorf("obtainApproval() error = %v, want a *PresentationError %q wrapping %v", err, want, errWrite)
 			}
 			if got != (approvalRecord{}) {
 				t.Errorf("got approval %+v, want none", got)
@@ -74,6 +74,16 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("change plan write failure of a not-applicable change also returns the not-applicable error", func(t *testing.T) {
+		cfg := Config{PresentationOut: failingWriter{}, Approve: countApprovals(new(int))}
+
+		_, _, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
+
+		if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || !errors.Is(err, changeplan.ErrNotApplicable) {
+			t.Errorf("obtainApproval() error = %v, want a *PresentationError wrapping both %v and %v", err, errWrite, changeplan.ErrNotApplicable)
+		}
+	})
 
 	t.Run("not-applicable change is not requested with the not-applicable error", func(t *testing.T) {
 		calls := 0

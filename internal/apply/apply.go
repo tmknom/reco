@@ -70,12 +70,12 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 		return approval.err
 	}
 	if _, err := io.WriteString(cfg.Out, "Applying changes...\n"); err != nil {
-		return resultWriteError(err, false)
+		return resultWriteError(err, noUpdateStarted)
 	}
 	records := executeRepositories(ctx, client, repositories, cfg.After)
 	var writeErr error
 	if err := writeChangeReport(cfg.Out, records); err != nil {
-		writeErr = resultWriteError(err, anyUpdateStarted(records))
+		writeErr = resultWriteError(err, startedUpdatesOf(records))
 	}
 	return errors.Join(repositoriesError(records), writeErr)
 }
@@ -92,9 +92,9 @@ func applyPlanJSON(ctx context.Context, cfg Config, method string, client *githu
 	approvalJSON := approvalJSONOf(method, approval)
 	if approval.result != approvalApproved {
 		result := applyResult{ResultHeader: jsonoutput.NewResultHeader(statusBeforeExecution(approval)), Approval: approvalJSON, Repositories: plannedRepositories(plans)}
-		return writeApplyResult(cfg.Out, result, approval.err, false)
+		return writeApplyResult(cfg.Out, result, approval.err, noUpdateStarted)
 	}
 	records := executeRepositories(ctx, client, repositories, cfg.After)
 	result, runErr := resultAfterExecution(approvalJSON, plans, records)
-	return writeApplyResult(cfg.Out, result, runErr, anyUpdateStarted(records))
+	return writeApplyResult(cfg.Out, result, runErr, startedUpdatesOf(records))
 }

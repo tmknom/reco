@@ -111,7 +111,7 @@ Dependabot と Secret scanning には、一つの設定の更新が別の設定�
 | 無効 | `true` | 適用可能。Dependabot alerts を有効にする変更のあとに更新する |
 | 無効 | 省略か `false` | 適用不能。理由は Dependabot alerts が無効であること |
 
-この適用不能の直し方には、Dependabot alerts を有効にする宣言を示します。上の表の2行目に当たり、適用可能になるためです。
+この適用不能の直し方には、Dependabot alerts を有効にする宣言を示します。上の表の2行目に当たり、適用可能になるためです。Dependabot security updates を無効にする変更予定には、`dependabot_security_updates` の宣言を消す直し方も示します。無効にしたい利用者に Dependabot alerts の有効化だけを示すと、宣言していない Dependabot alerts を有効にするか、`dependabot_alerts: false` の宣言を覆すことになるためです。有効にする変更予定には、宣言を消す直し方を示しません。宣言を消すと、有効にしたい設定が無効のまま残るためです。
 
 無効で一時停止中の組のために比較不能になった Dependabot security updates の変更予定は、上の表によらず適用不能で、理由は値が知らない値であることです（[ドメインモデル](../domain.md) の照合結果と適用可能性）。直し方には、GitHub の設定画面で状態を確かめることと、`dependabot_security_updates` を宣言から外すことを示し、GitHub が返した組を添えます。宣言の値をどちらに変えても比較不能は解消せず、汎用の「知らない値」の文言だけでは、真偽値の設定に何が返ったのかを利用者が読み取れないためです。
 

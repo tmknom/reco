@@ -20,6 +20,7 @@ func TestDecodeRetention(t *testing.T) {
 	}{
 		{name: "days and maximum_allowed_days are read in place", body: `{"days": 30, "maximum_allowed_days": 400}`, want: Retention{Days: 30, MaximumAllowedDays: 400}},
 		{name: "days over the maximum is read as observed", body: `{"days": 90, "maximum_allowed_days": 30}`, want: Retention{Days: 90, MaximumAllowedDays: 30}},
+		{name: "maximum_allowed_days of 1 is the smallest maximum read", body: `{"days": 1, "maximum_allowed_days": 1}`, want: Retention{Days: 1, MaximumAllowedDays: 1}},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -39,6 +40,7 @@ func TestDecodeRetention(t *testing.T) {
 		{name: "null maximum_allowed_days is unexpected response", body: `{"days": 90, "maximum_allowed_days": null}`, errContains: "missing fields: maximum_allowed_days"},
 		{name: "every missing field is named", body: `{}`, errContains: "missing fields: days, maximum_allowed_days"},
 		{name: "fractional days is unexpected response", body: `{"days": 30.5, "maximum_allowed_days": 400}`},
+		{name: "maximum_allowed_days of 0 is unexpected response", body: `{"days": 30, "maximum_allowed_days": 0}`, errContains: "maximum_allowed_days"},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
