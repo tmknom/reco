@@ -55,7 +55,7 @@ func TestSchema_UsesOnlyKnownKeywords(t *testing.T) {
 
 func TestSchema_KeysOfEachDefinitionCoverEveryKeyOnce(t *testing.T) {
 	defs := decodeSchema(t, jsonoutputtest.Document(t, schemaPath)).Defs
-	for _, name := range []string{"identifier_fields", "observation_by_key_fields"} {
+	for _, name := range []string{"identifier_fields", "observation_by_key_fields", "planned_change_by_key_fields"} {
 		t.Run(name, func(t *testing.T) {
 			counts := map[string]int{}
 			for _, branch := range defs[name].OneOf {
@@ -153,6 +153,26 @@ func TestSchema_OpenEnumerationsAcceptUnknownValues(t *testing.T) {
 			instance: `{"ruleset": "main", "unavailable_reason": "new_reason"}`,
 		},
 		{
+			name:     "an applicability with an unknown reason",
+			root:     definitionRoot("applicability"),
+			instance: `{"state": "not_applicable", "reason": "new_reason", "message": "m"}`,
+		},
+		{
+			name:     "a side effect of an unknown kind",
+			root:     definitionRoot("side_effect"),
+			instance: `{"kind": "new_kind", "setting": {"key": "general.has_wiki"}}`,
+		},
+		{
+			name:     "a note of an unknown kind",
+			root:     definitionRoot("note"),
+			instance: `{"kind": "new_kind"}`,
+		},
+		{
+			name:     "a planned change with an unknown key",
+			root:     definitionRoot("planned_change"),
+			instance: `{"key": "general.new_setting", "current": {"value": 1}, "desired": {"value": 2}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`,
+		},
+		{
 			name:     "a failure result with an unknown cause",
 			root:     nil,
 			instance: `{"format_version": "v1alpha1", "status": "errored", "error": {"code": "observation_failed", "cause": "new_cause", "repository": "o/r", "message": "m"}}`,
@@ -209,6 +229,7 @@ func TestSchema_ShowResult(t *testing.T) {
 		{name: "a show result with an error", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": []}, "error": {"code": "internal_error", "message": "m"}}`},
 		{name: "a show result that is not succeeded", instance: `{"format_version": "v1alpha1", "status": "not_applicable", "repository": {"settings": [], "resources": []}}`},
 		{name: "a show result of an unknown format version", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": []}}`},
+		{name: "a show result with repositories", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": []}, "repositories": [{"name": "o/r", "changes": []}]}`},
 		{name: "a show result without resources", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": []}}`},
 		{name: "a setting without a value or a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [{"key": "general.has_wiki"}], "resources": []}}`},
 		{name: "a resource group with both items and a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [], "unavailable_reason": "private_repository"}]}}`},
@@ -233,6 +254,153 @@ func TestSchema_ShowResult(t *testing.T) {
 			}
 		})
 	}
+}
+
+// planExamples は、JSON 表示仕様の plan の結果の例。
+var planExamples = map[string]string{
+	"creation, a setting of an absent environment, a deletion with side effects, and a change that is not applicable": `{
+		"format_version": "v1alpha1",
+		"status": "not_applicable",
+		"repositories": [
+			{
+				"name": "example/project",
+				"changes": [
+					{"key": "environments", "environment": "new", "current": {"existence": "absent"}, "desired": {"existence": "present"},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+					{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "environment_absent"}, "desired": {"value": 2},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+					{"key": "environments", "environment": "old",
+						"current": {"existence": "present", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": true}},
+						"desired": {"existence": "absent"},
+						"applicability": {"state": "applicable"},
+						"side_effects": [
+							{"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]},
+							{"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}
+						],
+						"notes": []},
+					{"key": "actions.variables", "variable": "OLD", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent"},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+					{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "actions_disabled"}, "desired": {"value": true},
+						"applicability": {"state": "not_applicable", "reason": "actions_disabled", "message": "GitHub Actions is disabled"},
+						"side_effects": [], "notes": []},
+					{"key": "environments", "environment": "cafe", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"},
+						"applicability": {"state": "not_applicable", "reason": "existence_unknown", "message": "m"}, "side_effects": [], "notes": []}
+				]
+			},
+			{"name": "example/other", "changes": []}
+		]
+	}`,
+	"enabling actions with a side effect, and a note": `{
+		"format_version": "v1alpha1",
+		"status": "succeeded",
+		"repositories": [
+			{
+				"name": "example/project",
+				"changes": [
+					{"key": "actions.permissions.allowed_actions", "current": {"unavailable_reason": "actions_disabled"},
+						"desired": {"value": "local_only", "implied_settings": [{"key": "actions.permissions.enabled", "value": true}]},
+						"applicability": {"state": "applicable"},
+						"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "actions_disabled"}}],
+						"notes": []},
+					{"key": "actions.fork_pr_workflows_private_repos",
+						"current": {"value": {"run_workflows_from_fork_pull_requests": false, "send_write_tokens_to_workflows": false, "send_secrets_and_variables": false, "require_approval_for_fork_pr_workflows": true}},
+						"desired": {"value": {"run_workflows_from_fork_pull_requests": true, "send_write_tokens_to_workflows": true, "send_secrets_and_variables": false, "require_approval_for_fork_pr_workflows": true}},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [{"kind": "write_tokens_sent_to_fork_workflows"}]}
+				]
+			}
+		]
+	}`,
+}
+
+// TestSchema_PlanResult は、JSON 表示仕様の plan の結果の例を厳しい読み方が受け入れ、公開するスキーマが変更計画の形の区別を守ることを確かめる。
+//
+//trace:checks FR-007 FR-014 QR-002
+func TestSchema_PlanResult(t *testing.T) {
+	strictReading := jsonoutputtest.Strict(t, schemaPath, nil)
+	for name, example := range planExamples {
+		t.Run("the example of "+name+" is accepted by the strict reading", func(t *testing.T) {
+			if err := strictReading.Validate(decodeJSON(t, example)); err != nil {
+				t.Errorf("the strict reading rejects the example: %v", err)
+			}
+		})
+	}
+
+	// plan は、受理される最小の結果 accepted の一か所だけを変えて拒否を確かめる
+	const accepted = `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": [%s]}]}`
+	const change = `{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`
+	t.Run("the minimum result is accepted by the strict reading", func(t *testing.T) {
+		if err := strictReading.Validate(decodeJSON(t, fmt.Sprintf(accepted, change))); err != nil {
+			t.Errorf("the strict reading rejects the minimum result: %v", err)
+		}
+	})
+	withChange := func(c string) string { return fmt.Sprintf(accepted, c) }
+	rejected := []struct {
+		name     string
+		instance string
+	}{
+		{name: "a plan result with an error", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "error": {"code": "internal_error", "message": "m"}}`},
+		{name: "a plan result with a repository", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "repository": {"settings": [], "resources": []}}`},
+		{name: "a plan result without repositories", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": []}`},
+		{name: "a plan result that is not approved", instance: `{"format_version": "v1alpha1", "status": "not_approved", "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a repository without changes", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r"}]}`},
+		{name: "a succeeded result with a change that is not applicable", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "actions_disabled", "message": "m"}`, 1))},
+		{name: "a not_applicable result without a change that is not applicable", instance: strings.Replace(withChange(change), `"succeeded"`, `"not_applicable"`, 1)},
+		{name: "an applicable change with a reason", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "applicable", "reason": "actions_disabled"}`, 1))},
+		{name: "a change that is not applicable without a reason", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "message": "m"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
+		{name: "a change that is not applicable without a message", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "actions_disabled"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
+		{name: "a current with both a value and a reason", instance: withChange(strings.Replace(change, `{"value": true}`, `{"value": true, "unavailable_reason": "actions_disabled"}`, 1))},
+		{name: "an applicable change whose existence is unknown", instance: withChange(`{"key": "environments", "environment": "e", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "settings in the current of a deleted variable", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "settings in the current of an absent environment", instance: withChange(`{"key": "environments", "environment": "e", "current": {"existence": "absent", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "present"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "a desired value of a boolean setting that is a string", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"value": "false"}`, 1))},
+		{name: "a desired value of a setting with an existence", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"existence": "present", "value": false}`, 1))},
+		{name: "a desired absence with a value", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent", "value": "1"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "a change without side effects", instance: withChange(strings.Replace(change, `, "side_effects": []`, ``, 1))},
+		{name: "a change without notes", instance: withChange(strings.Replace(change, `, "notes": []`, ``, 1))},
+		{name: "deleted environment variables without the variables", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "environment_variables_deleted"}]`, 1))},
+		{name: "deleted environment secrets with the values", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "environment_secrets_deleted", "secrets": [{"secret": "S"}], "variables": [{"variable": "V", "value": "1"}]}]`, 1))},
+		{name: "a dependency graph side effect with a setting", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "dependency_graph_enabled", "setting": {"key": "security.dependabot_alerts"}}]`, 1))},
+		{name: "a side effect on a setting without its observation", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "push_protection_disabled", "setting": {"key": "security.secret_scanning_push_protection"}}]`, 1))},
+		{name: "a side effect on another setting than its kind", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "push_protection_disabled", "setting": {"key": "security.dependabot_alerts"}, "current": {"value": true}}]`, 1))},
+		{name: "an implied setting without a value", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"value": false, "implied_settings": [{"key": "actions.permissions.enabled"}]}`, 1))},
+	}
+	published := jsonoutputtest.Published(t, schemaPath, nil)
+	for _, tc := range rejected {
+		t.Run(tc.name+" is rejected", func(t *testing.T) {
+			if published.Validate(decodeJSON(t, tc.instance)) == nil {
+				t.Errorf("the schema accepts %s", tc.instance)
+			}
+		})
+	}
+}
+
+// TestSchema_ValueTypesAgreeAcrossDefinitions は、キーごとの値の型が、観測結果、変更予定の今の値と期待値、副作用が及ぶ設定の観測結果で同じであることを確かめる。
+// 同じ対応をスキーマの複数の定義に書くため、片方だけを直したら失敗させる。
+func TestSchema_ValueTypesAgreeAcrossDefinitions(t *testing.T) {
+	defs := decodeSchema(t, jsonoutputtest.Document(t, schemaPath)).Defs
+	observed := valueTypesByKey(defs["observation_by_key_fields"], func(branch *jsonschema.Schema) *jsonschema.Schema { return branch.Properties["value"] })
+	for _, field := range []string{"current", "desired"} {
+		t.Run("planned change "+field, func(t *testing.T) {
+			got := valueTypesByKey(defs["planned_change_by_key_fields"], func(branch *jsonschema.Schema) *jsonschema.Schema {
+				return branch.Properties[field].Properties["value"]
+			})
+			if !maps.Equal(got, observed) {
+				t.Errorf("value types of %s = %v, want %v", field, got, observed)
+			}
+		})
+	}
+	t.Run("side effect current", func(t *testing.T) {
+		for _, branch := range defs["side_effect"].OneOf {
+			s := branch.Properties["setting"]
+			if s == nil || s.Properties["key"] == nil {
+				continue
+			}
+			key := fmt.Sprint(*s.Properties["key"].Const)
+			if got, want := valueType(branch.Properties["current"].Properties["value"]), observed[key]; got != want {
+				t.Errorf("value type of the side effect on %s = %q, want %q", key, got, want)
+			}
+		}
+	})
 }
 
 func TestSchema_StrictReadingRejectsUnknownFields(t *testing.T) {
@@ -310,6 +478,28 @@ func decodeSchema(t *testing.T, doc map[string]any) *jsonschema.Schema {
 		t.Fatalf("decode the schema: %v", err)
 	}
 	return &s
+}
+
+// valueTypesByKey は、キーごとの枝を持つ定義 definition から、既知のキーごとの値の型を返す。value は枝から値のスキーマを選ぶ。
+func valueTypesByKey(definition *jsonschema.Schema, value func(branch *jsonschema.Schema) *jsonschema.Schema) map[string]string {
+	types := map[string]string{}
+	for _, branch := range definition.OneOf {
+		for _, key := range branch.Properties["key"].Enum {
+			types[fmt.Sprint(key)] = valueType(value(branch))
+		}
+	}
+	return types
+}
+
+// valueType は、値のスキーマ s を、参照する定義か、値を持たないこと (false) で表す。
+func valueType(s *jsonschema.Schema) string {
+	if s.Ref != "" {
+		return s.Ref
+	}
+	if s.Not != nil {
+		return "false"
+	}
+	return fmt.Sprintf("unnamed %+v", *s)
 }
 
 // metaSchema は、draft 2020-12 のメタスキーマを返す。ライブラリの Resolve はスキーマをメタスキーマで検証しないため、テストが自分で検証する。

@@ -190,7 +190,16 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 // 範囲の外の Ruleset は、存在と ID と名前だけを持ち、値を読んでいない状態になる。
 // どの種類の一覧も、リポジトリリソースの範囲によらず、その設定の領域が範囲にあれば読む。
 // 範囲がブランチを名指せば、それが観測したデフォルトブランチと違うときに限り、リポジトリの取得の直後にその存在を読む。
+// 失敗は、すべて *ObservationError で返す。
 func (c *Client) Observe(ctx context.Context, reference repository.Reference, scope ObservationScope) (ObservationResult, error) {
+	o, err := c.observe(ctx, reference, scope)
+	if err != nil {
+		return ObservationResult{}, &ObservationError{Repository: reference, Err: err}
+	}
+	return o, nil
+}
+
+func (c *Client) observe(ctx context.Context, reference repository.Reference, scope ObservationScope) (ObservationResult, error) {
 	o, attributes, err := c.observeRepository(ctx, reference)
 	if err != nil {
 		return ObservationResult{}, fmt.Errorf("fetch repository %s: %w", reference, err)

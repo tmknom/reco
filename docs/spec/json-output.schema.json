@@ -1,9 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "reco JSON output",
-  "description": "The JSON object that reco writes to stdout with --format json: the result of show, or the failure result when no result was produced. Definitions whose names end with _fields are fragments without a type, combined with allOf into complete objects. Open enumerations (key, unavailable_reason, cause) accept unknown strings; reco's own tests read the schema strictly, rejecting unknown fields and unknown values of open enumerations.",
+  "description": "The JSON object that reco writes to stdout with --format json: the result of show or plan, or the failure result when no result was produced. Definitions whose names end with _fields are fragments without a type, combined with allOf into complete objects. Open enumerations (key, unavailable_reason, cause, not_applicable_reason, side_effect_kind, note_kind) accept unknown strings; reco's own tests read the schema strictly, rejecting unknown fields and unknown values of open enumerations.",
   "oneOf": [
     {"$ref": "#/$defs/show_result"},
+    {"$ref": "#/$defs/plan_result"},
     {"$ref": "#/$defs/failure_result"}
   ],
   "$defs": {
@@ -34,9 +35,381 @@
           },
           "required": ["settings", "resources"]
         },
+        "repositories": false,
         "error": false
       },
       "required": ["format_version", "status", "repository"]
+    },
+    "plan_result": {
+      "description": "The result of plan: the planned changes of every selected repository, in the order of the configuration declaration. status is not_applicable exactly when some planned change is not applicable.",
+      "type": "object",
+      "properties": {
+        "format_version": {"$ref": "#/$defs/format_version"},
+        "status": {"enum": ["succeeded", "not_applicable"]},
+        "repositories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/repository_plan"}
+        },
+        "repository": false,
+        "error": false
+      },
+      "required": ["format_version", "status", "repositories"],
+      "if": {"properties": {"status": {"const": "not_applicable"}}},
+      "then": {
+        "properties": {
+          "repositories": {
+            "contains": {
+              "properties": {
+                "changes": {
+                  "contains": {"properties": {"applicability": {"properties": {"state": {"const": "not_applicable"}}}}}
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "repositories": {
+            "items": {
+              "properties": {
+                "changes": {
+                  "items": {"properties": {"applicability": {"properties": {"state": {"const": "applicable"}}}}}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "repository_plan": {
+      "description": "The planned changes of one repository. A repository with no planned change has changes: [].",
+      "type": "object",
+      "properties": {
+        "name": {"description": "The repository as spelled in the configuration declaration.", "type": "string"},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/planned_change"}}
+      },
+      "required": ["name", "changes"]
+    },
+    "planned_change": {
+      "description": "A planned change: the identifier, the observation at planning time, the desired value, the applicability, the side effects, and the notes. Matching settings are not planned changes.",
+      "type": "object",
+      "properties": {
+        "current": {"$ref": "#/$defs/current"},
+        "desired": {"$ref": "#/$defs/desired"},
+        "applicability": {"$ref": "#/$defs/applicability"},
+        "side_effects": {"type": "array", "items": {"$ref": "#/$defs/side_effect"}},
+        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+      },
+      "required": ["current", "desired", "applicability", "side_effects", "notes"],
+      "allOf": [
+        {"$ref": "#/$defs/identifier_fields"},
+        {"$ref": "#/$defs/planned_change_by_key_fields"},
+        {
+          "description": "Only the deletion of an environment has the settings it loses.",
+          "if": {"properties": {"key": {"const": "environments"}}},
+          "else": {"properties": {"current": {"properties": {"settings": false}}}}
+        },
+        {
+          "description": "A planned change whose existence reco could not determine is never applicable.",
+          "if": {"properties": {"current": {"properties": {"unavailable_reason": {"const": "existence_unknown"}}, "required": ["unavailable_reason"]}}},
+          "then": {"properties": {"applicability": {"properties": {"state": {"const": "not_applicable"}}}}}
+        }
+      ]
+    },
+    "current": {
+      "description": "The observation at planning time. settings appears only on the deletion of an environment whose lost settings reco can show.",
+      "type": "object",
+      "properties": {
+        "existence": {"$ref": "#/$defs/existence"},
+        "value": {"type": ["boolean", "integer", "string", "array", "object"]},
+        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"},
+        "settings": {"$ref": "#/$defs/environment_deleted_value"}
+      },
+      "allOf": [
+        {"$ref": "#/$defs/observation_fields"},
+        {
+          "if": {"required": ["settings"]},
+          "then": {"properties": {"existence": {"const": "present"}}, "required": ["existence"]}
+        }
+      ]
+    },
+    "desired": {
+      "description": "The desired value. implied_settings lists the settings whose state the desired value also includes.",
+      "type": "object",
+      "properties": {
+        "existence": {"$ref": "#/$defs/existence"},
+        "value": {"type": ["boolean", "integer", "string", "array", "object"]},
+        "implied_settings": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/implied_setting"}}
+      },
+      "oneOf": [
+        {
+          "description": "A setting.",
+          "properties": {"existence": false},
+          "required": ["value"]
+        },
+        {
+          "description": "A repository resource that exists, with its value if the kind of resource has one.",
+          "properties": {"existence": {"const": "present"}, "implied_settings": false},
+          "required": ["existence"]
+        },
+        {
+          "description": "A repository resource that does not exist.",
+          "properties": {"existence": {"const": "absent"}, "value": false, "implied_settings": false},
+          "required": ["existence"]
+        }
+      ]
+    },
+    "implied_setting": {
+      "description": "A setting whose state a desired value includes besides the declared setting.",
+      "type": "object",
+      "properties": {
+        "value": {"type": ["boolean", "integer", "string", "array", "object"]}
+      },
+      "required": ["value"],
+      "allOf": [
+        {"$ref": "#/$defs/identifier_fields"},
+        {"$ref": "#/$defs/observation_by_key_fields"}
+      ]
+    },
+    "environment_deleted_value": {
+      "description": "The settings of an environment that its deletion loses, keyed as in the configuration declaration.",
+      "type": "object",
+      "properties": {
+        "deployment_branch_policy": {"$ref": "#/$defs/deployment_branch_policy_value"},
+        "reviewers": {"$ref": "#/$defs/reviewers_value"},
+        "prevent_self_review": {"$ref": "#/$defs/boolean_value"},
+        "wait_timer": {"$ref": "#/$defs/integer_value"},
+        "can_admins_bypass": {"$ref": "#/$defs/boolean_value"}
+      },
+      "required": ["deployment_branch_policy", "reviewers", "prevent_self_review", "wait_timer", "can_admins_bypass"]
+    },
+    "applicability": {
+      "description": "Whether the planned change can be applied. reason and message appear only when it cannot. message is not part of the contract.",
+      "type": "object",
+      "properties": {
+        "state": {"enum": ["applicable", "not_applicable"]},
+        "reason": {"$ref": "#/$defs/not_applicable_reason"},
+        "message": {"type": "string"}
+      },
+      "required": ["state"],
+      "if": {"properties": {"state": {"const": "not_applicable"}}},
+      "then": {"required": ["reason", "message"]},
+      "else": {"properties": {"reason": false, "message": false}}
+    },
+    "not_applicable_reason": {
+      "description": "Why a planned change is not applicable. An open enumeration.",
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "actions_disabled",
+            "public_repository",
+            "private_repository",
+            "existence_unknown",
+            "dependabot_alerts_disabled",
+            "secret_scanning_disabled",
+            "secret_scanning_unknown",
+            "no_merge_method_enabled",
+            "merge_method_disabled",
+            "uninterpreted_parts",
+            "above_maximum_allowed",
+            "no_reviewers",
+            "unknown_value",
+            "not_returned",
+            "default_setup_not_configured",
+            "deployment_environments_absent",
+            "declared_branch_absent"
+          ]
+        },
+        true
+      ]
+    },
+    "side_effect": {
+      "description": "A side effect of the planned change. The kind determines whether it has the affected setting and its observation at planning time, or the environment variables or secrets that are deleted.",
+      "type": "object",
+      "properties": {
+        "kind": {"$ref": "#/$defs/side_effect_kind"},
+        "setting": {"$ref": "#/$defs/identifier"},
+        "current": {"$ref": "#/$defs/side_effect_current"},
+        "variables": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/variable_item"}},
+        "secrets": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/secret_item"}}
+      },
+      "required": ["kind"],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {"const": "selected_actions_discarded"},
+            "setting": {"properties": {"key": {"const": "actions.permissions.selected_actions"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/selected_actions_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "dependabot_security_updates_disabled"},
+            "setting": {"properties": {"key": {"const": "security.dependabot_security_updates"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/boolean_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "push_protection_disabled"},
+            "setting": {"properties": {"key": {"const": "security.secret_scanning_push_protection"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/boolean_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "prevent_self_review_discarded"},
+            "setting": {"properties": {"key": {"const": "environments.prevent_self_review"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/boolean_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "default_setup_languages_discarded"},
+            "setting": {"properties": {"key": {"const": "security.code_scanning_default_setup.languages"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/string_list_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "default_setup_query_suite_discarded"},
+            "setting": {"properties": {"key": {"const": "security.code_scanning_default_setup.query_suite"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/string_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "default_setup_threat_model_discarded"},
+            "setting": {"properties": {"key": {"const": "security.code_scanning_default_setup.threat_model"}}},
+            "current": {"properties": {"value": {"$ref": "#/$defs/string_value"}}},
+            "variables": false,
+            "secrets": false
+          },
+          "required": ["setting", "current"]
+        },
+        {
+          "description": "Changes of the dependency graph, which reco does not observe.",
+          "properties": {
+            "kind": {"enum": ["dependency_graph_enabled", "dependency_graph_disabled"]},
+            "setting": false,
+            "current": false,
+            "variables": false,
+            "secrets": false
+          }
+        },
+        {
+          "properties": {
+            "kind": {"const": "environment_variables_deleted"},
+            "setting": false,
+            "current": false,
+            "secrets": false
+          },
+          "required": ["variables"]
+        },
+        {
+          "properties": {
+            "kind": {"const": "environment_secrets_deleted"},
+            "setting": false,
+            "current": false,
+            "variables": false
+          },
+          "required": ["secrets"]
+        },
+        {
+          "description": "A kind of side effect that this version of the schema does not know. The other fields are not checked.",
+          "properties": {
+            "kind": {"not": {"$ref": "#/$defs/known_side_effect_kind"}}
+          }
+        }
+      ]
+    },
+    "side_effect_kind": {
+      "description": "The kind of a side effect. An open enumeration.",
+      "type": "string",
+      "anyOf": [
+        {"$ref": "#/$defs/known_side_effect_kind"},
+        true
+      ]
+    },
+    "known_side_effect_kind": {
+      "description": "The kinds of side effect that this version of the schema knows.",
+      "enum": [
+        "selected_actions_discarded",
+        "dependency_graph_enabled",
+        "dependency_graph_disabled",
+        "dependabot_security_updates_disabled",
+        "push_protection_disabled",
+        "prevent_self_review_discarded",
+        "environment_variables_deleted",
+        "environment_secrets_deleted",
+        "default_setup_languages_discarded",
+        "default_setup_query_suite_discarded",
+        "default_setup_threat_model_discarded"
+      ]
+    },
+    "side_effect_current": {
+      "description": "The observation at planning time of the setting that a side effect affects: exactly one of the value and the reason reco could not confirm it.",
+      "type": "object",
+      "properties": {
+        "value": {"type": ["boolean", "integer", "string", "array", "object"]},
+        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"}
+      },
+      "oneOf": [
+        {"required": ["value"]},
+        {"required": ["unavailable_reason"]}
+      ]
+    },
+    "secret_item": {
+      "description": "An environment secret that is deleted. Only its name is shown.",
+      "type": "object",
+      "properties": {
+        "secret": {"type": "string"}
+      },
+      "required": ["secret"]
+    },
+    "note": {
+      "description": "A note on the planned change.",
+      "type": "object",
+      "properties": {
+        "kind": {"$ref": "#/$defs/note_kind"}
+      },
+      "required": ["kind"]
+    },
+    "note_kind": {
+      "description": "The kind of a note. An open enumeration.",
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "write_tokens_sent_to_fork_workflows",
+            "secrets_and_variables_sent_to_fork_workflows",
+            "oidc_subject_changed",
+            "default_branch_changed"
+          ]
+        },
+        true
+      ]
     },
     "failure_result": {
       "description": "The result written when the user operation ended without producing a result. It has only the error, never a partial result.",
@@ -58,7 +431,8 @@
           "then": {"required": ["cause", "repository"]},
           "else": {"properties": {"cause": false, "repository": false}}
         },
-        "repository": false
+        "repository": false,
+        "repositories": false
       },
       "required": ["format_version", "status", "error"]
     },
@@ -489,7 +863,7 @@
               ]
             },
             "existence": false,
-            "value": {"type": "boolean"}
+            "value": {"$ref": "#/$defs/boolean_value"}
           }
         },
         {
@@ -511,7 +885,7 @@
               ]
             },
             "existence": false,
-            "value": {"type": "string"}
+            "value": {"$ref": "#/$defs/string_value"}
           }
         },
         {
@@ -524,7 +898,7 @@
               ]
             },
             "existence": false,
-            "value": {"type": "integer"}
+            "value": {"$ref": "#/$defs/integer_value"}
           }
         },
         {
@@ -537,7 +911,7 @@
               ]
             },
             "existence": false,
-            "value": {"type": "array", "items": {"type": "string"}}
+            "value": {"$ref": "#/$defs/string_list_value"}
           }
         },
         {
@@ -622,8 +996,189 @@
         }
       ]
     },
+    "planned_change_by_key_fields": {
+      "description": "The type of the current and desired values and whether an existence may appear, determined by the key. The branches and the value types are the same as in observation_by_key_fields.",
+      "required": ["key"],
+      "oneOf": [
+        {
+          "description": "Boolean settings.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.delete_branch_on_merge",
+                "general.allow_auto_merge",
+                "general.allow_squash_merge",
+                "general.allow_merge_commit",
+                "general.allow_rebase_merge",
+                "general.allow_update_branch",
+                "general.has_issues",
+                "general.has_projects",
+                "general.has_wiki",
+                "general.web_commit_signoff_required",
+                "general.is_template",
+                "general.has_pull_requests",
+                "actions.permissions.enabled",
+                "actions.permissions.sha_pinning_required",
+                "actions.workflow_permissions.can_approve_pull_request_reviews",
+                "security.dependabot_alerts",
+                "security.dependabot_security_updates",
+                "security.secret_scanning",
+                "security.secret_scanning_push_protection",
+                "security.private_vulnerability_reporting",
+                "environments.prevent_self_review",
+                "environments.can_admins_bypass"
+              ]
+            },
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/boolean_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/boolean_value"}}}
+          }
+        },
+        {
+          "description": "String settings, including enumerations spelled as in the configuration declaration.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.description",
+                "general.homepage",
+                "general.pull_request_creation_policy",
+                "general.default_branch",
+                "actions.permissions.allowed_actions",
+                "actions.workflow_permissions.default_workflow_permissions",
+                "actions.access.access_level",
+                "actions.fork_pr_contributor_approval.approval_policy",
+                "security.code_scanning_default_setup.state",
+                "security.code_scanning_default_setup.query_suite",
+                "security.code_scanning_default_setup.threat_model"
+              ]
+            },
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/string_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/string_value"}}}
+          }
+        },
+        {
+          "description": "Integer settings: retention days and wait timer minutes.",
+          "properties": {
+            "key": {
+              "enum": [
+                "actions.artifact_and_log_retention.days",
+                "environments.wait_timer"
+              ]
+            },
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/integer_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/integer_value"}}}
+          }
+        },
+        {
+          "description": "Settings whose value is a list of strings.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.topics",
+                "security.code_scanning_default_setup.languages"
+              ]
+            },
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/string_list_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/string_list_value"}}}
+          }
+        },
+        {
+          "description": "Merge messages.",
+          "properties": {
+            "key": {
+              "enum": [
+                "general.squash_merge_commit",
+                "general.merge_commit"
+              ]
+            },
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/merge_message_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/merge_message_value"}}}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.permissions.selected_actions"]},
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/selected_actions_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/selected_actions_value"}}}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.fork_pr_workflows_private_repos"]},
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/fork_pr_workflows_private_repos_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/fork_pr_workflows_private_repos_value"}}}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["actions.oidc_subject"]},
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/oidc_subject_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/oidc_subject_value"}}}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["environments.deployment_branch_policy"]},
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/deployment_branch_policy_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/deployment_branch_policy_value"}}}
+          }
+        },
+        {
+          "properties": {
+            "key": {"enum": ["environments.reviewers"]},
+            "current": {"properties": {"existence": false, "value": {"$ref": "#/$defs/reviewers_value"}}},
+            "desired": {"properties": {"existence": false, "value": {"$ref": "#/$defs/reviewers_value"}}}
+          }
+        },
+        {
+          "description": "Repository variables and environment variables.",
+          "properties": {
+            "key": {
+              "enum": [
+                "actions.variables",
+                "environments.variables"
+              ]
+            },
+            "current": {"properties": {"value": {"$ref": "#/$defs/variable_value"}}},
+            "desired": {"properties": {"value": {"$ref": "#/$defs/variable_value"}}}
+          }
+        },
+        {
+          "description": "Environments. An environment has no value of its own.",
+          "properties": {
+            "key": {"enum": ["environments"]},
+            "current": {"properties": {"value": false}},
+            "desired": {"properties": {"value": false}}
+          }
+        },
+        {
+          "description": "Rulesets.",
+          "properties": {
+            "key": {"enum": ["rulesets"]},
+            "current": {"properties": {"value": {"$ref": "#/$defs/ruleset_value"}}},
+            "desired": {"properties": {"value": {"$ref": "#/$defs/ruleset_value"}}}
+          }
+        },
+        {
+          "description": "A key that this version of the schema does not know. The values are not checked.",
+          "properties": {
+            "key": {"not": {"$ref": "#/$defs/known_key"}}
+          }
+        }
+      ]
+    },
+    "boolean_value": {"type": "boolean"},
+    "string_value": {
+      "description": "A string, or an enumeration value spelled as in the configuration declaration.",
+      "type": "string"
+    },
+    "integer_value": {"type": "integer"},
+    "string_list_value": {
+      "description": "A list of strings, in the order GitHub returned or the order declared.",
+      "type": "array",
+      "items": {"type": "string"}
+    },
     "variable_value": {
-      "description": "The value of an existing repository variable or environment variable, as GitHub returned it.",
+      "description": "The value of a repository variable or environment variable: as GitHub returned it in an observation, as declared in a desired value.",
       "type": "string"
     },
     "merge_message_value": {

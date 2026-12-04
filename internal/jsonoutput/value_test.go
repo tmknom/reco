@@ -15,16 +15,16 @@ func TestEncodeValue(t *testing.T) {
 	element := jsonoutputtest.Strict(t, schemaPath, elementRoot())
 	for _, tc := range valueSamples() {
 		t.Run(tc.name, func(t *testing.T) {
-			existence, value := encodeValue(tc.key, tc.value)
+			existence, value := EncodeValue(tc.key, tc.value)
 			if existence != tc.existence {
-				t.Errorf("encodeValue() existence = %q, want %q", existence, tc.existence)
+				t.Errorf("EncodeValue() existence = %q, want %q", existence, tc.existence)
 			}
 			if tc.json == "" {
 				if value != nil {
-					t.Errorf("encodeValue() value = %#v, want no value", value)
+					t.Errorf("EncodeValue() value = %#v, want no value", value)
 				}
 			} else if got, want := jsonValue(t, value), decodeJSON(t, tc.json); !reflect.DeepEqual(got, want) {
-				t.Errorf("encodeValue() value = %#v, want %#v", got, want)
+				t.Errorf("EncodeValue() value = %#v, want %#v", got, want)
 			}
 
 			out := struct {
@@ -168,9 +168,9 @@ func TestEncodeValue_KeepsOrderAndDuplicates(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, value := encodeValue(tc.key, tc.value)
+			_, value := EncodeValue(tc.key, tc.value)
 			if got, want := jsonValue(t, value), decodeJSON(t, tc.want); !reflect.DeepEqual(got, want) {
-				t.Errorf("encodeValue() value = %#v, want %#v", got, want)
+				t.Errorf("EncodeValue() value = %#v, want %#v", got, want)
 			}
 		})
 	}
@@ -189,10 +189,10 @@ func TestEncodeValue_Panics(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("encodeValue() did not panic")
+					t.Error("EncodeValue() did not panic")
 				}
 			}()
-			encodeValue(tc.key, tc.value)
+			EncodeValue(tc.key, tc.value)
 		})
 	}
 }

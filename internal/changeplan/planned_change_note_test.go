@@ -122,3 +122,15 @@ func oidcPlan(observed, desired setting.OIDCSubjectCustomization, result Reconci
 		Result:   result,
 	}
 }
+
+// TestPlannedChangeNotes は、PlannedChangeNotes が planned_change_note.go で宣言したすべての注記を宣言の並びで返すことを確かめる。
+// 注記は型を書いた最初の定数から iota + 1 で続けて宣言するため、宣言の i 番目 (0 から数える) の値は i + 1 になる。
+func TestPlannedChangeNotes(t *testing.T) {
+	var want []PlannedChangeNote
+	for i := range declaredConstantCount(t, "planned_change_note.go", "PlannedChangeNote") {
+		want = append(want, PlannedChangeNote(i+1))
+	}
+	if got := PlannedChangeNotes(); !slices.Equal(got, want) {
+		t.Errorf("PlannedChangeNotes() = %v, want %v", got, want)
+	}
+}

@@ -25,7 +25,7 @@ const (
 // ObservationOf は、key の設定の観測結果 observed を、JSON 出力の観測結果にする。
 func ObservationOf(key setting.Key, observed github.SettingObservation[setting.Value]) Observation {
 	if v, ok := observed.Value(); ok {
-		existence, value := encodeValue(key, v)
+		existence, value := EncodeValue(key, v)
 		return Observation{Existence: existence, Value: value}
 	}
 	return unavailableObservation(observed.UnavailableReason())

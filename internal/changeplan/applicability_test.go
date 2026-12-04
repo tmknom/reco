@@ -1024,3 +1024,15 @@ func TestApplicability(t *testing.T) {
 		})
 	}
 }
+
+// TestNotApplicableReasons は、NotApplicableReasons が applicability.go で宣言したすべての理由を宣言の並びで返すことを確かめる。
+// 理由は型を書いた最初の定数から iota + 1 で続けて宣言するため、宣言の i 番目 (0 から数える) の値は i + 1 になる。
+func TestNotApplicableReasons(t *testing.T) {
+	var want []NotApplicableReason
+	for i := range declaredConstantCount(t, "applicability.go", "NotApplicableReason") {
+		want = append(want, NotApplicableReason(i+1))
+	}
+	if got := NotApplicableReasons(); !slices.Equal(got, want) {
+		t.Errorf("NotApplicableReasons() = %v, want %v", got, want)
+	}
+}

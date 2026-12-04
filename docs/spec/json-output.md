@@ -6,7 +6,7 @@
 
 [JSON Schema](json-output.schema.json) は、本ドキュメントの構造を機械が検証できる形にしたものです。正本は本ドキュメントで、JSON Schema と reco の出力が食い違えばテストが失敗します。フィールドと列挙を決める原則は [JSON 出力の設計規約](../contributing/json-output-policy.md) が定めます。
 
-`--format json` を受け付けるのは `show` です。`plan` と `apply` の JSON は定めていません。
+`--format json` を受け付けるのは `show` と `plan` です。`apply` の JSON は定めていません。
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -23,15 +23,16 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 | `format_version` | 文字列 | 常に | JSON の外部契約の版。いまは `v1alpha1`（6章） |
 | `status` | 文字列 | 常に | コマンドの終わり方（2.2節） |
 | `repository` | オブジェクト | `show` で、`status` が `errored` でないとき | 観測結果（8章） |
+| `repositories` | 配列 | `plan` で、`status` が `errored` でないとき | 変更計画（9章） |
 | `error` | オブジェクト | `status` が `errored` のとき | 失敗結果（5章） |
 
-実行したコマンドの名前、リポジトリの名前、Repository ID は出しません。受け手は自分が実行したコマンドと、`--repo` に渡したリポジトリを知っているためです。
+実行したコマンドの名前と Repository ID は出しません。受け手は自分が実行したコマンドを知っているためです。`show` は、`--repo` に渡したリポジトリの名前も出しません。`plan` は、`--repo` を省くと設定ファイルが対象を決めるため、リポジトリごとにリポジトリ指定を出します（9.1節）。
 
 ### 2.2 `status` と終了コード
 
 | `status` | 意味 | 終了コード |
 |---|---|---:|
-| `succeeded` | 利用者の操作が結果を作った。`show` では観測に成功した（観測不能の設定を含む場合も） | `0` |
+| `succeeded` | 利用者の操作が結果を作った。`show` では観測に成功した（観測不能の設定を含む場合も）。`plan` では、変更予定がないか、すべての変更予定が適用可能だった | `0` |
 | `not_applicable` | 変更計画に適用不能な変更予定がある（`plan` と `apply` で使う） | `1` |
 | `not_approved` | 承認が成立しなかった（`apply` で使う） | `1` |
 | `not_completed` | 承認のあとで、完了しなかった論理的な設定変更がある（`apply` で使う） | `1` |
@@ -53,7 +54,7 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 - 文字コードは UTF-8 で、一つの JSON オブジェクトのあとに改行を一つ書く
 - 字下げの有無と幅、空白、オブジェクトのキーの順は外部契約にしない
 - HTML 向けのエスケープ（`<`、`>`、`&` を `<` などにすること）をしない
-- 配列の順は外部契約である。値の中の配列は GitHub が返した順で、重複も残す。設定とリポジトリリソースの配列の順は 8章が定める
+- 配列の順は外部契約である。観測した値の中の配列は GitHub が返した順で、重複も残す。期待値の中の配列は宣言した順である。設定、リポジトリリソース、変更予定の配列の順は 8章と 9章が定める
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -126,7 +127,7 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 ### 3.5 出さないもの
 
 - **解釈しなかった部分と、知らない値の文字列**：解釈しなかった部分の名前と、GitHub が返した reco の知らない値の文字列は出さない。どれに当たるかは `uninterpreted_parts` と `unknown_value` で示し、何を解釈しなかったかは `default` の表示で読む
-- **宣言を受け付けない値**：Environment Secret の名前、Environment の保護ルールのうち reco が種類を知らないもの、担当者のいない保護ルールの有無は、`show` の JSON に出さない
+- **宣言を受け付けない値**：Environment の保護ルールのうち reco が種類を知らないものと、担当者のいない保護ルールの有無は出さない。Environment Secret の名前は、`show` の JSON に出さず、`plan` の JSON では Environment の削除で消えるものだけを出す（9.7節）
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -146,7 +147,7 @@ JSON モードの stdout は、一つの JSON オブジェクトか、JSON を�
 
 ### 5.1 形
 
-JSON モードを選べている実行が結果を作れずに終わると、`status` が `errored` で、`error` だけを持つ失敗結果を書きます。途中まで得た観測結果は持ちません。
+JSON モードを選べている実行が結果を作れずに終わると、`status` が `errored` で、`error` だけを持つ失敗結果を書きます。途中まで得た観測結果は持ちません。`plan` で二つ目以降のリポジトリの観測に失敗したときも、観測できたリポジトリの変更計画は書きません。
 
 ```json
 {
@@ -165,7 +166,7 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 |---|---|---|
 | `code` | 常に | 失敗の分類（5.2節） |
 | `cause` | `code` が `observation_failed` のとき | 観測操作の失敗の種類（5.3節） |
-| `repository` | `code` が `observation_failed` のとき | 観測に失敗したリポジトリのリポジトリ指定 |
+| `repository` | `code` が `observation_failed` のとき | 観測に失敗したリポジトリのリポジトリ指定。`show` では `--repo` に渡した綴り、`plan` では設定宣言の綴り |
 | `message` | 常に | stderr のエラーの1行の `error` と同じ文。外部契約にしない |
 
 ### 5.2 失敗の分類
@@ -230,8 +231,8 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 | 列挙 | 区分 |
 |---|---|
-| `status`、`existence`、`error.code` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
-| `key`、`unavailable_reason`、`cause` | 開いた列挙。GitHub と reco の扱う設定が増えるにつれて値が増え、値の追加では版を上げない |
+| `status`、`existence`、`error.code`、`applicability.state` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
+| `key`、`unavailable_reason`、`cause`、`applicability.reason`、`side_effects[].kind`、`notes[].kind` | 開いた列挙。GitHub と reco の扱う設定が増えるにつれて値が増え、値の追加では版を上げない |
 
 受け手は、開いた列挙の知らない値を、成功、一致、問題なしと読まないでください。開いた列挙の値は、閉じた列挙のフィールドと一緒に現れ、結論は閉じた列挙のほうで読めます（`unavailable_reason` の値を知らなくても、値を確かめられなかったことは分かる）。
 
@@ -247,7 +248,8 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 - 認証情報（トークン、認証ヘッダー、GitHub CLI の出力）は、成功でも失敗でも出さない。`error.message` にも含めない
 - Repository Variable と Environment Variable の値は出す。`default` の表示と同じく秘密情報として扱わないが、JSON を保存・共有するときは、値が含まれることに注意する
-- GitHub が返した、reco の検証していない文字列は、名前（`environment`、`variable`、`ruleset`）と値のほかに出さない（3.5節）
+- GitHub が返した、reco の検証していない文字列は、名前（`environment`、`variable`、`ruleset`、`secret`）と値のほかに出さない（3.5節）
+- Environment Secret は名前だけを出し、値と更新日時は出さない。reco は Secret の値を読まない
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -324,7 +326,234 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `alignment` | `FR-014` | Functional Requirement |
 | `alignment` | `QR-002` | Quality Requirement |
 
-## 9. 語彙
+## 9. `plan` の結果
+
+### 9.1 構造
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {"name": "example/project", "changes": []}
+  ]
+}
+```
+
+- **`repositories`**：選択したすべてのリポジトリを、設定宣言の `repositories` の並びで持つ。変更予定のないリポジトリも `changes: []` で持つ
+- **`name`**：リポジトリ指定（設定宣言の綴り）
+- **`changes`**：変更予定の配列（9.2節）
+
+変更予定のないリポジトリも持つのは、`--repo` を省くと設定ファイルが選択したリポジトリを決めるため、出てこないリポジトリが「差がない」のか「確かめていない」のかを、受け手が設定ファイルを読まずに区別できるようにするためです。一致した管理設定は出しません。全体の状態は `show` の JSON か設定ファイルで読めます。
+
+`status` が `not_applicable`（適用不能な変更予定が一つでもある）でも、変更計画の全体を書きます。`succeeded` は、差分がないことも、あとの `apply` の成功も意味しません（[CLI 仕様](cli.md) 6章）。差分の有無は `changes` が空かどうかで読んでください。
+
+集計（変更予定の数、変更予定のあるリポジトリの数、選択したリポジトリの数）は出しません。どれも配列から数えられ、変更予定一つを要素一つにしているため、数え方に reco の規則の知識が要りません。`changes` の要素の数の和は、`default` の表示の `Plan:` の変更予定の数と同じです。
+
+### 9.2 変更予定
+
+変更予定は、識別（3.1節）に次のフィールドを足したオブジェクトです。並びは `default` の表示と同じです（[表示仕様](output.md) 3.5節）。
+
+| フィールド | 有無 | 意味 |
+|---|---|---|
+| `current` | 常に | 計画時の観測結果（3.3節の形）。Environment の削除では `settings` も持つ（9.6節） |
+| `desired` | 常に | 期待値（9.4節） |
+| `applicability` | 常に | 適用可能性（9.5節） |
+| `side_effects` | 常に（空の配列を含む） | 変更に伴う副作用（9.7節） |
+| `notes` | 常に（空の配列を含む） | 変更予定の注記（9.8節） |
+
+識別の名前は、設定宣言の綴りです。
+
+確認済みの差分と比較不能な変更予定を区別するフィールドは設けません。比較不能は `current` が `unavailable_reason` を持つときに限って生じるため、受け手が導けます。照合結果と適用可能性は独立しており、比較不能かつ適用可能、不一致かつ適用不能の変更予定もあります。
+
+`current.value` と `desired.value` が同じ形に見える変更予定もあります。担当者のいない保護ルールが残る Environment に `reviewers: []` を宣言した変更予定は、どちらも `[]` です（3.5節のとおり、担当者のいない保護ルールの有無は出さないため）。変更予定かどうかは `changes` にあることで決まり、受け手は値を比べて決めないでください。
+
+### 9.3 変更の種類
+
+作成、値の変更、削除を示すフィールドは設けず、`current` と `desired` の `existence` で区別します。
+
+| 変更予定 | `current` | `desired` |
+|---|---|---|
+| リポジトリリソースの作成 | `existence: "absent"` | `existence: "present"`（値を持つ種類は `value` も） |
+| リポジトリリソースの削除 | `existence: "present"`（失われるもの。9.6節） | `existence: "absent"` |
+| リポジトリリソースの値の変更 | `existence: "present"` と `value` | `existence: "present"` と `value` |
+| 解釈しない部分を含むリポジトリリソース | `existence: "present"` と `unavailable_reason` | `existence` は `present` か `absent` |
+| 存在を判定できないリポジトリリソース | `unavailable_reason: "existence_unknown"` だけ | `existence` は `present` か `absent` |
+| 存在しない Environment の中のリポジトリリソース | `unavailable_reason: "environment_absent"` だけ | `existence` は `present` か `absent` |
+| 設定の変更 | `value` か `unavailable_reason` | `value` |
+
+受け手は、次の順で種類を導けます。
+
+1. `desired.existence` が `absent` なら削除
+2. `current.existence` が `absent` で、`desired.existence` が `present` なら作成
+3. それ以外は値の変更
+
+存在を判定できない変更予定は、作成でも存在しないことの宣言でも必ず適用不能で（9.5節）、`status` が `not_applicable` になります。そのため、この導き方で、作成や削除を見落としたまま適用してよいと判断することはありません。
+
+存在しない Environment に属する Variable に `state: absent` を宣言した変更予定は、この導き方では削除に数えられますが、何も削除しません。Environment を作成したあとに、その Variable がないことを確かめるだけです。削除で失われる値は、`current.value` か `current.settings` にあるものだけです。
+
+```json
+{"key": "environments", "environment": "new", "current": {"existence": "absent"}, "desired": {"existence": "present"}}
+{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "environment_absent"}, "desired": {"value": 2}}
+{"key": "actions.variables", "variable": "OLD", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent"}}
+{"key": "environments", "environment": "cafe", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}}
+```
+
+例では、変更予定のほかのフィールドを省いています。
+
+### 9.4 期待値
+
+| 対象 | 形 |
+|---|---|
+| リポジトリ設定、リポジトリリソースの中の設定 | `{"value": <値>}` |
+| 値を持つリポジトリリソースが存在すること | `{"existence": "present", "value": <値>}` |
+| 値を持たないリポジトリリソース（Environment）が存在すること | `{"existence": "present"}` |
+| リポジトリリソースが存在しないこと | `{"existence": "absent"}` |
+
+値の形は 3.2節に従い、宣言した値のとおりに出します。省略できる項目を省いた宣言では、その項目を持ちません。
+
+期待値が宣言した設定のほかに上位の設定の状態を含むときは、`desired.implied_settings` に、その設定の識別と値を持たせます。Actions が無効なリポジトリで `allowed_actions` を宣言した変更予定（`default` の表示が `(enables GitHub Actions)` を添えるもの）が、Actions を有効にすることを含みます。
+
+```json
+{"desired": {"value": "local_only", "implied_settings": [{"key": "actions.permissions.enabled", "value": true}]}}
+```
+
+`actions.permissions.enabled` は別の変更予定として出しません。同じ状態の変化を二つの変更予定として数えないためです。
+
+### 9.5 適用可能性
+
+```json
+{"applicability": {"state": "applicable"}}
+{"applicability": {"state": "not_applicable", "reason": "actions_disabled", "message": "GitHub Actions is disabled; ..."}}
+```
+
+| フィールド | 有無 | 意味 |
+|---|---|---|
+| `state` | 常に | `applicable` か `not_applicable` |
+| `reason` | `state` が `not_applicable` のとき | 適用不能の理由（下の表） |
+| `message` | `state` が `not_applicable` のとき | `default` の表示の `Applicability:` の行の理由と同じ文。外部契約にしない |
+
+`reason` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。観測不能の理由と同じ事実は、同じ語にしています。
+
+| `reason` | 意味 |
+|---|---|
+| `actions_disabled` | GitHub Actions が無効で、期待値が Actions の有効を含まない |
+| `public_repository` | 公開リポジトリには適用されない設定である |
+| `private_repository` | 非公開リポジトリでは変えられない設定である |
+| `existence_unknown` | 同じかどうかを判定できない名前があり、宣言した名前のリポジトリリソースが存在するかを確かめられない |
+| `dependabot_alerts_disabled` | Dependabot alerts が無効で、期待値がその有効を含まない |
+| `secret_scanning_disabled` | Secret scanning が無効で、期待値がその有効を含まない |
+| `secret_scanning_unknown` | Secret scanning の有効状態が reco の知らない値で、有効と確かめられない |
+| `no_merge_method_enabled` | 更新後に有効なマージ方式が一つも残らない |
+| `merge_method_disabled` | マージメッセージに対応するマージ方式が無効で、期待値がその有効を含まない |
+| `uninterpreted_parts` | リポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含む |
+| `above_maximum_allowed` | 期待値が、設定できる値の上限を超える |
+| `no_reviewers` | 更新の時点に Environment の担当者がいない見込みで、自己承認の禁止を期待値にできない |
+| `unknown_value` | 今の値が reco の知らない値である |
+| `not_returned` | GitHub が今の値を返さなかった |
+| `default_setup_not_configured` | CodeQL の Default setup が構成されておらず、期待値が構成済みを含まない |
+| `deployment_environments_absent` | Ruleset が、更新の時点に存在しない見込みの Environment を指す |
+| `declared_branch_absent` | デフォルトブランチとして宣言したブランチが存在しない |
+
+理由に伴う付随情報（無効のままの設定、上限、存在しない Environment の名前、解釈しなかった部分）は出しません。適用不能のときに受け手がすることは、適用を止めて人に知らせることで、付随情報で分岐しないためです。人は `message` か `default` の表示で読みます。
+
+### 9.6 削除で失われるもの
+
+削除の変更予定では、`current` が、削除で失われる値の全体です。
+
+- **値を持つ種類（Variable、Ruleset）**：`current.value`
+- **値を持たない種類（Environment）**：`current.settings` に、中の設定の値をキーごとに持つ
+
+```json
+{
+  "current": {
+    "existence": "present",
+    "settings": {
+      "deployment_branch_policy": {"mode": "all"},
+      "reviewers": [],
+      "prevent_self_review": false,
+      "wait_timer": 2,
+      "can_admins_bypass": false
+    }
+  }
+}
+```
+
+`settings` のフィールドは設定宣言の Environment の要素のキーと同じで、値の形は 3.2節に従います。`current.settings` を持つのは、Environment の削除で、失われる値の全体を示せるときだけです。示せない削除は適用不能で、`settings` を持ちません。
+
+削除に伴って消える、それに属するリポジトリリソース（Environment Variable、Environment Secret）は、`side_effects` に置きます（9.7節）。
+
+### 9.7 副作用
+
+副作用は、種類と、影響を受けるものです。
+
+| フィールド | 有無 | 意味 |
+|---|---|---|
+| `kind` | 常に | 副作用の種類（下の表） |
+| `setting` | reco が観測する設定に及ぶ種類 | 影響を受ける設定の識別（3.1節） |
+| `current` | `setting` を持つとき | その設定の計画時の `value` か `unavailable_reason` |
+| `variables` | `environment_variables_deleted` | 消える Environment Variable の `variable`（名前）と `value` の配列。観測した並び |
+| `secrets` | `environment_secrets_deleted` | 消える Environment Secret の `secret`（名前）の配列。観測した並び |
+
+`kind` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。
+
+| `kind` | 意味 | `setting` |
+|---|---|---|
+| `selected_actions_discarded` | 選択方式の Actions 許可条件が失われる（失われる可能性を含む） | `actions.permissions.selected_actions` |
+| `dependency_graph_enabled` | Dependency graph が有効になる | なし |
+| `dependency_graph_disabled` | Dependency graph が無効になる | なし |
+| `dependabot_security_updates_disabled` | Dependabot security updates が無効になる | `security.dependabot_security_updates` |
+| `push_protection_disabled` | push protection が無効になる | `security.secret_scanning_push_protection` |
+| `prevent_self_review_discarded` | 担当者をすべて外す変更で、自己承認の禁止が失われる | `environments.prevent_self_review`（変更予定と同じ Environment） |
+| `environment_variables_deleted` | Environment の削除で、その Environment Variable が消える | なし |
+| `environment_secrets_deleted` | Environment の削除で、その Environment Secret が消える | なし |
+| `default_setup_languages_discarded` | Default setup を未構成にする変更で、解析する言語が失われる | `security.code_scanning_default_setup.languages` |
+| `default_setup_query_suite_discarded` | Default setup を未構成にする変更で、Query suite が失われる | `security.code_scanning_default_setup.query_suite` |
+| `default_setup_threat_model_discarded` | Default setup を未構成にする変更で、Threat model が失われる | `security.code_scanning_default_setup.threat_model` |
+
+```json
+{"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "actions_disabled"}}]}
+{"side_effects": [{"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]}, {"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}]}
+```
+
+起きることが確かか、起きる可能性があるかは、種類ごとに決まっているため出しません。`default` の表示の `Side effect:` の文も出しません。消えるものが一つもない種類の副作用は出しません。
+
+### 9.8 注記
+
+注記は、種類の配列です。
+
+```json
+{"notes": [{"kind": "write_tokens_sent_to_fork_workflows"}]}
+```
+
+`kind` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。注記は、`default` の表示が `Note:` を添える変更予定に限って出し、並びも同じです。
+
+| `kind` | 意味 |
+|---|---|
+| `write_tokens_sent_to_fork_workflows` | Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ `GITHUB_TOKEN` が渡る |
+| `secrets_and_variables_sent_to_fork_workflows` | Fork からの Pull Request で起動したワークフローが、Secrets と Variables を使える |
+| `oidc_subject_changed` | OIDC トークンの subject クレームの組み立て方が変わる |
+| `default_branch_changed` | デフォルトブランチを前提にするものが、新しいブランチに移る |
+
+reco は注記で事実を示し、どの種類で適用を止めるかは受け手が決めます。
+
+### 9.9 出さないもの
+
+9.1節から 9.8節で出さないとしたもののほかに、次を出しません。
+
+- **設定ファイルのパス、Repository ID**：受け手は設定ファイルのパスを自分で渡しており、Repository ID で判断を変えない
+- **再開する設定と、`default` の表示の `Resumed settings:` と `Note:` の文**
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `alignment` | `FR-005` | Functional Requirement |
+| `alignment` | `FR-006` | Functional Requirement |
+| `alignment` | `FR-007` | Functional Requirement |
+| `alignment` | `FR-014` | Functional Requirement |
+| `alignment` | `QR-001` | Quality Requirement |
+| `alignment` | `QR-002` | Quality Requirement |
+
+## 10. 語彙
 
 JSON に使うフィールド名と列挙値の一覧です。語を足すときは、既存の語と意味が重ならないことを確かめます（[JSON 出力の設計規約](../contributing/json-output-policy.md) 8章）。
 
@@ -334,7 +563,10 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `status` | フィールド | コマンドの終わり方。トップレベルだけに使う |
 | `succeeded`、`not_applicable`、`not_approved`、`not_completed`、`errored` | `status` の値 | 2.2節 |
 | `repository` | フィールド | `show` の観測結果。`error` の中では、失敗したリポジトリのリポジトリ指定 |
-| `settings` | フィールド | 設定の要素の配列 |
+| `repositories` | フィールド | `plan` の、リポジトリごとの変更計画の配列 |
+| `name` | フィールド | `repositories` の要素の、リポジトリ指定 |
+| `changes` | フィールド | 変更予定の配列 |
+| `settings` | フィールド | `show` では設定の要素の配列。`plan` の `current` の中では、Environment の削除で失われる中の設定を、設定宣言のキーごとに持つオブジェクト |
 | `resources` | フィールド | リポジトリリソースのまとまりの配列 |
 | `items` | フィールド | 存在するリポジトリリソースの一覧 |
 | `key`、`environment`、`variable`、`ruleset` | フィールド | 設定とリポジトリリソースの識別（3.1節） |
@@ -346,8 +578,21 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `code` | フィールド | 失敗の分類（5.2節） |
 | `cause` | フィールド | 観測操作の失敗の種類（5.3節） |
 | `message` | フィールド | 人向けの文。外部契約にしない |
+| `current` | フィールド | 計画時の観測結果 |
+| `desired` | フィールド | 期待値 |
+| `implied_settings` | フィールド | 期待値が含む、上位の設定の状態 |
+| `applicability` | フィールド | 適用可能性 |
+| `state` | フィールド | `applicability` の、適用できるか |
+| `applicable`、`not_applicable` | `state` の値 | 適用可能、適用不能 |
+| `reason` | フィールド | 適用不能の理由（9.5節） |
+| `side_effects` | フィールド | 変更に伴う副作用の配列 |
+| `notes` | フィールド | 変更予定の注記の配列 |
+| `kind` | フィールド | 副作用か注記の種類（9.7節、9.8節） |
+| `setting` | フィールド | 副作用が及ぶ設定の識別 |
+| `variables`、`secrets` | フィールド | Environment の削除で消える Environment Variable と Environment Secret の配列 |
+| `secret` | フィールド | Environment Secret の名前 |
 
-## 10. References
+## 11. References
 
 - [要求定義](requirements.md)
 - [CLI 仕様](cli.md)

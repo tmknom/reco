@@ -64,6 +64,17 @@ const (
 	NotApplicableDeclaredBranchAbsent
 )
 
+// NotApplicableReasons は、すべての適用不能の理由を宣言の並びで返す。
+func NotApplicableReasons() []NotApplicableReason {
+	return []NotApplicableReason{
+		NotApplicableActionsDisabled, NotApplicablePublicRepository, NotApplicableExistenceUnknown, NotApplicableDependabotAlertsDisabled,
+		NotApplicablePrivateRepository, NotApplicableSecretScanningDisabled, NotApplicableNoMergeMethodEnabled, NotApplicableUninterpretedParts,
+		NotApplicableAboveMaximumAllowed, NotApplicableNoReviewers, NotApplicableMergeMethodDisabled, NotApplicableUnknownValue,
+		NotApplicableNotReturned, NotApplicableSecretScanningUnknown, NotApplicableDefaultSetupNotConfigured,
+		NotApplicableDeploymentEnvironmentsAbsent, NotApplicableDeclaredBranchAbsent,
+	}
+}
+
 // Applicable は、適用可能の判断を返す。
 func Applicable() Applicability {
 	return Applicability{applicable: true}

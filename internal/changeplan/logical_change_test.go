@@ -1,6 +1,7 @@
 package changeplan
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -148,63 +149,50 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		squash := SettingPlan{Unit: setting.Unit{Key: setting.AllowSquashMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
 		rebase := SettingPlan{Unit: setting.Unit{Key: setting.AllowRebaseMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch, Applicability: Applicable()}
 		updateBranch := SettingPlan{Unit: setting.Unit{Key: setting.AllowUpdateBranch}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-		got, err := newRepositoryPlan(mismatch, squash, rebase, updateBranch).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(mismatch, squash, rebase, updateBranch).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false)))),
 			mergeMethodsChange([]SettingPlan{squash, rebase}),
 			settingChange(setting.AllowUpdateBranch, setting.BoolValue(true), basis(setting.AllowUpdateBranch, AnticipateValue(setting.BoolValue(false)))),
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, want)
+			t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, want)
 		}
 	})
 
 	t.Run("all matches have no logical change", func(t *testing.T) {
-		got, err := newRepositoryPlan(match).LogicalChanges()
-		if err != nil || len(got) != 0 {
-			t.Errorf("LogicalChanges() = %+v, error = %v, want none without error", got, err)
+		if got := newRepositoryPlan(match).logicalChanges(); len(got) != 0 {
+			t.Errorf("logicalChanges() = %+v, want none", got)
 		}
 	})
 
 	t.Run("applicable mismatch becomes a logical change relevant to its own observed value", func(t *testing.T) {
-		got, err := newRepositoryPlan(match, mismatch).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(match, mismatch).logicalChanges()
 		want := []LogicalChange{settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false))))}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("applicable mismatches of both settings become logical changes in the plan order", func(t *testing.T) {
 		deleteBranch := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-		got, err := newRepositoryPlan(deleteBranch, mismatch).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(deleteBranch, mismatch).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.DeleteBranchOnMerge, setting.BoolValue(true), basis(setting.DeleteBranchOnMerge, AnticipateValue(setting.BoolValue(false)))),
 			settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false)))),
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	enabling := SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
 
 	t.Run("applicable change of the enabled state becomes a logical change relevant only to its own observed value", func(t *testing.T) {
-		got, err := newRepositoryPlan(enabling).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(enabling).logicalChanges()
 		want := []LogicalChange{settingChange(setting.ActionsEnabled, setting.BoolValue(true), basis(setting.ActionsEnabled, AnticipateValue(setting.BoolValue(false))))}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -219,22 +207,16 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 
 	t.Run("applicable mismatch without side effects becomes a logical change", func(t *testing.T) {
-		got, err := newRepositoryPlan(policyChange(setting.AllowedActionsAll, setting.AllowedActionsLocalOnly)).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(policyChange(setting.AllowedActionsAll, setting.AllowedActionsLocalOnly)).logicalChanges()
 		want := []LogicalChange{settingChange(setting.AllowedActions, policy(setting.AllowedActionsLocalOnly), basis(setting.AllowedActions, AnticipateValue(policy(setting.AllowedActionsAll))))}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("mismatch with a side effect is also relevant to the lost value shown before approval", func(t *testing.T) {
 		lost := SideEffect{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(criteria)}
-		got, err := newRepositoryPlan(policyChange(setting.AllowedActionsSelected, setting.AllowedActionsAll, lost)).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(policyChange(setting.AllowedActionsSelected, setting.AllowedActionsAll, lost)).logicalChanges()
 		want := []LogicalChange{settingChange(
 			setting.AllowedActions, policy(setting.AllowedActionsAll),
 			basis(setting.AllowedActions, AnticipateValue(policy(setting.AllowedActionsSelected))),
@@ -242,7 +224,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		)}
 		want[0].SideEffectSettings = []setting.Unit{{Key: setting.SelectedActions}}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -251,14 +233,11 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Result: NotComparable, Applicability: Applicable(),
 			SideEffects: []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: disabled}},
 		}
-		got, err := newRepositoryPlan(enable).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(enable).logicalChanges()
 		want := []LogicalChange{settingChange(setting.AllowedActions, policy(setting.AllowedActionsLocalOnly), basis(setting.AllowedActions, AnticipateUnchanged(disabled)), basis(setting.SelectedActions, AnticipateUnchanged(disabled)))}
 		want[0].SideEffectSettings = []setting.Unit{{Key: setting.SelectedActions}}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -279,10 +258,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 
 	t.Run("policy to selected and the criteria not comparable become one logical change of two updates at the policy position", func(t *testing.T) {
-		got, err := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notComparableCriteria(github.UnavailableNotInUse), workflow).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notComparableCriteria(github.UnavailableNotInUse), workflow).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false)))),
 			{DesiredState: toSelectedDesired, Operations: []UpdateOperation{
@@ -292,22 +268,19 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 			settingChange(workflow.Unit.Key, workflow.Desired, basis(workflow.Unit.Key, AnticipateUnchanged(workflow.Observed))),
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("policy enabling actions with selected and the criteria not comparable become one logical change of two updates", func(t *testing.T) {
 		enableSelected := SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsSelected), Result: NotComparable, Applicability: Applicable()}
-		got, err := newRepositoryPlan(enableSelected, notComparableCriteria(github.UnavailableActionsDisabled)).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(enableSelected, notComparableCriteria(github.UnavailableActionsDisabled)).logicalChanges()
 		want := []LogicalChange{{DesiredState: toSelectedDesired, Operations: []UpdateOperation{
 			settingUpdate(setting.AllowedActions, policy(setting.AllowedActionsSelected), basis(setting.AllowedActions, AnticipateUnchanged(disabled))),
 			toSelected,
 		}}}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -348,41 +321,10 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("LogicalChanges() did not panic")
+					t.Error("logicalChanges() did not panic")
 				}
 			}()
-			_, _ = newRepositoryPlan(tc.settings...).LogicalChanges()
-		})
-	}
-
-	t.Run("not-applicable criteria paired with an applicable policy to selected is an error", func(t *testing.T) {
-		// 対の1つ目が適用可能でも、2つ目の適用可能性も確かめる
-		notApplicable := notComparableCriteria(github.UnavailableNotInUse)
-		notApplicable.Applicability = NotApplicable(NotApplicableActionsDisabled)
-		if got, err := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notApplicable).LogicalChanges(); err == nil {
-			t.Errorf("LogicalChanges() = %+v, error = nil, want an error", got)
-		}
-	})
-
-	errorCases := []struct {
-		name    string
-		setting SettingPlan
-	}{
-		{
-			name:    "not-applicable mismatch is an error",
-			setting: SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: NotApplicable(NotApplicablePublicRepository)},
-		},
-		{
-			name:    "mismatch without an applicability judgment is an error",
-			setting: SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicability{}},
-		},
-	}
-	for _, tc := range errorCases {
-		t.Run(tc.name, func(t *testing.T) {
-			// 適用可能な変更予定と並べ、ほかの変更予定があっても承認の対象にしないことを確かめる
-			if got, err := newRepositoryPlan(mismatch, tc.setting).LogicalChanges(); err == nil {
-				t.Errorf("LogicalChanges() = %+v, error = nil, want an error", got)
-			}
+			_ = newRepositoryPlan(tc.settings...).logicalChanges()
 		})
 	}
 
@@ -393,37 +335,28 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	shaPinningChange := settingChange(setting.SHAPinningRequired, setting.BoolValue(true), basis(setting.SHAPinningRequired, AnticipateValue(setting.BoolValue(false))), actionsEnabled)
 
 	t.Run("sha_pinning_required mismatch is relevant to its observed value and then to actions being enabled", func(t *testing.T) {
-		got, err := newRepositoryPlan(shaPinningMismatch).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(shaPinningMismatch).logicalChanges()
 		if want := []LogicalChange{shaPinningChange}; !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("sha_pinning_required not comparable after enabling is a separate logical change relevant only to actions being enabled", func(t *testing.T) {
 		shaPinningNotComparable := SettingPlan{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()}
-		got, err := newRepositoryPlan(enabling, shaPinningNotComparable).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(enabling, shaPinningNotComparable).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.ActionsEnabled, setting.BoolValue(true), basis(setting.ActionsEnabled, AnticipateValue(setting.BoolValue(false)))),
 			settingChange(setting.SHAPinningRequired, setting.BoolValue(true), actionsEnabled),
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("policy change and sha_pinning_required mismatch are separate logical changes in the plan order", func(t *testing.T) {
-		got, err := newRepositoryPlan(policyChange(setting.AllowedActionsAll, setting.AllowedActionsLocalOnly), shaPinningMismatch).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(policyChange(setting.AllowedActionsAll, setting.AllowedActionsLocalOnly), shaPinningMismatch).logicalChanges()
 		if len(got) != 2 || !slices.Equal(got[0].Units(), []setting.Unit{{Key: setting.AllowedActions}}) || !reflect.DeepEqual(got[1], shaPinningChange) {
-			t.Errorf("LogicalChanges() = %+v, want the policy change and then %+v", got, shaPinningChange)
+			t.Errorf("logicalChanges() = %+v, want the policy change and then %+v", got, shaPinningChange)
 		}
 	})
 }
@@ -440,10 +373,7 @@ func TestRepositoryPlan_LogicalChangesOfRepositoryVariables(t *testing.T) {
 	deletion := SettingPlan{Unit: variableUnit(t, "LEGACY"), Observed: github.Observed(setting.VariableValue("old")), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable()}
 	plan := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{mismatch, creation, deletion, matched, valueChange}}
 
-	got, err := plan.LogicalChanges()
-	if err != nil {
-		t.Fatalf("LogicalChanges() error = %v", err)
-	}
+	got := plan.logicalChanges()
 	// 削除も宣言の並びのまま変数ごとに一つで、期待状態は存在しないことである
 	want := []LogicalChange{
 		{DesiredState: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
@@ -454,7 +384,7 @@ func TestRepositoryPlan_LogicalChangesOfRepositoryVariables(t *testing.T) {
 		{DesiredState: []configuration.ManagedSetting{{Unit: valueChange.Unit, Desired: valueChange.Desired}}, Operations: []UpdateOperation{variableOperationOf(valueChange, AnticipateUnchanged(valueChange.Observed))}},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+		t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 	}
 }
 
@@ -473,10 +403,7 @@ func TestRepositoryPlan_LogicalChangesOfRulesets(t *testing.T) {
 	deletion := SettingPlan{Unit: rulesetUnit(t, "legacy"), Observed: github.Observed(setting.RulesetValue(disabled)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(43), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable()}
 	plan := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{mismatch, creation, matched, deletion, valueChange}}
 
-	got, err := plan.LogicalChanges()
-	if err != nil {
-		t.Fatalf("LogicalChanges() error = %v", err)
-	}
+	got := plan.logicalChanges()
 	want := []LogicalChange{
 		{DesiredState: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
 		rulesetChangeOf(creation),
@@ -484,7 +411,7 @@ func TestRepositoryPlan_LogicalChangesOfRulesets(t *testing.T) {
 		rulesetChangeOf(valueChange),
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+		t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 	}
 }
 
@@ -600,12 +527,9 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
+				t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
 			}
 		})
 	}
@@ -629,10 +553,10 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("LogicalChanges() did not panic")
+					t.Error("logicalChanges() did not panic")
 				}
 			}()
-			_, _ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
+			_ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 		})
 	}
 }
@@ -809,12 +733,9 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
+				t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
 			}
 		})
 	}
@@ -847,10 +768,10 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("LogicalChanges() did not panic")
+					t.Error("logicalChanges() did not panic")
 				}
 			}()
-			_, _ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
+			_ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 		})
 	}
 }
@@ -991,12 +912,9 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
+				t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
 			}
 		})
 	}
@@ -1031,10 +949,10 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("LogicalChanges() did not panic")
+					t.Error("logicalChanges() did not panic")
 				}
 			}()
-			_, _ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
+			_ = RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 		})
 	}
 }
@@ -1274,12 +1192,9 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := newRepositoryPlan(tc.settings...).LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := newRepositoryPlan(tc.settings...).logicalChanges()
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
+				t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, tc.want)
 			}
 		})
 	}
@@ -1331,40 +1246,26 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("LogicalChanges() did not panic")
+					t.Error("logicalChanges() did not panic")
 				}
 			}()
-			_, _ = newRepositoryPlan(tc.settings...).LogicalChanges()
+			_ = newRepositoryPlan(tc.settings...).logicalChanges()
 		})
 	}
 
 	t.Run("matched selected does not prevent the other logical changes", func(t *testing.T) {
 		matched := selectedPolicyPlan(staging, selectedMain, selectedMain, Match)
-		got, err := newRepositoryPlan(mismatch, existing, matched).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(mismatch, existing, matched).logicalChanges()
 		if want := []LogicalChange{allowAutoMerge}; !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, want)
+			t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, want)
 		}
 	})
 
 	t.Run("change from selected to all stays one update relevant to the observed patterns", func(t *testing.T) {
-		got, err := newRepositoryPlan(existing, selectedPolicyPlan(staging, selectedMain, all, Mismatch)).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(existing, selectedPolicyPlan(staging, selectedMain, all, Mismatch)).logicalChanges()
 		want := []LogicalChange{stagingPolicyChange(all, stagingModeUpdate(selectedMain, all))}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() =\n%+v\nwant\n%+v", got, want)
-		}
-	})
-
-	t.Run("not-applicable environment is rejected naming the environment", func(t *testing.T) {
-		existenceUnknown := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Result: NotComparable, Applicability: NotApplicable(NotApplicableExistenceUnknown)}
-		_, err := newRepositoryPlan(existenceUnknown).LogicalChanges()
-		if want := "owner/repo: environments.production cannot be applied"; err == nil || err.Error() != want {
-			t.Errorf("LogicalChanges() error = %v, want %q", err, want)
+			t.Errorf("logicalChanges() =\n%+v\nwant\n%+v", got, want)
 		}
 	})
 }
@@ -1411,10 +1312,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentDeletion(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			changes, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			changes := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 			var got []step
 			for _, change := range changes {
 				for _, operation := range change.Operations {
@@ -1422,7 +1320,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentDeletion(t *testing.T) {
 				}
 			}
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("LogicalChanges() operations = %+v, want %+v", got, tc.want)
+				t.Errorf("logicalChanges() operations =%+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -1490,12 +1388,9 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	}
 	for _, tc := range orders {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := newRepositoryPlan(tc.settings...).LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := newRepositoryPlan(tc.settings...).logicalChanges()
 			if !reflect.DeepEqual(keys(got), tc.want) {
-				t.Errorf("LogicalChanges() order = %v, want %v", keys(got), tc.want)
+				t.Errorf("logicalChanges() order = %v, want %v", keys(got), tc.want)
 			}
 		})
 	}
@@ -1523,16 +1418,13 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	}
 	for _, tc := range changes {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := newRepositoryPlan(tc.plan).LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := newRepositoryPlan(tc.plan).logicalChanges()
 			want := []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: tc.plan.Unit, Desired: tc.plan.Desired}},
 				Operations:   []UpdateOperation{{Kind: SettingUpdate, Unit: tc.plan.Unit, Value: tc.plan.Desired, PreconditionBases: tc.wantBases}},
 			}}
 			if !reflect.DeepEqual(got, want) {
-				t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+				t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -1541,10 +1433,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 		unknown := github.Unavailable[setting.Value](github.UnavailableUnknownValue)
 		plan := mismatch(setting.SecretScanningEnabled, true, false)
 		plan.SideEffects = []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: unknown}}
-		got, err := newRepositoryPlan(plan).LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := newRepositoryPlan(plan).logicalChanges()
 		pushProtection := setting.Unit{Key: setting.RepositoryPushProtection}
 		want := []LogicalChange{{
 			DesiredState: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
@@ -1555,7 +1444,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 			SideEffectSettings: []setting.Unit{pushProtection},
 		}}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 }
@@ -1568,10 +1457,7 @@ func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
 		Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
 		Result: Mismatch, Applicability: Applicable(),
 	}
-	got, err := RepositoryPlan{Settings: []SettingPlan{plan}}.LogicalChanges()
-	if err != nil {
-		t.Fatalf("LogicalChanges() error = %v", err)
-	}
+	got := RepositoryPlan{Settings: []SettingPlan{plan}}.logicalChanges()
 	want := []LogicalChange{{
 		DesiredState: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
 		Operations: []UpdateOperation{{
@@ -1580,7 +1466,7 @@ func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
 		}},
 	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+		t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 	}
 }
 
@@ -1665,21 +1551,15 @@ func TestRepositoryPlan_LogicalChangesOfMergeMessages(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
 			if !reflect.DeepEqual(keys(got), tc.want) {
-				t.Errorf("LogicalChanges() order = %v, want %v", keys(got), tc.want)
+				t.Errorf("logicalChanges() order = %v, want %v", keys(got), tc.want)
 			}
 		})
 	}
 
 	t.Run("a merge message change sends its desired value and is based only on its own observation", func(t *testing.T) {
-		got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{squashMessage}}.LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{squashMessage}}.logicalChanges()
 		want := []LogicalChange{{
 			DesiredState: []configuration.ManagedSetting{{Unit: squashMessage.Unit, Desired: squashMessage.Desired}},
 			Operations: []UpdateOperation{{
@@ -1688,7 +1568,7 @@ func TestRepositoryPlan_LogicalChangesOfMergeMessages(t *testing.T) {
 			}},
 		}}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+			t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 		}
 	})
 }
@@ -1755,12 +1635,9 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := newRepositoryPlan(tc.settings...).LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := newRepositoryPlan(tc.settings...).logicalChanges()
 			if !reflect.DeepEqual(keys(got), tc.want) {
-				t.Errorf("LogicalChanges() order = %v, want %v", keys(got), tc.want)
+				t.Errorf("logicalChanges() order = %v, want %v", keys(got), tc.want)
 			}
 		})
 	}
@@ -1780,12 +1657,9 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 			{plan: withSideEffect, want: withSideEffectSettings(changeOf(withSideEffect, PreconditionBasis{Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, AnticipatedValue: AnticipateUnchanged(paused)}), setting.Unit{Key: setting.DependabotSecurityUpdates})},
 			{plan: expectedUnaffected, want: changeOf(expectedUnaffected, disabledUpdates)},
 		} {
-			got, err := newRepositoryPlan(tc.plan).LogicalChanges()
-			if err != nil {
-				t.Fatalf("LogicalChanges() error = %v", err)
-			}
+			got := newRepositoryPlan(tc.plan).logicalChanges()
 			if !reflect.DeepEqual(got, []LogicalChange{tc.want}) {
-				t.Errorf("LogicalChanges() = %+v, want %+v", got, []LogicalChange{tc.want})
+				t.Errorf("logicalChanges() = %+v, want %+v", got, []LogicalChange{tc.want})
 			}
 		}
 	})
@@ -1810,12 +1684,9 @@ func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
 		{DesiredState: []configuration.ManagedSetting{{Unit: autoMerge.Unit, Desired: autoMerge.Desired}}, Operations: []UpdateOperation{operationOf(autoMerge)}},
 		defaultSetupChange(settings),
 	}
-	got, err := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}.LogicalChanges()
-	if err != nil {
-		t.Fatalf("LogicalChanges() error = %v", err)
-	}
+	got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}.logicalChanges()
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("LogicalChanges() = %+v, want %+v", got, want)
+		t.Errorf("logicalChanges() = %+v, want %+v", got, want)
 	}
 }
 
@@ -1888,7 +1759,7 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ChangesToApprove() error = %v", err)
 		}
-		changes, _ := p.Repositories[0].LogicalChanges()
+		changes := p.Repositories[0].logicalChanges()
 		want := []RepositoryChanges{
 			{Plan: p.Repositories[0], Changes: changes},
 			{Plan: p.Repositories[1]},
@@ -1928,16 +1799,32 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("ChangesToApprove() = %+v, %v, want %q", got, err, tc.want)
 			}
+			if !errors.Is(err, ErrNotApplicable) {
+				t.Errorf("ChangesToApprove() error = %v, want %v", err, ErrNotApplicable)
+			}
 		})
 	}
 
 	// Generate は作らないが、適用可能性の判断がない変更予定を承認の対象にしない
-	t.Run("planned change without an applicability judgment in the second repository returns the error of its repository plan", func(t *testing.T) {
+	t.Run("planned change without an applicability judgment in the second repository returns an error naming it that is not ErrNotApplicable", func(t *testing.T) {
 		notJudged := mismatch
 		notJudged.Applicability = Applicability{}
 		p := Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{mismatch}}, {Target: alpha, Settings: []SettingPlan{notJudged}}}}
 		if got, err := p.ChangesToApprove(); err == nil || err.Error() != "owner/alpha: general.allow_auto_merge cannot be applied" {
 			t.Errorf("ChangesToApprove() = %+v, %v, want the error naming owner/alpha", got, err)
+		}
+		if _, err := p.ChangesToApprove(); errors.Is(err, ErrNotApplicable) {
+			t.Errorf("ChangesToApprove() error = %v, want an error that is not %v", err, ErrNotApplicable)
+		}
+	})
+
+	t.Run("planned change without an applicability judgment is reported before not-applicable changes in an earlier repository", func(t *testing.T) {
+		notJudged := mismatch
+		notJudged.Applicability = Applicability{}
+		p := Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{notApplicable}}, {Target: alpha, Settings: []SettingPlan{notJudged}}}}
+		got, err := p.ChangesToApprove()
+		if err == nil || err.Error() != "owner/alpha: general.allow_auto_merge cannot be applied" || errors.Is(err, ErrNotApplicable) {
+			t.Errorf("ChangesToApprove() = %+v, %v, want the error naming owner/alpha that is not %v", got, err, ErrNotApplicable)
 		}
 	})
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/repository"
 )
 
-// Config は Run の入力。
+// Config は Run と RunJSON の入力。
 type Config struct {
 	Token string
 	// Configuration は設定宣言を読み込む設定ファイル。
@@ -25,12 +25,26 @@ type Config struct {
 
 // Run は変更計画を生成し、Out に書く。GitHub の設定は更新しない。
 func Run(ctx context.Context, cfg Config) error {
-	client := github.New(cfg.Token, cfg.GitHubOptions...)
-	p, err := changeplan.Generate(ctx, client, cfg.Configuration, cfg.Selection)
+	p, err := generate(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	return presentPlan(cfg, p)
+}
+
+// RunJSON は変更計画を生成し、機械可読な結果として Out に書く。生成に失敗したら Out に何も書かない。GitHub の設定は更新しない。
+func RunJSON(ctx context.Context, cfg Config) error {
+	p, err := generate(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return writeJSON(cfg.Out, p)
+}
+
+// generate は、変更計画を生成する。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
+func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
+	client := github.New(cfg.Token, cfg.GitHubOptions...)
+	return changeplan.Generate(ctx, client, cfg.Configuration, cfg.Selection)
 }
 
 // presentPlan は、変更計画 p を Out に書く。

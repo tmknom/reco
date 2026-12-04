@@ -18,6 +18,15 @@ type EnvironmentDeletionLoss struct {
 	Secrets []github.EnvironmentSecret
 }
 
+// SideEffectEnvironmentDeletionLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
+// 持たない計画の副作用は、一覧を示せないため止まる。
+func (s SettingPlan) SideEffectEnvironmentDeletionLoss() EnvironmentDeletionLoss {
+	if s.EnvironmentDeletionLoss == nil {
+		return invariant.Violated[EnvironmentDeletionLoss]("changeplan: %s has an environment side effect without the environment deletion loss", s.Unit.String())
+	}
+	return *s.EnvironmentDeletionLoss
+}
+
 // environmentDeletionLossOf は、存在しないことを期待値 desired にした Environment そのものの管理の単位 unit について、計画時に存在を観測し、
 // 削除で失われる値の全体を読めたときだけ、削除で失われるものを返す。ほかの管理の単位、存在の宣言、存在しない Environment、
 // 失われる値を示せない Environment では nil を返す。示せない Environment の削除は適用不能で、承認の対象にならないため (judgeApplicability)。

@@ -525,6 +525,26 @@ func TestApply_NoChangesForAllRepositories(t *testing.T) {
 	}
 }
 
+// apply は JSON を出せないため、--format を受け付けない。
+func TestApply_RejectsFormat(t *testing.T) {
+	server, opts := newGitHubServer(t, githubtest.OK(repositoryBody))
+
+	code, stdout, stderr := runExecute(t, Environment{WorkDir: t.TempDir(), Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}, opts, "apply", "--format", "json")
+	if code != 1 {
+		t.Errorf("got exit code %d, want 1", code)
+	}
+	if stdout != "" {
+		t.Errorf("got stdout %q, want empty", stdout)
+	}
+	records := errorRecords(t, stderr)
+	if len(records) != 1 || !strings.Contains(records[0]["error"].(string), "unknown flag: --format") {
+		t.Errorf("got ERROR records %v, want one unknown flag record", records)
+	}
+	if got := server.Requests(); len(got) != 0 {
+		t.Errorf("got %d requests, want none", len(got))
+	}
+}
+
 //trace:checks INV-002 FR-003
 func TestApply_FailsBeforeApproval(t *testing.T) {
 	cases := []struct {

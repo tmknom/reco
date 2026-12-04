@@ -315,11 +315,11 @@ func mergeMethodSwapChange(t *testing.T) changeplan.LogicalChange {
 // onlyLogicalChange は、r から導いた論理的な設定変更がちょうど一つであるときの、その論理的な設定変更。
 func onlyLogicalChange(t *testing.T, r changeplan.RepositoryPlan) changeplan.LogicalChange {
 	t.Helper()
-	changes, err := r.LogicalChanges()
-	if err != nil || len(changes) != 1 {
-		t.Fatalf("LogicalChanges() = %+v, %v, want one logical change", changes, err)
+	repositories, err := changeplan.Plan{Repositories: []changeplan.RepositoryPlan{r}}.ChangesToApprove()
+	if err != nil || len(repositories[0].Changes) != 1 {
+		t.Fatalf("ChangesToApprove() = %+v, %v, want one logical change", repositories, err)
 	}
-	return changes[0]
+	return repositories[0].Changes[0]
 }
 
 // variableMismatch は、計画時に observed と観測した、宣言の名前 name の Repository Variable を、値 desired にする変更予定。
@@ -420,17 +420,17 @@ func environmentCreationWithAbsentVariableChange(t *testing.T, environment, name
 func createdEnvironmentVariableChange(t *testing.T, environment, name, desired string) changeplan.LogicalChange {
 	t.Helper()
 	environmentName := mustEnvironmentName(t, environment)
-	changes, err := newRepositoryPlan(t,
+	repositories, err := changeplan.Plan{Repositories: []changeplan.RepositoryPlan{newRepositoryPlan(t,
 		changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environmentName}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
 			Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
 		},
 		environmentVariablePlan(t, environment, name, github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), desired, changeplan.NotComparable),
-	).LogicalChanges()
-	if err != nil || len(changes) != 2 {
-		t.Fatalf("LogicalChanges() = %+v, %v, want the creation of the environment and the creation of the variable", changes, err)
+	)}}.ChangesToApprove()
+	if err != nil || len(repositories[0].Changes) != 2 {
+		t.Fatalf("ChangesToApprove() = %+v, %v, want the creation of the environment and the creation of the variable", repositories, err)
 	}
-	return changes[1]
+	return repositories[0].Changes[1]
 }
 
 // environmentDeletionChange は、計画時に approved と観測した、宣言の名前 name の Environment を、存在しないことの宣言に基づいて削除する論理的な設定変更。

@@ -1,0 +1,84 @@
+package changeplanjson
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/setting"
+)
+
+// TestNotesOf は、注記の種類を、default の表示が Note: を添える変更予定に限り、同じ並びで持つことを確かめる。
+//
+//trace:checks FR-007 FR-014 QR-002
+func TestNotesOf(t *testing.T) {
+	conditions := func(run, write, secrets bool) setting.Value {
+		return setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{
+			RunWorkflowsFromForkPullRequests: run, SendWriteTokensToWorkflows: write, SendSecretsAndVariables: secrets, RequireApprovalForForkPullRequestWorkflows: true,
+		})
+	}
+	cases := []struct {
+		name string
+		s    changeplan.SettingPlan
+		want string
+	}{
+		{
+			name: "a planned change without notes has none",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: `[]`,
+		},
+		{
+			name: "sending write tokens and secrets to fork workflows has both notes in the order of the display",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.PrivateForkPullRequestWorkflows}, Observed: github.Observed(conditions(false, false, false)), Desired: conditions(true, true, true),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			},
+			want: `[{"kind": "write_tokens_sent_to_fork_workflows"}, {"kind": "secrets_and_variables_sent_to_fork_workflows"}]`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := jsonValue(t, notesOf(tc.s))
+
+			if want := decodeJSON(t, tc.want); !reflect.DeepEqual(got, want) {
+				t.Errorf("notesOf() = %v, want %v", got, want)
+			}
+			if err := strictRepositoryPlan(t).Validate(repositoryPlanJSON(t, tc.s)); err != nil {
+				t.Errorf("the repository plan does not conform to the schema: %v", err)
+			}
+		})
+	}
+}
+
+//trace:checks FR-007 FR-014 QR-002
+func TestPlannedChangeNoteWord(t *testing.T) {
+	cases := []struct {
+		note changeplan.PlannedChangeNote
+		want string
+	}{
+		{note: changeplan.NoteWriteTokensSentToForkWorkflows, want: "write_tokens_sent_to_fork_workflows"},
+		{note: changeplan.NoteSecretsAndVariablesSentToForkWorkflows, want: "secrets_and_variables_sent_to_fork_workflows"},
+		{note: changeplan.NoteOIDCSubjectChanged, want: "oidc_subject_changed"},
+		{note: changeplan.NoteDefaultBranchChanged, want: "default_branch_changed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.want, func(t *testing.T) {
+			if got := plannedChangeNoteWord(tc.note); got != tc.want {
+				t.Errorf("plannedChangeNoteWord(%d) = %q, want %q", tc.note, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlannedChangeNoteWord_UndefinedNotePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("plannedChangeNoteWord() did not panic")
+		}
+	}()
+	plannedChangeNoteWord(changeplan.PlannedChangeNote(0))
+}

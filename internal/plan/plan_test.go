@@ -3,9 +3,14 @@ package plan
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,15 +19,9 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
-	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
-
-var errWrite = errors.New("write failed")
-
-type failingWriter struct{}
-
-func (failingWriter) Write([]byte) (int, error) { return 0, errWrite }
 
 const repositoryRoute = "GET /repos/owner/repo"
 
@@ -167,11 +166,146 @@ func TestPresentPlan(t *testing.T) {
 	})
 }
 
-func mustReference(t *testing.T, name string) repository.Reference {
-	t.Helper()
-	reference, err := repository.ParseReference(name)
-	if err != nil {
-		t.Fatalf("ParseReference(%q) error = %v", name, err)
+// notApplicableSource は、Actions が無効なリポジトリに sha_pinning_required だけを宣言し、Environment を一つ作り一つ削除する設定宣言。
+const notApplicableSource = `repositories:
+  - name: example/project
+    actions:
+      permissions:
+        sha_pinning_required: true
+    environments:
+      - name: new
+        wait_timer: 2
+      - name: old
+        state: absent
+`
+
+// enablesActionsSource は、Actions が無効な非公開リポジトリで Actions 許可ポリシーを宣言して Actions を有効にし、Fork Pull Request ワークフローに書き込みトークンを渡す設定宣言。
+// 二つ目のリポジトリは変更予定を持たない。
+const enablesActionsSource = `repositories:
+  - name: example/project
+    actions:
+      permissions:
+        allowed_actions: local_only
+      fork_pr_workflows_private_repos:
+        run_workflows_from_fork_pull_requests: true
+        send_write_tokens_to_workflows: true
+        send_secrets_and_variables: false
+        require_approval_for_fork_pr_workflows: true
+  - name: example/unchanged
+    general:
+      has_wiki: true
+`
+
+//trace:checks FR-007 FR-014 QR-002
+func TestRunJSON(t *testing.T) {
+	strict := jsonoutputtest.Strict(t, schemaPath, nil)
+	cases := []struct {
+		name    string
+		source  string
+		routes  func() map[string]githubtest.Response
+		golden  string
+		wantErr error
+	}{
+		{
+			name: "a plan that is not applicable is written in full as the golden result", source: notApplicableSource, routes: notApplicableRoutes,
+			golden: "testdata/not_applicable.golden.json", wantErr: changeplan.ErrNotApplicable,
+		},
+		{
+			name: "a plan that enables actions is written as the golden result", source: enablesActionsSource, routes: enablesActionsRoutes,
+			golden: "testdata/enables_actions.golden.json",
+		},
 	}
-	return reference
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			newConfig := func(out io.Writer, server *githubtest.Server) Config {
+				return Config{
+					Token:         "test-token",
+					Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(tc.source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+					Out:           out,
+					GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
+				}
+			}
+			server := githubtest.NewServer(t, githubtest.Routes(t, tc.routes()))
+			var out bytes.Buffer
+
+			if err := RunJSON(context.Background(), newConfig(&out, server)); !errors.Is(err, tc.wantErr) {
+				t.Errorf("RunJSON() error = %v, want %v", err, tc.wantErr)
+			}
+			var got any
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatalf("got Out %q, want one JSON value: %v", out.String(), err)
+			}
+			golden, err := os.ReadFile(tc.golden)
+			if err != nil {
+				t.Fatalf("read %s: %v", tc.golden, err)
+			}
+			var want any
+			if err := json.Unmarshal(golden, &want); err != nil {
+				t.Fatalf("decode %s: %v", tc.golden, err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("RunJSON() wrote %s, want the content of %s", out.String(), tc.golden)
+			}
+			if err := strict.Validate(got); err != nil {
+				t.Errorf("the result does not conform to the schema: %v", err)
+			}
+
+			// 出力形式は、設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えない
+			defaultServer := githubtest.NewServer(t, githubtest.Routes(t, tc.routes()))
+			if err := Run(context.Background(), newConfig(&bytes.Buffer{}, defaultServer)); !errors.Is(err, tc.wantErr) {
+				t.Errorf("Run() error = %v, want %v", err, tc.wantErr)
+			}
+			if got, want := server.RequestLines(), defaultServer.RequestLines(); !slices.Equal(got, want) {
+				t.Errorf("RunJSON() sent %v, want the requests of Run %v", got, want)
+			}
+		})
+	}
+
+	t.Run("change planning failure is returned without writing to Out", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			repositoryRoute: {Status: http.StatusNotFound},
+		}))
+		var out bytes.Buffer
+		cfg := Config{
+			Token:         "test-token",
+			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:           &out,
+			GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
+		}
+
+		if err := RunJSON(context.Background(), cfg); !errors.Is(err, github.ErrNotFound) {
+			t.Errorf("RunJSON() error = %v, want %v", err, github.ErrNotFound)
+		}
+		if out.Len() != 0 {
+			t.Errorf("got Out %q, want empty", out.String())
+		}
+	})
+}
+
+// notApplicableRoutes は、notApplicableSource の計画時の観測への応答を返す。old の Environment は、Variable と Secret を一つずつ持つ。
+func notApplicableRoutes() map[string]githubtest.Response {
+	return map[string]githubtest.Response{
+		"GET /repos/example/project":                     githubtest.OK(githubtest.RepositoryBody{ID: 1}.JSON()),
+		"GET /repos/example/project/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+		"GET /repos/example/project/environments": githubtest.OK(githubtest.EnvironmentsBody{
+			TotalCount: 1, Environments: []githubtest.EnvironmentBody{{ID: 10, Name: "old", CanAdminsBypass: true}},
+		}.JSON()),
+		"GET /repos/example/project/environments/old/variables": githubtest.OK(githubtest.VariablesBody{
+			TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "ap-northeast-1"}},
+		}.JSON()),
+		"GET /repos/example/project/environments/old/secrets": githubtest.OK(
+			`{"total_count": 1, "secrets": [{"name": "DEPLOY_KEY", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}]}`,
+		),
+	}
+}
+
+func enablesActionsRoutes() map[string]githubtest.Response {
+	return map[string]githubtest.Response{
+		"GET /repos/example/project":                     githubtest.OK(githubtest.RepositoryBody{ID: 1, Private: true}.JSON()),
+		"GET /repos/example/project/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+		"GET /repos/example/project/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{
+			RequireApprovalForForkPullRequestWorkflows: true,
+		}.JSON()),
+		"GET /repos/example/unchanged": githubtest.OK(githubtest.RepositoryBody{ID: 2, HasWiki: true}.JSON()),
+	}
 }

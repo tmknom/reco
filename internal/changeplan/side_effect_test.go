@@ -2,6 +2,7 @@ package changeplan
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
@@ -484,4 +485,45 @@ func TestDependentDisabledSideEffect(t *testing.T) {
 		}()
 		dependentDisabledSideEffect(setting.AllowAutoMerge)
 	})
+}
+
+// TestSideEffectKinds は、SideEffectKinds が side_effect.go で宣言したすべての種類を宣言の並びで返すことを確かめる。
+// 種類は型を書いた最初の定数から iota + 1 で続けて宣言するため、宣言の i 番目 (0 から数える) の値は i + 1 になる。
+func TestSideEffectKinds(t *testing.T) {
+	var want []SideEffectKind
+	for i := range declaredConstantCount(t, "side_effect.go", "SideEffectKind") {
+		want = append(want, SideEffectKind(i+1))
+	}
+	if got := SideEffectKinds(); !slices.Equal(got, want) {
+		t.Errorf("SideEffectKinds() = %v, want %v", got, want)
+	}
+}
+
+// TestSettingPlan_SideEffectSetting は、副作用が及ぶ設定のうち reco が観測するものを、変更予定と同じ Environment の名前を引き継いで識別にすることを確かめる。
+func TestSettingPlan_SideEffectSetting(t *testing.T) {
+	production := mustEnvironmentName(t, "production")
+	repositoryPlan := SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
+	environmentPlan := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}}
+	cases := []struct {
+		name   string
+		plan   SettingPlan
+		kind   SideEffectKind
+		want   setting.Unit
+		wantOK bool
+	}{
+		{name: "observed setting of the repository is identified without an environment", plan: repositoryPlan, kind: SideEffectDependabotSecurityUpdatesDisabled, want: setting.Unit{Key: setting.DependabotSecurityUpdates}, wantOK: true},
+		{name: "setting in an environment is identified with the environment of the plan", plan: environmentPlan, kind: SideEffectPreventSelfReviewDiscarded, want: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}, wantOK: true},
+		{name: "repository setting does not take the environment of the plan", plan: environmentPlan, kind: SideEffectSelectedActionsDiscarded, want: setting.Unit{Key: setting.SelectedActions}, wantOK: true},
+		{name: "dependency graph is not observed", plan: repositoryPlan, kind: SideEffectDependencyGraphEnabled},
+		{name: "environment variables have no setting", plan: environmentPlan, kind: SideEffectEnvironmentVariablesDeleted},
+		{name: "environment secrets have no setting", plan: environmentPlan, kind: SideEffectEnvironmentSecretsDeleted},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.plan.SideEffectSetting(SideEffect{Kind: tc.kind})
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("SideEffectSetting() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
 }

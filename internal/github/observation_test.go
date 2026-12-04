@@ -441,6 +441,50 @@ func TestObserveArchivedRepository(t *testing.T) {
 	}
 }
 
+// TestObserveReturnsObservationError は、観測操作の失敗が、失敗した場所によらず対象の Repository を持つ *ObservationError で返り、
+// 文言と失敗の種類の判定が包む前のままであることを確かめる。
+//
+//trace:checks FR-003 FR-004
+func TestObserveReturnsObservationError(t *testing.T) {
+	cases := []struct {
+		name     string
+		routes   map[string]githubtest.Response
+		scope    ObservationScope
+		wantKind error
+		wantMsg  string
+	}{
+		{
+			name:     "repository fetch failure",
+			routes:   map[string]githubtest.Response{"GET " + repositoryPath: {Status: http.StatusNotFound}},
+			scope:    ScopeOf(nil),
+			wantKind: ErrNotFound,
+			wantMsg:  "fetch repository owner/repo: not found or not accessible (HTTP 404)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := githubtest.NewServer(t, githubtest.Routes(t, tc.routes))
+			c := New(testToken, WithBaseURL(s.URL()))
+
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), tc.scope)
+
+			var observationErr *ObservationError
+			if !errors.As(err, &observationErr) {
+				t.Fatalf("Observe() error = %v (%T), want *ObservationError", err, err)
+			}
+			if got := observationErr.Repository.String(); got != "owner/repo" {
+				t.Errorf("Repository = %q, want owner/repo", got)
+			}
+			if !errors.Is(err, tc.wantKind) {
+				t.Errorf("Observe() error = %v, want %v", err, tc.wantKind)
+			}
+			if err.Error() != tc.wantMsg {
+				t.Errorf("Observe() error message = %q, want %q", err.Error(), tc.wantMsg)
+			}
+		})
+	}
+}
+
 func TestObservationResult_Setting(t *testing.T) {
 	// 観測結果ごとに真偽値の設定を一つだけ真にし、どの設定も観測結果を通した値の並びがほかの設定とも定数とも異なるようにする。
 	// 別の設定の値や定数を返す誤りを検出するため。

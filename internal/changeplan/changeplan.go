@@ -62,16 +62,17 @@ type SettingPlan struct {
 }
 
 // Generate は、selection で選んだ対象の変更計画を生成する。selection が nil なら宣言された全リポジトリを選ぶ。
-// 設定ファイルの読み込みと観測操作の失敗は、文言が設定ファイルのパスか対象名を含むため包み直さずに返す。
+// 設定ファイルの読み込みと対象の選択の失敗は ErrInvalidInput として判定でき、観測操作の失敗はそうならない。
+// どちらも、文言が設定ファイルのパスか対象名を含むため、文言を変えずに返す。
 // 観測操作の失敗は比較不能にしない。
 func Generate(ctx context.Context, client *github.Client, file configuration.File, selection *repository.Reference) (Plan, error) {
 	declaration, err := file.Load()
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, &invalidInputError{err: err}
 	}
 	targets, err := selectTargets(declaration, selection)
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, &invalidInputError{err: err}
 	}
 	repositories := make([]RepositoryPlan, 0, len(targets))
 	for _, target := range targets {
