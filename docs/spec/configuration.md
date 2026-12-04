@@ -734,7 +734,7 @@ environments:
 
 9つの設定は独立した管理の単位で、どれか一つだけを宣言できます。9つとも省略した `security` は、空のマッピングとして拒否します（14.1節）。Dependabot の2設定のどちらの期待値も、もう一方の設定の状態を含みません。Secret scanning の2設定についても同じです。
 
-9つの設定のいずれかの値の誤り（真偽値の設定の値が真偽値でないこと、文字列の設定の値が許容値でないこと、`languages` の要素の誤り）は、次に挙げる組み合わせの誤りより先に示します。Dependabot の2設定の組み合わせの誤り、Secret scanning の2設定の組み合わせの誤り、CodeQL Default setup の組み合わせの誤りが複数あるときは、この順に最初の誤りを示します。
+9つの設定のいずれかの値の誤り（真偽値の設定の値が真偽値でないこと、文字列の設定の値が許容値でないこと、`languages` の要素の誤り）は、次に挙げる組み合わせの誤りより先に示します。Dependabot の2設定の組み合わせの誤り、Secret scanning の2設定の組み合わせの誤り、CodeQL Default setup の組み合わせの誤りが複数あるときは、この順に最初の誤りを示します。CodeQL Default setup と Actions の有効状態の組み合わせの誤り（12.4節）は、同じリポジトリの宣言のほかのどの誤りよりも後に示します。
 
 ### 12.1 Dependabot
 
@@ -784,6 +784,14 @@ GitHub が Dependabot security updates を一時停止していても、設定�
 | `not-configured` | 省略 | 有効 |
 | `not-configured` | どれかを宣言 | エラー |
 | 省略 | 宣言 | 有効 |
+
+同じリポジトリで `actions.permissions.enabled: false` を宣言したときは、`state: configured` と、`languages`、`query_suite`、`threat_model` のどれも宣言できません。GitHub は Actions が無効のあいだ Default setup を構成する更新を拒否し、構成済みのまま Actions を無効にすると、Actions を有効に戻すまで Default setup を未構成として扱うため（[GitHub Code scanning API 仕様](../research/code-scanning.md) 1.1）、構成済みの Default setup と無効の Actions は同時に実現できないためです。3つの設定だけの宣言も、構成済みの Default setup を前提にするため同じです。
+
+| `actions.permissions.enabled` | `code_scanning_default_setup` | 判定 |
+|---|---|---|
+| `false` | 省略、`state: not-configured` だけ | 有効 |
+| `false` | `state: configured`、または `languages`、`query_suite`、`threat_model` のどれかを宣言 | エラー |
+| `true`、省略 | 問わない | 有効 |
 
 4つの設定は、reco が公開リポジトリでだけ管理する設定です。
 
@@ -1120,6 +1128,7 @@ rulesets:
 | `use_default: true` と `include_claim_keys: [repo]`（`oidc_subject`） | エラー（既定の形を使うときは key を指定できない） |
 | `include_claim_keys: [repo, job-workflow]` | エラー（`-` は claim key の形式に合わない） |
 | `include_claim_keys: [Repo]` | 値の形式は有効。GitHub が受け付けないため、`apply` の更新操作が失敗する |
+| `enabled: false`（`actions.permissions`）と `code_scanning_default_setup: {state: configured}` を同時に宣言 | エラー（Actions が無効のあいだ Default setup を構成できない） |
 ### 14.2 リポジトリ名と重複
 
 `name` は、`OWNER` と `REPO` を一つの `/` で区切った `OWNER/REPO` 形式の文字列です。`OWNER` と `REPO` はともに空ではなく、ASCII の英数字と `-`、`_`、`.` だけからなり、`.` と `..` ではありません。このため、空白、制御文字、ASCII 以外の文字を含む名前は受け付けません。URL や、末尾に `.git` を付けたクローン用の表記（`.GIT` のように大文字小文字が異なるものを含む）は受け付けません。この値は名前による **リポジトリ指定** であり、GitHub のリポジトリ ID や、実体の存在確認を表すものではありません。

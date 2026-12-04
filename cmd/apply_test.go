@@ -162,6 +162,7 @@ func TestApply_ApprovedWithActionsPermissions(t *testing.T) {
 	server, opts := newGitHubServer(t, githubtest.Sequence(t,
 		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
 		githubtest.Response{Status: http.StatusOK, Body: allBody},
+		githubtest.Response{Status: http.StatusOK, Body: notConfiguredDefaultSetupBody},
 		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
 		githubtest.Response{Status: http.StatusOK, Body: allBody},
 		githubtest.Response{Status: http.StatusNoContent, Body: ""},
@@ -179,7 +180,7 @@ func TestApply_ApprovedWithActionsPermissions(t *testing.T) {
 	}
 	repo, permissions := "/repos/owner/repo", "/repos/owner/repo/actions/permissions"
 	want := []githubtest.Request{
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions},
+		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: "/repos/owner/repo/code-scanning/default-setup"},
 		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodPut, Path: permissions},
 		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions},
 	}
@@ -217,6 +218,7 @@ func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
 	setBackBody := githubtest.SelectedActionsBody{GitHubOwnedAllowed: true}.JSON()
 	server, opts := newGitHubServer(t, githubtest.Sequence(t,
 		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody}, githubtest.Response{Status: http.StatusOK, Body: allBody},
+		githubtest.Response{Status: http.StatusOK, Body: notConfiguredDefaultSetupBody},
 		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody}, githubtest.Response{Status: http.StatusOK, Body: allBody}, githubtest.Response{Status: http.StatusNoContent, Body: ""},
 		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody}, githubtest.Response{Status: http.StatusOK, Body: actionsPermissionsBody}, githubtest.Response{Status: http.StatusOK, Body: setBackBody},
 		githubtest.Response{Status: http.StatusNoContent, Body: ""},
@@ -244,7 +246,7 @@ func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
 	}
 	repo, permissions, selected := "/repos/owner/repo", "/repos/owner/repo/actions/permissions", "/repos/owner/repo/actions/permissions/selected-actions"
 	want := []githubtest.Request{
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions},
+		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: "/repos/owner/repo/code-scanning/default-setup"},
 		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodPut, Path: permissions},
 		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: selected}, {Method: http.MethodPut, Path: selected},
 		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: selected},
@@ -332,6 +334,7 @@ func TestApply_SideEffectOnStdoutBeforeApprovalPrompt(t *testing.T) {
 		"GET /repos/owner/repo":                                      {Status: http.StatusOK, Body: repositoryBody},
 		"GET /repos/owner/repo/actions/permissions":                  {Status: http.StatusOK, Body: actionsPermissionsBody},
 		"GET /repos/owner/repo/actions/permissions/selected-actions": {Status: http.StatusOK, Body: selectedActionsBody},
+		"GET /repos/owner/repo/code-scanning/default-setup":          {Status: http.StatusOK, Body: notConfiguredDefaultSetupBody},
 	}))
 	var writes []streamWrite
 	env := Environment{
@@ -583,6 +586,7 @@ func newAllActionsServer(t *testing.T) (*githubtest.Server, []github.Option) {
 	routes := map[string]githubtest.Response{
 		"GET /repos/owner/repo": githubtest.OK(repositoryBody),
 		"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+		"GET /repos/owner/repo/code-scanning/default-setup":          githubtest.OK(notConfiguredDefaultSetupBody),
 		"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusNoContent},
 	}
 	return newGitHubServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -904,6 +908,7 @@ func TestApply_JSONAgreesWithDefault(t *testing.T) {
 				"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
 				"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(actionsPermissionsBody),
 				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+				"GET /repos/owner/repo/code-scanning/default-setup":          githubtest.OK(notConfiguredDefaultSetupBody),
 				"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusForbidden, Body: `{"message": "Forbidden"}`},
 			}))
 		}},
@@ -961,6 +966,7 @@ func TestApply_JSON_DoesNotShowSecrets(t *testing.T) {
 		"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
 		"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(actionsPermissionsBody),
 		"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+		"GET /repos/owner/repo/code-scanning/default-setup":          githubtest.OK(notConfiguredDefaultSetupBody),
 		"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusUnprocessableEntity, Body: `{"message": "` + responseMarker + `"}`},
 	}))
 

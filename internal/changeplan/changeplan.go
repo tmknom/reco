@@ -51,8 +51,11 @@ type SettingPlan struct {
 	SideEffects []SideEffect
 	// SettingsExpectedUnaffected は、副作用を示さなかった設定。変更前提にだけ含める。当たらなければ nil。
 	SettingsExpectedUnaffected []SettingExpectedUnaffected
-	// ResumedSettings は、Actions を有効にする変更予定に添える再開する設定。当たらなければ nil。
+	// ResumedSettings は、Actions を有効にする変更予定に添える再開する設定のうち、GitHub が必ず値を残している Actions の設定。当たらなければ nil。
 	ResumedSettings []setting.Key
+	// ResumesDefaultSetup は、Actions を有効にする変更予定で、無効にする前に構成済みだった Default setup が再開し得ることを添えるか。
+	// 構成が残っているかを観測できないため、ResumedSettings と分けて持つ。
+	ResumesDefaultSetup bool
 	// UninterpretedParts は、値が解釈しない部分を含むことを理由に比較不能な計画と、知らない種類の保護ルールを持つ Environment の削除の変更予定でだけ、
 	// その解釈しなかったものを観測の並びで持つ。ほかの計画では nil。
 	// 観測結果に伴うもので、適用可能性の判断の産物ではないため、Applicability ではなくここに置く。
@@ -171,6 +174,7 @@ func generateRepositoryPlan(ctx context.Context, client *github.Client, target c
 		settings[i].Applicability = judgeApplicability(settings[i], settings, observed)
 		settings[i].SideEffects, settings[i].SettingsExpectedUnaffected = sideEffects(settings[i], observed, settings)
 		settings[i].ResumedSettings = resumedSettings(settings[i], settings)
+		settings[i].ResumesDefaultSetup = resumesDefaultSetup(settings[i], settings, observed)
 	}
 	return RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: settings}, nil
 }

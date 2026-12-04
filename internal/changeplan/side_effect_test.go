@@ -21,6 +21,8 @@ func TestSideEffects(t *testing.T) {
 	selected := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
 		Enabled: true, AllowedActions: github.Observed(setting.AllowedActionsSelected), SelectedActions: github.Observed(criteria),
 	}}
+	selectedOnPrivateRepository := selected
+	selectedOnPrivateRepository.CodeScanningDefaultSetup = &github.CodeScanningDefaultSetup{State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository)}
 	disabled := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
 		AllowedActions:  github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableActionsDisabled),
 		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableActionsDisabled),
@@ -76,9 +78,10 @@ func TestSideEffects(t *testing.T) {
 			want:     nil,
 		},
 		{
+			// 非公開リポジトリにして、Default setup の副作用 (TestSideEffects_ActionsEnabled) と切り分ける
 			name:     "disabling actions with selected policy has no side effect because GitHub keeps the criteria",
 			plan:     newSettingPlan(setting.Unit{Key: setting.ActionsEnabled}, selected.Setting(setting.Unit{Key: setting.ActionsEnabled}), setting.BoolValue(false)),
-			observed: selected,
+			observed: selectedOnPrivateRepository,
 			want:     nil,
 		},
 		{
@@ -431,6 +434,61 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 	}
 }
 
+// TestSideEffects_ActionsEnabled は、Actions を無効にする変更予定が、公開リポジトリで宣言していない Default setup の状態を、
+// 構成済みか知らない値なら未構成として扱われる副作用にし、未構成なら副作用を示さなかった設定にすることを確かめる (Actions の設計の適用可能性と副作用)。
+//
+//trace:checks FR-007
+func TestSideEffects_ActionsEnabled(t *testing.T) {
+	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
+		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
+	}
+	configured := observedState(github.Observed(setting.CodeScanningDefaultSetupConfigured))
+	notConfigured := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
+	unknown := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue))
+	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	enabled := func(observed, desired bool) SettingPlan {
+		unit := setting.Unit{Key: setting.ActionsEnabled}
+		return newSettingPlan(unit, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+	}
+	declaredState := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Mismatch,
+	}
+	cases := []struct {
+		name           string
+		plan           SettingPlan
+		observed       github.ObservationResult
+		declared       []SettingPlan
+		want           []SideEffect
+		wantUnaffected []SettingExpectedUnaffected
+	}{
+		{
+			name: "disabling actions treats the configured default setup as not configured", plan: enabled(true, false), observed: configured,
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
+		},
+		{
+			name: "disabling actions may treat the default setup of an unknown state as not configured", plan: enabled(true, false), observed: unknown,
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+		},
+		{
+			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", plan: enabled(true, false), observed: notConfigured,
+			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))}},
+		},
+		{name: "disabling actions on a private repository has neither because reco does not observe the default setup", plan: enabled(true, false), observed: private},
+		{name: "disabling actions leaves the declared default setup state to the plan", plan: enabled(true, false), observed: configured, declared: []SettingPlan{declaredState}},
+		{name: "enabling actions has neither", plan: enabled(false, true), observed: configured},
+		{name: "matched disabled actions have neither because nothing is updated", plan: enabled(false, false), observed: configured},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, unaffected := sideEffects(tc.plan, tc.observed, append([]SettingPlan{tc.plan}, tc.declared...))
+			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
+				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
+			}
+		})
+	}
+}
+
 func TestSideEffectKind_ObservedSetting(t *testing.T) {
 	cases := []struct {
 		kind   SideEffectKind
@@ -444,6 +502,7 @@ func TestSideEffectKind_ObservedSetting(t *testing.T) {
 		{kind: SideEffectDefaultSetupLanguagesDiscarded, want: setting.DefaultSetupLanguages, wantOK: true},
 		{kind: SideEffectDefaultSetupQuerySuiteDiscarded, want: setting.DefaultSetupQuerySuite, wantOK: true},
 		{kind: SideEffectDefaultSetupThreatModelDiscarded, want: setting.DefaultSetupThreatModel, wantOK: true},
+		{kind: SideEffectDefaultSetupTreatedAsNotConfigured, want: setting.DefaultSetupState, wantOK: true},
 		{kind: SideEffectDependencyGraphEnabled, wantOK: false},
 		{kind: SideEffectDependencyGraphDisabled, wantOK: false},
 		// 一緒に消える変数と Secret は設定の識別を持たず、変更前提では AnticipatedEnvironmentDeletionLoss で確かめる

@@ -60,6 +60,9 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	if len(s.ResumedSettings) > 0 {
 		fmt.Fprintf(&b, "    Resumed settings: %s\n", resumedSettingsText(s.ResumedSettings))
 	}
+	if s.ResumesDefaultSetup {
+		b.WriteString("    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)\n")
+	}
 	for _, effect := range s.SideEffects {
 		fmt.Fprintf(&b, "    Side effect: %s\n", sideEffectText(s, effect))
 	}
@@ -212,7 +215,7 @@ func noMergeMethodEnabledText(keys []setting.Key) string {
 	return invariant.Violated[string]("changeplandisplay: %d merge methods left disabled", len(names))
 }
 
-// resumedSettingsText は、再開する設定を、Resumed settings: の行の文で返す。
+// resumedSettingsText は、再開する設定のうち、GitHub が必ず値を残す Actions の設定 keys を、Resumed settings: の行の文で返す。
 // 設定の名前は英語の列挙にし、値を示せない理由の代名詞を挙げる設定の数に合わせる。
 func resumedSettingsText(keys []setting.Key) string {
 	names := make([]string, len(keys))
@@ -274,6 +277,15 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		return defaultSetupDiscardedText("query_suite", effect.Observed)
 	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
 		return defaultSetupDiscardedText("threat_model", effect.Observed)
+	case changeplan.SideEffectDefaultSetupTreatedAsNotConfigured:
+		// 観測値は計画時に構成済みと観測した状態である
+		if current, ok := effect.Observed.Value(); ok {
+			return "GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently " + current.String() + ")"
+		}
+		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
+			return invariant.Violated[string]("changeplandisplay: default setup side effect is unavailable for an unexpected reason %d", int(reason))
+		}
+		return "GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)"
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
 		return "GitHub also deletes the environment variables " + environmentVariablesText(s.SideEffectEnvironmentDeletionLoss().Variables)
 	case changeplan.SideEffectEnvironmentSecretsDeleted:

@@ -65,6 +65,8 @@ func planOrderArea(key setting.Key) setting.Area {
 // reconcile と同じ管理設定の列挙から作るため、照合で引く設定とリポジトリリソースは必ず観測される。
 // 存在を宣言した Ruleset のどれかが required_deployments に Environment の名前を持つときは、Environments の領域を加える。
 // その名前の Environment が存在するかを適用可能性で判断するためで、environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
+// Actions の有効状態か Actions 許可ポリシーを宣言したときは、CodeQL Default setup の領域を加える。
+// Actions を無効にする変更予定の副作用と、有効にする変更予定の再開する設定を判断するためで、code_scanning_default_setup を宣言していなくても読む (Actions の設計の観測)。
 // 存在しないことを宣言した Environment は削除で失われるものまで読み、宣言したデフォルトブランチは存在を読む。
 func planScope(desired configuration.DesiredState) github.ObservationScope {
 	var units []setting.Unit
@@ -74,6 +76,9 @@ func planScope(desired configuration.DesiredState) github.ObservationScope {
 	scope := github.ScopeOf(units)
 	if slices.ContainsFunc(desired.Rulesets, requiresDeploymentEnvironments) {
 		scope = scope.WithAreas(setting.AreaEnvironments)
+	}
+	if desired.ActionsPermissions.Enabled != nil || desired.ActionsPermissions.AllowedActions != nil {
+		scope = scope.WithAreas(setting.AreaCodeScanningDefaultSetup)
 	}
 	return scope.WithEnvironmentDeletionLosses(environmentsDeclaredAbsent(desired)...).WithBranch(declaredDefaultBranch(desired))
 }

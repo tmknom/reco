@@ -246,6 +246,7 @@ reco はブランチを作りません。書いたブランチが GitHub 上に�
 - `enabled: false` を書くときは、`allowed_actions`、`selected_actions`、`sha_pinning_required` のどれも書けない
 - `selected_actions` は、`allowed_actions: selected` のときだけ書ける
 - `enabled: false` で Actions を無効にしても、GitHub は `allowed_actions`、`selected_actions`、`sha_pinning_required` の値を残す。あとで `enabled: true` に戻すと、無効にする前の設定で有効になる。再開するときの Actions 許可ポリシーを自分で決めたいときは、`enabled: true` の代わりに `allowed_actions` を書く。`allowed_actions` を書いても、`sha_pinning_required` は無効にする前の値で再開する。変えたいときは `sha_pinning_required` も書く
+- 公開リポジトリで CodeQL の Default setup を構成したまま `enabled: false` にすると、GitHub は Default setup を未構成として扱う。`plan` はこれを `Side effect:` で示す（[セキュリティの設定](#セキュリティの設定)）
 - `allowed_actions` を書くと、Actions も有効になる
 - `allowed_actions` を `selected` から `all` や `local_only` に変えると、GitHub は `selected_actions` の値を消す
 - Actions が無効のリポジトリで `sha_pinning_required` を書くときは、`enabled: true` か `allowed_actions` も書く。Actions が無効のあいだに送った値を GitHub は保存しないため、どちらも書かないと `apply` できない
@@ -657,8 +658,9 @@ CodeQL の Default setup の設定で気をつけることは次のとおりで�
 - `not-configured` にすると、GitHub は解析する言語、Query suite、Threat model の保存値を捨てる。あとで `configured` に戻しても、以前の値には戻らない。`plan` は、捨てられる値を `Side effect:` の行で示す
 - `query_suite` か `threat_model` を変えるか、言語を足す `apply` と、未構成から `languages` を書いて構成する `apply` は、GitHub が構成の検証（Actions の `CodeQL Setup` の実行）を終えるまで値が変わらないため、1〜2分ほどかかる。reco は最大で約4分待ち、それでも変わらなければ `failed` と `Possible cause:` の行を示す（[Troubleshooting](troubleshooting.md)）
 - `apply` の `completed` は、書いた値が GitHub の設定に反映されたことまでを示す。構成の検証の結果と、その後の解析の完了は確かめない
-- GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒には書かない
-- 構成済みのまま Actions を無効にすると、GitHub は Default setup を未構成として扱い、`show` と `plan` も未構成と示す。Actions を有効に戻すと、GitHub は以前の構成を戻す。reco は、Actions を無効にする `plan` で、Default setup が未構成として扱われるようになることを示さない
+- GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒に `state: configured` や `languages`、`query_suite`、`threat_model` を書くと、設定ファイルの誤りになる。`state: not-configured` は一緒に書ける
+- 構成済みのまま Actions を無効にすると、GitHub は構成を残したまま Default setup を未構成として扱う。`show` と `plan` も未構成と示す。公開リポジトリでは、Actions を無効にする `plan` が、Default setup が未構成として扱われるようになることを `Side effect:` で示す
+- Actions を有効に戻すと、GitHub は無効にする前の構成を戻す。Actions が無効のあいだは構成が残っているかを reco は読めないため、公開リポジトリでは、Actions を有効にする `plan` が、無効にする前に構成済みだった Default setup が再開することを `Resumed settings:` で示す
 - Default setup を構成すると、GitHub は Advanced setup（自分で用意したワークフローなど）からアップロードされる CodeQL の解析結果を処理しなくなる。reco は Advanced setup の有無を確かめず、`plan` にも示さない。Advanced setup で CodeQL を使っているリポジトリでは、構成する前に GitHub の設定画面で確かめる
 - Admin ロールを持つアカウントのトークンなら変えられる（[Authentication](authentication.md)）
 

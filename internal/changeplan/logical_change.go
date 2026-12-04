@@ -362,7 +362,27 @@ func (r RepositoryPlan) executionOrder() []SettingPlan {
 		moved := ordered[dependent]
 		ordered = slices.Insert(slices.Delete(slices.Clone(ordered), dependent, dependent+1), prerequisite, moved)
 	}
-	return moveMergeMessagesBeforeDisabling(ordered)
+	return moveDefaultSetupBeforeDisablingActions(moveMergeMessagesBeforeDisabling(ordered))
+}
+
+// moveDefaultSetupBeforeDisablingActions は、Actions を無効と宣言した計画 ordered で、Default setup の計画を Actions の有効状態の計画の直前に、表の並びのまま移す。
+// Actions を先に無効にすると、Default setup の取得が未構成を返し、未構成にする変更の変更前提が成り立たなくなるため (Security の設計の論理的な設定変更と更新操作)。
+// Actions を無効と宣言して一致したときも移すが、Actions の変更予定がないため実行順は変わらない。
+func moveDefaultSetupBeforeDisablingActions(ordered []SettingPlan) []SettingPlan {
+	actions := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == setting.ActionsEnabled })
+	if actions < 0 || ordered[actions].Desired.Bool() {
+		return ordered
+	}
+	// 計画の並びは設定の領域の並びで、Default setup の計画は Actions の有効状態の計画より後ろにある
+	var defaultSetup, rest []SettingPlan
+	for _, s := range ordered[actions:] {
+		if s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup {
+			defaultSetup = append(defaultSetup, s)
+		} else {
+			rest = append(rest, s)
+		}
+	}
+	return slices.Concat(ordered[:actions], defaultSetup, rest)
 }
 
 // moveMergeMessagesBeforeDisabling は、対応するマージ方式を無効と宣言したマージメッセージの計画を、最初のマージ方式の計画の直前に、表の並びのまま移す。

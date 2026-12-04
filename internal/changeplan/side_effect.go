@@ -51,6 +51,9 @@ const (
 	// SideEffectDefaultSetupThreatModelDiscarded は、Default setup を未構成にする変更で、構成済みの Threat model が失われること。
 	// Threat model が知らない値なら、Observed は観測不能で、値を示せないことを表す。
 	SideEffectDefaultSetupThreatModelDiscarded
+	// SideEffectDefaultSetupTreatedAsNotConfigured は、Actions を無効にする変更で、構成済みの Default setup が未構成として扱われること。構成は GitHub が保つ。
+	// Default setup の状態が知らない値なら、Observed は観測不能で、未構成として扱われる可能性を表す。
+	SideEffectDefaultSetupTreatedAsNotConfigured
 )
 
 // SideEffectKinds は、すべての副作用の種類を宣言の並びで返す。
@@ -60,6 +63,7 @@ func SideEffectKinds() []SideEffectKind {
 		SideEffectDependabotSecurityUpdatesDisabled, SideEffectPushProtectionDisabled, SideEffectPreventSelfReviewDiscarded,
 		SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted,
 		SideEffectDefaultSetupLanguagesDiscarded, SideEffectDefaultSetupQuerySuiteDiscarded, SideEffectDefaultSetupThreatModelDiscarded,
+		SideEffectDefaultSetupTreatedAsNotConfigured,
 	}
 }
 
@@ -89,6 +93,8 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 		return setting.DefaultSetupQuerySuite, true
 	case SideEffectDefaultSetupThreatModelDiscarded:
 		return setting.DefaultSetupThreatModel, true
+	case SideEffectDefaultSetupTreatedAsNotConfigured:
+		return setting.DefaultSetupState, true
 	case SideEffectDependencyGraphEnabled, SideEffectDependencyGraphDisabled, SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted:
 		return "", false
 	}
@@ -124,6 +130,9 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 	}
 	if s.Unit.Key == setting.DefaultSetupState {
 		return defaultSetupSideEffects(s, observed), nil
+	}
+	if s.Unit.Key == setting.ActionsEnabled {
+		return actionsDisabledSideEffects(s, observed, settings)
 	}
 	var effects []SideEffect
 	if s.Unit.Key == setting.DependabotAlerts {
@@ -193,6 +202,24 @@ func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) [
 		{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupQuerySuite})},
 		{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupThreatModel})},
 	}
+}
+
+// actionsDisabledSideEffects は、Actions を無効にする不一致 s が、宣言していない Default setup の状態に及ぼす変化を、副作用か副作用を示さなかった設定として返す。
+// GitHub は構成済みの Default setup を、構成を保ったまま Actions を有効に戻すまで未構成として扱う (Actions の設計の適用可能性と副作用)。
+// 構成済みか知らない値なら副作用で、未構成なら示さずに変更前提で未構成のままであることを確かめる。承認のあとに外部主体が構成した Default setup を、示さないまま止めないため。
+// 非公開リポジトリでは Default setup を観測しないため、どちらも返さない。
+func actionsDisabledSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+	if s.Desired.Bool() || declares(settings, setting.DefaultSetupState) {
+		return nil, nil
+	}
+	state := observed.Setting(setting.Unit{Key: setting.DefaultSetupState})
+	if !observesDefaultSetup(state) {
+		return nil, nil
+	}
+	if current, ok := state.Value(); ok && current.Equal(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)) {
+		return nil, []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: state}}
+	}
+	return []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: state}}, nil
 }
 
 // dependencyGraphSideEffect は、Dependabot alerts の不一致 s に伴う Dependency graph の副作用を返す。

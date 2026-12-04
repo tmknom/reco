@@ -119,6 +119,11 @@ func okActionsDisabled() response {
 	return response{status: http.StatusOK, body: githubtest.ActionsDisabledBody}
 }
 
+// okDefaultSetup は、CodeQL Default setup の取得の正常応答。
+func okDefaultSetup(state string) response {
+	return response{status: http.StatusOK, body: githubtest.CodeScanningDefaultSetupBody{State: state}.JSON()}
+}
+
 // okSelectedActions は、Selected actions の取得の正常応答。
 func okSelectedActions(githubOwnedAllowed, verifiedAllowed bool, patternsAllowed ...string) response {
 	return response{status: http.StatusOK, body: githubtest.SelectedActionsBody{

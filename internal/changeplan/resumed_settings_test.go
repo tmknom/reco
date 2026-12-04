@@ -61,3 +61,46 @@ func TestResumedSettings(t *testing.T) {
 		})
 	}
 }
+
+// TestResumesDefaultSetup は、Actions を有効にする変更予定のうち、公開リポジトリで Default setup の状態を宣言していないものだけが、
+// 無効にする前に構成済みだった Default setup の再開を添えることを確かめる (Actions の設計の適用可能性と副作用)。
+//
+//trace:checks FR-007
+func TestResumesDefaultSetup(t *testing.T) {
+	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
+		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
+	}
+	public := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
+	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	enabled := func(observed, desired bool, result ReconciliationResult) SettingPlan {
+		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
+	}
+	enablingPolicy := SettingPlan{
+		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: NotComparable,
+	}
+	declaredState := SettingPlan{
+		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
+		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Match,
+	}
+	cases := []struct {
+		name     string
+		plan     SettingPlan
+		declared []SettingPlan
+		observed github.ObservationResult
+		want     bool
+	}{
+		{name: "reenabling actions on a public repository resumes the default setup", plan: enabled(false, true, Mismatch), observed: public, want: true},
+		{name: "policy enabling actions on a public repository resumes the default setup", plan: enablingPolicy, observed: public, want: true},
+		{name: "reenabling actions on a private repository does not resume the default setup", plan: enabled(false, true, Mismatch), observed: private},
+		{name: "reenabling actions with the default setup state declared does not resume it", plan: enabled(false, true, Mismatch), declared: []SettingPlan{declaredState}, observed: public},
+		{name: "disabling actions does not resume the default setup", plan: enabled(true, false, Mismatch), observed: public},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resumesDefaultSetup(tc.plan, append([]SettingPlan{tc.plan}, tc.declared...), tc.observed); got != tc.want {
+				t.Errorf("resumesDefaultSetup() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

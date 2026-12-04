@@ -7,6 +7,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 func (d document) declaration() (Declaration, error) {
@@ -81,5 +82,23 @@ func (d document) repositoryDeclaration(n *yaml.Node, path string) (RepositoryDe
 			return RepositoryDeclaration{}, err
 		}
 	}
+	// セクションをまたぐ組み合わせの規則は、どのセクションの誤りよりも後に、すべてのセクションを読んでから確かめる。
+	// Default setup を宣言したときだけ当たるため、security はある
+	if declaresConfiguredDefaultSetupUnderDisabledActions(desired) {
+		return RepositoryDeclaration{}, invalid(securityNode, path+".security",
+			"code_scanning_default_setup cannot be declared with state configured, languages, query_suite, or threat_model while actions.permissions.enabled is false")
+	}
 	return RepositoryDeclaration{Reference: reference, DesiredState: desired}, nil
+}
+
+// declaresConfiguredDefaultSetupUnderDisabledActions は、Actions を無効と宣言し、Default setup を構成済みとする宣言 (state: configured か、
+// 構成済みを前提にする3設定のどれか) をしているかを返す。GitHub は Actions が無効のあいだ Default setup を構成済みにしないため (YAML 設定仕様の Security) 拒否する。
+func declaresConfiguredDefaultSetupUnderDisabledActions(desired DesiredState) bool {
+	enabled := desired.ActionsPermissions.Enabled
+	if enabled == nil || *enabled {
+		return false
+	}
+	setup := desired.CodeScanningDefaultSetup
+	configured := setup.State != nil && *setup.State == setting.CodeScanningDefaultSetupConfigured
+	return configured || setup.Languages != nil || setup.QuerySuite != nil || setup.ThreatModel != nil
 }

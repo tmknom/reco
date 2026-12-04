@@ -329,3 +329,50 @@ func patchBodies(server *githubtest.Server) []map[string]any {
 func codeScanningDefaultSetupObservation(body githubtest.CodeScanningDefaultSetupBody) []response {
 	return []response{okRepository(1, false, false), {status: http.StatusOK, body: body.JSON()}}
 }
+
+// TestRun_DisablingActionsWithDefaultSetup は、Actions を無効にする変更が、副作用として示した構成済みの Default setup と、
+// 副作用を示さなかった未構成の Default setup を、更新直前の観測で確かめることを確かめる (Actions の設計の適用可能性と副作用)。
+//
+//trace:checks INV-004
+func TestRun_DisablingActionsWithDefaultSetup(t *testing.T) {
+	const disablingSource = "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: false\n"
+	reads := []string{getRepository, "GET /repos/owner/repo/actions/permissions", getCodeScanningDefaultSetup}
+	observation := func(state string) []response {
+		return []response{okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup(state)}
+	}
+	cases := []struct {
+		name          string
+		planned       string
+		beforeUpdate  string
+		wantShown     string
+		wantCondition string
+	}{
+		{
+			name: "default setup not configured after approval stops disabling actions shown with the side effect", planned: "configured", beforeUpdate: "not-configured",
+			wantShown:     "    Side effect: GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently configured)\n",
+			wantCondition: "Precondition: security.code_scanning_default_setup.state changed since approval",
+		},
+		{
+			name: "default setup configured after approval stops disabling actions planned without a side effect", planned: "not-configured", beforeUpdate: "configured",
+			wantShown:     "  actions.permissions.enabled: true -> false\n",
+			wantCondition: "Precondition: security.code_scanning_default_setup.state changed since approval",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, shown, server, err := runApproved(t, disablingSource, &delayRecorder{}, observation(tc.planned), observation(tc.beforeUpdate))
+			if err == nil {
+				t.Fatal("Run() error = nil, want the precondition failure")
+			}
+			if !strings.Contains(shown, tc.wantShown) {
+				t.Errorf("Out at approval = %q, want it to contain %q", shown, tc.wantShown)
+			}
+			if want := slices.Concat(reads, reads); !slices.Equal(server.RequestLines(), want) {
+				t.Errorf("requests = %v, want %v without the PUT", server.RequestLines(), want)
+			}
+			if !strings.Contains(out.String(), tc.wantCondition) {
+				t.Errorf("Out = %q, want it to contain %q", out.String(), tc.wantCondition)
+			}
+		})
+	}
+}

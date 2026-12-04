@@ -16,6 +16,7 @@ func TestPlannedChangeText(t *testing.T) {
 	policy := setting.AllowedActionsPolicyValue
 	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
 	notInUse := github.Unavailable[setting.Value](github.UnavailableNotInUse)
+	const resumedDefaultSetup = "    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)\n"
 	const possibleLoss = "    Side effect: GitHub may discard selected_actions if allowed_actions was \"selected\" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)\n"
 	cases := []struct {
 		name string
@@ -110,6 +111,37 @@ func TestPlannedChangeText(t *testing.T) {
 			},
 			want: "  actions.permissions.enabled: false -> true\n" +
 				"    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n",
+		},
+		{
+			name: "reenabling actions on a public repository shows the default setup on its own resumed settings line",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions, setting.SHAPinningRequired}, ResumesDefaultSetup: true,
+			},
+			want: "  actions.permissions.enabled: false -> true\n" +
+				"    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)\n" +
+				resumedDefaultSetup,
+		},
+		{
+			name: "disabling actions shows that the configured default setup is treated as not configured",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
+			},
+			want: "  actions.permissions.enabled: true -> false\n" +
+				"    Side effect: GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently configured)\n",
+		},
+		{
+			name: "disabling actions shows that the default setup of an unknown state may be treated as not configured",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			},
+			want: "  actions.permissions.enabled: true -> false\n" +
+				"    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)\n",
 		},
 		{
 			name: "reenabling actions with sha_pinning_required declared lists only the policy and the criteria",
@@ -635,6 +667,18 @@ func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.
 		}
 	}()
 	_ = defaultSetupDiscardedText("query_suite", github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured))
+}
+
+// Default setup が未構成として扱われる副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。
+// 非公開リポジトリでは副作用を添えないため、その理由は届かない。
+func TestSideEffectText_DefaultSetupTreatedAsNotConfiguredUnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffectText() did not panic for the default setup state unavailable because the repository is private")
+		}
+	}()
+	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}}
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
 }
 
 // push protection の副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。

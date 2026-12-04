@@ -2,6 +2,7 @@ package changeplan
 
 import (
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -31,4 +32,13 @@ func defaultSetupChange(settings []SettingPlan) LogicalChange {
 		Operations:         []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired, PreconditionBases: bases}},
 		SideEffectSettings: sideEffects,
 	}
+}
+
+// observesDefaultSetup は、Default setup の状態の観測結果 state から、reco がそのリポジトリの Default setup を観測するか (公開リポジトリか) を返す。
+// 非公開リポジトリでは読み取り要求を送らずに観測不能とするため (Security の設計の観測)、知らない値の観測不能は観測するリポジトリに数える。
+func observesDefaultSetup(state github.SettingObservation[setting.Value]) bool {
+	if _, ok := state.Value(); ok {
+		return true
+	}
+	return state.UnavailableReason() != github.UnavailablePrivateRepository
 }

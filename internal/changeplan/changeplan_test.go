@@ -1080,12 +1080,14 @@ const actionsPermissionsSource = `repositories:
 func TestGenerate_ActionsPermissions(t *testing.T) {
 	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(actionsPermissionsSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
 	repositoryBody := githubtest.RepositoryBody{ID: 7}.JSON()
+	notConfiguredDefaultSetup := githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "not-configured"}.JSON())
 
 	t.Run("declared policy is observed, judged applicable, and carries the side effect", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
 			"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected"}.JSON()),
 			"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{GitHubOwnedAllowed: true, PatternsAllowed: []string{"example/*"}}.JSON()),
+			"GET /repos/owner/repo/code-scanning/default-setup":          notConfiguredDefaultSetup,
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
@@ -1093,7 +1095,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
-		wantPaths := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions", "GET /repos/owner/repo/actions/permissions/selected-actions"}
+		wantPaths := []string{
+			"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions", "GET /repos/owner/repo/actions/permissions/selected-actions",
+			"GET /repos/owner/repo/code-scanning/default-setup",
+		}
 		if got := server.RequestLines(); !slices.Equal(got, wantPaths) {
 			t.Errorf("requests = %v, want %v", got, wantPaths)
 		}
@@ -1111,10 +1116,11 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 	})
 
-	t.Run("declared enabled alone is reconciled and judged applicable without a side effect", func(t *testing.T) {
+	t.Run("declared enabled false alone is reconciled and carries the side effect on the configured default setup", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
+			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
+			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
+			"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{"go"}}.JSON()),
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: false", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
@@ -1125,6 +1131,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch, Applicability: Applicable(),
+			SideEffects: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1136,8 +1143,9 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 	t.Run("enabled true with a policy on disabled actions plans only the not-comparable policy", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
+			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsDisabledBody),
+			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        allowed_actions: all", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
@@ -1180,8 +1188,9 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 	t.Run("sha_pinning_required with enabled true on disabled actions is judged applicable with the enabling change", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
+			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsDisabledBody),
+			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
@@ -1193,7 +1202,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		want := []SettingPlan{
 			{
 				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable(),
-				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions},
+				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions}, ResumesDefaultSetup: true,
 			},
 			{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()},
 		}
@@ -1230,8 +1239,9 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 	t.Run("declared policy of an unknown value is judged not applicable without a side effect", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "future_policy"}.JSON()),
+			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
+			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "future_policy"}.JSON()),
+			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 

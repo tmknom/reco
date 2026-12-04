@@ -1690,6 +1690,52 @@ func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
 	}
 }
 
+// TestRepositoryPlan_LogicalChangesOfActionsAndDefaultSetup は、Actions を無効にする変更予定があるときだけ、Default setup の論理的な設定変更を
+// Actions の有効状態の論理的な設定変更の前に実行することを確かめる (Security の設計の論理的な設定変更と更新操作)。
+//
+//trace:checks FR-010 FR-012
+func TestRepositoryPlan_LogicalChangesOfActionsAndDefaultSetup(t *testing.T) {
+	stateValue := setting.CodeScanningDefaultSetupStateValue
+	enabled := func(observed, desired bool) SettingPlan {
+		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: Mismatch, Applicability: Applicable()}
+	}
+	state := func(observed, desired setting.CodeScanningDefaultSetupState) SettingPlan {
+		return SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(stateValue(observed)), Desired: stateValue(desired), Result: Mismatch, Applicability: Applicable()}
+	}
+	keys := func(changes []LogicalChange) []setting.Key {
+		var got []setting.Key
+		for _, c := range changes {
+			got = append(got, c.DesiredState[0].Unit.Key)
+		}
+		return got
+	}
+	cases := []struct {
+		name     string
+		settings []SettingPlan
+		want     []setting.Key
+	}{
+		{
+			name:     "disabling actions runs the default setup change before it",
+			settings: []SettingPlan{enabled(true, false), state(setting.CodeScanningDefaultSetupConfigured, setting.CodeScanningDefaultSetupNotConfigured)},
+			want:     []setting.Key{setting.DefaultSetupState, setting.ActionsEnabled},
+		},
+		{
+			name:     "enabling actions keeps the plan order",
+			settings: []SettingPlan{enabled(false, true), state(setting.CodeScanningDefaultSetupNotConfigured, setting.CodeScanningDefaultSetupConfigured)},
+			want:     []setting.Key{setting.ActionsEnabled, setting.DefaultSetupState},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: tc.settings}.logicalChanges()
+			if !reflect.DeepEqual(keys(got), tc.want) {
+				t.Errorf("logicalChanges() order = %v, want %v", keys(got), tc.want)
+			}
+		})
+	}
+
+}
+
 // TestUpdateOperation_ReflectsAfterProcessing は、Default setup の解析する言語、Query suite、Threat model のどれかを送る更新操作だけが、
 // GitHub が受け付けたあとの処理を終えるまで取得の結果に値を反映しない更新操作に当たることを確かめる (Security の設計の更新方式)。
 // 状態は構成の途中でも直後に反映されるため、状態だけを送る更新操作は当たらない。

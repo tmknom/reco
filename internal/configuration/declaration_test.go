@@ -549,6 +549,25 @@ func TestDocumentDeclaration(t *testing.T) {
 			wantPath:   "repositories[1].actions.workflow_permissions.can_approve_pull_request_reviews",
 			wantReason: "must be true or false",
 		},
+		{
+			// actions と security をまたぐ規則は、両方のセクションを読んだあとに確かめる。規則そのものは TestDeclaresConfiguredDefaultSetupUnderDisabledActions が確かめる
+			name:       "configured default setup with actions disabled is rejected at security",
+			src:        second + "    actions:\n      permissions:\n        enabled: false\n    security:\n      code_scanning_default_setup:\n        state: configured\n",
+			wantPath:   "repositories[1].security",
+			wantReason: "code_scanning_default_setup cannot be declared with state configured, languages, query_suite, or threat_model while actions.permissions.enabled is false",
+		},
+		{
+			name:       "an error in a later section is shown before the combination of actions and the default setup",
+			src:        second + "    actions:\n      permissions:\n        enabled: false\n    security:\n      code_scanning_default_setup:\n        state: configured\n    rulesets: []\n",
+			wantPath:   "repositories[1].rulesets",
+			wantReason: "must not be empty",
+		},
+		{
+			name:       "the default setup combination within security is rejected before the combination with actions",
+			src:        second + "    actions:\n      permissions:\n        enabled: false\n    security:\n      code_scanning_default_setup:\n        state: not-configured\n        query_suite: default\n",
+			wantPath:   "repositories[1].security.code_scanning_default_setup",
+			wantReason: "state not-configured cannot be declared with languages, query_suite, or threat_model",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -570,6 +589,35 @@ func TestDocumentDeclaration(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("declaration() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDeclaresConfiguredDefaultSetupUnderDisabledActions は、Actions を無効と宣言したリポジトリで、Default setup を構成済みとする宣言
+// (state: configured か3設定) だけを拒否の対象とする規則を確かめる (YAML 設定仕様の Security)。
+// 拒否されないケースは、拒否される宣言 (Actions が false、state が configured) の条件を 1 つだけ変えて作る。
+func TestDeclaresConfiguredDefaultSetupUnderDisabledActions(t *testing.T) {
+	on, off := true, false
+	configured, notConfigured := setting.CodeScanningDefaultSetupConfigured, setting.CodeScanningDefaultSetupNotConfigured
+	cases := []struct {
+		name    string
+		desired DesiredState
+		want    bool
+	}{
+		{name: "configured state with actions disabled is rejected", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: &configured}}, want: true},
+		{name: "languages without state with actions disabled is rejected", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{Languages: []string{"go"}}}, want: true},
+		{name: "query_suite without state with actions disabled is rejected", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{QuerySuite: new(setting.CodeScanningQuerySuiteDefault)}}, want: true},
+		{name: "threat_model without state with actions disabled is rejected", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{ThreatModel: new(setting.CodeScanningThreatModelRemote)}}, want: true},
+		{name: "not-configured state with actions disabled is accepted", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: &notConfigured}}},
+		{name: "configured state with actions enabled is accepted", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &on}, CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: &configured}}},
+		{name: "configured state with actions omitted is accepted", desired: DesiredState{CodeScanningDefaultSetup: CodeScanningDefaultSetup{State: &configured}}},
+		{name: "actions disabled without the default setup is accepted", desired: DesiredState{ActionsPermissions: ActionsPermissions{Enabled: &off}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := declaresConfiguredDefaultSetupUnderDisabledActions(tc.desired); got != tc.want {
+				t.Errorf("declaresConfiguredDefaultSetupUnderDisabledActions() = %t, want %t", got, tc.want)
 			}
 		})
 	}
