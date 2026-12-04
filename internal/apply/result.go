@@ -1,6 +1,9 @@
 package apply
 
 import (
+	"context"
+	"errors"
+
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/repository"
@@ -34,11 +37,24 @@ type changeRecord struct {
 	operations               []operationRecord
 	confirmation             desiredStateConfirmation
 	unexpectedOutsideChanges []unexpectedOutsideChange
-	// cause は、変更前提の確認、更新操作、更新後の観測とその前の待機のうち、失敗した操作の error。
-	cause error
+	// beforeUpdateFailure、updateFailure、afterUpdateFailure は、失敗した操作を時点ごとに分けたもの。
+	// 更新要求の失敗の種類を、ほかの時点の失敗から読まないため、一つの error にまとめずに持つ。
+	// 変更前提の確認の失敗と更新要求の失敗は、どちらも起きたら更新操作の繰り返しを抜けるため、一つの論理的な設定変更で高々一つずつである。
+	// beforeUpdateFailure は、変更前提が確認不能だったときの、更新直前の待機か観測の失敗。
+	beforeUpdateFailure executionFailure
+	updateFailure       executionFailure
+	// afterUpdateFailure は、更新後の待機か観測の失敗。
+	afterUpdateFailure executionFailure
 	// internalError は、reco の不具合で論理的な設定変更の実行が止まったときの error。
 	// 送っている途中で止まった更新操作は、結果がゼロ値の成否不明のまま残る。
 	internalError error
+}
+
+// executionFailure は、論理的な設定変更の実行で失敗した操作 (待機、観測、更新要求) の error と、そのとき実行の中止を求められていたか。
+// ゼロ値は失敗がなかったことを表す。
+type executionFailure struct {
+	err         error
+	interrupted bool
 }
 
 // operationRecord は、論理的な設定変更を構成する一つの更新操作について、変更前提の確認結果と更新操作の結果。
@@ -73,6 +89,15 @@ func (r repositoryRecord) result() repositoryResult {
 	}
 }
 
+// executionFailureOf は、ctx で実行した操作の失敗 err を返す。err が nil ならゼロ値を返す。
+// 中断は err ではなく ctx で判定する。中断で終わった GitHub への要求は、通信の失敗も包むため。
+func executionFailureOf(ctx context.Context, err error) executionFailure {
+	if err == nil {
+		return executionFailure{}
+	}
+	return executionFailure{err: err, interrupted: ctx.Err() != nil}
+}
+
 // started は、この更新操作を開始したかを返す。
 // 変更前提が成立したときに限り、必ず更新操作を一度開始するため、前提の成立と同値になる。
 func (o operationRecord) started() bool {
@@ -85,6 +110,11 @@ func (r changeRecord) operation(i int) operationRecord {
 		return r.operations[i]
 	}
 	return operationRecord{}
+}
+
+// cause は、失敗した操作の error を、起きた順にまとめて返す。失敗がなければ nil を返す。
+func (r changeRecord) cause() error {
+	return errors.Join(r.beforeUpdateFailure.err, r.updateFailure.err, r.afterUpdateFailure.err)
 }
 
 // stoppedByPrecedingAnomaly は、先行する異常によって、何も確かめずに止めた論理的な設定変更かを返す。

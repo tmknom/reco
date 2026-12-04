@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
@@ -53,6 +54,9 @@ const (
 	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details"
 	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details"
 )
+
+// uninterpretedRulesetText は、期待値と比べる Ruleset が解釈しない部分を含んでいたことを示す Desired state: の表示。確認失敗のどちらの形でも同じ文言を示す。
+const uninterpretedRulesetText = "not confirmed (the ruleset contains parts that reco does not interpret)"
 
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
 // 先行する対象リポジトリの異常で開始しなかった対象リポジトリは、どの論理的な設定変更も同じ理由の未実行で、
@@ -108,7 +112,7 @@ func changesError(records []changeRecord, target repository.Reference) error {
 		if result == completed {
 			continue
 		}
-		if cause := errors.Join(record.cause, record.internalError); cause != nil {
+		if cause := errors.Join(record.cause(), record.internalError); cause != nil {
 			return fmt.Errorf("change %s %s: %w", changeLabel(record.change), resultLabel(result), cause)
 		}
 		return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.change), resultLabel(result), strings.Join(details(record), "; "))
@@ -154,9 +158,37 @@ func details(record changeRecord) []string {
 		lines = append(lines, "Possible cause: "+cause)
 	}
 	for _, c := range record.unexpectedOutsideChanges {
-		lines = append(lines, fmt.Sprintf("Other settings: %s changed %s -> %s (cause not determined)", c.Setting, c.Before, c.After))
+		lines = append(lines, outsideChangeText(c))
 	}
 	return lines
+}
+
+// outsideChangeText は、変更対象外の設定の予期しない変化を Other settings: の行で返す。
+func outsideChangeText(c unexpectedOutsideChange) string {
+	return fmt.Sprintf("Other settings: %s changed %s -> %s (cause not determined)", outsideSettingName(c.setting), outsideObservationText(c.setting, c.before), outsideObservationText(c.setting, c.after))
+}
+
+// outsideSettingName は、比べた変更対象外の設定の名前を返す。省略した項目だけを比べたときは、設定の名前の下に項目のキーを続ける。
+func outsideSettingName(s outsideSetting) string {
+	if s.item == "" {
+		return s.unit.String()
+	}
+	return s.unit.String() + "." + string(s.item)
+}
+
+// outsideObservationText は、変更対象外の設定 s の観測結果 o を、変更予定の現在値と同じ表記で返す。
+// デプロイ元制限の方式は方式の名前で示し、担当者の集合は login を示さない。
+func outsideObservationText(s outsideSetting, o outsideObservation) string {
+	switch {
+	case !o.observed:
+		return changeplandisplay.UnknownValueText
+	case o.value.mode != "":
+		return string(o.value.mode)
+	case s.unit.Key == setting.EnvironmentReviewerSet:
+		return o.value.value.ReviewerSet().WithoutLogins().String()
+	default:
+		return o.value.value.String()
+	}
 }
 
 // updateRequestRow は、変更結果の Update request の 1 行が表す、続けて並ぶ更新操作のまとまり。
@@ -340,7 +372,7 @@ func confirmationText(record changeRecord) string {
 	case desiredStateIdentityMismatch:
 		return "not confirmed (repository ID changed)"
 	case desiredStateUnavailable:
-		return unavailableConfirmationText(record.confirmation.unavailable)
+		return unavailableConfirmationText(record.confirmation)
 	default:
 		return "not checked"
 	}
@@ -355,10 +387,22 @@ func mismatchedSettingsText(units []setting.Unit) string {
 	return strings.Join(names, ", ")
 }
 
-// unavailableConfirmationText は、期待値と比べる設定が観測不能だったことによる確認失敗の表示を返す。
-// not in effect と not confirmed の分け方は、ドメインモデルの期待状態の確認結果に従う。
+// unavailableConfirmationText は、期待値と比べる設定が観測不能だったことによる確認失敗 c の表示を、確認失敗の形で分けて返す。
+func unavailableConfirmationText(c desiredStateConfirmation) string {
+	switch c.failure {
+	case confirmationFailureNotInEffect:
+		return notInEffectText(c.unavailable)
+	case confirmationFailureNotConfirmed:
+		return notConfirmedText(c.unavailable)
+	}
+	return invariant.UnhandledCase[string](c.failure)
+}
+
+// notInEffectText は、設定が効いていないことが確定した確認失敗の表示を返す。
 // 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに止まる。
-func unavailableConfirmationText(u unavailableManagedSetting) string {
+// 削除の期待値に解釈しない部分を含む Ruleset が残った場合は、形は Not In Effect だが not confirmed と示す。
+// 表示仕様の Desired state: の区分が、解釈しない部分を not confirmed に入れているため。
+func notInEffectText(u unavailableManagedSetting) string {
 	switch u.reason {
 	case github.UnavailableActionsDisabled:
 		return "not in effect (GitHub Actions is disabled)"
@@ -370,6 +414,20 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 		return "not in effect (the environment does not exist)"
 	case github.UnavailablePrivateRepository:
 		return "not in effect (the repository is private)"
+	case github.UnavailableDefaultSetupNotConfigured:
+		return "not in effect (default setup not configured)"
+	case github.UnavailableUninterpretedParts:
+		if u.unit.Key == setting.RulesetResource {
+			return uninterpretedRulesetText
+		}
+	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+	}
+	return invariant.Violated[string]("apply: no not-in-effect text for unavailable reason %d of %s", int(u.reason), u.unit.String())
+}
+
+// notConfirmedText は、reco が確かめられなかった確認失敗の表示を返す。観測が作らない組は既定の文言で埋めずに止まる。
+func notConfirmedText(u unavailableManagedSetting) string {
+	switch u.reason {
 	case github.UnavailableExistenceUnknown:
 		switch {
 		case u.unit.Key == setting.RulesetResource:
@@ -379,16 +437,16 @@ func unavailableConfirmationText(u unavailableManagedSetting) string {
 		}
 	case github.UnavailableUninterpretedParts:
 		if u.unit.Key == setting.RulesetResource {
-			return "not confirmed (the ruleset contains parts that reco does not interpret)"
+			return uninterpretedRulesetText
 		}
 	case github.UnavailableUnknownValue:
 		return "not confirmed (GitHub returned a value that reco does not know)"
 	case github.UnavailableNotReturned:
 		return "not confirmed (GitHub did not return the value)"
-	case github.UnavailableDefaultSetupNotConfigured:
-		return "not in effect (default setup not configured)"
+	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
+		github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured:
 	}
-	return invariant.Violated[string]("apply: no confirmation text for unavailable reason %d of %s", int(u.reason), u.unit.String())
+	return invariant.Violated[string]("apply: no not-confirmed text for unavailable reason %d of %s", int(u.reason), u.unit.String())
 }
 
 func writeDetails(b *strings.Builder, indent string, lines []string) {

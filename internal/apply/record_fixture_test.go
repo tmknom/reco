@@ -1,8 +1,11 @@
 package apply
 
 import (
+	"testing"
+
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // completedRecord は、change のすべての更新操作が成功し、期待状態との一致を確認できた記録。
@@ -17,4 +20,56 @@ func completedRecord(change changeplan.LogicalChange) changeRecord {
 // started は、変更前提が成立して開始し、update に終わった更新操作の記録。
 func started(update github.UpdateOutcome) operationRecord {
 	return operationRecord{precondition: preconditionOf(preconditionHolds), update: update}
+}
+
+// outsideChange は、変更対象外の設定 unit の値の全体か方式が、更新直前 before から更新後 after に変わった予期しない変化。
+func outsideChange(unit setting.Unit, before, after outsideObservation) unexpectedOutsideChange {
+	return unexpectedOutsideChange{setting: outsideSetting{unit: unit}, before: before, after: after}
+}
+
+// boolOutsideChange は、真偽値の変更対象外の設定 key が before から after に変わった予期しない変化。
+func boolOutsideChange(key setting.Key, before, after bool) unexpectedOutsideChange {
+	return outsideChange(setting.Unit{Key: key}, observedOutside(setting.BoolValue(before)), observedOutside(setting.BoolValue(after)))
+}
+
+// unknownOutside は、知らない値の観測結果。
+func unknownOutside() outsideObservation {
+	return outsideObservation{}
+}
+
+// environmentOutsideChange は、Environment name の変更対象外の設定 key が before から after に変わった予期しない変化。
+func environmentOutsideChange(t *testing.T, name string, key setting.Key, before, after outsideObservation) unexpectedOutsideChange {
+	t.Helper()
+	return outsideChange(setting.Unit{Key: key, Environment: mustEnvironmentName(t, name)}, before, after)
+}
+
+// environmentBoolOutsideChange は、Environment name の真偽値の保護設定 key が before から after に変わった予期しない変化。
+func environmentBoolOutsideChange(t *testing.T, name string, key setting.Key, before, after bool) unexpectedOutsideChange {
+	t.Helper()
+	return environmentOutsideChange(t, name, key, observedOutside(setting.BoolValue(before)), observedOutside(setting.BoolValue(after)))
+}
+
+// waitTimerOutsideChange は、Environment name の待機時間が before 分から after 分に変わった予期しない変化。
+func waitTimerOutsideChange(t *testing.T, name string, before, after int) unexpectedOutsideChange {
+	t.Helper()
+	return environmentOutsideChange(t, name, setting.EnvironmentWaitTimer, observedOutside(setting.WaitTimerValue(before)), observedOutside(setting.WaitTimerValue(after)))
+}
+
+// modeOutsideChange は、Environment name のデプロイ元制限の方式が before から after に変わった予期しない変化。
+func modeOutsideChange(t *testing.T, name string, before, after setting.DeploymentBranchPolicyMode) unexpectedOutsideChange {
+	t.Helper()
+	return environmentOutsideChange(t, name, setting.EnvironmentDeploymentBranchPolicy, observedOutsideMode(before), observedOutsideMode(after))
+}
+
+// observedReviewers は、担当者の集合 s を観測値とする観測結果。
+func observedReviewers(s setting.ReviewerSet) outsideObservation {
+	return observedOutside(setting.ReviewerSetValue(s))
+}
+
+// immutableSubjectOutsideChange は、subject のカスタマイズの省略した項目 use_immutable_subject が before から after に変わった予期しない変化。
+func immutableSubjectOutsideChange(before, after bool) unexpectedOutsideChange {
+	return unexpectedOutsideChange{
+		setting: outsideSetting{unit: setting.Unit{Key: setting.OIDCSubject}, item: useImmutableSubjectItem},
+		before:  observedOutside(setting.BoolValue(before)), after: observedOutside(setting.BoolValue(after)),
+	}
 }

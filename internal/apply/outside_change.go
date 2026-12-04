@@ -2,18 +2,45 @@ package apply
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// unexpectedOutsideChange は、変更対象外の設定の予期しない変化を、表示の形の名前と値で持つ。
+// unexpectedOutsideChange は、変更対象外の設定の予期しない変化。どの設定かと、更新直前と更新後の観測結果を持つ。
 type unexpectedOutsideChange struct {
-	Setting, Before, After string
+	setting       outsideSetting
+	before, after outsideObservation
+}
+
+// outsideSetting は、更新の前後で比べた変更対象外の設定の識別。
+type outsideSetting struct {
+	unit setting.Unit
+	// item は、unit の設定グループの省略した項目だけを比べたときの、その項目。値の全体か方式を比べたときは空。
+	item optionalItem
+}
+
+// optionalItem は、設定グループの省略できる項目のキー。
+type optionalItem string
+
+// useImmutableSubjectItem は、subject のカスタマイズの省略できる項目。
+const useImmutableSubjectItem optionalItem = "use_immutable_subject"
+
+// outsideObservation は、予期しない変化とした設定の、一つの観測の時点の観測結果。観測値か、知らない値のどちらか。
+// ほかの理由の観測不能を含む組は変化にならず記録に現れないため、理由を持つ観測結果の型 (github.SettingObservation) を使わない。
+type outsideObservation struct {
+	value    outsideValue
+	observed bool
+}
+
+// outsideValue は、変更対象外の設定として比べた値。設定の値か、デプロイ元制限の方式のどちらか一方を持つ。
+// 方式を setting.DeploymentBranchPolicyValue で持たないのは、方式が selected のとき個別パターンが一つもない値と区別できなくなるため。
+// どちらを持つかは mode が空でないかで決まる。空の方式は定義されていないため。settingOutsideValue と observedOutsideMode でだけ作る。
+type outsideValue struct {
+	value setting.Value
+	mode  setting.DeploymentBranchPolicyMode
 }
 
 // unexpectedOutsideChanges は、change の変更対象外の設定について、更新後の観測 after での予期しない変化を返す。
@@ -67,14 +94,14 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 		if slices.ContainsFunc(excluded, unit.Same) {
 			continue
 		}
-		if b, a, changed := observationChange(before.Setting(unit), after.Setting(unit), setting.Value.Equal, setting.Value.String); changed {
-			changes = append(changes, unexpectedOutsideChange{Setting: unit.String(), Before: b, After: a})
+		if b, a, changed := observationChange(before.Setting(unit), after.Setting(unit), setting.Value.Equal, settingOutsideValue); changed {
+			changes = append(changes, unexpectedOutsideChange{setting: outsideSetting{unit: unit}, before: b, after: a})
 		}
 	}
 	return changes
 }
 
-// oidcSubjectOmittedItemChanges は、更新操作の値が省略した subject のカスタマイズの項目 (use_immutable_subject) について、更新直前と更新後の観測値の差を、Other settings: の行に示す名前と値で返す。
+// oidcSubjectOmittedItemChanges は、更新操作の値が省略した subject のカスタマイズの項目 (use_immutable_subject) について、更新直前と更新後の観測値の差を返す。
 // 省略した項目は更新要求で送らず GitHub が保持する値に任せるため、期待状態の確認は比べない。そのため、更新操作の影響を受けていない保証をここで与える。
 // 値が項目を宣言しているときは、期待状態の確認が比べるため返さない。
 func oidcSubjectOmittedItemChanges(operation changeplan.UpdateOperation, before, after github.ObservationResult) []unexpectedOutsideChange {
@@ -87,13 +114,14 @@ func oidcSubjectOmittedItemChanges(operation changeplan.UpdateOperation, before,
 		return nil
 	}
 	return []unexpectedOutsideChange{{
-		Setting: string(setting.OIDCSubject) + ".use_immutable_subject", Before: strconv.FormatBool(b), After: strconv.FormatBool(a),
+		setting: outsideSetting{unit: setting.Unit{Key: setting.OIDCSubject}, item: useImmutableSubjectItem},
+		before:  observedOutside(setting.BoolValue(b)), after: observedOutside(setting.BoolValue(a)),
 	}}
 }
 
 // environmentPutOutsideChanges は、宣言の名前 name の Environment のデプロイ元制限の方式と保護設定のうち、変更対象外の設定から除く excluded に含まれないものについて、
-// 更新直前と更新後の観測の差を、Other settings: の行に示す名前と値で、方式、保護設定の項目の順に返す。
-// 方式は方式の名前で示し、個別パターンは別の更新エンドポイントの設定のため比べない。
+// 更新直前と更新後の観測の差を、方式、保護設定の項目の順に返す。
+// デプロイ元制限は方式だけを比べ、個別パターンは別の更新エンドポイントの設定のため比べない。
 // 比べる範囲はアーキテクチャ設計の未管理設定を保全する更新方式と、設定ごとの設計の更新方式に従う。
 // どちらかの観測で存在しない Environment は、比べる値がないため返さない。作成の直前がこれに当たる。
 func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setting.Unit, before, after github.ObservationResult) []unexpectedOutsideChange {
@@ -105,70 +133,90 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 	var changes []unexpectedOutsideChange
 	policy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: name}
 	if !slices.ContainsFunc(excluded, policy.Same) && b.DeploymentBranchPolicyMode != a.DeploymentBranchPolicyMode {
-		changes = append(changes, unexpectedOutsideChange{Setting: policy.String(), Before: string(b.DeploymentBranchPolicyMode), After: string(a.DeploymentBranchPolicyMode)})
+		changes = append(changes, unexpectedOutsideChange{
+			setting: outsideSetting{unit: policy},
+			before:  observedOutsideMode(b.DeploymentBranchPolicyMode), after: observedOutsideMode(a.DeploymentBranchPolicyMode),
+		})
 	}
 	return append(changes, environmentProtectionChanges(name, excluded, b.Protection, a.Protection)...)
 }
 
 // environmentProtectionChanges は、宣言の名前 name の Environment の保護設定の項目のうち、変更対象外の設定から除く excluded に含まれないものについて、
-// 更新直前 before と更新後 after の差を、Other settings: の行に示す名前と値で、待機時間、担当者の集合、自己承認の禁止、管理者による迂回の順に返す。
-// 担当者の集合は、管理設定の照合と同じ判定で比べ、login を示さない。片方でも観測不能なときの比べ方は observationChange に従う。
+// 更新直前 before と更新後 after の差を、待機時間、担当者の集合、自己承認の禁止、管理者による迂回の順に返す。
+// 担当者の集合は、管理設定の照合と同じ判定で比べる。片方でも観測不能なときの比べ方は observationChange に従う。
 func environmentProtectionChanges(name setting.EnvironmentName, excluded []setting.Unit, before, after github.EnvironmentProtection) []unexpectedOutsideChange {
-	prefix := setting.Unit{Key: setting.EnvironmentResource, Environment: name}.String() + "."
+	unit := func(key setting.Key) setting.Unit {
+		return setting.Unit{Key: key, Environment: name}
+	}
 	compared := func(key setting.Key) bool {
-		return !slices.ContainsFunc(excluded, setting.Unit{Key: key, Environment: name}.Same)
+		return !slices.ContainsFunc(excluded, unit(key).Same)
 	}
 	var changes []unexpectedOutsideChange
 	if compared(setting.EnvironmentWaitTimer) && before.WaitTimer != after.WaitTimer {
 		changes = append(changes, unexpectedOutsideChange{
-			Setting: prefix + setting.EnvironmentWaitTimer.DeclaredKeyName(),
-			Before:  setting.WaitTimerValue(before.WaitTimer).String(), After: setting.WaitTimerValue(after.WaitTimer).String(),
+			setting: outsideSetting{unit: unit(setting.EnvironmentWaitTimer)},
+			before:  observedOutside(setting.WaitTimerValue(before.WaitTimer)), after: observedOutside(setting.WaitTimerValue(after.WaitTimer)),
 		})
 	}
 	if compared(setting.EnvironmentReviewerSet) {
-		if b, a, changed := observationChange(before.ReviewerSet, after.ReviewerSet, sameReviewerSet, reviewerSetText); changed {
-			changes = append(changes, unexpectedOutsideChange{Setting: prefix + setting.EnvironmentReviewerSet.DeclaredKeyName(), Before: b, After: a})
+		if b, a, changed := observationChange(before.ReviewerSet, after.ReviewerSet, sameReviewerSet, reviewerSetOutsideValue); changed {
+			changes = append(changes, unexpectedOutsideChange{setting: outsideSetting{unit: unit(setting.EnvironmentReviewerSet)}, before: b, after: a})
 		}
 	}
 	if compared(setting.EnvironmentPreventSelfReview) && before.PreventSelfReview != after.PreventSelfReview {
 		changes = append(changes, unexpectedOutsideChange{
-			Setting: prefix + setting.EnvironmentPreventSelfReview.DeclaredKeyName(),
-			Before:  strconv.FormatBool(before.PreventSelfReview), After: strconv.FormatBool(after.PreventSelfReview),
+			setting: outsideSetting{unit: unit(setting.EnvironmentPreventSelfReview)},
+			before:  observedOutside(setting.BoolValue(before.PreventSelfReview)), after: observedOutside(setting.BoolValue(after.PreventSelfReview)),
 		})
 	}
 	if compared(setting.EnvironmentAdminBypass) && before.AdminBypass != after.AdminBypass {
 		changes = append(changes, unexpectedOutsideChange{
-			Setting: prefix + setting.EnvironmentAdminBypass.DeclaredKeyName(),
-			Before:  strconv.FormatBool(before.AdminBypass), After: strconv.FormatBool(after.AdminBypass),
+			setting: outsideSetting{unit: unit(setting.EnvironmentAdminBypass)},
+			before:  observedOutside(setting.BoolValue(before.AdminBypass)), after: observedOutside(setting.BoolValue(after.AdminBypass)),
 		})
 	}
 	return changes
 }
 
-// observationChange は、変更対象外の設定の更新直前 before と更新後 after の観測結果が予期しない変化かを判定し、変化なら両側の表記と真を返す。
-// 両方が観測値なら equal で比べ、text で示す。片方が知らない値で、もう片方が観測値なら、知らない値は reco の知るどの値とも異なり、値が変わったことは確かなため変化とし、
-// 知らない値の側を変更予定の現在値と同じ表記で示す。上位の設定から理由を引き継いだ観測不能は、その設定の値が知らない値とは限らないため、比べる設定に含めない。
+// observationChange は、変更対象外の設定の更新直前 before と更新後 after の観測結果が予期しない変化かを判定し、変化なら両側の観測結果と真を返す。
+// 両方が観測値なら equal で比べ、value で比べた値に写す。片方が知らない値で、もう片方が観測値なら、知らない値は reco の知るどの値とも異なり、値が変わったことは確かなため変化とする。
+// 上位の設定から理由を引き継いだ観測不能は、その設定の値が知らない値とは限らないため、比べる設定に含めない。
 // それ以外の観測不能を含む組は、比べる値がなく変化としない。知らない値どうしも、同じ値かを判断できないため比べない。
-func observationChange[T any](before, after github.SettingObservation[T], equal func(T, T) bool, text func(T) string) (string, string, bool) {
+func observationChange[T any](before, after github.SettingObservation[T], equal func(T, T) bool, value func(T) outsideValue) (outsideObservation, outsideObservation, bool) {
 	b, beforeOK := before.Value()
 	a, afterOK := after.Value()
 	switch {
 	case beforeOK && afterOK:
-		return text(b), text(a), !equal(b, a)
+		return outsideObservation{value: value(b), observed: true}, outsideObservation{value: value(a), observed: true}, !equal(b, a)
 	case beforeOK && after.HasUnknownValue():
-		return text(b), changeplandisplay.UnknownValueText, true
+		return outsideObservation{value: value(b), observed: true}, outsideObservation{}, true
 	case afterOK && before.HasUnknownValue():
-		return changeplandisplay.UnknownValueText, text(a), true
+		return outsideObservation{}, outsideObservation{value: value(a), observed: true}, true
 	}
-	return "", "", false
+	return outsideObservation{}, outsideObservation{}, false
+}
+
+// observedOutside は、設定の値 v を観測値とする観測結果を返す。
+func observedOutside(v setting.Value) outsideObservation {
+	return outsideObservation{value: settingOutsideValue(v), observed: true}
+}
+
+// observedOutsideMode は、デプロイ元制限の方式 mode を観測値とする観測結果を返す。
+func observedOutsideMode(mode setting.DeploymentBranchPolicyMode) outsideObservation {
+	return outsideObservation{value: outsideValue{mode: mode}, observed: true}
+}
+
+// settingOutsideValue は、設定の値 v を比べた値に写す。
+func settingOutsideValue(v setting.Value) outsideValue {
+	return outsideValue{value: v}
+}
+
+// reviewerSetOutsideValue は、担当者の集合 s を比べた値に写す。
+func reviewerSetOutsideValue(s setting.ReviewerSet) outsideValue {
+	return settingOutsideValue(setting.ReviewerSetValue(s))
 }
 
 // sameReviewerSet は、担当者の集合 a と b が、管理設定の照合と同じ判定で同じかを返す。
 func sameReviewerSet(a, b setting.ReviewerSet) bool {
 	return setting.ReviewerSetValue(a).Equal(setting.ReviewerSetValue(b))
-}
-
-// reviewerSetText は、担当者の集合を、login を除いた表記で返す。
-func reviewerSetText(s setting.ReviewerSet) string {
-	return s.WithoutLogins().String()
 }

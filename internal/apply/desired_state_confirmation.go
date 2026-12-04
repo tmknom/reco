@@ -15,6 +15,9 @@ type desiredStateConfirmation struct {
 	outcome     confirmationOutcome
 	mismatched  []setting.Unit
 	unavailable unavailableManagedSetting
+	// failure は、確認失敗 (desiredStateObservationFailed、desiredStateIdentityMismatch、desiredStateUnavailable) のときだけ持つ。
+	// 区別には観測不能だった管理設定の期待値が要り、期待値は確認の時点でしか手元にないため、記録から後で導かずに確認結果に持つ。
+	failure confirmationFailureKind
 }
 
 // confirmationOutcome は、期待状態の確認結果の区別。
@@ -30,6 +33,14 @@ const (
 	desiredStateObservationFailed
 	desiredStateIdentityMismatch
 	desiredStateUnavailable
+)
+
+// confirmationFailureKind は、確認失敗の形。Not In Effect は設定が効いていないことが確定した確認失敗、Not Confirmed は reco が確かめられなかった確認失敗。
+type confirmationFailureKind int
+
+const (
+	confirmationFailureNotInEffect confirmationFailureKind = iota + 1
+	confirmationFailureNotConfirmed
 )
 
 // unavailableManagedSetting は、期待状態の確認で期待値と比べる設定が観測不能だった管理設定と、その理由。
@@ -51,17 +62,40 @@ func confirmationMismatched(units []setting.Unit) desiredStateConfirmation {
 	return desiredStateConfirmation{outcome: desiredStateMismatched, mismatched: units}
 }
 
+// confirmationObservationFailed と confirmationIdentityMismatch は、値を比べずに終わった確認失敗のため、reco が確かめられなかったことにする。
 func confirmationObservationFailed() desiredStateConfirmation {
-	return desiredStateConfirmation{outcome: desiredStateObservationFailed}
+	return desiredStateConfirmation{outcome: desiredStateObservationFailed, failure: confirmationFailureNotConfirmed}
 }
 
 func confirmationIdentityMismatch() desiredStateConfirmation {
-	return desiredStateConfirmation{outcome: desiredStateIdentityMismatch}
+	return desiredStateConfirmation{outcome: desiredStateIdentityMismatch, failure: confirmationFailureNotConfirmed}
 }
 
-// confirmationUnavailable は、管理設定 unit が理由 reason で観測不能だったことによる確認失敗を返す。
-func confirmationUnavailable(unit setting.Unit, reason github.UnavailableReason) desiredStateConfirmation {
-	return desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: unit, reason: reason}}
+// confirmationUnavailable は、期待値 desired の管理設定 unit が理由 reason で観測不能だったことによる確認失敗を返す。
+func confirmationUnavailable(unit setting.Unit, reason github.UnavailableReason, desired setting.Value) desiredStateConfirmation {
+	return desiredStateConfirmation{
+		outcome:     desiredStateUnavailable,
+		unavailable: unavailableManagedSetting{unit: unit, reason: reason},
+		failure:     unavailableConfirmationFailure(reason, desired),
+	}
+}
+
+// unavailableConfirmationFailure は、期待値 desired と比べる設定が理由 reason で観測不能だったときの、確認失敗の形を返す。
+// 分け方はドメインモデルの期待状態の確認結果に従う。解釈しない部分を含むリポジトリリソースが残っても、期待値が存在しないことなら効いていないことが確定する。
+func unavailableConfirmationFailure(reason github.UnavailableReason, desired setting.Value) confirmationFailureKind {
+	switch reason {
+	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
+		github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured:
+		return confirmationFailureNotInEffect
+	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+		return confirmationFailureNotConfirmed
+	case github.UnavailableUninterpretedParts:
+		if desired.Equal(setting.Absent()) {
+			return confirmationFailureNotInEffect
+		}
+		return confirmationFailureNotConfirmed
+	}
+	return invariant.UnhandledCase[confirmationFailureKind](reason)
 }
 
 // confirmDesiredState は、更新後の観測が、論理的な設定変更の期待状態と一致するかを判定する。
@@ -81,7 +115,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 	for _, managed := range change.DesiredState {
 		current := observed.Setting(managed.Unit)
 		if changeplan.ReconcileSetting(managed.Desired, current) == changeplan.NotComparable {
-			return confirmationUnavailable(managed.Unit, current.UnavailableReason())
+			return confirmationUnavailable(managed.Unit, current.UnavailableReason(), managed.Desired)
 		}
 	}
 	return confirmationMatched()
