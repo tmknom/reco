@@ -357,7 +357,7 @@ Dependabot security updates は、Dependency graph と Dependabot alerts を有�
 > - 取得：有効なら `200` で `enabled: true`。無効のときも `404` ではなく `200` で、本文は `enabled: false`、`paused: false` だった。一時停止中の非公開リポジトリでは `enabled: true`、`paused: true` だった。`404`（`message` は `Not Found`）が返ったのは、第三者の公開リポジトリへの取得だった
 > - 更新の応答：`PUT` と `DELETE` は `204` で、すでに同じ状態のときも `204` だった。一時停止中に `PUT` を送っても `paused` は `true` のままだった。いったん無効にして有効に戻すと、`paused` は `false` になった
 > - Dependabot alerts が無効のとき：`PUT` も `DELETE` も `422` で、本文の `message` は `Vulnerability alerts must be enabled to configure automated security fixes.` だった。Dependabot alerts は無効のままだった
-> - Dependabot alerts が有効のときの `DELETE` は、Dependabot alerts を変えなかった
+> - Dependabot alerts が有効のときの `DELETE` は、Dependabot alerts を変えなかった。無効にしたあとの `PUT` も `204` で、直後の取得は Dependabot security updates の `enabled: true` を示し、Dependabot alerts は有効のままだった（非公開リポジトリで確認）
 > - Dependabot alerts を有効にした直後：Dependabot alerts の `PUT` の約1秒後に送った `PUT` は、公開と非公開のどちらのリポジトリでも `422` ではなく `204` で、直後の取得は `enabled: true` を示した。Dependabot alerts と Dependency graph がどちらも無効だった公開リポジトリでも同じだった
 > - `security_and_analysis.dependabot_security_updates` との一致：公開リポジトリでは、すべての観測で、`enabled` が `true` なら `enabled`、`false` なら `disabled` だった。非公開リポジトリでは `GET` が `security_and_analysis` を返さず、`PATCH` の応答本文の値と一致した。`paused` に当たる項目は `security_and_analysis` にない
 > - 無効で一時停止中の組：`enabled: false`、`paused: true` を返したアーカイブ済みのリポジトリ（11章）には、Dependabot のブランチが残っていた。組のリポジトリへの `PUT` と `DELETE` の結果は確かめていない
