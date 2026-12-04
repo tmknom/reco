@@ -23,9 +23,9 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 	notJudged.Applicability = changeplan.Applicability{}
 
 	t.Run("no change needed is not requested without an error and shows the change plan", func(t *testing.T) {
-		var out bytes.Buffer
+		var presentation bytes.Buffer
 		calls := 0
-		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: &out, Approve: countApprovals(&calls)}
+		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: failingWriter{}, PresentationOut: &presentation, Approve: countApprovals(&calls)}
 		p := newPlan(t, match)
 
 		got, repositories, err := obtainApproval(context.Background(), cfg, p)
@@ -39,34 +39,45 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		if repositories != nil {
 			t.Errorf("got repositories %v, want nil", repositories)
 		}
-		if want := changeplandisplay.Text("./reco.yaml", p); out.String() != want {
-			t.Errorf("got Out %q, want %q", out.String(), want)
+		if want := changeplandisplay.Text("./reco.yaml", p); presentation.String() != want {
+			t.Errorf("got presentation %q, want %q", presentation.String(), want)
 		}
 		if calls != 0 {
 			t.Errorf("approve calls = %d, want none", calls)
 		}
 	})
 
-	t.Run("change plan write failure of no change needed is returned without an approval result", func(t *testing.T) {
-		calls := 0
-		cfg := Config{Out: failingWriter{}, Approve: countApprovals(&calls)}
+	// 変更計画を書く3か所のどれで失敗しても、提示の失敗として返り、承認を求めない
+	writeFailures := []struct {
+		name    string
+		changes []changeplan.SettingPlan
+	}{
+		{name: "change plan write failure of no change needed", changes: []changeplan.SettingPlan{match}},
+		{name: "change plan write failure of a not-applicable change", changes: []changeplan.SettingPlan{shaPinningRequiredNotApplicable()}},
+		{name: "change plan write failure of an applicable change", changes: []changeplan.SettingPlan{allowAutoMergeMismatch()}},
+	}
+	for _, tc := range writeFailures {
+		t.Run(tc.name+" is a presentation failure without an approval result", func(t *testing.T) {
+			calls := 0
+			cfg := Config{PresentationOut: failingWriter{}, Approve: countApprovals(&calls)}
 
-		got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, match))
+			got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, tc.changes...))
 
-		if !errors.Is(err, errWrite) {
-			t.Errorf("obtainApproval() error = %v, want %v", err, errWrite)
-		}
-		if got != (approvalRecord{}) {
-			t.Errorf("got approval %+v, want none", got)
-		}
-		if calls != 0 {
-			t.Errorf("approve calls = %d, want none", calls)
-		}
-	})
+			if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || err.Error() != errWrite.Error() {
+				t.Errorf("obtainApproval() error = %v, want a *PresentationError with the message of %v", err, errWrite)
+			}
+			if got != (approvalRecord{}) {
+				t.Errorf("got approval %+v, want none", got)
+			}
+			if calls != 0 {
+				t.Errorf("approve calls = %d, want none", calls)
+			}
+		})
+	}
 
 	t.Run("not-applicable change is not requested with the not-applicable error", func(t *testing.T) {
 		calls := 0
-		cfg := Config{Out: &bytes.Buffer{}, Approve: countApprovals(&calls)}
+		cfg := Config{PresentationOut: &bytes.Buffer{}, Approve: countApprovals(&calls)}
 
 		got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
 
@@ -86,12 +97,20 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 
 	t.Run("planned change without an applicability judgment returns an error without an approval result", func(t *testing.T) {
 		calls := 0
-		cfg := Config{Out: &bytes.Buffer{}, Approve: countApprovals(&calls)}
+		var presentation bytes.Buffer
+		cfg := Config{PresentationOut: &presentation, Approve: countApprovals(&calls)}
+		p := newPlan(t, notJudged)
 
-		got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, notJudged))
+		got, _, err := obtainApproval(context.Background(), cfg, p)
 
 		if err == nil || errors.Is(err, changeplan.ErrNotApplicable) || !strings.HasSuffix(err.Error(), "; no changes made") {
 			t.Errorf("obtainApproval() error = %v, want an error ending with %q not wrapping %v", err, "; no changes made", changeplan.ErrNotApplicable)
+		}
+		if _, ok := errors.AsType[*PresentationError](err); ok {
+			t.Errorf("obtainApproval() error = %v, want an error that is not a presentation failure", err)
+		}
+		if want := changeplandisplay.Text("", p); presentation.String() != want {
+			t.Errorf("got presentation %q, want %q", presentation.String(), want)
 		}
 		if got != (approvalRecord{}) {
 			t.Errorf("got approval %+v, want none", got)
@@ -149,8 +168,10 @@ func TestObtainApproval_Asked(t *testing.T) {
 			wantErr: "apply cancelled: context canceled; no changes made", wantErrIs: context.Canceled,
 		},
 		{
-			name:          "presentation failure is returned without an approval result",
-			approve:       func(context.Context, context.CancelFunc) error { return errPresentation },
+			name: "presentation failure from the approval is returned without an approval result",
+			approve: func(context.Context, context.CancelFunc) error {
+				return &PresentationError{Err: errPresentation}
+			},
 			wantReturnErr: "apply cancelled: write approval prompt: broken pipe; no changes made",
 		},
 	}
@@ -159,7 +180,7 @@ func TestObtainApproval_Asked(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			calls := 0
-			cfg := Config{Out: &bytes.Buffer{}, Approve: func(ctx context.Context) error {
+			cfg := Config{PresentationOut: &bytes.Buffer{}, Approve: func(ctx context.Context) error {
 				calls++
 				return tc.approve(ctx, cancel)
 			}}
@@ -171,8 +192,8 @@ func TestObtainApproval_Asked(t *testing.T) {
 				t.Errorf("approve calls = %d, want 1", calls)
 			}
 			if tc.wantReturnErr != "" {
-				if err == nil || err.Error() != tc.wantReturnErr {
-					t.Errorf("obtainApproval() error = %v, want %q", err, tc.wantReturnErr)
+				if _, ok := errors.AsType[*PresentationError](err); !ok || err.Error() != tc.wantReturnErr || !errors.Is(err, errPresentation) {
+					t.Errorf("obtainApproval() error = %v, want a *PresentationError %q wrapping %v", err, tc.wantReturnErr, errPresentation)
 				}
 				if got != (approvalRecord{}) {
 					t.Errorf("got approval %+v, want none", got)
@@ -199,6 +220,27 @@ func TestObtainApproval_Asked(t *testing.T) {
 				t.Errorf("got approval error %v, want %q wrapping %v", got.err, tc.wantErr, tc.wantErrIs)
 			}
 		})
+	}
+}
+
+// TestObtainApproval_UnexpectedApprovalError は、承認の手段が承認の不成立とも提示の失敗とも示さない error を返したとき、
+// 承認の結果にせず、提示の失敗とも分類しないことを確かめる。消去法で提示の失敗にすると、提示の先に問題がないのに書き込み先を直すよう示すため。
+//
+//trace:checks INV-003
+func TestObtainApproval_UnexpectedApprovalError(t *testing.T) {
+	errUnexpected := errors.New("open the terminal: no such device")
+	cfg := Config{PresentationOut: &bytes.Buffer{}, Approve: func(context.Context) error { return errUnexpected }}
+
+	got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, allowAutoMergeMismatch()))
+
+	if !errors.Is(err, errUnexpected) || err.Error() != "apply cancelled: open the terminal: no such device; no changes made" {
+		t.Errorf("obtainApproval() error = %v, want the unexpected error with no changes made", err)
+	}
+	if _, ok := errors.AsType[*PresentationError](err); ok {
+		t.Errorf("obtainApproval() error = %v, want an error that is not a presentation failure", err)
+	}
+	if got != (approvalRecord{}) {
+		t.Errorf("got approval %+v, want none", got)
 	}
 }
 

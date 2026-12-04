@@ -1,10 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "reco JSON output",
-  "description": "The JSON object that reco writes to stdout with --format json: the result of show or plan, or the failure result when no result was produced. Definitions whose names end with _fields are fragments without a type, combined with allOf into complete objects. Open enumerations (key, unavailable_reason, cause, not_applicable_reason, side_effect_kind, note_kind) accept unknown strings; reco's own tests read the schema strictly, rejecting unknown fields and unknown values of open enumerations.",
+  "description": "The JSON object that reco writes to stdout with --format json: the result of show, plan, or apply, or the failure result when no result was produced. Definitions whose names end with _fields are fragments without a type, combined with allOf into complete objects. Open enumerations (key, unavailable_reason, cause, not_applicable_reason, side_effect_kind, note_kind, logical_change_reason) accept unknown strings; reco's own tests read the schema strictly, rejecting unknown fields and unknown values of open enumerations.",
   "oneOf": [
     {"$ref": "#/$defs/show_result"},
     {"$ref": "#/$defs/plan_result"},
+    {"$ref": "#/$defs/apply_result"},
     {"$ref": "#/$defs/failure_result"}
   ],
   "$defs": {
@@ -36,6 +37,7 @@
           "required": ["settings", "resources"]
         },
         "repositories": false,
+        "approval": false,
         "error": false
       },
       "required": ["format_version", "status", "repository"]
@@ -52,6 +54,7 @@
           "items": {"$ref": "#/$defs/repository_plan"}
         },
         "repository": false,
+        "approval": false,
         "error": false
       },
       "required": ["format_version", "status", "repositories"],
@@ -86,6 +89,9 @@
     "repository_plan": {
       "description": "The planned changes of one repository. A repository with no planned change has changes: [].",
       "type": "object",
+      "allOf": [{"$ref": "#/$defs/repository_plan_fields"}]
+    },
+    "repository_plan_fields": {
       "properties": {
         "name": {"description": "The repository as spelled in the configuration declaration.", "type": "string"},
         "changes": {"type": "array", "items": {"$ref": "#/$defs/planned_change"}}
@@ -411,6 +417,241 @@
         true
       ]
     },
+    "apply_result": {
+      "description": "The result of apply: the approval and the change plan of every selected repository, in the order of the configuration declaration. Each repository has its change result only when the approval was given.",
+      "type": "object",
+      "properties": {
+        "format_version": {"$ref": "#/$defs/format_version"},
+        "status": {"enum": ["succeeded", "not_applicable", "not_approved", "not_completed"]},
+        "approval": {"$ref": "#/$defs/approval"},
+        "repositories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/apply_repository"}
+        },
+        "repository": false,
+        "error": false
+      },
+      "required": ["format_version", "status", "approval", "repositories"],
+      "allOf": [
+        {
+          "description": "status is not_applicable exactly when some planned change is not applicable.",
+          "if": {"properties": {"status": {"const": "not_applicable"}}},
+          "then": {
+            "properties": {
+              "repositories": {
+                "contains": {
+                  "properties": {
+                    "changes": {
+                      "contains": {"properties": {"applicability": {"properties": {"state": {"const": "not_applicable"}}}}}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "repositories": {
+                "items": {
+                  "properties": {
+                    "changes": {
+                      "items": {"properties": {"applicability": {"properties": {"state": {"const": "applicable"}}}}}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "description": "Only an approved apply has change results; it ends succeeded or not_completed.",
+          "if": {"properties": {"approval": {"properties": {"result": {"const": "approved"}}}}},
+          "then": {
+            "properties": {
+              "status": {"enum": ["succeeded", "not_completed"]},
+              "repositories": {"items": {"required": ["result"]}}
+            }
+          },
+          "else": {
+            "properties": {
+              "repositories": {"items": {"properties": {"result": false}}}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"approval": {"properties": {"result": {"const": "not_approved"}}}}},
+          "then": {"properties": {"status": {"const": "not_approved"}}}
+        },
+        {
+          "description": "An apply that did not request the approval has no planned change, or has a planned change that is not applicable.",
+          "if": {"properties": {"approval": {"properties": {"result": {"const": "not_requested"}}}}},
+          "then": {"properties": {"status": {"enum": ["succeeded", "not_applicable"]}}}
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {"const": "succeeded"},
+              "approval": {"properties": {"result": {"const": "not_requested"}}}
+            }
+          },
+          "then": {"properties": {"repositories": {"items": {"properties": {"changes": {"maxItems": 0}}}}}}
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {"const": "succeeded"},
+              "approval": {"properties": {"result": {"const": "approved"}}}
+            }
+          },
+          "then": {"properties": {"repositories": {"items": {"properties": {"result": {"enum": ["completed", "no_change_needed"]}}}}}}
+        },
+        {
+          "description": "not_completed has a repository whose changes were not all completed.",
+          "if": {"properties": {"status": {"const": "not_completed"}}},
+          "then": {
+            "properties": {
+              "repositories": {
+                "contains": {"properties": {"result": {"enum": ["not_completed", "not_attempted", "not_determined"]}}, "required": ["result"]}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "approval": {
+      "description": "How the approval was requested, and whether it was given. method is the approval method the user chose, even when the approval was not requested. reason appears only when the approval was not given.",
+      "type": "object",
+      "properties": {
+        "method": {"enum": ["interactive", "automatic"]},
+        "result": {"enum": ["approved", "not_approved", "not_requested"]},
+        "reason": {"enum": ["declined", "terminal_unavailable", "interrupted"]}
+      },
+      "required": ["method", "result"],
+      "if": {"properties": {"result": {"const": "not_approved"}}},
+      "then": {"required": ["reason"]},
+      "else": {"properties": {"reason": false}}
+    },
+    "apply_repository": {
+      "description": "The planned changes of one repository and, when the approval was given, its change result. logical_changes is absent only when result is not_determined, which means a defect of reco kept it from building the change result of this repository.",
+      "type": "object",
+      "allOf": [
+        {"$ref": "#/$defs/repository_plan_fields"},
+        {
+          "if": {"required": ["result"], "properties": {"result": {"const": "not_determined"}}},
+          "then": {"properties": {"logical_changes": false}}
+        },
+        {
+          "if": {"required": ["result"], "properties": {"result": {"not": {"const": "not_determined"}}}},
+          "then": {"required": ["logical_changes"]}
+        },
+        {
+          "if": {"not": {"required": ["result"]}},
+          "then": {"properties": {"logical_changes": false}}
+        },
+        {
+          "if": {"required": ["result"], "properties": {"result": {"const": "completed"}}},
+          "then": {"properties": {"logical_changes": {"minItems": 1, "items": {"properties": {"result": {"const": "completed"}}}}}}
+        },
+        {
+          "if": {"required": ["result"], "properties": {"result": {"const": "no_change_needed"}}},
+          "then": {"properties": {"logical_changes": {"maxItems": 0}}}
+        },
+        {
+          "if": {"required": ["result"], "properties": {"result": {"const": "not_completed"}}},
+          "then": {"properties": {"logical_changes": {"contains": {"properties": {"result": {"enum": ["failed", "not_attempted"]}}}}}}
+        },
+        {
+          "if": {"required": ["result"], "properties": {"result": {"const": "not_attempted"}}},
+          "then": {
+            "properties": {
+              "logical_changes": {
+                "minItems": 1,
+                "items": {"properties": {"result": {"const": "not_attempted"}, "reason": {"const": "preceding_repository_not_completed"}}}
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "result": {"enum": ["completed", "no_change_needed", "not_completed", "not_attempted", "not_determined"]},
+        "logical_changes": {"type": "array", "items": {"$ref": "#/$defs/logical_change"}}
+      }
+    },
+    "logical_change": {
+      "description": "The change result of one logical setting change, in the order of execution. failed means an update operation was started and GitHub may keep the change; not_attempted means no update operation was started. reason is the first event that kept it from completing. cause appears only when reason comes from a failed request to GitHub.",
+      "type": "object",
+      "properties": {
+        "settings": {
+          "description": "The managed settings that the logical setting change changes, in the order of the change plan.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "object", "allOf": [{"$ref": "#/$defs/identifier_fields"}]}
+        },
+        "result": {"enum": ["completed", "failed", "not_attempted"]},
+        "reason": {"$ref": "#/$defs/logical_change_reason"},
+        "cause": {"$ref": "#/$defs/cause"}
+      },
+      "required": ["settings", "result"],
+      "allOf": [
+        {
+          "if": {"properties": {"result": {"const": "completed"}}},
+          "then": {"properties": {"reason": false, "cause": false}},
+          "else": {"required": ["reason"]}
+        },
+        {
+          "if": {"required": ["reason"], "properties": {"reason": {"enum": ["observation_failed", "update_rejected", "update_outcome_unknown"]}}},
+          "then": {"required": ["cause"]},
+          "else": {"properties": {"cause": false}}
+        },
+        {
+          "if": {"required": ["reason"], "properties": {"reason": {"enum": ["preceding_change_not_completed", "preceding_repository_not_completed"]}}},
+          "then": {"properties": {"result": {"const": "not_attempted"}}}
+        },
+        {
+          "if": {
+            "required": ["reason"],
+            "properties": {
+              "reason": {
+                "enum": [
+                  "update_rejected",
+                  "update_outcome_unknown",
+                  "desired_state_mismatched",
+                  "desired_state_not_in_effect",
+                  "desired_state_not_confirmed",
+                  "unexpected_change"
+                ]
+              }
+            }
+          },
+          "then": {"properties": {"result": {"const": "failed"}}}
+        }
+      ]
+    },
+    "logical_change_reason": {
+      "description": "The first event that kept a logical setting change from completing. An open enumeration.",
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "preceding_change_not_completed",
+            "preceding_repository_not_completed",
+            "identity_mismatch",
+            "current_value_changed",
+            "observation_failed",
+            "update_rejected",
+            "update_outcome_unknown",
+            "desired_state_mismatched",
+            "desired_state_not_in_effect",
+            "desired_state_not_confirmed",
+            "unexpected_change",
+            "interrupted",
+            "internal_error"
+          ]
+        },
+        true
+      ]
+    },
     "failure_result": {
       "description": "The result written when the user operation ended without producing a result. It has only the error, never a partial result.",
       "type": "object",
@@ -432,7 +673,8 @@
           "else": {"properties": {"cause": false, "repository": false}}
         },
         "repository": false,
-        "repositories": false
+        "repositories": false,
+        "approval": false
       },
       "required": ["format_version", "status", "error"]
     },

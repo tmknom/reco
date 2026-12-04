@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
@@ -27,6 +28,9 @@ const (
 	// repositoryStopped は、先行する対象リポジトリの異常によって、どの論理的な設定変更にも要求を送らなかったこと。
 	repositoryStopped
 )
+
+// repositoryResults は、すべての repositoryResult。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var repositoryResults = []repositoryResult{repositoryNoChangeNeeded, repositoryCompleted, repositoryNotCompleted, repositoryStopped}
 
 // changeRecord は、承認した論理的な設定変更を実行して得た、変更結果を導く事実。
 // change だけを持つ値は、先行する異常によって何も確かめずに止めた論理的な設定変更を表す。
@@ -72,6 +76,9 @@ const (
 	failed
 	completed
 )
+
+// changeResults は、すべての changeResult。JSON Schema の列挙と食い違えばテストで検出するために使う。
+var changeResults = []changeResult{notAttempted, failed, completed}
 
 // result は、対象リポジトリの区別を導く。
 // 実行を始めた対象リポジトリは、最初の論理的な設定変更の最初の更新操作の変更前提を必ず確かめる (確認不能を含む) ため、
@@ -173,6 +180,27 @@ func (r changeRecord) result() changeResult {
 	default:
 		return failed
 	}
+}
+
+// anyUpdateStarted は、どれかの対象リポジトリで更新操作を一つでも開始したかを返す。
+func anyUpdateStarted(records []repositoryRecord) bool {
+	for _, r := range records {
+		for _, record := range r.changes {
+			if record.updateStarted() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// resultWriteError は、変更結果か JSON の結果を書けなかった error writeErr に、更新操作を一つでも開始したか started を添える。
+// 変更結果を error の文に書き直さず、開始していれば残りの変更を確かめる手段を示す。
+func resultWriteError(writeErr error, started bool) error {
+	if started {
+		return fmt.Errorf("write the result: %w; updates were started and some changes may already have been applied; run reco plan to see the remaining changes", writeErr)
+	}
+	return fmt.Errorf("write the result: %w; no update was started", writeErr)
 }
 
 func allCompleted(records []changeRecord) bool {

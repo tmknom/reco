@@ -3,9 +3,12 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 )
 
 // appliedRepositoryBody は、宣言の期待値 true に更新されたあとの観測結果。
@@ -525,26 +529,6 @@ func TestApply_NoChangesForAllRepositories(t *testing.T) {
 	}
 }
 
-// apply は JSON を出せないため、--format を受け付けない。
-func TestApply_RejectsFormat(t *testing.T) {
-	server, opts := newGitHubServer(t, githubtest.OK(repositoryBody))
-
-	code, stdout, stderr := runExecute(t, Environment{WorkDir: t.TempDir(), Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}, opts, "apply", "--format", "json")
-	if code != 1 {
-		t.Errorf("got exit code %d, want 1", code)
-	}
-	if stdout != "" {
-		t.Errorf("got stdout %q, want empty", stdout)
-	}
-	records := errorRecords(t, stderr)
-	if len(records) != 1 || !strings.Contains(records[0]["error"].(string), "unknown flag: --format") {
-		t.Errorf("got ERROR records %v, want one unknown flag record", records)
-	}
-	if got := server.Requests(); len(got) != 0 {
-		t.Errorf("got %d requests, want none", len(got))
-	}
-}
-
 //trace:checks INV-002 FR-003
 func TestApply_FailsBeforeApproval(t *testing.T) {
 	cases := []struct {
@@ -718,5 +702,282 @@ func TestApply_AutoApproveInterruptedBeforeNoticeWritesNoNotice(t *testing.T) {
 	}
 	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet}) {
 		t.Errorf("got requests %v, want the observation GET only", got)
+	}
+}
+
+// TestApply_JSON_AutoApproved は、--auto-approve --format json の apply が、人が読む変更計画と通知を stderr に、
+// 一つの JSON オブジェクトだけを stdout に書き、承認方法を自動承認と示すことを確かめる。
+//
+//trace:checks FR-009 FR-013 FR-014 INV-003 QR-002
+func TestApply_JSON_AutoApproved(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+	server, opts := newAllActionsServer(t)
+
+	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}, StdinIsTerminal: false}
+	code, stdout, stderr := runExecute(t, env, opts, "apply", "--auto-approve", "--format", "json")
+	if code != 0 {
+		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
+	}
+	result := decodeSingleJSONObject(t, stdout)
+	if err := jsonoutputtest.Strict(t, schemaPath, nil).Validate(result); err != nil {
+		t.Errorf("stdout does not conform to the schema: %v", err)
+	}
+	if want := map[string]any{"method": "automatic", "result": "approved"}; result["status"] != "succeeded" || !reflect.DeepEqual(result["approval"], want) {
+		t.Errorf("got status %v approval %v, want succeeded %v", result["status"], result["approval"], want)
+	}
+	for _, want := range []string{"Repository: owner/repo", "Side effect:", autoApprovalNotice} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("got stderr %q, want it to contain %q", stderr, want)
+		}
+	}
+	if strings.Index(stderr, "Repository: owner/repo") > strings.Index(stderr, autoApprovalNotice) {
+		t.Errorf("got stderr %q, want the change plan before the notice", stderr)
+	}
+	if !slices.Contains(server.RequestLines(), "PUT /repos/owner/repo/actions/permissions") {
+		t.Errorf("got requests %v, want the update", server.RequestLines())
+	}
+}
+
+// TestApply_JSON_InteractiveApproval は、JSON モードでも対話承認を標準入力から受け付け、承認プロンプトを stderr に書き、承認方法を対話承認と示すことを確かめる。
+//
+//trace:checks FR-009 FR-014 INV-003
+func TestApply_JSON_InteractiveApproval(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+	_, opts := newAllActionsServer(t)
+
+	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
+	code, stdout, stderr := runExecute(t, env, opts, "apply", "--format", "json")
+	if code != 0 {
+		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
+	}
+	result := decodeSingleJSONObject(t, stdout)
+	if want := map[string]any{"method": "interactive", "result": "approved"}; !reflect.DeepEqual(result["approval"], want) {
+		t.Errorf("got approval %v, want %v", result["approval"], want)
+	}
+	if !strings.HasSuffix(stderr, approvalPrompt) {
+		t.Errorf("got stderr %q, want the change plan followed by the approval prompt", stderr)
+	}
+}
+
+// TestApply_JSON_NotApproved は、JSON モードで承認が成立しなかった実行が、更新要求を送らず、default と同じ終了コードで、
+// 承認の結果と承認が得られない形を示すことを確かめる。
+//
+//trace:checks FR-009 FR-014 INV-003
+func TestApply_JSON_NotApproved(t *testing.T) {
+	cases := []struct {
+		name       string
+		stdin      io.Reader
+		terminal   bool
+		wantReason string
+	}{
+		{name: "declined", stdin: strings.NewReader("n\n"), terminal: true, wantReason: "declined"},
+		{name: "standard input that is not a terminal", stdin: strings.NewReader("y\n"), terminal: false, wantReason: "terminal_unavailable"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" is not_approved with "+tc.wantReason, func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", declaredRepository)
+			server, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
+
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: tc.stdin, StdinIsTerminal: tc.terminal}
+			code, stdout, stderr := runExecute(t, env, opts, "apply", "--format", "json")
+			if code != 1 {
+				t.Errorf("got exit code %d, want 1", code)
+			}
+			result := decodeSingleJSONObject(t, stdout)
+			if err := jsonoutputtest.Strict(t, schemaPath, nil).Validate(result); err != nil {
+				t.Errorf("stdout does not conform to the schema: %v", err)
+			}
+			want := map[string]any{"method": "interactive", "result": "not_approved", "reason": tc.wantReason}
+			if result["status"] != "not_approved" || !reflect.DeepEqual(result["approval"], want) {
+				t.Errorf("got status %v approval %v, want not_approved %v", result["status"], result["approval"], want)
+			}
+			i := strings.Index(stderr, `{"time"`)
+			if i < 0 || !strings.Contains(stderr[:i], "general.allow_auto_merge: false -> true") {
+				t.Fatalf("got stderr %q, want the change plan followed by the error record", stderr)
+			}
+			if records := errorRecords(t, stderr[i:]); len(records) != 1 || records[0]["msg"] != "command failed" {
+				t.Errorf("got error records %v, want one command failed", records)
+			}
+			if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
+				t.Errorf("got requests %v, want no PATCH", got)
+			}
+		})
+	}
+}
+
+// TestApply_JSON_CanceledWhileWaitingForApproval は、承認待ちの中断が、失敗結果ではなく承認の結果 (不成立、中断) として書かれることを確かめる。
+//
+//trace:checks FR-014 INV-003
+func TestApply_JSON_CanceledWhileWaitingForApproval(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	server, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+
+	var stdout, stderr bytes.Buffer
+	env := Environment{
+		Stdout: &stdout, Stderr: &stderr, WorkDir: workDir,
+		Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: blockingReader{cancel: cancel, done: done}, StdinIsTerminal: true,
+	}
+	if code := execute(ctx, []string{"apply", "--format", "json"}, env, dependencies{after: elapsedAtOnce, githubOptions: opts}); code != 1 {
+		t.Errorf("got exit code %d, want 1", code)
+	}
+	result := decodeSingleJSONObject(t, stdout.String())
+	if want := map[string]any{"method": "interactive", "result": "not_approved", "reason": "interrupted"}; result["status"] != "not_approved" || !reflect.DeepEqual(result["approval"], want) {
+		t.Errorf("got status %v approval %v, want not_approved %v", result["status"], result["approval"], want)
+	}
+	if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
+		t.Errorf("got requests %v, want no PATCH", got)
+	}
+}
+
+// TestApply_JSON_PresentationFailure は、stderr に変更計画を書けない JSON モードの apply が、更新要求を送らず、
+// presentation_failed の失敗結果を stdout に書くことを確かめる。
+//
+//trace:checks FR-014 INV-003
+func TestApply_JSON_PresentationFailure(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	server, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
+
+	var stdout bytes.Buffer
+	env := Environment{
+		Stdout: &stdout, Stderr: failingWriter{err: errors.New("stderr closed")}, WorkDir: workDir,
+		Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}, StdinIsTerminal: true,
+	}
+	if code := execute(context.Background(), []string{"apply", "--auto-approve", "--format", "json"}, env, testDependencies(opts)); code != 1 {
+		t.Errorf("got exit code %d, want 1", code)
+	}
+	result := decodeSingleJSONObject(t, stdout.String())
+	if err := jsonoutputtest.Strict(t, schemaPath, nil).Validate(result); err != nil {
+		t.Errorf("stdout does not conform to the schema: %v", err)
+	}
+	if detail, _ := result["error"].(map[string]any); result["status"] != "errored" || detail["code"] != "presentation_failed" {
+		t.Errorf("got status %v error %v, want errored with presentation_failed", result["status"], result["error"])
+	}
+	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet}) {
+		t.Errorf("got requests %v, want the observation GET only", got)
+	}
+}
+
+// TestApply_FormatDefaultIsUnchanged は、--format default が、オプションを省いた apply と同じ stdout、stderr、終了コードになることを確かめる。
+//
+//trace:checks FR-014
+func TestApply_FormatDefaultIsUnchanged(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+	run := func(args ...string) (int, string, string) {
+		_, opts := newAllActionsServer(t)
+		env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
+		return runExecute(t, env, opts, args...)
+	}
+
+	omittedCode, omittedStdout, omittedStderr := run("apply")
+	code, stdout, stderr := run("apply", "--format", "default")
+	if code != omittedCode || stdout != omittedStdout || stderr != omittedStderr {
+		t.Errorf("--format default got (%d, %q, %q), want the same as the omitted option (%d, %q, %q)", code, stdout, stderr, omittedCode, omittedStdout, omittedStderr)
+	}
+}
+
+// applyAgreementCase は、default と JSON の apply を同じ応答で突き合わせる場面。
+type applyAgreementCase struct {
+	name string
+	// newServer は、場面の応答を返す GitHub の stub を、実行ごとに新しく立てる。
+	newServer func(t *testing.T) (*githubtest.Server, []github.Option)
+}
+
+// TestApply_JSONAgreesWithDefault は、同じ設定宣言と同じ応答に対し、default と JSON が、同じ更新要求の列と終了コードになり、
+// 対象リポジトリの結果区分が食い違わないことを確かめる。結果区分の規則は同じ記録から導くため、片方だけを変えたときに検出する。
+//
+//trace:checks FR-013 FR-014
+func TestApply_JSONAgreesWithDefault(t *testing.T) {
+	cases := []applyAgreementCase{
+		{name: "completed", newServer: newAllActionsServer},
+		{name: "rejected update", newServer: func(t *testing.T) (*githubtest.Server, []github.Option) {
+			return newGitHubServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+				"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
+				"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(actionsPermissionsBody),
+				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+				"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusForbidden, Body: `{"message": "Forbidden"}`},
+			}))
+		}},
+	}
+	resultLine := regexp.MustCompile(`(?m)^  owner/repo: (completed|failed|not attempted|no change needed)$`)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}}
+
+			shownServer, shownOpts := tc.newServer(t)
+			shownCode, shown, _ := runExecute(t, env, shownOpts, "apply", "--auto-approve")
+			writtenServer, writtenOpts := tc.newServer(t)
+			writtenCode, written, _ := runExecute(t, env, writtenOpts, "apply", "--auto-approve", "--format", "json")
+
+			if writtenCode != shownCode {
+				t.Errorf("exit code: JSON %d, default %d", writtenCode, shownCode)
+			}
+			if !slices.Equal(writtenServer.RequestLines(), shownServer.RequestLines()) || !reflect.DeepEqual(writtenServer.Bodies(), shownServer.Bodies()) {
+				t.Errorf("requests: JSON %v, default %v", writtenServer.RequestLines(), shownServer.RequestLines())
+			}
+			m := resultLine.FindStringSubmatch(shown)
+			if m == nil {
+				t.Fatalf("the default format %q has no result line of owner/repo", shown)
+			}
+			result := decodeSingleJSONObject(t, written)
+			repositories, _ := result["repositories"].([]any)
+			if len(repositories) != 1 {
+				t.Fatalf("got repositories %v, want one", result["repositories"])
+			}
+			changes, _ := repositories[0].(map[string]any)["logical_changes"].([]any)
+			if len(changes) != 1 {
+				t.Fatalf("got logical changes %v, want one", changes)
+			}
+			if got := changes[0].(map[string]any)["result"]; strings.ReplaceAll(fmt.Sprint(got), "_", " ") != m[1] {
+				t.Errorf("result: JSON %v, default %q", got, m[1])
+			}
+			if (result["status"] == "succeeded") != strings.Contains(shown, "Apply complete.") {
+				t.Errorf("JSON status %v, default %q", result["status"], shown)
+			}
+		})
+	}
+}
+
+// TestApply_JSON_DoesNotShowSecrets は、目印の文字列をトークンにし、GitHub の拒否の応答が目印を返す実行で、JSON に目印が現れないことを確かめる。
+// JSON は論理的な設定変更ごとのエラーの文を出さないため、GitHub の応答の文は stdout に届かない。
+//
+//trace:checks QR-001
+func TestApply_JSON_DoesNotShowSecrets(t *testing.T) {
+	const tokenMarker, responseMarker = "marker-token-value", "marker-response-value"
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredAllActions)
+	_, opts := newGitHubServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+		"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
+		"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(actionsPermissionsBody),
+		"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
+		"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusUnprocessableEntity, Body: `{"message": "` + responseMarker + `"}`},
+	}))
+
+	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": tokenMarker}), Stdin: unreadableReader{t}}
+	code, stdout, stderr := runExecute(t, env, opts, "apply", "--auto-approve", "--format", "json")
+	if code != 1 {
+		t.Errorf("got exit code %d, want 1", code)
+	}
+	if result := decodeSingleJSONObject(t, stdout); result["status"] != "not_completed" {
+		t.Errorf("got status %v, want not_completed", result["status"])
+	}
+	for _, marker := range []string{tokenMarker, responseMarker} {
+		if strings.Contains(stdout, marker) {
+			t.Errorf("got stdout containing %q", marker)
+		}
+	}
+	if strings.Contains(stderr, tokenMarker) {
+		t.Errorf("got stderr containing the token")
 	}
 }

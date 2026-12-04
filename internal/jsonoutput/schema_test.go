@@ -173,6 +173,16 @@ func TestSchema_OpenEnumerationsAcceptUnknownValues(t *testing.T) {
 			instance: `{"key": "general.new_setting", "current": {"value": 1}, "desired": {"value": 2}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`,
 		},
 		{
+			name:     "a logical change with an unknown reason",
+			root:     definitionRoot("logical_change"),
+			instance: `{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "new_reason"}`,
+		},
+		{
+			name:     "a logical change with an unknown cause",
+			root:     definitionRoot("logical_change"),
+			instance: `{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "new_cause"}`,
+		},
+		{
 			name:     "a failure result with an unknown cause",
 			root:     nil,
 			instance: `{"format_version": "v1alpha1", "status": "errored", "error": {"code": "observation_failed", "cause": "new_cause", "repository": "o/r", "message": "m"}}`,
@@ -363,6 +373,95 @@ func TestSchema_PlanResult(t *testing.T) {
 		{name: "a side effect on a setting without its observation", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "push_protection_disabled", "setting": {"key": "security.secret_scanning_push_protection"}}]`, 1))},
 		{name: "a side effect on another setting than its kind", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "push_protection_disabled", "setting": {"key": "security.dependabot_alerts"}, "current": {"value": true}}]`, 1))},
 		{name: "an implied setting without a value", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"value": false, "implied_settings": [{"key": "actions.permissions.enabled"}]}`, 1))},
+	}
+	published := jsonoutputtest.Published(t, schemaPath, nil)
+	for _, tc := range rejected {
+		t.Run(tc.name+" is rejected", func(t *testing.T) {
+			if published.Validate(decodeJSON(t, tc.instance)) == nil {
+				t.Errorf("the schema accepts %s", tc.instance)
+			}
+		})
+	}
+}
+
+// TestSchema_ApplyResult は、JSON 表示仕様の apply の結果の形を厳しい読み方が受け入れ、公開するスキーマが、
+// status と承認の結果と変更結果の対応、論理的な設定変更の result と reason と cause の対応を守ることを確かめる。
+//
+//trace:checks FR-013 FR-014 QR-002
+func TestSchema_ApplyResult(t *testing.T) {
+	strictReading := jsonoutputtest.Strict(t, schemaPath, nil)
+	// apply は、受理される結果 accepted の一か所だけを変えて拒否を確かめる。承認が成立し、一つ目の論理的な設定変更が拒否された結果
+	const accepted = `{"format_version": "v1alpha1", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
+		"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}],
+		"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]}]}`
+	acceptedResults := map[string]string{
+		"a change rejected by GitHub": accepted,
+		"a completed change and a repository without changes": `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "interactive", "result": "approved"},
+			"repositories": [{"name": "o/a", "changes": [], "result": "no_change_needed", "logical_changes": []},
+			{"name": "o/b", "changes": [], "result": "completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "completed"}]}]}`,
+		"a repository stopped by a preceding one and one not determined": `{"format_version": "v1alpha1", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
+			"repositories": [{"name": "o/a", "changes": [], "result": "not_determined"},
+			{"name": "o/b", "changes": [], "result": "not_attempted", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "not_attempted", "reason": "preceding_repository_not_completed"}]}]}`,
+		"a declined approval": `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`,
+		"no change needed":    `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`,
+	}
+	for name, result := range acceptedResults {
+		t.Run(name+" is accepted by the strict reading", func(t *testing.T) {
+			if err := strictReading.Validate(decodeJSON(t, result)); err != nil {
+				t.Errorf("the strict reading rejects the result: %v", err)
+			}
+		})
+	}
+
+	replaced := func(old, new string) string { return strings.Replace(accepted, old, new, 1) }
+	const completedChange = `{"settings": [{"key": "general.has_wiki"}], "result": "completed"}`
+	const failedChange = `{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}`
+	// succeededWith は、承認が成立して succeeded の結果に、変更予定のないリポジトリを一つ、変更結果 repositoryResult で置く。
+	// status の規則が変更結果の規則より先に拒否しないよう、リポジトリの規則だけを崩した入力を作るために使う。
+	succeededWith := func(repositoryResult string) string {
+		return `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "approved"}, "repositories": [{"name": "o/r", "changes": [], ` + repositoryResult + `}]}`
+	}
+	rejected := []struct {
+		name     string
+		instance string
+	}{
+		{name: "an apply result with an error", instance: replaced(`"status": "not_completed",`, `"status": "not_completed", "error": {"code": "internal_error", "message": "m"},`)},
+		{name: "an apply result without an approval", instance: replaced(`"approval": {"method": "automatic", "result": "approved"},`, ``)},
+		{name: "an apply result that is errored", instance: replaced(`"status": "not_completed"`, `"status": "errored"`)},
+		{name: "a succeeded result with a repository not completed", instance: replaced(`"status": "not_completed"`, `"status": "succeeded"`)},
+		{name: "an approved result without the change result", instance: replaced(`,
+		"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]`, ``)},
+		{name: "a not approved result with a change result", instance: replaced(`"status": "not_completed", "approval": {"method": "automatic", "result": "approved"}`, `"status": "not_approved", "approval": {"method": "automatic", "result": "not_approved", "reason": "declined"}`)},
+		{name: "a not approved result without a reason", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "an approved result with a reason", instance: replaced(`"result": "approved"}`, `"result": "approved", "reason": "declined"}`)},
+		{name: "an approval of an unknown method", instance: replaced(`"method": "automatic"`, `"method": "scheduled"`)},
+		{name: "a not requested result that is not_approved", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{
+			name: "a succeeded result not requested with a planned change",
+			instance: `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"},
+			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
+		},
+		{name: "a not determined repository with logical changes", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_determined", "logical_changes"`)},
+		{name: "a completed repository with a failed change", instance: succeededWith(`"result": "completed", "logical_changes": [` + failedChange + `]`)},
+		{name: "a repository with no change needed and a logical change", instance: succeededWith(`"result": "no_change_needed", "logical_changes": [` + completedChange + `]`)},
+		{name: "a completed repository without logical changes", instance: succeededWith(`"result": "completed"`)},
+		{name: "a not completed repository whose changes all completed", instance: replaced(`"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]`, `"result": "not_completed", "logical_changes": [`+completedChange+`]`)},
+		{name: "a not_completed result whose repositories all completed", instance: strings.Replace(succeededWith(`"result": "completed", "logical_changes": [`+completedChange+`]`), `"status": "succeeded"`, `"status": "not_completed"`, 1)},
+		{name: "a not approved result with logical changes but no result", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": [], "logical_changes": []}]}`},
+		{name: "a not approved approval that is succeeded", instance: `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{
+			name: "a not_applicable result without a change that is not applicable",
+			instance: `{"format_version": "v1alpha1", "status": "not_applicable", "approval": {"method": "automatic", "result": "not_requested"},
+			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
+		},
+		{name: "a stopped repository with a change of its own reason", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_attempted", "logical_changes"`)},
+		{name: "a failed change without a reason", instance: replaced(`, "reason": "update_rejected", "cause": "forbidden"`, ``)},
+		{name: "a completed change with a reason", instance: replaced(`"result": "failed", "reason"`, `"result": "completed", "reason"`)},
+		{name: "a rejected update without a cause", instance: replaced(`, "cause": "forbidden"`, ``)},
+		{name: "a mismatched desired state with a cause", instance: replaced(`"reason": "update_rejected"`, `"reason": "desired_state_mismatched"`)},
+		{name: "a rejected update that was not attempted", instance: replaced(`"result": "failed"`, `"result": "not_attempted"`)},
+		{name: "a change stopped by a preceding change that failed", instance: replaced(`"reason": "update_rejected", "cause": "forbidden"`, `"reason": "preceding_change_not_completed"`)},
+		{name: "a logical change without settings", instance: replaced(`"settings": [{"key": "general.has_wiki"}], `, ``)},
 	}
 	published := jsonoutputtest.Published(t, schemaPath, nil)
 	for _, tc := range rejected {

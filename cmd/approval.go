@@ -23,7 +23,7 @@ func requestApproval(ctx context.Context, in io.Reader, interactive bool, prompt
 		return &apply.NotApprovedError{Reason: apply.ApprovalTerminalUnavailable, Err: errors.New("approval not available: standard input is not a terminal")}
 	}
 	if _, err := io.WriteString(prompt, approvalPrompt); err != nil {
-		return fmt.Errorf("write approval prompt: %w", err)
+		return &apply.PresentationError{Err: fmt.Errorf("write approval prompt: %w", err)}
 	}
 	line, err := readApprovalLine(ctx, in)
 	if err != nil {
@@ -78,7 +78,7 @@ func approveAutomatically(ctx context.Context, notice io.Writer) error {
 		return &apply.NotApprovedError{Reason: apply.ApprovalInterrupted, Err: fmt.Errorf("auto-approval: %w", err)}
 	}
 	if _, err := io.WriteString(notice, autoApprovalNotice); err != nil {
-		return fmt.Errorf("write auto-approval notice: %w", err)
+		return &apply.PresentationError{Err: fmt.Errorf("write auto-approval notice: %w", err)}
 	}
 	return nil
 }

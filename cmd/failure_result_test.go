@@ -9,6 +9,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
@@ -123,6 +124,11 @@ func TestFailureDetail(t *testing.T) {
 			name: "archived repository is observation failed",
 			err:  observationFailure(fmt.Errorf("repository Owner/Repo: %w", github.ErrArchivedRepository)),
 			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseArchivedRepository, Repository: "Owner/Repo"},
+		},
+		{
+			name: "presentation failure of apply is presentation failed without a repository",
+			err:  fmt.Errorf("apply: %w", &apply.PresentationError{Err: errors.New("write approval prompt: broken pipe")}),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodePresentationFailed},
 		},
 		{
 			name: "observation error without a kind of failure is internal error",

@@ -218,3 +218,50 @@ func TestRepositoryRecord_Result(t *testing.T) {
 		})
 	}
 }
+
+func TestAnyUpdateStarted(t *testing.T) {
+	target := mustReference(t, "owner/repo")
+	notStarted := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}}
+	cases := []struct {
+		name    string
+		records []repositoryRecord
+		want    bool
+	}{
+		{name: "no repository has a started update", records: []repositoryRecord{{target: target}, {target: target, changes: []changeRecord{notStarted}}}, want: false},
+		{
+			name:    "a started update only in a later repository is found",
+			records: []repositoryRecord{{target: target, changes: []changeRecord{notStarted}}, {target: target, changes: []changeRecord{completedRecord(allowAutoMergeChange())}}},
+			want:    true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := anyUpdateStarted(tc.records); got != tc.want {
+				t.Errorf("anyUpdateStarted() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestResultWriteError は、結果を書けなかったときの error が、更新操作を開始したかを示し、書き込みの失敗をたどれることを確かめる。
+func TestResultWriteError(t *testing.T) {
+	cases := []struct {
+		name    string
+		started bool
+		want    string
+	}{
+		{name: "no started update says so", started: false, want: "write the result: write failed; no update was started"},
+		{
+			name: "started update points to plan", started: true,
+			want: "write the result: write failed; updates were started and some changes may already have been applied; run reco plan to see the remaining changes",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := resultWriteError(errWrite, tc.started)
+			if err.Error() != tc.want || !errors.Is(err, errWrite) {
+				t.Errorf("resultWriteError() = %v, want %q wrapping %v", err, tc.want, errWrite)
+			}
+		})
+	}
+}

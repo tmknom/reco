@@ -6,7 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 )
 
-// Cause は、観測操作が失敗した種類の JSON の語。開いた列挙で、種類が増えると値が増える。
+// Cause は、観測操作か更新要求が失敗した種類の JSON の語。開いた列挙で、種類が増えると値が増える。
 type Cause string
 
 const (
@@ -30,7 +30,7 @@ func Causes() []Cause {
 	}
 }
 
-// CauseOf は、err が包む観測操作の失敗の種類の語と真を返す。どの種類も包まなければ偽を返す。
+// CauseOf は、err が包む、観測操作か更新要求の失敗の種類の語と真を返す。どの種類も包まなければ偽を返す。
 // 一つの err が二つの種類を包むときは、上の case から先に当たった種類にする。
 func CauseOf(err error) (Cause, bool) {
 	switch {
