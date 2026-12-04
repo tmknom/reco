@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/tmknom/reco/internal/apply"
 )
 
 //trace:checks INV-003
@@ -142,6 +144,98 @@ func TestRequestApproval_CanceledWhileWaiting(t *testing.T) {
 	}
 	if prompt.String() != approvalPrompt+"\n" {
 		t.Errorf("got prompt %q, want the prompt line ended", prompt.String())
+	}
+}
+
+// TestApprovalError_NotApprovedReason は、承認が得られなかった error だけが承認が得られない形を伴い、提示の失敗は伴わないことを確かめる。
+//
+//trace:checks INV-003
+func TestApprovalError_NotApprovedReason(t *testing.T) {
+	writeFailure := errors.New("write failure")
+	cases := []struct {
+		name    string
+		approve func(t *testing.T) error
+		// wantNotApproved は、承認が得られなかった error として形を伴うか。
+		wantNotApproved bool
+		wantReason      apply.NotApprovedReason
+		// wantErr は文言、wantErrIs はたどれるべき原因。空か nil なら問わない。
+		wantErr   string
+		wantErrIs error
+	}{
+		{
+			name: "not a terminal is terminal unavailable",
+			approve: func(t *testing.T) error {
+				return requestApproval(context.Background(), unreadableReader{t}, false, io.Discard)
+			},
+			wantNotApproved: true, wantReason: apply.ApprovalTerminalUnavailable, wantErr: "approval not available: standard input is not a terminal",
+		},
+		{
+			name: "n line is declined",
+			approve: func(*testing.T) error {
+				return requestApproval(context.Background(), strings.NewReader("n\n"), true, io.Discard)
+			},
+			wantNotApproved: true, wantReason: apply.ApprovalDeclined, wantErr: "approval declined",
+		},
+		{
+			name: "y without a newline is declined as EOF",
+			approve: func(*testing.T) error {
+				return requestApproval(context.Background(), strings.NewReader("y"), true, io.Discard)
+			},
+			wantNotApproved: true, wantReason: apply.ApprovalDeclined, wantErrIs: io.EOF,
+		},
+		{
+			name: "interruption while waiting for approval is interrupted",
+			approve: func(t *testing.T) error {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				done := make(chan struct{})
+				t.Cleanup(func() { close(done) })
+				return requestApproval(ctx, blockingReader{cancel: cancel, done: done}, true, io.Discard)
+			},
+			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErrIs: context.Canceled,
+		},
+		{
+			name: "approval prompt write failure is not a not-approved error",
+			approve: func(t *testing.T) error {
+				return requestApproval(context.Background(), unreadableReader{t}, true, failingWriter{err: writeFailure})
+			},
+			wantErrIs: writeFailure,
+		},
+		{
+			name: "interruption before the auto-approval notice is interrupted",
+			approve: func(*testing.T) error {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return approveAutomatically(ctx, io.Discard)
+			},
+			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErr: "auto-approval: context canceled",
+		},
+		{
+			name: "auto-approval notice write failure is not a not-approved error",
+			approve: func(*testing.T) error {
+				return approveAutomatically(context.Background(), failingWriter{err: writeFailure})
+			},
+			wantErrIs: writeFailure,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.approve(t)
+
+			var notApproved *apply.NotApprovedError
+			if got := errors.As(err, &notApproved); got != tc.wantNotApproved {
+				t.Fatalf("errors.As(%v, *apply.NotApprovedError) = %v, want %v", err, got, tc.wantNotApproved)
+			}
+			if tc.wantNotApproved && notApproved.Reason != tc.wantReason {
+				t.Errorf("got reason %v, want %v", notApproved.Reason, tc.wantReason)
+			}
+			if tc.wantErr != "" && err.Error() != tc.wantErr {
+				t.Errorf("got error %q, want %q", err.Error(), tc.wantErr)
+			}
+			if tc.wantErrIs != nil && !errors.Is(err, tc.wantErrIs) {
+				t.Errorf("got error %v, want %v", err, tc.wantErrIs)
+			}
+		})
 	}
 }
 

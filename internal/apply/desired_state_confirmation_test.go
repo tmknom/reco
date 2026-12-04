@@ -32,6 +32,67 @@ func TestConfirmationMismatched(t *testing.T) {
 	})
 }
 
+// TestConfirmationFailureOfConstructors は、値を比べない確認失敗が Not Confirmed の形を持つことを確かめる。
+//
+//trace:checks FR-012
+func TestConfirmationFailureOfConstructors(t *testing.T) {
+	cases := []struct {
+		name string
+		got  desiredStateConfirmation
+	}{
+		{name: "observation failure is not confirmed", got: confirmationObservationFailed()},
+		{name: "identity mismatch is not confirmed", got: confirmationIdentityMismatch()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.got.failure != confirmationFailureNotConfirmed {
+				t.Errorf("got failure %v, want confirmationFailureNotConfirmed", tc.got.failure)
+			}
+		})
+	}
+}
+
+// TestUnavailableConfirmationFailure は、観測不能の理由と期待値から、確認失敗が Not In Effect か Not Confirmed かを決めることを確かめる。
+//
+//trace:checks FR-012
+func TestUnavailableConfirmationFailure(t *testing.T) {
+	ruleset := setting.RulesetValue(setting.Ruleset{})
+	cases := []struct {
+		name    string
+		reason  github.UnavailableReason
+		desired setting.Value
+		want    confirmationFailureKind
+	}{
+		{name: "actions disabled is not in effect", reason: github.UnavailableActionsDisabled, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "not in use is not in effect", reason: github.UnavailableNotInUse, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "public repository is not in effect", reason: github.UnavailablePublicRepository, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "private repository is not in effect", reason: github.UnavailablePrivateRepository, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "absent environment is not in effect", reason: github.UnavailableEnvironmentAbsent, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "default setup not configured is not in effect", reason: github.UnavailableDefaultSetupNotConfigured, desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "existence unknown is not confirmed", reason: github.UnavailableExistenceUnknown, desired: ruleset, want: confirmationFailureNotConfirmed},
+		{name: "unknown value is not confirmed", reason: github.UnavailableUnknownValue, desired: setting.BoolValue(true), want: confirmationFailureNotConfirmed},
+		{name: "value not returned is not confirmed", reason: github.UnavailableNotReturned, desired: setting.BoolValue(true), want: confirmationFailureNotConfirmed},
+		{name: "uninterpreted parts against a ruleset value are not confirmed", reason: github.UnavailableUninterpretedParts, desired: ruleset, want: confirmationFailureNotConfirmed},
+		{name: "uninterpreted parts against the absence are not in effect", reason: github.UnavailableUninterpretedParts, desired: setting.Absent(), want: confirmationFailureNotInEffect},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := unavailableConfirmationFailure(tc.reason, tc.desired); got != tc.want {
+				t.Errorf("unavailableConfirmationFailure(%v) = %v, want %v", tc.reason, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("undefined reason panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("unavailableConfirmationFailure() did not panic")
+			}
+		}()
+		unavailableConfirmationFailure(0, setting.BoolValue(true))
+	})
+}
+
 //trace:checks FR-012
 func TestConfirmDesiredState(t *testing.T) {
 	change := allowAutoMergeChange()
@@ -338,6 +399,8 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 		rulesets   []github.Ruleset
 		want       confirmationOutcome
 		wantReason github.UnavailableReason
+		// wantFailure は、観測不能による確認失敗の形。ほかの確認結果ではゼロ値。
+		wantFailure confirmationFailureKind
 	}{
 		{
 			name:     "deletion matches when the list lacks the declared name",
@@ -351,16 +414,18 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 			want:     desiredStateMismatched,
 		},
 		{
-			name:       "deletion is not confirmed when only a name that cannot be compared exists",
-			rulesets:   []github.Ruleset{github.InterpretedRuleset(7, "Protéct", protectRuleset(setting.RulesetEnforcementActive))},
-			want:       desiredStateUnavailable,
-			wantReason: github.UnavailableExistenceUnknown,
+			name:        "deletion is not confirmed when only a name that cannot be compared exists",
+			rulesets:    []github.Ruleset{github.InterpretedRuleset(7, "Protéct", protectRuleset(setting.RulesetEnforcementActive))},
+			want:        desiredStateUnavailable,
+			wantReason:  github.UnavailableExistenceUnknown,
+			wantFailure: confirmationFailureNotConfirmed,
 		},
 		{
-			name:       "deletion is not confirmed when the declared name exists with uninterpreted parts",
-			rulesets:   []github.Ruleset{github.UninterpretedRuleset(43, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})},
-			want:       desiredStateUnavailable,
-			wantReason: github.UnavailableUninterpretedParts,
+			name:        "deletion is not in effect when the declared name exists with uninterpreted parts",
+			rulesets:    []github.Ruleset{github.UninterpretedRuleset(43, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})},
+			want:        desiredStateUnavailable,
+			wantReason:  github.UnavailableUninterpretedParts,
+			wantFailure: confirmationFailureNotInEffect,
 		},
 	}
 	for _, tc := range cases {
@@ -371,6 +436,9 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 
 			if got.outcome != tc.want || got.unavailable.reason != tc.wantReason {
 				t.Errorf("confirmDesiredState() = %v, %v, want %v with reason %v", got.outcome, got.unavailable, tc.want, tc.wantReason)
+			}
+			if got.failure != tc.wantFailure {
+				t.Errorf("confirmDesiredState() failure = %v, want %v", got.failure, tc.wantFailure)
 			}
 		})
 	}

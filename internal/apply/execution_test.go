@@ -484,7 +484,7 @@ func TestExecuteChange(t *testing.T) {
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateUnknown,
 			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
+			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
 			wantResult:  failed,
 			wantCauses:  []error{github.ErrRedirect},
 		},
@@ -576,7 +576,7 @@ func TestExecuteChange(t *testing.T) {
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
 			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
+			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
 			wantResult:  failed,
 		},
 		{
@@ -637,7 +637,7 @@ func TestExecuteChange(t *testing.T) {
 			wantPrecond: preconditionHolds,
 			wantUpdate:  github.UpdateSucceeded,
 			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{{Setting: string(setting.CanApprovePullRequestReviews), Before: "false", After: "true"}},
+			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
 			wantResult:  failed,
 		},
 		{
@@ -684,12 +684,12 @@ func TestExecuteChange(t *testing.T) {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
 			}
 			for _, want := range tc.wantCauses {
-				if !errors.Is(got.cause, want) {
-					t.Errorf("cause = %v, want it to wrap %v", got.cause, want)
+				if !errors.Is(got.cause(), want) {
+					t.Errorf("cause = %v, want it to wrap %v", got.cause(), want)
 				}
 			}
-			if len(tc.wantCauses) == 0 && got.cause != nil {
-				t.Errorf("cause = %v, want nil", got.cause)
+			if len(tc.wantCauses) == 0 && got.cause() != nil {
+				t.Errorf("cause = %v, want nil", got.cause())
 			}
 		})
 	}
@@ -714,8 +714,24 @@ func TestExecuteChange(t *testing.T) {
 		if got.confirmation.outcome != desiredStateObservationFailed {
 			t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, desiredStateObservationFailed)
 		}
-		if !errors.Is(got.cause, context.Canceled) {
-			t.Errorf("cause = %v, want it to wrap %v", got.cause, context.Canceled)
+		if !errors.Is(got.cause(), context.Canceled) {
+			t.Errorf("cause = %v, want it to wrap %v", got.cause(), context.Canceled)
+		}
+		if !got.afterUpdateFailure.interrupted || got.beforeUpdateFailure != (executionFailure{}) || got.updateFailure != (executionFailure{}) {
+			t.Errorf("failures = %+v, %+v, %+v, want only an interrupted confirmation failure", got.beforeUpdateFailure, got.updateFailure, got.afterUpdateFailure)
+		}
+	})
+
+	t.Run("redirected update records the redirect as the update failure not interrupted", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), redirect, okRepository(1, true, false))
+
+		got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), allowAutoMergeChange(), elapsedAtOnce, &updateInterval{})
+
+		if !errors.Is(got.updateFailure.err, github.ErrRedirect) || got.updateFailure.interrupted {
+			t.Errorf("updateFailure = %+v, want a failure wrapping %v not interrupted", got.updateFailure, github.ErrRedirect)
+		}
+		if got.beforeUpdateFailure != (executionFailure{}) || got.afterUpdateFailure != (executionFailure{}) {
+			t.Errorf("failures = %+v, %+v, want no precondition or confirmation failure", got.beforeUpdateFailure, got.afterUpdateFailure)
 		}
 	})
 }
@@ -815,7 +831,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
-			wantOutside:  []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
+			wantOutside:  []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
 			wantResult:   failed,
 		},
 		{
@@ -940,9 +956,11 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{{
-				Setting: string(setting.AllowedActions), Before: "all", After: "local_only",
-			}},
+			wantOutside: []unexpectedOutsideChange{outsideChange(
+				setting.Unit{Key: setting.AllowedActions},
+				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
+				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
+			)},
 			wantResult: failed,
 		},
 		{
@@ -1004,12 +1022,12 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
 			}
 			for _, want := range tc.wantCauses {
-				if !errors.Is(got.cause, want) {
-					t.Errorf("cause = %v, want it to wrap %v", got.cause, want)
+				if !errors.Is(got.cause(), want) {
+					t.Errorf("cause = %v, want it to wrap %v", got.cause(), want)
 				}
 			}
-			if len(tc.wantCauses) == 0 && got.cause != nil {
-				t.Errorf("cause = %v, want nil", got.cause)
+			if len(tc.wantCauses) == 0 && got.cause() != nil {
+				t.Errorf("cause = %v, want nil", got.cause())
 			}
 		})
 	}
@@ -1540,7 +1558,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateRejected)},
 			wantDesired:    desiredStateMismatched,
-			wantOutside:    []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
+			wantOutside:    []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
 			wantResult:     failed,
 			wantCause:      github.ErrConflict,
 		},
@@ -1565,7 +1583,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
 			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
 			wantDesired:    desiredStateMatched,
-			wantOutside:    []unexpectedOutsideChange{{Setting: string(setting.SHAPinningRequired), Before: "false", After: "true"}},
+			wantOutside:    []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
 			wantResult:     failed,
 		},
 		{
@@ -1627,11 +1645,11 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			if got.result() != tc.wantResult {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
 			}
-			if tc.wantCause != nil && !errors.Is(got.cause, tc.wantCause) {
-				t.Errorf("cause = %v, want it to wrap %v", got.cause, tc.wantCause)
+			if tc.wantCause != nil && !errors.Is(got.cause(), tc.wantCause) {
+				t.Errorf("cause = %v, want it to wrap %v", got.cause(), tc.wantCause)
 			}
-			if tc.wantCause == nil && got.cause != nil {
-				t.Errorf("cause = %v, want nil", got.cause)
+			if tc.wantCause == nil && got.cause() != nil {
+				t.Errorf("cause = %v, want nil", got.cause())
 			}
 		})
 	}
@@ -1658,8 +1676,18 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 		if got.result() != failed {
 			t.Errorf("result() = %v, want %v", got.result(), failed)
 		}
-		if !errors.Is(got.cause, context.Canceled) {
-			t.Errorf("cause = %v, want it to wrap %v", got.cause, context.Canceled)
+		if !errors.Is(got.cause(), context.Canceled) {
+			t.Errorf("cause = %v, want it to wrap %v", got.cause(), context.Canceled)
+		}
+		// 待機の中断は変更前提の確認の失敗で、成功した更新要求の失敗ではない。更新後の観測も中断を受けて失敗する
+		if !got.beforeUpdateFailure.interrupted || !errors.Is(got.beforeUpdateFailure.err, context.Canceled) {
+			t.Errorf("beforeUpdateFailure = %+v, want an interrupted failure wrapping %v", got.beforeUpdateFailure, context.Canceled)
+		}
+		if got.updateFailure != (executionFailure{}) {
+			t.Errorf("updateFailure = %+v, want none", got.updateFailure)
+		}
+		if !got.afterUpdateFailure.interrupted {
+			t.Errorf("afterUpdateFailure = %+v, want an interrupted failure", got.afterUpdateFailure)
 		}
 		wantDetails := []string{
 			"Update request (" + string(setting.AllowedActions) + "): succeeded",
@@ -1881,8 +1909,8 @@ func TestExecuteChanges(t *testing.T) {
 		if got[1].operation(0).precondition.outcome != preconditionUnconfirmed {
 			t.Errorf("records[1].precondition = %v, want %v", got[1].operation(0).precondition.outcome, preconditionUnconfirmed)
 		}
-		if !errors.Is(got[1].cause, context.Canceled) {
-			t.Errorf("records[1].cause = %v, want it to wrap %v", got[1].cause, context.Canceled)
+		if !errors.Is(got[1].cause(), context.Canceled) {
+			t.Errorf("records[1].cause = %v, want it to wrap %v", got[1].cause(), context.Canceled)
 		}
 	})
 }
@@ -2117,8 +2145,8 @@ func TestExecuteRepositories(t *testing.T) {
 		if got[1].changes[0].operation(0).precondition.outcome != preconditionUnconfirmed {
 			t.Errorf("records[1] precondition = %v, want %v", got[1].changes[0].operation(0).precondition.outcome, preconditionUnconfirmed)
 		}
-		if !errors.Is(got[1].changes[0].cause, context.Canceled) {
-			t.Errorf("records[1] cause = %v, want it to wrap %v", got[1].changes[0].cause, context.Canceled)
+		if !errors.Is(got[1].changes[0].cause(), context.Canceled) {
+			t.Errorf("records[1] cause = %v, want it to wrap %v", got[1].changes[0].cause(), context.Canceled)
 		}
 	})
 }
@@ -2539,7 +2567,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			wantPrecond:  preconditionHolds,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
-			wantOutside:  []unexpectedOutsideChange{{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "0 minutes"}},
+			wantOutside:  []unexpectedOutsideChange{waitTimerOutsideChange(t, "staging", 30, 0)},
 			wantResult:   failed,
 		},
 		{
@@ -2996,7 +3024,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			wantDelays:     []time.Duration{time.Second},
 			wantOperations: []operationRecord{succeeded, succeeded},
 			wantDesired:    desiredStateMatched,
-			wantOutside:    []unexpectedOutsideChange{{Setting: "environments.production.wait_timer", Before: "30 minutes", After: "10 minutes"}},
+			wantOutside:    []unexpectedOutsideChange{waitTimerOutsideChange(t, "production", 30, 10)},
 			wantResult:     failed,
 		},
 	}

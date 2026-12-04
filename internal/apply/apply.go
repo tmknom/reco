@@ -4,13 +4,10 @@ package apply
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"slices"
 	"time"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/repository"
@@ -25,6 +22,7 @@ type Config struct {
 	Selection *repository.Reference
 	Out       io.Writer
 	// Approve は、変更計画を提示したあとに、利用者が選んだ承認方法で承認を得る。承認が成立したときだけ nil を返す。
+	// 承認が得られなかったときは、その形を伝えるため *NotApprovedError を包んだ error を返す。ほかの error は承認を求める前の提示の失敗として扱う。
 	Approve func(ctx context.Context) error
 	// After は、時間の経過を知らせる。更新要求の間隔と、更新が反映されるのを待つために使う。
 	After         func(d time.Duration) <-chan time.Time
@@ -41,29 +39,14 @@ func Run(ctx context.Context, cfg Config) error {
 	return applyPlan(ctx, cfg, client, p)
 }
 
-// applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、宣言順に実行する。
-// 承認の対象を導けなければ (適用不能な変更予定があれば)、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めずに止める。
+// applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、承認が成立したときだけ宣言順に実行する。
 func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changeplan.Plan) error {
-	text := changeplandisplay.Text(cfg.Configuration.Path, p)
-	repositories, err := p.ChangesToApprove()
+	approval, repositories, err := obtainApproval(ctx, cfg, p)
 	if err != nil {
-		if _, writeErr := io.WriteString(cfg.Out, text); writeErr != nil {
-			return writeErr
-		}
-		return fmt.Errorf("%w; no changes made", err)
-	}
-	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
-		_, err := io.WriteString(cfg.Out, text)
 		return err
 	}
-	if _, err := io.WriteString(cfg.Out, text+"\n"); err != nil {
-		return err
-	}
-	if err := cfg.Approve(ctx); err != nil {
-		return fmt.Errorf("apply cancelled: %w; no changes made", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("apply cancelled: %w; no changes made", err)
+	if approval.result != approvalApproved {
+		return approval.err
 	}
 	if _, err := io.WriteString(cfg.Out, "Applying changes...\n"); err != nil {
 		return err

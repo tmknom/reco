@@ -41,20 +41,31 @@ func TestUnavailableConfirmationText(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := unavailableConfirmationText(unavailableManagedSetting{unit: tc.unit, reason: tc.reason}); got != tc.want {
+			// 確認失敗の形を変えるのは期待値が存在しないことだけのため、どの行も同じ期待値で作る
+			if got := unavailableConfirmationText(confirmationUnavailable(tc.unit, tc.reason, setting.BoolValue(true))); got != tc.want {
 				t.Errorf("unavailableConfirmationText() = %q, want %q", got, tc.want)
 			}
 		})
 	}
 
+	t.Run("uninterpreted parts left after a ruleset deletion keep the not confirmed text", func(t *testing.T) {
+		confirmation := confirmationUnavailable(ruleset, github.UnavailableUninterpretedParts, setting.Absent())
+		if want := "not confirmed (the ruleset contains parts that reco does not interpret)"; unavailableConfirmationText(confirmation) != want {
+			t.Errorf("unavailableConfirmationText() = %q, want %q", unavailableConfirmationText(confirmation), want)
+		}
+	})
+
 	// 観測が作らない組を、ほかの種類の文言で黙って埋めない
 	panicCases := []struct {
-		name string
-		u    unavailableManagedSetting
+		name         string
+		confirmation desiredStateConfirmation
 	}{
-		{name: "undefined reason panics", u: unavailableManagedSetting{unit: ruleset}},
-		{name: "existence unknown of a setting without a name panics", u: unavailableManagedSetting{unit: setting.Unit{Key: setting.AllowAutoMerge}, reason: github.UnavailableExistenceUnknown}},
-		{name: "uninterpreted parts of a setting other than a ruleset panic", u: unavailableManagedSetting{unit: variable, reason: github.UnavailableUninterpretedParts}},
+		{name: "undefined reason panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset}, failure: confirmationFailureNotConfirmed}},
+		{name: "existence unknown of a setting without a name panics", confirmation: confirmationUnavailable(setting.Unit{Key: setting.AllowAutoMerge}, github.UnavailableExistenceUnknown, setting.BoolValue(true))},
+		{name: "uninterpreted parts of a setting other than a ruleset panic", confirmation: confirmationUnavailable(variable, github.UnavailableUninterpretedParts, setting.VariableValue("tokyo"))},
+		{name: "uninterpreted parts of a setting other than a ruleset against the absence panic", confirmation: confirmationUnavailable(variable, github.UnavailableUninterpretedParts, setting.Absent())},
+		{name: "not-in-effect reason of a not-confirmed failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: github.UnavailablePrivateRepository}, failure: confirmationFailureNotConfirmed}},
+		{name: "undefined failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: github.UnavailablePrivateRepository}}},
 	}
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +74,62 @@ func TestUnavailableConfirmationText(t *testing.T) {
 					t.Error("unavailableConfirmationText() did not panic")
 				}
 			}()
-			_ = unavailableConfirmationText(tc.u)
+			_ = unavailableConfirmationText(tc.confirmation)
+		})
+	}
+}
+
+// TestOutsideChangeText は、変更対象外の設定の予期しない変化を、Other settings: の行に名前と両側の値で示す規則を確かめる。
+//
+//trace:checks INV-001 QR-002
+func TestOutsideChangeText(t *testing.T) {
+	cases := []struct {
+		name   string
+		change unexpectedOutsideChange
+		want   string
+	}{
+		{
+			name:   "repository setting is named by its key with both values",
+			change: boolOutsideChange(setting.DeleteBranchOnMerge, false, true),
+			want:   "Other settings: general.delete_branch_on_merge changed false -> true (cause not determined)",
+		},
+		{
+			name:   "wait timer is named under the declared environment name",
+			change: waitTimerOutsideChange(t, "staging", 30, 10),
+			want:   "Other settings: environments.staging.wait_timer changed 30 minutes -> 10 minutes (cause not determined)",
+		},
+		{
+			name:   "deployment branch policy shows the mode names",
+			change: modeOutsideChange(t, "staging", setting.DeploymentBranchPolicyAll, setting.DeploymentBranchPolicySelected),
+			want:   "Other settings: environments.staging.deployment_branch_policy changed all -> selected (cause not determined)",
+		},
+		{
+			name: "reviewers are shown without logins",
+			change: environmentOutsideChange(t, "staging", setting.EnvironmentReviewerSet,
+				observedReviewers(reviewerSetWithLogin(1, "octocat")), observedReviewers(reviewerSetWithLogin(2, "hubot"))),
+			want: "Other settings: environments.staging.reviewers changed [User 1] -> [User 2] (cause not determined)",
+		},
+		{
+			name:   "omitted item is named under its setting",
+			change: immutableSubjectOutsideChange(false, true),
+			want:   "Other settings: actions.oidc_subject.use_immutable_subject changed false -> true (cause not determined)",
+		},
+		{
+			name:   "unknown value before the update is shown as unknown value",
+			change: outsideChange(setting.Unit{Key: setting.AllowedActions}, unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))),
+			want:   "Other settings: actions.permissions.allowed_actions changed (unknown value) -> all (cause not determined)",
+		},
+		{
+			name:   "unknown value after the update is shown as unknown value",
+			change: outsideChange(setting.Unit{Key: setting.SHAPinningRequired}, observedOutside(setting.BoolValue(true)), unknownOutside()),
+			want:   "Other settings: actions.permissions.sha_pinning_required changed true -> (unknown value) (cause not determined)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := outsideChangeText(tc.change); got != tc.want {
+				t.Errorf("outsideChangeText() = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }
@@ -89,7 +155,7 @@ func TestChangesError(t *testing.T) {
 
 	t.Run("failed wraps the cause without repeating the target it names", func(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
-		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, cause: cause}}
+		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}}}
 		err := changesError(records, target)
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("changesError() = %v, want it to wrap %v", err, github.ErrForbidden)
@@ -103,7 +169,7 @@ func TestChangesError(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
 		records := []changeRecord{
 			completedRecord(deleteBranchOnMergeChange()),
-			{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, cause: cause},
+			{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}},
 		}
 		err := changesError(records, target)
 		if !errors.Is(err, github.ErrForbidden) {
@@ -127,7 +193,7 @@ func TestChangesError(t *testing.T) {
 	t.Run("stopped change after a failed one adds no error", func(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
 		records := []changeRecord{
-			{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, cause: cause},
+			{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}},
 			{change: allowAutoMergeChange()},
 		}
 		err := changesError(records, target)
@@ -210,7 +276,7 @@ func TestPossibleCause(t *testing.T) {
 			name: "environment deletion not confirmed after a successful update has no possible cause",
 			record: changeRecord{
 				change: deletion, operations: succeeded,
-				confirmation: confirmationUnavailable(deletion.DesiredState[0].Unit, github.UnavailableExistenceUnknown),
+				confirmation: confirmationUnavailable(deletion.DesiredState[0].Unit, github.UnavailableExistenceUnknown, deletion.DesiredState[0].Desired),
 			},
 			want: "",
 		},
@@ -266,7 +332,7 @@ func TestNotAttemptedReason_StartedUpdatePanics(t *testing.T) {
 func TestWriteChangeReport_SingleChange(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	change := allowAutoMergeChange()
-	outside := []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}}
+	outside := []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 
 	cases := []struct {
@@ -301,12 +367,12 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "not attempted because the precondition is not confirmed",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}, cause: github.ErrNotFound},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}, beforeUpdateFailure: executionFailure{err: github.ErrNotFound}},
 			want:   "  owner/repo: not attempted\n    Precondition: not confirmed (read failed)\n",
 		},
 		{
 			name:   "rejected update",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, cause: github.ErrForbidden},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: github.ErrForbidden}},
 			want: "  owner/repo: failed\n    Update request: rejected\n    Desired state: not checked\n\n" +
 				rollbackNote,
 		},
@@ -332,7 +398,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			name: "success with an unavailable desired value shows that the declaration is not in effect with the reason",
 			record: changeRecord{
 				change: allowedActionsChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}},
-				confirmation: confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableActionsDisabled),
+				confirmation: confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (GitHub Actions is disabled)\n\n" +
 				rollbackNote,
@@ -357,11 +423,11 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			name: "other setting change with permission level values",
 			record: changeRecord{
 				change: canApprovePullRequestReviewsChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
-				unexpectedOutsideChanges: []unexpectedOutsideChange{{
-					Setting: string(setting.DefaultWorkflowPermissions),
-					Before:  "read",
-					After:   "write",
-				}},
+				unexpectedOutsideChanges: []unexpectedOutsideChange{outsideChange(
+					setting.Unit{Key: setting.DefaultWorkflowPermissions},
+					observedOutside(setting.PermissionLevelValue(setting.PermissionRead)),
+					observedOutside(setting.PermissionLevelValue(setting.PermissionWrite)),
+				)},
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: matches\n" +
 				"    Other settings: actions.workflow_permissions.default_workflow_permissions changed read -> write (cause not determined)\n\n" +
@@ -459,7 +525,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			name: "complete then failed shows each setting without a repository result and the rollback note",
 			records: []changeRecord{
 				completedRecord(deleteBranchOnMergeChange()),
-				{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, cause: github.ErrForbidden},
+				{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: github.ErrForbidden}},
 			},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
@@ -471,7 +537,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			records: []changeRecord{
 				{
 					change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
-					unexpectedOutsideChanges: []unexpectedOutsideChange{{Setting: string(setting.AllowAutoMerge), Before: "false", After: "true"}},
+					unexpectedOutsideChanges: []unexpectedOutsideChange{boolOutsideChange(setting.AllowAutoMerge, false, true)},
 				},
 				stopped,
 			},
@@ -533,7 +599,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 		{
 			name: "change of two updates stopped by a preceding change shows the stop reason",
 			records: []changeRecord{
-				{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, cause: github.ErrForbidden},
+				{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}},
 				{change: toSelectedChange()},
 			},
 			want: "  owner/repo\n" +
@@ -565,7 +631,7 @@ func TestWriteChangeReport_Repositories(t *testing.T) {
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 	const stoppedByRepository = "    Stopped: a preceding repository did not complete\n"
 	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), started(github.UpdateSucceeded))
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, cause: github.ErrForbidden}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}}
 	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowAutoMerge})}}}
 	stoppedAutoMerge := changeRecord{change: allowAutoMergeChange()}
 	stoppedBranch := changeRecord{change: deleteBranchOnMergeChange()}
@@ -713,7 +779,7 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、変更結果の組み立てを止める
 	t.Run("repository whose result cannot be built is replaced by the internal error line and the others are still written", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableExistenceUnknown), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{
 			{target: a, changes: []changeRecord{completedRecord(allowAutoMergeChange())}},
 			{target: b, changes: []changeRecord{broken}},
@@ -737,7 +803,7 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoriesError(t *testing.T) {
 	first, second, third := mustReference(t, "owner/first"), mustReference(t, "owner/second"), mustReference(t, "owner/third")
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, cause: github.ErrForbidden}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}}
 	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowAutoMerge})}}}
 
 	t.Run("complete and no change needed have no error", func(t *testing.T) {
@@ -775,7 +841,7 @@ func TestRepositoriesError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、error の文言を組み立てる途中で止まる
 	t.Run("record whose error cannot be built returns an error instead of stopping", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableExistenceUnknown), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{{target: first, changes: []changeRecord{broken}}}
 		if err := repositoriesError(records); err == nil {
 			t.Error("repositoriesError() = nil, want an error")
@@ -850,7 +916,7 @@ func TestWriteChangeReport_Environments(t *testing.T) {
 				completedRecord(creation),
 				{
 					change: staging, operations: succeeded, confirmation: confirmationMatched(),
-					unexpectedOutsideChanges: []unexpectedOutsideChange{{Setting: "environments.staging.wait_timer", Before: "30 minutes", After: "0 minutes"}},
+					unexpectedOutsideChanges: []unexpectedOutsideChange{waitTimerOutsideChange(t, "staging", 30, 0)},
 				},
 			},
 			want: "  owner/repo\n" +
@@ -863,12 +929,12 @@ func TestWriteChangeReport_Environments(t *testing.T) {
 		},
 		{
 			name:    "mode change of an environment absent after the update is not in effect",
-			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.DesiredState[0].Unit, github.UnavailableEnvironmentAbsent)}},
+			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.DesiredState[0].Unit, github.UnavailableEnvironmentAbsent, staging.DesiredState[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (the environment does not exist)\n\n" + rollbackNote,
 		},
 		{
 			name:    "creation whose existence cannot be determined after the update is not confirmed",
-			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.DesiredState[0].Unit, github.UnavailableExistenceUnknown)}},
+			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.DesiredState[0].Unit, github.UnavailableExistenceUnknown, creation.DesiredState[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (environment existence unknown)\n\n" + rollbackNote,
 		},
 		{
@@ -1021,7 +1087,7 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 func TestWriteChangeReport_RepositoryVariables(t *testing.T) {
 	records := []changeRecord{
 		completedRecord(variableCreationChange(t, "GO_VERSION", "s3cr3t-created")),
-		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{started(github.UpdateRejected)}, cause: github.ErrUnprocessable},
+		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrUnprocessable}},
 		{change: variableCreationChange(t, "RUBY_VERSION", "s3cr3t-stopped")},
 	}
 	var out bytes.Buffer
@@ -1075,7 +1141,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 		{
 			name: "variables after a rejected creation of their environment are not attempted",
 			records: []changeRecord{
-				{change: creationChange(t, "staging"), operations: []operationRecord{started(github.UpdateRejected)}, cause: github.ErrUnprocessable},
+				{change: creationChange(t, "staging"), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrUnprocessable}},
 				{change: createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1")},
 				{change: createdEnvironmentVariableChange(t, "staging", "DEBUG", "true")},
 			},

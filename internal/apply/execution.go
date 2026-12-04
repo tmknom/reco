@@ -2,7 +2,6 @@ package apply
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -127,7 +126,7 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 		update, verified := verifyUpdate(operation, observed, checked)
 		record.operations = append(record.operations, checked)
 		if err != nil {
-			record.cause = err
+			record.beforeUpdateFailure = executionFailureOf(ctx, err)
 		}
 		if !verified {
 			break
@@ -137,7 +136,7 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 		interval.updateStarted = true
 		var updateErr error
 		record.operations[i].update, updateErr = sendUpdate(ctx, client, r.Target, update)
-		record.cause = errors.Join(record.cause, updateErr)
+		record.updateFailure = executionFailureOf(ctx, updateErr)
 		if record.operations[i].update != github.UpdateSucceeded {
 			break
 		}
@@ -157,7 +156,7 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 	observed, confirmation, err := observeAfterUpdate(ctx, client, r, change, scopeAfterUpdate(change), retryDelays, after)
 	record.confirmation = confirmation
 	if err != nil {
-		record.cause = errors.Join(record.cause, err)
+		record.afterUpdateFailure = executionFailureOf(ctx, err)
 		return
 	}
 	// ID が変わった観測は別のリポジトリの値のため、更新直前の値と比べない。

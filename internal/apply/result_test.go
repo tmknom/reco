@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -36,6 +37,33 @@ func TestChangeRecord_MayHaveChangedState(t *testing.T) {
 			record := changeRecord{change: toSelectedChange(), operations: tc.operations}
 			if got := record.mayHaveChangedState(); got != tc.want {
 				t.Errorf("mayHaveChangedState() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestExecutionFailureOf は、失敗した操作の error と、そのとき実行の中止を求められていたかを、error ではなく ctx で判定することを確かめる。
+//
+//trace:checks FR-013
+func TestExecutionFailureOf(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	// 中断で終わった要求は通信の失敗を包むため、context.Canceled を包まない error で中断を確かめる
+	failure := errors.New("request failed")
+	cases := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want executionFailure
+	}{
+		{name: "nil error is no failure even if interrupted", ctx: canceled, err: nil, want: executionFailure{}},
+		{name: "error while running is a failure not interrupted", ctx: context.Background(), err: failure, want: executionFailure{err: failure}},
+		{name: "error after the interruption is an interrupted failure", ctx: canceled, err: failure, want: executionFailure{err: failure, interrupted: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := executionFailureOf(tc.ctx, tc.err); got != tc.want {
+				t.Errorf("executionFailureOf() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -132,7 +160,7 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "success, match and other setting change is failed",
 			record: changeRecord{
 				operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
-				unexpectedOutsideChanges: []unexpectedOutsideChange{{Setting: string(setting.DeleteBranchOnMerge), Before: "false", After: "true"}},
+				unexpectedOutsideChanges: []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
 			},
 			want: failed,
 		},
