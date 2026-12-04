@@ -1,7 +1,6 @@
 package changeplan
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -196,20 +195,22 @@ type RepositoryChanges struct {
 }
 
 // ChangesToApprove は、変更計画から承認の対象を導く。
-// 適用不能な変更予定があれば、利用者がすべてを直せるよう、変更計画の全体から挙げた error を返す。RepositoryPlan.LogicalChanges の拒否は最初の一件で返るため、それより先に挙げる。
+// 適用不能な変更予定があれば、利用者がすべてを直せるよう、変更計画の全体から挙げた error を返す。
+// 適用可能性の判断を欠く変更予定 (不変条件の破れ) は、適用不能より先に、ErrNotApplicable を包まない error の最初の一件で返す。
+// 判断を欠く変更予定は適用不能な変更予定として挙がらない。先に ErrNotApplicable を返すと、error が挙げていない変更予定を残したまま、
+// 利用者が直せる失敗として呼び出し側に伝わるため。
 // 戻り値は Repositories と同じ長さ、同じ並びで、変更不要の対象リポジトリも Changes が空の要素として含む。
 // INV-002 のため、先の対象リポジトリを更新したあとではなく、承認を求める前にすべての対象リポジトリを導き切る。
 func (p Plan) ChangesToApprove() ([]RepositoryChanges, error) {
+	if err := p.notJudgedError(); err != nil {
+		return nil, err
+	}
 	if err := p.notApplicableError(); err != nil {
 		return nil, err
 	}
 	repositories := make([]RepositoryChanges, len(p.Repositories))
 	for i, r := range p.Repositories {
-		changes, err := r.LogicalChanges()
-		if err != nil {
-			return nil, err
-		}
-		repositories[i] = RepositoryChanges{Plan: r, Changes: changes}
+		repositories[i] = RepositoryChanges{Plan: r, Changes: r.logicalChanges()}
 	}
 	return repositories, nil
 }
@@ -226,11 +227,23 @@ func (p Plan) notApplicableError() error {
 	if len(found) == 0 {
 		return nil
 	}
-	return errors.New("plan cannot be applied: " + strings.Join(found, "; "))
+	return fmt.Errorf("%w: %s", ErrNotApplicable, strings.Join(found, "; "))
 }
 
-// LogicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
-// 適用可能でない変更予定があれば、承認の対象にしないため error にする。
+// notJudgedError は、変更計画の適用可能性の判断を欠く変更予定を、変更計画の並びで最初の一件の対象と設定を挙げた error にして返す。なければ nil を返す。
+func (p Plan) notJudgedError() error {
+	for _, r := range p.Repositories {
+		for _, s := range r.Settings {
+			if s.IsPlannedChange() && !s.Applicability.IsApplicable() && !s.Applicability.IsNotApplicable() {
+				return fmt.Errorf("%s: %s cannot be applied", r.Target, s.Unit.String())
+			}
+		}
+	}
+	return nil
+}
+
+// logicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
+// すべての変更予定が適用可能であることは、呼び出し側が確かめる。
 // 副作用を伴う変更予定の更新操作は、副作用として提示した設定のうち reco が観測するものを必ず基準に載せる (sideEffectBases)。載せずに受け付けると承認の前に示していない値を失わせ得るため。
 // 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
 // ポリシー、許可条件の順に二つの更新操作で実現する。
@@ -239,15 +252,10 @@ func (p Plan) notApplicableError() error {
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
-func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
-	for _, s := range r.Settings {
-		if s.IsPlannedChange() && !s.Applicability.IsApplicable() {
-			return nil, fmt.Errorf("%s: %s cannot be applied", r.Target, s.Unit.String())
-		}
-	}
+func (r RepositoryPlan) logicalChanges() []LogicalChange {
 	_, hasEnabled := r.settingPlanOf(setting.Unit{Key: setting.ActionsEnabled})
 	if _, hasPolicy := r.settingPlanOf(setting.Unit{Key: setting.AllowedActions}); hasEnabled && hasPolicy {
-		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions), nil
+		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions)
 	}
 	criteria, paired := r.criteriaFollowingPolicy()
 	var changes []LogicalChange
@@ -270,7 +278,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 			continue
 		case s.Unit.Key == setting.SelectedActions && s.Result == NotComparable:
 			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key), nil
+				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key)
 			}
 			continue
 		case s.Unit.Key.Area() == setting.AreaEnvironments:
@@ -306,7 +314,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 		}
 		if targetsSelectedPolicy(s) {
 			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key, setting.SelectedActions), nil
+				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key, setting.SelectedActions)
 			}
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
 			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映したポリシーである
@@ -320,7 +328,7 @@ func (r RepositoryPlan) LogicalChanges() ([]LogicalChange, error) {
 	for _, change := range changes {
 		checkBeforeApproval(change)
 	}
-	return changes, nil
+	return changes
 }
 
 // checkBeforeApproval は、change を承認の前に、承認のあと先行する変更を送ってから止まらずに実行できる形かを確かめ、できなければ止まる。
@@ -419,8 +427,8 @@ func operationOf(s SettingPlan) UpdateOperation {
 func sideEffectBases(s SettingPlan) []PreconditionBasis {
 	var bases []PreconditionBasis
 	for _, effect := range s.SideEffects {
-		if key, ok := effect.Kind.ObservedSetting(); ok {
-			bases = append(bases, PreconditionBasis{Unit: relatedUnit(s, key), AnticipatedValue: AnticipateUnchanged(effect.Observed)})
+		if unit, ok := s.SideEffectSetting(effect); ok {
+			bases = append(bases, PreconditionBasis{Unit: unit, AnticipatedValue: AnticipateUnchanged(effect.Observed)})
 		}
 	}
 	for _, unaffected := range s.SettingsExpectedUnaffected {
@@ -445,8 +453,8 @@ func shaPinningRequiredOperationOf(s SettingPlan) UpdateOperation {
 func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
 	var units []setting.Unit
 	for _, effect := range s.SideEffects {
-		if key, ok := effect.Kind.ObservedSetting(); ok {
-			units = append(units, relatedUnit(s, key))
+		if unit, ok := s.SideEffectSetting(effect); ok {
+			units = append(units, unit)
 		}
 	}
 	return units

@@ -490,30 +490,6 @@ func TestShow_JSON_InvalidFormat(t *testing.T) {
 	}
 }
 
-// plan と apply は JSON を出せないため、--format を受け付けない。
-func TestPlanAndApply_RejectFormat(t *testing.T) {
-	for _, command := range []string{"plan", "apply"} {
-		t.Run(command, func(t *testing.T) {
-			server, opts := newGitHubServer(t, githubtest.OK(repositoryBody))
-
-			code, stdout, stderr := runExecute(t, Environment{WorkDir: t.TempDir(), Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}, opts, command, "--format", "json")
-			if code != 1 {
-				t.Errorf("got exit code %d, want 1", code)
-			}
-			if stdout != "" {
-				t.Errorf("got stdout %q, want empty", stdout)
-			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || !strings.Contains(records[0]["error"].(string), "unknown flag: --format") {
-				t.Errorf("got ERROR records %v, want one unknown flag record", records)
-			}
-			if got := server.Requests(); len(got) != 0 {
-				t.Errorf("got %d requests, want none", len(got))
-			}
-		})
-	}
-}
-
 // 応答から失敗の種類への対応は internal/github が、種類から語への対応は internal/jsonoutput が確かめている。
 // ここでは、観測操作の失敗が観測不能にも途中までの結果にもならず、失敗結果だけになることを、応答の種類ごとに execute から確かめる。
 //

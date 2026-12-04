@@ -9,6 +9,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
@@ -21,11 +22,11 @@ func TestWriteFailureResultOnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observationFailure := fmt.Errorf("fetch repository owner/repo: %w", github.ErrNotFound)
+	observationFailure := &github.ObservationError{Repository: target, Err: fmt.Errorf("fetch repository owner/repo: %w", github.ErrNotFound)}
 
 	t.Run("the failure result is written when the operation fails before writing", func(t *testing.T) {
 		var stdout bytes.Buffer
-		got := writeFailureResultOnError(t.Context(), &stdout, target, func(context.Context, io.Writer) error { return observationFailure })
+		got := writeFailureResultOnError(t.Context(), &stdout, func(context.Context, io.Writer) error { return observationFailure })
 		if !errors.Is(got, observationFailure) || got.Error() != observationFailure.Error() {
 			t.Errorf("writeFailureResultOnError() error = %v, want the operation's error unchanged", got)
 		}
@@ -44,7 +45,7 @@ func TestWriteFailureResultOnError(t *testing.T) {
 	t.Run("nothing more is written after the operation tried to write its result", func(t *testing.T) {
 		var stdout bytes.Buffer
 		writeFailure := errors.New("write failed")
-		got := writeFailureResultOnError(t.Context(), &stdout, target, func(_ context.Context, out io.Writer) error {
+		got := writeFailureResultOnError(t.Context(), &stdout, func(_ context.Context, out io.Writer) error {
 			_, _ = out.Write([]byte("{"))
 			return writeFailure
 		})
@@ -58,7 +59,7 @@ func TestWriteFailureResultOnError(t *testing.T) {
 
 	t.Run("nothing is written when the operation succeeds", func(t *testing.T) {
 		var stdout bytes.Buffer
-		if got := writeFailureResultOnError(t.Context(), &stdout, target, func(context.Context, io.Writer) error { return nil }); got != nil {
+		if got := writeFailureResultOnError(t.Context(), &stdout, func(context.Context, io.Writer) error { return nil }); got != nil {
 			t.Errorf("writeFailureResultOnError() error = %v, want nil", got)
 		}
 		if stdout.Len() != 0 {
@@ -67,7 +68,7 @@ func TestWriteFailureResultOnError(t *testing.T) {
 	})
 
 	t.Run("failing to write the failure result keeps the operation's error", func(t *testing.T) {
-		got := writeFailureResultOnError(t.Context(), failingWriter{err: errors.New("stdout closed")}, target, func(context.Context, io.Writer) error { return observationFailure })
+		got := writeFailureResultOnError(t.Context(), failingWriter{err: errors.New("stdout closed")}, func(context.Context, io.Writer) error { return observationFailure })
 		if !errors.Is(got, github.ErrNotFound) {
 			t.Errorf("writeFailureResultOnError() error = %v, want it to wrap the operation's error", got)
 		}
@@ -79,10 +80,11 @@ func TestWriteFailureResultOnError(t *testing.T) {
 
 //trace:checks FR-014 QR-002
 func TestFailureDetail(t *testing.T) {
-	target, err := repository.ParseReference("owner/repo")
+	target, err := repository.ParseReference("Owner/Repo")
 	if err != nil {
 		t.Fatal(err)
 	}
+	observationFailure := func(err error) error { return &github.ObservationError{Repository: target, Err: err} }
 	cases := []struct {
 		name string
 		err  error
@@ -98,7 +100,7 @@ func TestFailureDetail(t *testing.T) {
 		},
 		{
 			name:        "request cut off by an interrupt is interrupted, not a communication failure",
-			err:         fmt.Errorf("fetch repository owner/repo: %w: %w", github.ErrCommunicationFailure, context.Canceled),
+			err:         observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w: %w", github.ErrCommunicationFailure, context.Canceled)),
 			interrupted: true,
 			want:        jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInterrupted},
 		},
@@ -108,14 +110,29 @@ func TestFailureDetail(t *testing.T) {
 			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeCredentialsUnavailable},
 		},
 		{
-			name: "request failure is observation failed with its cause and the repository",
-			err:  fmt.Errorf("fetch repository owner/repo: %w (HTTP 404)", github.ErrNotFound),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseNotFound, Repository: "owner/repo"},
+			name: "invalid input is invalid input without a repository",
+			err:  fmt.Errorf("plan: %w", changeplan.ErrInvalidInput),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInvalidInput},
+		},
+		{
+			name: "request failure is observation failed with its cause and the repository the error carries",
+			err:  fmt.Errorf("plan: %w", observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", github.ErrNotFound))),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseNotFound, Repository: "Owner/Repo"},
 		},
 		{
 			name: "archived repository is observation failed",
-			err:  fmt.Errorf("repository owner/repo: %w", github.ErrArchivedRepository),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseArchivedRepository, Repository: "owner/repo"},
+			err:  observationFailure(fmt.Errorf("repository Owner/Repo: %w", github.ErrArchivedRepository)),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseArchivedRepository, Repository: "Owner/Repo"},
+		},
+		{
+			name: "observation error without a kind of failure is internal error",
+			err:  observationFailure(errors.New("something reco did not expect")),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
+		},
+		{
+			name: "kind of failure outside an observation error is internal error, since no repository is known",
+			err:  fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", github.ErrNotFound),
+			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
 		},
 		{
 			name: "unclassified error is internal error",
@@ -131,7 +148,7 @@ func TestFailureDetail(t *testing.T) {
 				cancel()
 			}
 			tc.want.Message = tc.err.Error()
-			if got := failureDetail(ctx, tc.err, target); got != tc.want {
+			if got := failureDetail(ctx, tc.err); got != tc.want {
 				t.Errorf("failureDetail() = %+v, want %+v", got, tc.want)
 			}
 		})

@@ -132,6 +132,8 @@ linters:
               desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/changeplandisplay
               desc: show does not use the configuration declaration, reconciliation, or change plan
+            - pkg: github.com/tmknom/reco/internal/changeplanjson
+              desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/configuration
               desc: show does not use the configuration declaration, reconciliation, or change plan
         json-output-without-plan:
@@ -201,6 +203,13 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco
               desc: the GitHub stub does not depend on reco packages
+        jsonoutputtest-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/jsonoutputtest/**"
+          deny:
+            - pkg: github.com/tmknom/reco
+              desc: the schema reader for tests does not depend on reco packages
         jsonoutputtest-outside-tests:
           list-mode: lax
           files:

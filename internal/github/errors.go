@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/tmknom/reco/internal/repository"
 )
 
 // GitHub への要求が失敗した種類。
@@ -43,6 +45,17 @@ func ObservationFailureKinds() []error {
 		ErrArchivedRepository,
 	}
 }
+
+// ObservationError は、Repository の観測操作の失敗を表す。
+// 失敗した Repository を判定に使えるよう型にしており、文言と失敗の種類は包んだ error のままにする。
+type ObservationError struct {
+	Repository repository.Reference
+	Err        error
+}
+
+func (e *ObservationError) Error() string { return e.Err.Error() }
+
+func (e *ObservationError) Unwrap() error { return e.Err }
 
 // classifyFailure は、要求の正常応答以外の応答を失敗の種類に変換する。
 // Location などのヘッダーと応答本文は、秘密情報を含み得るため文言に入れない。

@@ -35,10 +35,10 @@ type oidcSubject struct {
 	UseImmutableSubject *bool `json:"use_immutable_subject,omitempty"`
 }
 
-// encodeValue は、key の設定の値 v を、YAML 設定仕様の設定宣言と同じ形の JSON の値にする。リポジトリリソースそのものでは、存在も返す。
+// EncodeValue は、key の設定の値 v を、YAML 設定仕様の設定宣言と同じ形の JSON の値にする。リポジトリリソースそのものでは、存在も返す。
 // 存在しないリポジトリリソースと、値を持たない種類のリポジトリリソース (Environment) は、値を返さない。
 // setting.Value は種類の判別子を公開していないため、key で分岐する。
-func encodeValue(key setting.Key, v setting.Value) (Existence, any) {
+func EncodeValue(key setting.Key, v setting.Value) (Existence, any) {
 	switch key {
 	case setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge,
 		setting.AllowUpdateBranch, setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired, setting.IsTemplate,

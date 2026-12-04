@@ -35,7 +35,7 @@ func newShowCmd(env Environment, deps dependencies) *cobra.Command {
 			case formatDefault:
 				return run(c.Context(), c.OutOrStdout(), show.Run)
 			case formatJSON:
-				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), repo.reference, func(ctx context.Context, out io.Writer) error {
+				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), func(ctx context.Context, out io.Writer) error {
 					return run(ctx, out, show.RunJSON)
 				})
 			}

@@ -4,7 +4,7 @@
 
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--format FORMAT]
 reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
 ```
 
@@ -22,7 +22,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
 | `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
 | `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
-| `--format FORMAT` | `show` | 出力の形。`default`（設定ファイルと同じ形の YAML）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)）。大文字では書けない | `default` |
+| `--format FORMAT` | `show`、`plan` | 出力の形。`default`（`show` は設定ファイルと同じ形の YAML、`plan` は変更計画の表示）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)、[変更計画を JSON で受け取る](#変更計画を-json-で受け取る)）。大文字では書けない | `default` |
 | `--help`（`-h`） | すべて | 使い方を表示する | |
 | `--version`（`-v`） | コマンドを付けない `reco` | バージョンを表示する | |
 
@@ -259,6 +259,69 @@ Repositories checked: 1
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |
 | `Plan cannot be applied.` | `Applicability: not applicable` の変更が一つ以上ある。このままでは `apply` で変えられない |
 
+### 変更計画を JSON で受け取る
+
+`--format json` を付けると、`plan` は同じ変更計画を、スクリプトや CI で読む JSON で標準出力に書きます。読み方の注意（`has("value")`、値が足される列挙、`format_version`、Variables の値）は、`show` の [JSON で受け取る](#json-で受け取る) と同じです。
+
+```bash
+$ reco plan --format json
+```
+
+```json
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "example/project-a",
+      "changes": [
+        {
+          "key": "general.has_wiki",
+          "current": {"value": false},
+          "desired": {"value": true},
+          "applicability": {"state": "applicable"},
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.secret_scanning",
+          "current": {"unavailable_reason": "private_repository"},
+          "desired": {"value": true},
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    },
+    {"name": "example/project-b", "changes": []}
+  ]
+}
+```
+
+- `repositories` は、対象にしたすべてのリポジトリを設定ファイルの順に持つ。変える予定のないリポジトリも `changes: []` で出る
+- `changes` の要素が、変更計画の1行に当たる変更。`current` は今の値（読み取れなければ `unavailable_reason`）、`desired` は設定ファイルに書いた値
+- `applicability` は、その変更を適用できるか。`not_applicable` のときは、理由の `reason` と、人が読むための `message` を持つ
+- `side_effects` は `Side effect:` の行に、`notes` は `Note:` の行に当たり、種類を `kind` で示す。Environment の削除で一緒に消える Environment Variables は `variables` に名前と値、Environment Secrets は `secrets` に名前だけが出る
+- Actions が無効なリポジトリで `allowed_actions` を書いたときは、`desired.implied_settings` に、Actions も有効になること（`actions.permissions.enabled` が `true`）が出る
+
+`status` は、変える予定がないか、すべての変更を適用できれば `succeeded`、適用できない変更が一つでもあれば `not_applicable` です。`not_applicable` でも、変更計画の全体を書き、標準エラー出力に `default` と同じエラーを出して、終了コード `1` で終わります。`apply --auto-approve` の前に確かめるときは、`status` が `succeeded` であることを確かめ、`not_applicable` なら適用を止めてください。`succeeded` は、差がないことを意味しません。差があるかは、`changes` が空でないリポジトリがあるかで確かめます。
+
+作成、値の変更、削除は、`current` と `desired` の `existence` で見分けます。
+
+| 変更 | 見分け方 |
+|---|---|
+| 削除 | `desired.existence` が `absent`。削除で失われる値は `current.value`（Variable と Ruleset）か `current.settings`（Environment の保護設定） |
+| 作成 | `current.existence` が `absent` で、`desired.existence` が `present` |
+| 値の変更 | それ以外 |
+
+GitHub 上に、設定ファイルの名前と同じかを判定できない名前があって、あるかないかを確かめられない変更は、`current.unavailable_reason` が `existence_unknown` になり、必ず適用できない変更（`not_applicable`）になります。Environment がまだないときの Environment Variable に `state: absent` を書いた変更は、削除に数えられますが、何も削除しません。
+
+設定ファイルの誤りや、設定ファイルに書いていないリポジトリを `--repo` で指定したときは、`error.code` が `invalid_input` の JSON を書きます。設定ファイルを直してください。リポジトリの読み取りに失敗したときは、ほかのリポジトリを読み取れていても変更計画を書かず、読み取りに失敗したリポジトリを `error.repository` に持つ JSON だけを書きます。
+
 ## `apply`
 
 変更計画を表示して承認を求め、承認されたら設定を変えます。
@@ -378,7 +441,7 @@ reco は、GitHub へのアクセスに使うトークンを、次の順で一�
 
 | 出力先 | 出るもの |
 |---|---|
-| 標準出力（stdout） | `show` の現在の設定（`--format json` では JSON だけ）、変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
+| 標準出力（stdout） | `show` の現在の設定と、`plan` の変更計画（どちらも `--format json` では JSON だけ）、`apply` の変更計画、変更結果、`--help` の使い方、`--version` のバージョン |
 | 標準エラー出力（stderr） | 承認を求める行、`--auto-approve` で承認したことを知らせる行、エラー、診断ログ |
 
 ## 終了コード
@@ -387,6 +450,6 @@ reco は、成功したときは終了コード `0`、失敗したときは `1` 
 
 ## References
 
-- [JSON 表示仕様](../spec/json-output.md)：`--format json` の JSON の形、`unavailable_reason` と `error.code`、`cause` の値の意味、値が足される列挙、JSON に含まれる値
+- [JSON 表示仕様](../spec/json-output.md)：`--format json` の JSON の形、`unavailable_reason` と `error.code`、`cause`、適用できない理由、副作用と注記の種類の値の意味、値が足される列挙、JSON に含まれる値
 - [CLI 仕様](../spec/cli.md)：コマンドとオプション、`--format` の値、承認、認証情報の取得元、出力先、JSON を書かない場合、終了コード
 - [表示仕様](../spec/output.md)：`show`、`plan`、`apply` の表示の行と、その行が伝えること

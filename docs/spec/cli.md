@@ -11,7 +11,7 @@
 reco は次のコマンドを提供します。
 
 ```text
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--format FORMAT]
 reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve]
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 ```
@@ -32,9 +32,9 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 | `--repo OWNER/REPO` | 全コマンド | `plan` / `apply` は省略時に宣言された全リポジトリを選択。`show` では必須 |
 | `--log-level LEVEL` | 全コマンド | `info`。`debug`、`info`、`warn`、`error` など、Go の `log/slog` が解釈できる値 |
 | `--auto-approve` | `apply` | 省略時は対話承認。指定すると自動承認（4章）。`--auto-approve=false` は省略と同じ |
-| `--format FORMAT` | `show` | `default`。`default`（人が読む表示）か `json`（機械可読な結果。5章）。大文字小文字を区別する |
+| `--format FORMAT` | `show`、`plan` | `default`。`default`（人が読む表示）か `json`（機械可読な結果。5章）。大文字小文字を区別する |
 
-`--format` は出力形式だけを選び、観測の範囲、認証情報の選択、終了コードを変えません（[要求定義](requirements.md) の FR-014）。短縮形と別名はなく、端末かどうかで形式を切り替えません。一回の実行に一つだけ指定できます。
+`--format` は出力形式だけを選び、設定宣言の読み込み、対象の選択、観測の範囲、認証情報の選択、適用可能性の判断、終了コードを変えません（[要求定義](requirements.md) の FR-014）。短縮形と別名はなく、端末かどうかで形式を切り替えません。一回の実行に一つだけ指定できます。
 
 `--auto-approve` はコマンドラインだけで指定でき、環境変数や設定ファイルからは指定できません。短縮形と別名はありません。利用者がその実行について明示的に選んだときだけ自動承認とするためです（[要求定義](requirements.md) の FR-009）。
 
@@ -158,7 +158,7 @@ Environment に存在しないことを宣言した `plan` と `apply` は、そ
 {"time":"...","level":"ERROR","msg":"command failed","error":"apply cancelled: approval declined; no changes made"}
 ```
 
-`plan` は、適用不能な変更予定があっても変更計画を最後まで stdout へ表示し、そのあとで適用不能な設定を対象ごとに示すエラーを stderr へ表示します。`apply` で完了しなかった論理的な設定変更があるときは、変更結果のあとに、宣言順で最初に完了しなかった論理的な設定変更のエラーを stderr へ表示します。更新操作の成否が不明になった原因は、このエラーで示します。リポジトリリソースの更新のエラーは、変更結果と同じくリポジトリリソースの名前だけを示し、値と更新要求の本文を示しません（[表示仕様](output.md) 4.2節）。
+`plan` は、適用不能な変更予定があっても変更計画を最後まで stdout へ表示し、そのあとで適用不能な設定を対象ごとに示すエラーを stderr へ表示します。JSON モードでも同じく、変更計画の全体を書いてから、同じエラーを stderr へ表示します。`apply` で完了しなかった論理的な設定変更があるときは、変更結果のあとに、宣言順で最初に完了しなかった論理的な設定変更のエラーを stderr へ表示します。更新操作の成否が不明になった原因は、このエラーで示します。リポジトリリソースの更新のエラーは、変更結果と同じくリポジトリリソースの名前だけを示し、値と更新要求の本文を示しません（[表示仕様](output.md) 4.2節）。
 
 HTTP リダイレクトには追従しません。読み取り要求では観測操作の失敗、更新要求では成否不明として、対象と HTTP ステータスを示します。ただし、宣言したデフォルトブランチの存在の読み取りは、リダイレクト応答を、名前を変えたブランチの元の名前への応答として、そのブランチが存在しないと読みます（[General の設計](../design/settings/general.md) の観測）。`Location` などに含まれる秘密情報は出力しません。更新成功後の再観測がリダイレクトで失敗した場合も、更新の成功と観測の失敗を区別します。
 
@@ -177,13 +177,15 @@ GitHub は、名前変更前の名前で指定したリポジトリへの要求�
 
 ### 5.1 JSON モード
 
-`--format json` を指定した実行（**JSON モード**）は、stdout に一つの JSON オブジェクトだけを書きます。構造は [JSON 表示仕様](json-output.md) が定めます。観測結果を得られたときはその結果を、結果を作れずに終わったときは失敗結果（`status` が `errored` で、処理を続けられない理由だけを持つ）を書き、途中まで得た観測結果は書きません。警告と診断ログは stderr のままで、stdout に混ぜません。
+`--format json` を指定した実行（**JSON モード**）は、stdout に一つの JSON オブジェクトだけを書きます。構造は [JSON 表示仕様](json-output.md) が定めます。結果（`show` の観測結果、`plan` の変更計画）を作れたときはその結果を、結果を作れずに終わったときは失敗結果（`status` が `errored` で、処理を続けられない理由だけを持つ）を書き、途中まで得た観測結果は書きません。適用不能な変更予定を含む変更計画も結果です。複数のリポジトリを選択した `plan` で一つでも観測に失敗したら、観測できたリポジトリの変更計画は書かずに失敗結果を書きます。警告と診断ログは stderr のままで、stdout に混ぜません。
+
+設定ファイルが存在しない、読み取れない、入力検証で拒否される場合と、宣言していないリポジトリを `--repo` で選んだ場合は、処理の開始後に分かる失敗で、失敗結果（`error.code` が `invalid_input`）を書きます。
 
 エラーの1行（`command failed`）は、JSON モードでも `default` と同じく stderr に表示します。失敗結果の `error.message` は、この1行の `error` と同じ文です。
 
 次の場合は、`--format json` を指定していても stdout に JSON が返りません。
 
-- **オプションの解析の失敗**：未定義のオプション、`--format` の不正な値、`--repo` の欠落や不正な値、不要な位置引数など、処理の開始前に止まった場合。stdout は空で、stderr にエラーの1行が出る
+- **オプションの解析の失敗**：未定義のオプション、`--format` の不正な値、`--repo` の欠落や不正な値、`--config` の空文字列、不要な位置引数など、処理の開始前に止まった場合。stdout は空で、stderr にエラーの1行が出る
 - **stdout への書き込みの失敗**：JSON は処理の終わりに一度だけ書くため、書き込みに失敗すると stdout は空か不完全になる。エラー終了する
 - **異常終了**：`SIGKILL` などで reco が止められた場合と、reco の不具合で異常終了した場合
 

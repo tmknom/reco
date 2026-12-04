@@ -330,6 +330,12 @@ func TestGenerate(t *testing.T) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("Generate() error = %v, want %v", err, fs.ErrNotExist)
 		}
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("Generate() error = %v, want %v", err, ErrInvalidInput)
+		}
+		if err == nil || !strings.HasPrefix(err.Error(), "load configuration ./reco.yaml: ") {
+			t.Errorf("Generate() error = %v, want its message to start with %q", err, "load configuration ./reco.yaml: ")
+		}
 		if len(server.Requests()) != 0 {
 			t.Errorf("got requests %v, want none", server.RequestLines())
 		}
@@ -342,8 +348,8 @@ func TestGenerate(t *testing.T) {
 		files := fstest.MapFS{"reco.yaml": {Data: []byte(src)}}
 
 		_, err := Generate(context.Background(), client, file(files), new(mustReference(t, "owner/first")))
-		if err == nil {
-			t.Error("Generate() error = nil, want a configuration error")
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("Generate() error = %v, want %v", err, ErrInvalidInput)
 		}
 		if len(server.Requests()) != 0 {
 			t.Errorf("got requests %v, want none", server.RequestLines())
@@ -355,8 +361,12 @@ func TestGenerate(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		sel := mustReference(t, "owner/other")
 
-		if _, err := Generate(context.Background(), client, file(declared), &sel); err == nil {
-			t.Fatal("Generate() error = nil, want an error")
+		_, err := Generate(context.Background(), client, file(declared), &sel)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("Generate() error = %v, want %v", err, ErrInvalidInput)
+		}
+		if want := "repository owner/other is not declared"; err.Error() != want {
+			t.Errorf("Generate() error = %q, want %q", err.Error(), want)
 		}
 		if len(server.Requests()) != 0 {
 			t.Errorf("got requests %v, want none", server.RequestLines())
@@ -380,6 +390,9 @@ func TestGenerate_SecondObservationFailureStopsPlan(t *testing.T) {
 	got, err := Generate(context.Background(), client, file, nil)
 	if !errors.Is(err, github.ErrForbidden) {
 		t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
+	}
+	if errors.Is(err, ErrInvalidInput) {
+		t.Errorf("Generate() error = %v, want an observation failure that is not %v", err, ErrInvalidInput)
 	}
 	if err == nil || !strings.HasPrefix(err.Error(), "fetch repository owner/second") {
 		t.Errorf("Generate() error = %v, want it to start with %q", err, "fetch repository owner/second")
@@ -898,10 +911,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Fatalf("plans = %+v, want %+v", got, want)
 		}
-		changes, err := got.Repositories[0].LogicalChanges()
-		if err != nil {
-			t.Fatalf("LogicalChanges() error = %v", err)
-		}
+		changes := got.Repositories[0].logicalChanges()
 		var kinds []UpdateOperationKind
 		for _, c := range changes {
 			for _, o := range c.Operations {
@@ -1488,10 +1498,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	if !reflect.DeepEqual(got.Repositories[0].Settings, wantSettings) {
 		t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, wantSettings)
 	}
-	changes, err := got.Repositories[0].LogicalChanges()
-	if err != nil {
-		t.Fatalf("LogicalChanges() error = %v", err)
-	}
+	changes := got.Repositories[0].logicalChanges()
 	wantChanges := []LogicalChange{{
 		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{
@@ -1500,7 +1507,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 		}},
 	}}
 	if !reflect.DeepEqual(changes, wantChanges) {
-		t.Errorf("LogicalChanges() = %+v, want %+v", changes, wantChanges)
+		t.Errorf("logicalChanges() = %+v, want %+v", changes, wantChanges)
 	}
 }
 

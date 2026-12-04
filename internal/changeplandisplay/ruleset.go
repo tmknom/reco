@@ -42,7 +42,7 @@ func rulesetChangeText(s changeplan.SettingPlan) string {
 		}
 	}
 	if s.Applicability.IsNotApplicable() {
-		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", notApplicableReasonText(s))
+		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", NotApplicableReasonText(s))
 	}
 	b.WriteString(uninterpretedPartsLines(s))
 	return b.String()

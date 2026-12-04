@@ -1,33 +1,51 @@
 package cmd
 
 import (
+	"context"
+	"io"
+
 	"github.com/spf13/cobra"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/plan"
 )
 
 func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 	var repo repoFlag
+	var format formatFlag
 	config := newConfigFlag()
 	c := &cobra.Command{
 		Use:   "plan",
 		Short: "Show the changes that would bring the current settings to the configuration",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			token, err := selectToken(c.Context(), env.Getenv, deps.githubCLIToken)
-			if err != nil {
-				return err
+			// 出力形式は、どちらの入口関数を呼ぶかだけを変え、トークンの選択と変更計画の Config を変えない
+			run := func(ctx context.Context, out io.Writer, entry func(context.Context, plan.Config) error) error {
+				token, err := selectToken(ctx, env.Getenv, deps.githubCLIToken)
+				if err != nil {
+					return err
+				}
+				return entry(ctx, plan.Config{
+					Token:         token,
+					Configuration: config.file(env.WorkDir),
+					Selection:     repo.selection(),
+					Out:           out,
+					GitHubOptions: deps.githubOptions,
+				})
 			}
-			return plan.Run(c.Context(), plan.Config{
-				Token:         token,
-				Configuration: config.file(env.WorkDir),
-				Selection:     repo.selection(),
-				Out:           c.OutOrStdout(),
-				GitHubOptions: deps.githubOptions,
-			})
+			switch format.format() {
+			case formatDefault:
+				return run(c.Context(), c.OutOrStdout(), plan.Run)
+			case formatJSON:
+				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), func(ctx context.Context, out io.Writer) error {
+					return run(ctx, out, plan.RunJSON)
+				})
+			}
+			return invariant.UnhandledCase[error](format.format())
 		},
 	}
 	c.Flags().Var(config, "config", "path to the configuration file")
 	c.Flags().Var(&repo, "repo", "declared repository to plan")
+	c.Flags().Var(&format, "format", "output format: default or json")
 	return c
 }

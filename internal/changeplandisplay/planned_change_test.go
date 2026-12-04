@@ -581,10 +581,10 @@ func TestPlannedChangeText_UndefinedSideEffectPanics(t *testing.T) {
 func TestNotApplicableReasonText_UndefinedReasonPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
-			t.Error("notApplicableReasonText() did not panic for an undefined not-applicable reason")
+			t.Error("NotApplicableReasonText() did not panic for an undefined not-applicable reason")
 		}
 	}()
-	_ = notApplicableReasonText(changeplan.SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}})
+	_ = NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}})
 }
 
 func TestPlannedChangeNoteText_UndefinedNotePanics(t *testing.T) {
@@ -619,10 +619,10 @@ func TestRepositoryStateText_UndefinedReasonPanics(t *testing.T) {
 func TestNotApplicableReasonText_MergeMethodDisabledOfOtherSettingPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
-			t.Error("notApplicableReasonText() did not panic for a setting other than a merge message")
+			t.Error("NotApplicableReasonText() did not panic for a setting other than a merge message")
 		}
 	}()
-	_ = notApplicableReasonText(changeplan.SettingPlan{
+	_ = NotApplicableReasonText(changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.AllowSquashMerge}, Applicability: changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled),
 	})
 }
@@ -657,24 +657,6 @@ func TestSideEffectText_SecurityUpdatesUnavailableForAnotherReasonPanics(t *test
 	}()
 	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
 	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
-}
-
-// 一覧を持たない副作用の種類は、一覧を読む計画がなければ示せない。
-func TestSideEffectText_EnvironmentSideEffectWithoutLossPanics(t *testing.T) {
-	withoutLoss := changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
-		Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
-	}
-	for _, kind := range []changeplan.SideEffectKind{changeplan.SideEffectEnvironmentVariablesDeleted, changeplan.SideEffectEnvironmentSecretsDeleted} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("sideEffectText() did not panic for kind %d without the environment deletion loss", int(kind))
-				}
-			}()
-			_ = sideEffectText(withoutLoss, changeplan.SideEffect{Kind: kind})
-		}()
-	}
 }
 
 func squashMergeCommitValue(title setting.SquashMergeCommitTitle, message setting.SquashMergeCommitMessage) setting.Value {

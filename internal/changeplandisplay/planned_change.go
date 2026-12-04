@@ -51,7 +51,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	b.WriteString(reviewerChangesText(s))
 	b.WriteString(topicChangesText(s))
 	if s.Applicability.IsNotApplicable() {
-		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", notApplicableReasonText(s))
+		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", NotApplicableReasonText(s))
 	}
 	b.WriteString(uninterpretedPartsLines(s))
 	for _, note := range s.Notes() {
@@ -106,9 +106,9 @@ func repositoryStateText(reason github.UnavailableReason) string {
 	return invariant.UnhandledCase[string](reason)
 }
 
-// notApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
+// NotApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
 // 公開範囲の理由は複数の設定が持つため、直し方に挙げるキーを s の管理の単位から決める。
-func notApplicableReasonText(s changeplan.SettingPlan) string {
+func NotApplicableReasonText(s changeplan.SettingPlan) string {
 	key := s.Unit.Key
 	switch s.Applicability.Reason() {
 	case changeplan.NotApplicableActionsDisabled:
@@ -275,9 +275,9 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
 		return defaultSetupDiscardedText("threat_model", effect.Observed)
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
-		return "GitHub also deletes the environment variables " + environmentVariablesText(sideEffectEnvironmentDeletionLoss(s).Variables)
+		return "GitHub also deletes the environment variables " + environmentVariablesText(s.SideEffectEnvironmentDeletionLoss().Variables)
 	case changeplan.SideEffectEnvironmentSecretsDeleted:
-		return "GitHub also deletes the environment secrets " + environmentSecretsText(sideEffectEnvironmentDeletionLoss(s).Secrets) + " (reco cannot read their values)"
+		return "GitHub also deletes the environment secrets " + environmentSecretsText(s.SideEffectEnvironmentDeletionLoss().Secrets) + " (reco cannot read their values)"
 	}
 	return invariant.UnhandledCase[string](effect.Kind)
 }
@@ -293,15 +293,6 @@ func defaultSetupDiscardedText(name string, observed github.SettingObservation[s
 		return invariant.Violated[string]("changeplandisplay: %s of the default setup is unavailable for an unexpected reason %d", name, int(reason))
 	}
 	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
-}
-
-// sideEffectEnvironmentDeletionLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
-// 持たない計画の副作用は、一覧を示せないため止まる。
-func sideEffectEnvironmentDeletionLoss(s changeplan.SettingPlan) changeplan.EnvironmentDeletionLoss {
-	if s.EnvironmentDeletionLoss == nil {
-		return invariant.Violated[changeplan.EnvironmentDeletionLoss]("changeplandisplay: %s has an environment side effect without the environment deletion loss", s.Unit.String())
-	}
-	return *s.EnvironmentDeletionLoss
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。

@@ -53,6 +53,16 @@ const (
 	SideEffectDefaultSetupThreatModelDiscarded
 )
 
+// SideEffectKinds は、すべての副作用の種類を宣言の並びで返す。
+func SideEffectKinds() []SideEffectKind {
+	return []SideEffectKind{
+		SideEffectSelectedActionsDiscarded, SideEffectDependencyGraphEnabled, SideEffectDependencyGraphDisabled,
+		SideEffectDependabotSecurityUpdatesDisabled, SideEffectPushProtectionDisabled, SideEffectPreventSelfReviewDiscarded,
+		SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted,
+		SideEffectDefaultSetupLanguagesDiscarded, SideEffectDefaultSetupQuerySuiteDiscarded, SideEffectDefaultSetupThreatModelDiscarded,
+	}
+}
+
 // SettingExpectedUnaffected は、副作用を示さなかった設定と、その計画時の設定の観測結果。
 // Key が Environment の名前を含む形なら、変更予定と同じ Environment の中の設定を指す。
 type SettingExpectedUnaffected struct {
@@ -83,6 +93,16 @@ func (k SideEffectKind) ObservedSetting() (setting.Key, bool) {
 		return "", false
 	}
 	return invariant.UnhandledCase[setting.Key](k), false
+}
+
+// SideEffectSetting は、副作用 effect が及ぶ設定のうち reco が観測するものを、設定の識別にして返す。観測しない設定と、一緒に消える変数と Secret は偽を返す。
+// その変更計画で宣言されていない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
+func (s SettingPlan) SideEffectSetting(effect SideEffect) (setting.Unit, bool) {
+	key, ok := effect.Kind.ObservedSetting()
+	if !ok {
+		return setting.Unit{}, false
+	}
+	return relatedUnit(s, key), true
 }
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。

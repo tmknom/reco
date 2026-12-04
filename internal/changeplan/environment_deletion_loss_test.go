@@ -86,3 +86,32 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 		})
 	}
 }
+
+// TestSettingPlan_SideEffectEnvironmentDeletionLoss は、一覧を持たない副作用の種類が読む、削除で失われるものを計画から返し、持たない計画では止まることを確かめる。
+func TestSettingPlan_SideEffectEnvironmentDeletionLoss(t *testing.T) {
+	loss := EnvironmentDeletionLoss{
+		DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 5},
+		Variables:    []github.Variable{{Name: "REGION", Value: "eu"}},
+		Secrets:      []github.EnvironmentSecret{{Name: "TOKEN"}},
+	}
+	plan := SettingPlan{
+		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
+		Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable(),
+	}
+
+	t.Run("plan with the deletion loss returns it", func(t *testing.T) {
+		withLoss := plan
+		withLoss.EnvironmentDeletionLoss = &loss
+		if got := withLoss.SideEffectEnvironmentDeletionLoss(); !reflect.DeepEqual(got, loss) {
+			t.Errorf("SideEffectEnvironmentDeletionLoss() = %+v, want %+v", got, loss)
+		}
+	})
+	t.Run("plan without the deletion loss panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("SideEffectEnvironmentDeletionLoss() did not panic for a plan without the environment deletion loss")
+			}
+		}()
+		_ = plan.SideEffectEnvironmentDeletionLoss()
+	})
+}

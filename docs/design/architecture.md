@@ -50,7 +50,7 @@ flowchart TB
 | 領域 | 主な責務 | 境界 |
 |---|---|---|
 | CLI | コマンド・オプションと実行環境の解釈、認証情報の選択（GitHub CLI からの取得を含む）、出力形式の選択の解釈と、形式に応じた利用者の操作の入口の選択、JSON モードで結果を作れなかったときの失敗結果の書き出し、出力先の受け渡し、承認方法の選択の解釈、承認の入出力（対話承認のプロンプトと入力、自動承認の通知）、終了コード | 設定の照合、変更計画や更新順序の判断は行わない。出力形式によって観測の範囲、認証情報の選択、終了コードを変えない |
-| Plan | `Change Planning` を起動し、得られた変更計画・適用可否を利用者へ提示する利用者の操作を調整する | 承認と更新を行わない |
+| Plan | `Change Planning` を起動し、得られた変更計画・適用可否を、選ばれた出力形式（`default` か JSON）で利用者へ提示する利用者の操作を調整する。二つの形式は同じ変更計画から導く | 承認と更新を行わない |
 | Apply | `Change Planning` を起動し、全対象の事前検証結果を確認して承認を要求し、承認後に `Change Execution` を開始して結果を集約する | 変更計画を独自に再生成せず、GitHub API の更新を直接呼び出さない |
 | Show | 指定リポジトリの設定を観測し、取得できた値を、選ばれた出力形式（YAML か JSON）で示す利用者の操作を調整する。二つの形式は同じ観測結果から導く | 設定宣言、照合、変更計画、更新を利用しない |
 | Change Planning | Configuration による設定宣言の検証、対象選択、リポジトリ ID の取得、必要な観測、照合と適用可能性の判断、変更計画の生成 | 承認や書き込みを行わない |
@@ -98,6 +98,7 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 - 変更計画の表示（リポジトリごとの節、変更予定の行、`Side effect:`、集計）は、利用者の操作の package の外の一つの package に置く。Plan と Apply が同じ変更予定を別々の形で示すことを防ぐため。この package は変更計画に依存するため、Show からは使わない
 - JSON の出力のうち、設定の識別、設定の値、観測結果の表現は、利用者の操作の package の外の一つの package に置く。Show、Plan、Apply が、同じ設定と同じ観測結果を別々の形で示すことを防ぐため。この package は、すべての文脈が共有する語と、観測と GitHub への要求の文脈にだけ依存し、変更計画には依存しない。Show が使うためである
 - 同じ package に、どのコマンドの JSON にも共通する枠（版、`status`、失敗結果、観測操作の失敗の種類の語）と、JSON の書き出しを置く。三つのコマンドが同じ枠を別々の形で書くことを防ぐため。コマンドごとの結果の構造（`show` の設定とリポジトリリソースの並べ方など）は、利用者の操作の package に置く。コマンドごとの規定に従って別々に変わるため
+- 変更計画の JSON の表現（リポジトリごとの変更予定、期待値、適用可能性、副作用、注記）は、設定の識別と観測結果の JSON の表現とも、利用者の操作の package とも別の package に置く。前者は Show が使うため変更計画に依存できず、後者に置くと、変更計画を示す利用者の操作ごとに表現が分かれ得るため（変更計画の表示を一つの package に置くのと同じ理由）。この package は変更計画と、設定の識別と観測結果の JSON の表現に依存し、適用不能の理由の文を変更計画の表示から借りる。文言は表示が決めるためである。変更計画に依存するため、Show からは使わない。表示の文字列を解析し直さず、変更計画から直接導く
 - 出力形式の選択は CLI が解釈し、利用者の操作の package には形式ごとの入口関数を置いて CLI が選ぶ。Change Planning と Change Execution には出力形式を渡さない。出力形式が判断を変えないことを、依存の形で保つため。結果を作れなかったときの失敗結果は、エラーの1行を書くのと同じ CLI が書く。失敗の分類が、利用者の操作をまたいで同じ規則になるようにするため
 - JSON の出力が JSON Schema に適合することを確かめる部品は、テストだけが使う package（`internal/jsonoutputtest`）に置く。JSON を書く複数の package のテストが同じ読み方で検証するため
 - JSON の形は出力のための型として定義し、すべての文脈が共有する語と観測結果の型には持たせない。それらの型を変えても、JSON の形が変わらないようにするため。JSON の形は出力のための型と [JSON Schema](../spec/json-output.schema.json) の二か所にあるため、片方だけを直すとテストが失敗する状態に保つ
@@ -113,7 +114,7 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 | 計画 | Change Planning（Reconciliation を含む） | `internal/changeplan` |
 | 承認と実行 | Apply のうち承認の要求、Change Execution | `internal/apply`（承認方法の選択の解釈と承認の入出力は `cmd`） |
 | すべての文脈が共有する語 | なし | `internal/setting`、`internal/repository` |
-| どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/changeplandisplay`、`internal/jsonoutput` |
+| どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/changeplandisplay`、`internal/jsonoutput`、`internal/changeplanjson` |
 
 package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Apply に限れません。GitHub へ更新要求を送るメソッドを、それを定める GitHub Access のほかには `internal/apply` だけが直接呼ぶことは、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。
 
@@ -187,7 +188,7 @@ Change Planning は、選択された対象を設定宣言の `repositories` の
 
 ### 4.2 読み取りだけを行う利用者の操作
 
-Plan は Change Planning で得られた変更計画と適用可否を表示し、GitHub の設定を更新しません。Plan は、適用不能な変更予定がなければ、Apply が承認の前に行うのと同じく変更計画から論理的な設定変更を導きます。導けないのは Change Planning の不変条件が破れたときに限るため、正常な変更計画では表示も終了コードも変わりませんが、`plan` が通った変更計画は、`apply` でも承認の要求まで進みます。Show は設定宣言や照合・変更計画を使わず、GitHub Access で指定リポジトリを観測して結果を表示します。いずれも、確認できた情報と取得条件による観測不能を区別し、観測操作の失敗を正常な結果として表示しません。
+Plan は Change Planning で得られた変更計画と適用可否を表示し、GitHub の設定を更新しません。Plan は、適用不能な変更予定がなければ、Apply が承認の前に行うのと同じく変更計画から論理的な設定変更を導きます。導けないのは Change Planning の不変条件が破れたときに限るため、正常な変更計画では表示も終了コードも変わりませんが、`plan` が通った変更計画は、`apply` でも承認の要求まで進みます。JSON の `status` も、この導出の終わり方で決めます。導けたら `succeeded`、適用不能を理由に導けなければ `not_applicable` で、ほかの理由で導けなければ変更計画を書かずに失敗結果にします。`succeeded` と書いたあとにエラー終了することがないよう、JSON では導出を書き出しより先に行います。`default` は表示してから導くため、不変条件が破れた変更計画でも表示が出ます。Show は設定宣言や照合・変更計画を使わず、GitHub Access で指定リポジトリを観測して結果を表示します。いずれも、確認できた情報と取得条件による観測不能を区別し、観測操作の失敗を正常な結果として表示しません。
 
 | Relationship | Target | Target Type |
 |---|---|---|

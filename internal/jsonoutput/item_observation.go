@@ -14,8 +14,8 @@ type ItemObservation struct {
 
 // VariableItemObservation は、存在する Variable v の値の観測結果を返す。
 func VariableItemObservation(v github.Variable) ItemObservation {
-	// 値の形を encodeValue の一か所で決めるため、設定の観測結果と同じ経路で JSON の値にする
-	_, value := encodeValue(setting.RepositoryVariable, setting.VariableValue(v.Value))
+	// 値の形を EncodeValue の一か所で決めるため、設定の観測結果と同じ経路で JSON の値にする
+	_, value := EncodeValue(setting.RepositoryVariable, setting.VariableValue(v.Value))
 	return ItemObservation{Value: value}
 }
 

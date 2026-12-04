@@ -17,6 +17,13 @@ const (
 	NoteDefaultBranchChanged
 )
 
+// PlannedChangeNotes は、すべての変更予定の注記の種類を宣言の並びで返す。
+func PlannedChangeNotes() []PlannedChangeNote {
+	return []PlannedChangeNote{
+		NoteWriteTokensSentToForkWorkflows, NoteSecretsAndVariablesSentToForkWorkflows, NoteOIDCSubjectChanged, NoteDefaultBranchChanged,
+	}
+}
+
 // Notes は、この変更予定に添える変更予定の注記を、YAML 設定仕様の表の並びで返す。なければ nil を返す。
 // subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、不一致なら一つの注記を添える。デフォルトブランチも、向きによらず不一致なら一つの注記を添える。
 // 実行条件の注記では、観測値は実行の許可と合わせて比べるが、期待値は、送信を true とする宣言が実行の許可を伴うことを入力検証が保証するため、送信の値だけで比べる。

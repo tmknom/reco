@@ -1,0 +1,49 @@
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "example/project",
+      "changes": [
+        {
+          "key": "actions.permissions.sha_pinning_required",
+          "current": {"unavailable_reason": "actions_disabled"},
+          "desired": {"value": true},
+          "applicability": {"state": "not_applicable", "reason": "actions_disabled", "message": "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"},
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments", "environment": "new",
+          "current": {"existence": "absent"},
+          "desired": {"existence": "present"},
+          "applicability": {"state": "applicable"},
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.wait_timer", "environment": "new",
+          "current": {"unavailable_reason": "environment_absent"},
+          "desired": {"value": 2},
+          "applicability": {"state": "applicable"},
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments", "environment": "old",
+          "current": {
+            "existence": "present",
+            "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": true}
+          },
+          "desired": {"existence": "absent"},
+          "applicability": {"state": "applicable"},
+          "side_effects": [
+            {"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]},
+            {"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}

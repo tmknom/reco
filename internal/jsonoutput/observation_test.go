@@ -10,7 +10,7 @@ import (
 )
 
 // TestObservationOf は、観測値と観測不能を振り分け、観測不能では理由だけから存在を示すかを決めることを確かめる。
-// 値の形と、観測値の存在の有無は encodeValue の規則で、valueSamples が確かめる。
+// 値の形と、観測値の存在の有無は EncodeValue の規則で、valueSamples が確かめる。
 //
 //trace:checks QR-002
 func TestObservationOf(t *testing.T) {
