@@ -34,6 +34,7 @@ type retentionPayload struct {
 
 // decodeRetention は保持期間の応答本文を、保持日数の観測値とその上限に変換する。
 // 上限を超える日数も、上限があとから下がった状態としてあり得るため、範囲を確かめずにそのまま持つ。
+// 1 未満の上限は取得契約に適合しない応答とする (Actions の設計の観測)。
 func decodeRetention(data []byte) (Retention, error) {
 	var p retentionPayload
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -48,6 +49,9 @@ func decodeRetention(data []byte) (Retention, error) {
 	}
 	if len(missing) > 0 {
 		return Retention{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	}
+	if *p.MaximumAllowedDays < 1 {
+		return Retention{}, fmt.Errorf("%w: unsupported value: maximum_allowed_days", ErrUnexpectedResponse)
 	}
 	return Retention{Days: *p.Days, MaximumAllowedDays: *p.MaximumAllowedDays}, nil
 }

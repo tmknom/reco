@@ -140,6 +140,19 @@ func TestPresentPlan(t *testing.T) {
 		return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []changeplan.SettingPlan{s}}}}
 	}
 
+	t.Run("write failure of a plan that is not applicable returns both the write failure and the reason", func(t *testing.T) {
+		notApplicable := changeplan.SettingPlan{
+			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+			Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
+		}
+		failing := cfg
+		failing.Out = failingWriter{}
+		err := presentPlan(failing, plan(notApplicable))
+		if !errors.Is(err, errWrite) || !errors.Is(err, changeplan.ErrNotApplicable) {
+			t.Errorf("presentPlan() error = %v, want both %v and %v", err, errWrite, changeplan.ErrNotApplicable)
+		}
+	})
+
 	// 適用可能性の判断がない変更予定は、適用不能として挙がらず、導出で error になる
 	t.Run("planned change without an applicability judgment returns the error of the derivation", func(t *testing.T) {
 		unjudged := changeplan.SettingPlan{

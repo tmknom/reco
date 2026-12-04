@@ -85,6 +85,9 @@ func (c *Client) sendWithBodyLimit(ctx context.Context, method string, u *url.UR
 	defer func() { _ = resp.Body.Close() }()
 
 	if !slices.Contains(normalStatuses, resp.StatusCode) {
+		// 本文は使わないが、接続を次の要求に使うため上限まで読み捨てる (GitHub API 通信の設計)。
+		// 読み捨ての失敗は、すでに決まった要求の失敗の種類を変えない
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, int64(maxBodyBytes)))
 		return resp.StatusCode, nil, classifyFailure(resp.StatusCode, resp.Header)
 	}
 	data, err = readResponseBody(resp.Body, maxBodyBytes)

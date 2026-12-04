@@ -100,7 +100,7 @@ Plan cannot be applied.
 | 括弧の中の理由 | 直し方 |
 |---|---|
 | `GitHub Actions is disabled` | 同じリポジトリに `enabled: true` か `allowed_actions` を書き足す |
-| `Dependabot alerts is disabled` | 同じリポジトリに `dependabot_alerts: true` を書き足す |
+| `Dependabot alerts is disabled` | 同じリポジトリに `dependabot_alerts: true` を書き足す。Dependabot security updates を無効にしようとしていたときは、代わりに `dependabot_security_updates` を消してもよい |
 | `Secret scanning is disabled` | 同じリポジトリに `secret_scanning: true` を書き足す |
 | `the repository is private` | そのリポジトリから、セミコロンの後ろに示されたキー（`secret_scanning` や `fork_pr_contributor_approval` など）を消す |
 | `the repository is public` | セミコロンの後ろに示されたキー（`access` か `fork_pr_workflows_private_repos`）を消す |
@@ -284,7 +284,7 @@ GitHub は削除を受け付けたが、そのあとの確認で、同じ名前�
 `apply --format json` の標準出力が空か、JSON として読めないときは、標準エラー出力のエラーの行を見ます。
 
 - オプションの誤り（`--format JSON` のような書き間違いなど）では、何も始めずに終わっている
-- エラーの行に `write the result` を含むときは、結果を標準出力に書けなかった。完了しなかった変更があったときは、その変更のエラーのあとに続く。`no update was started` が続けば、設定は変わっていない。`updates were started` が続けば、GitHub の設定が変わっている可能性がある。どちらの場合も、`plan` で残っている変更を確かめる
+- エラーの行に `write the result` を含むときは、結果を標準出力に書けなかった。完了しなかった変更があったときは、その変更のエラーのあとに続く。`no update was started` が続けば、設定は変わっていない。`updates were started` が続き、`some changes may already have been applied` を含めば、GitHub の設定が変わっている可能性がある。`GitHub rejected all of them` を含めば、GitHub は更新をすべて拒否しており、設定は変わっていない。どの場合も、`plan` で残っている変更を確かめる
 
 `--format json` を付けない `apply` でも、変更結果を標準出力に書けなかったとき（`reco apply --auto-approve | head` で、`head` が先に終わったときなど）は、同じ `write the result` の行が出ます。読み方は同じです。
 

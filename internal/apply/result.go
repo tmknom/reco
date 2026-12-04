@@ -7,6 +7,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -79,6 +80,20 @@ const (
 
 // changeResults は、すべての changeResult。JSON Schema の列挙と食い違えばテストで検出するために使う。
 var changeResults = []changeResult{notAttempted, failed, completed}
+
+// startedUpdates は、実行全体で開始した更新操作が、GitHub の状態を変えた可能性を持つかの区分。
+// 拒否された更新操作は、更新後の観測と変更結果の注記と同じく、GitHub の状態を変えなかったものとして扱う。
+type startedUpdates int
+
+// ゼロ値を定義済みの区分と取り違えないよう 1 から始める。
+const (
+	// noUpdateStarted は、更新操作を一つも開始しなかったこと。
+	noUpdateStarted startedUpdates = iota + 1
+	// onlyRejectedUpdatesStarted は、更新操作を開始したが、どれも GitHub が拒否したこと。
+	onlyRejectedUpdatesStarted
+	// updatesMayHaveChangedState は、成功か成否不明に終わった更新操作があること。
+	updatesMayHaveChangedState
+)
 
 // result は、対象リポジトリの区別を導く。
 // 実行を始めた対象リポジトリは、最初の論理的な設定変更の最初の更新操作の変更前提を必ず確かめる (確認不能を含む) ため、
@@ -182,25 +197,34 @@ func (r changeRecord) result() changeResult {
 	}
 }
 
-// anyUpdateStarted は、どれかの対象リポジトリで更新操作を一つでも開始したかを返す。
-func anyUpdateStarted(records []repositoryRecord) bool {
+// startedUpdatesOf は、すべての対象リポジトリの記録 records から、開始した更新操作の区分を導く。
+func startedUpdatesOf(records []repositoryRecord) startedUpdates {
+	started := noUpdateStarted
 	for _, r := range records {
 		for _, record := range r.changes {
+			if record.mayHaveChangedState() {
+				return updatesMayHaveChangedState
+			}
 			if record.updateStarted() {
-				return true
+				started = onlyRejectedUpdatesStarted
 			}
 		}
 	}
-	return false
+	return started
 }
 
-// resultWriteError は、変更結果か JSON の結果を書けなかった error writeErr に、更新操作を一つでも開始したか started を添える。
+// resultWriteError は、変更結果か JSON の結果を書けなかった error writeErr に、更新操作を一つでも開始したかと、開始したならその区分 started を添える。
 // 変更結果を error の文に書き直さず、開始していれば残りの変更を確かめる手段を示す。
-func resultWriteError(writeErr error, started bool) error {
-	if started {
+func resultWriteError(writeErr error, started startedUpdates) error {
+	switch started {
+	case noUpdateStarted:
+		return fmt.Errorf("write the result: %w; no update was started", writeErr)
+	case onlyRejectedUpdatesStarted:
+		return fmt.Errorf("write the result: %w; updates were started, but GitHub rejected all of them; run reco plan to see the remaining changes", writeErr)
+	case updatesMayHaveChangedState:
 		return fmt.Errorf("write the result: %w; updates were started and some changes may already have been applied; run reco plan to see the remaining changes", writeErr)
 	}
-	return fmt.Errorf("write the result: %w; no update was started", writeErr)
+	return invariant.UnhandledCase[error](started)
 }
 
 func allCompleted(records []changeRecord) bool {

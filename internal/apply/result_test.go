@@ -219,25 +219,32 @@ func TestRepositoryRecord_Result(t *testing.T) {
 	}
 }
 
-func TestAnyUpdateStarted(t *testing.T) {
+// TestStartedUpdatesOf は、結果を書けなかったときに添える、実行全体で開始した更新操作の区分の規則を確かめる。
+func TestStartedUpdatesOf(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	notStarted := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}}
 	cases := []struct {
 		name    string
 		records []repositoryRecord
-		want    bool
+		want    startedUpdates
 	}{
-		{name: "no repository has a started update", records: []repositoryRecord{{target: target}, {target: target, changes: []changeRecord{notStarted}}}, want: false},
+		{name: "no repository has a started update", records: []repositoryRecord{{target: target}, {target: target, changes: []changeRecord{notStarted}}}, want: noUpdateStarted},
 		{
-			name:    "a started update only in a later repository is found",
-			records: []repositoryRecord{{target: target, changes: []changeRecord{notStarted}}, {target: target, changes: []changeRecord{completedRecord(allowAutoMergeChange())}}},
-			want:    true,
+			name:    "only rejected updates are started updates that did not change the state",
+			records: []repositoryRecord{{target: target, changes: []changeRecord{notStarted, rejected}}, {target: target, changes: []changeRecord{rejected}}},
+			want:    onlyRejectedUpdatesStarted,
+		},
+		{
+			name:    "a succeeded update only in a later repository after a rejected one may have changed the state",
+			records: []repositoryRecord{{target: target, changes: []changeRecord{rejected}}, {target: target, changes: []changeRecord{completedRecord(allowAutoMergeChange())}}},
+			want:    updatesMayHaveChangedState,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := anyUpdateStarted(tc.records); got != tc.want {
-				t.Errorf("anyUpdateStarted() = %v, want %v", got, tc.want)
+			if got := startedUpdatesOf(tc.records); got != tc.want {
+				t.Errorf("startedUpdatesOf() = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -247,12 +254,16 @@ func TestAnyUpdateStarted(t *testing.T) {
 func TestResultWriteError(t *testing.T) {
 	cases := []struct {
 		name    string
-		started bool
+		started startedUpdates
 		want    string
 	}{
-		{name: "no started update says so", started: false, want: "write the result: write failed; no update was started"},
+		{name: "no started update says so", started: noUpdateStarted, want: "write the result: write failed; no update was started"},
 		{
-			name: "started update points to plan", started: true,
+			name: "only rejected updates say that they were started and rejected without saying that changes may have been applied", started: onlyRejectedUpdatesStarted,
+			want: "write the result: write failed; updates were started, but GitHub rejected all of them; run reco plan to see the remaining changes",
+		},
+		{
+			name: "updates that may have changed the state say so and point to plan", started: updatesMayHaveChangedState,
 			want: "write the result: write failed; updates were started and some changes may already have been applied; run reco plan to see the remaining changes",
 		},
 	}
@@ -264,4 +275,13 @@ func TestResultWriteError(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestResultWriteError_UndefinedStartedUpdatesPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("resultWriteError() did not panic")
+		}
+	}()
+	_ = resultWriteError(errWrite, 0)
 }

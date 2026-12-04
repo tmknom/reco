@@ -3,10 +3,14 @@ package github
 import (
 	"bytes"
 	"errors"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 )
@@ -116,6 +120,60 @@ func TestSendBodyLimit(t *testing.T) {
 			}
 			if len(data) != tc.size {
 				t.Errorf("send() returned %d bytes, want %d", len(data), tc.size)
+			}
+		})
+	}
+}
+
+// TestSendWithBodyLimitConnectionReuseAfterFailure は、正常応答以外の応答の本文を上限まで読み捨て、次の要求に同じ接続を使うことを確かめる。
+// net/http は読み切らずに閉じた本文を 256 KiB まで裏で読み捨てて接続を戻すが、戻る前に次の要求が新しい接続を開くことがあり、
+// 小さな本文ではその競合がまれにしか起きず検出できない。そのため、裏の読み捨てが及ばない大きさの本文で確かめる。
+// 上限を超える本文は、上限より先を読まずに閉じるため、その接続は再利用されない。
+func TestSendWithBodyLimitConnectionReuseAfterFailure(t *testing.T) {
+	const limit = 1 << 20
+	cases := []struct {
+		name            string
+		failureBodySize int
+		wantConnections int
+	}{
+		{name: "failure body within the limit is discarded and the connection is reused", failureBodySize: 512 << 10, wantConnections: 1},
+		{name: "failure body over the limit is not read to the end and the connection is not reused", failureBodySize: limit + 512<<10, wantConnections: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var connections atomic.Int32
+			requests := 0
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests++
+				if requests == 1 {
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write(bytes.Repeat([]byte("a"), tc.failureBodySize))
+					return
+				}
+				_, _ = w.Write([]byte(sendTestBody))
+			}))
+			srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateNew {
+					connections.Add(1)
+				}
+			}
+			srv.Start()
+			t.Cleanup(srv.Close)
+			u, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := New(testToken, WithBaseURL(u))
+			target := c.repositoryURL(mustReference(t, "owner/repo"))
+
+			if _, _, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, target, nil, []int{http.StatusOK}, limit); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("first sendWithBodyLimit() error = %v, want %v", err, ErrNotFound)
+			}
+			if _, _, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, target, nil, []int{http.StatusOK}, limit); err != nil {
+				t.Fatalf("second sendWithBodyLimit() error = %v", err)
+			}
+			if got := connections.Load(); got != int32(tc.wantConnections) {
+				t.Errorf("connections = %d, want %d", got, tc.wantConnections)
 			}
 		})
 	}

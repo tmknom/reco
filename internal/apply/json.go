@@ -140,10 +140,10 @@ func logicalChangeJSONOf(r repositoryRecord, i int) logicalChangeJSON {
 	return change
 }
 
-// writeApplyResult は、result を w に書き、実行の error runErr を返す。書けなければ、更新操作を開始したか started を添えた書き込みの失敗を足す。
+// writeApplyResult は、result を w に書き、実行の error runErr を返す。書けなければ、開始した更新操作の区分 started を添えた書き込みの失敗を足す。
 // jsonoutput.Write の error を書き込みの失敗として扱うのは、出力用の型が文字列、整数、真偽値とその構造体とスライスだけで、
 // encoding/json が符号化に失敗する型 (浮動小数点数、chan、func、MarshalJSON を持つ型) を持たないため。
-func writeApplyResult(w io.Writer, result applyResult, runErr error, started bool) error {
+func writeApplyResult(w io.Writer, result applyResult, runErr error, started startedUpdates) error {
 	if err := jsonoutput.Write(w, result); err != nil {
 		return errors.Join(runErr, resultWriteError(err, started))
 	}
