@@ -15,7 +15,7 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 	// その設定を比べ漏らすため、すべての管理の単位を回して検出する。
 	t.Run("every management unit is observed at its update endpoint", func(t *testing.T) {
 		for _, key := range setting.RepositorySettingUnits() {
-			if got := UpdateEndpointOf(key).ObservedSettings(); !slices.Contains(got, key) {
+			if got := UpdateEndpointOf(key).ObservedSettings(); !slices.Contains(got, wholeValueSetting(key)) {
 				t.Errorf("ObservedSettings() of the update endpoint of %q = %v, want it to contain %q", key, got, key)
 			}
 		}
@@ -23,14 +23,14 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 
 	// 一覧に足し忘れると、その設定を変えない更新の前後でその設定が変わっても検出できない。
 	t.Run("repository endpoint observes the general settings, the merge messages and the secret scanning settings", func(t *testing.T) {
-		want := []setting.Key{
+		want := wholeValueSettings(
 			setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
 			setting.SquashMergeCommit, setting.MergeCommit,
 			setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
 			setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch,
 			setting.SecretScanningEnabled, setting.RepositoryPushProtection,
-		}
-		if got := RepositoryEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		)
+		if got := (UpdateEndpoint{kind: repositoryEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}
 	})
@@ -39,54 +39,88 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 	t.Run("each enablement endpoint observes only its own setting", func(t *testing.T) {
 		cases := []struct {
 			endpoint UpdateEndpoint
-			want     []setting.Key
+			want     []EndpointObservedSetting
 		}{
-			{endpoint: DependabotAlertsEndpoint, want: []setting.Key{setting.DependabotAlerts}},
-			{endpoint: DependabotSecurityUpdatesEndpoint, want: []setting.Key{setting.DependabotSecurityUpdates}},
-			{endpoint: PrivateVulnerabilityReportingEndpoint, want: []setting.Key{setting.PrivateVulnerabilityReportingEnabled}},
+			{endpoint: UpdateEndpoint{kind: dependabotAlertsEndpoint}, want: wholeValueSettings(setting.DependabotAlerts)},
+			{endpoint: UpdateEndpoint{kind: dependabotSecurityUpdatesEndpoint}, want: wholeValueSettings(setting.DependabotSecurityUpdates)},
+			{endpoint: UpdateEndpoint{kind: privateVulnerabilityReportingEndpoint}, want: wholeValueSettings(setting.PrivateVulnerabilityReportingEnabled)},
 		}
 		for _, tc := range cases {
 			if got := tc.endpoint.ObservedSettings(); !slices.Equal(got, tc.want) {
-				t.Errorf("ObservedSettings() of update endpoint %d = %v, want %v", tc.endpoint, got, tc.want)
+				t.Errorf("ObservedSettings() of update endpoint %v = %v, want %v", tc.endpoint, got, tc.want)
 			}
 		}
 	})
 
 	// 承認ポリシーは別の更新エンドポイントのため、実行条件を変える更新の前後で比べない。
 	t.Run("private fork pull request workflows endpoint observes only the execution conditions", func(t *testing.T) {
-		want := []setting.Key{setting.PrivateForkPullRequestWorkflows}
-		if got := PrivateForkPullRequestWorkflowsEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		want := wholeValueSettings(setting.PrivateForkPullRequestWorkflows)
+		if got := (UpdateEndpoint{kind: privateForkPullRequestWorkflowsEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}
 	})
 
 	// Topics の更新はほかの設定を変えないと確かめたため (General の設計の更新方式)、更新の前後で比べる変更対象外の設定を持たない。
 	t.Run("topics endpoint observes only the topics", func(t *testing.T) {
-		want := []setting.Key{setting.Topics}
-		if got := TopicsEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		want := wholeValueSettings(setting.Topics)
+		if got := (UpdateEndpoint{kind: topicsEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("default setup endpoint observes the four default setup settings", func(t *testing.T) {
-		want := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
-		if got := CodeScanningDefaultSetupEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		want := wholeValueSettings(setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel)
+		if got := (UpdateEndpoint{kind: codeScanningDefaultSetupEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("oidc subject endpoint observes only the oidc subject", func(t *testing.T) {
-		want := []setting.Key{setting.OIDCSubject}
-		if got := OIDCSubjectEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		want := wholeValueSettings(setting.OIDCSubject)
+		if got := (UpdateEndpoint{kind: oidcSubjectEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
 		}
 	})
 
 	// 上限は設定ではないため、保持日数を変える更新の前後で比べる設定に含めない。
 	t.Run("retention endpoint observes only the retention days", func(t *testing.T) {
-		want := []setting.Key{setting.RetentionDays}
-		if got := RetentionEndpoint.ObservedSettings(); !slices.Equal(got, want) {
+		want := wholeValueSettings(setting.RetentionDays)
+		if got := (UpdateEndpoint{kind: retentionEndpoint}).ObservedSettings(); !slices.Equal(got, want) {
 			t.Errorf("ObservedSettings() = %v, want %v", got, want)
+		}
+	})
+
+	// 個別パターンは別の更新エンドポイントの設定のため、デプロイ元制限は方式だけを比べる。並びは変更対象外の設定の変化を示す順になる
+	t.Run("environment endpoint observes the mode and the protection items of the environment in this order", func(t *testing.T) {
+		staging := mustEnvironmentName(t, "staging")
+		in := func(key setting.Key) setting.Unit { return setting.EnvironmentSettingUnit(key, staging) }
+		type observed struct {
+			unit setting.Unit
+			part ObservedPart
+		}
+		want := []observed{
+			{unit: in(setting.EnvironmentDeploymentBranchPolicy), part: ObservedDeploymentBranchPolicyMode},
+			{unit: in(setting.EnvironmentWaitTimer), part: ObservedWholeValue},
+			{unit: in(setting.EnvironmentReviewerSet), part: ObservedWholeValue},
+			{unit: in(setting.EnvironmentPreventSelfReview), part: ObservedWholeValue},
+			{unit: in(setting.EnvironmentAdminBypass), part: ObservedWholeValue},
+		}
+		var got []observed
+		for _, s := range EnvironmentEndpoint(staging).ObservedSettings() {
+			got = append(got, observed{unit: s.Unit(), part: s.Part()})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("ObservedSettings() = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("deployment pattern endpoints observe only the deployment branch policy of the environment", func(t *testing.T) {
+		staging := mustEnvironmentName(t, "staging")
+		want := []EndpointObservedSetting{{unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging), part: ObservedWholeValue}}
+		for _, endpoint := range []UpdateEndpoint{DeploymentPatternAdditionEndpoint(staging), DeploymentPatternRemovalEndpoint(staging)} {
+			if got := endpoint.ObservedSettings(); !slices.Equal(got, want) {
+				t.Errorf("ObservedSettings() of update endpoint %v = %v, want %v", endpoint, got, want)
+			}
 		}
 	})
 
@@ -96,6 +130,45 @@ func TestUpdateEndpointObservedSettings(t *testing.T) {
 				t.Error("ObservedSettings() did not panic for an undefined update endpoint")
 			}
 		}()
-		_ = UpdateEndpoint(0).ObservedSettings()
+		_ = UpdateEndpoint{}.ObservedSettings()
 	})
+}
+
+// TestUpdateEndpoint_Same は、同じ更新エンドポイントかの判定が、種類と、Environment の同一性に従うことを確かめる。
+//
+//trace:checks INV-001 FR-012
+func TestUpdateEndpoint_Same(t *testing.T) {
+	staging := mustEnvironmentName(t, "staging")
+	cases := []struct {
+		name string
+		a, b UpdateEndpoint
+		want bool
+	}{
+		{name: "environments whose names differ only in case are the same", a: EnvironmentEndpoint(staging), b: EnvironmentEndpoint(mustEnvironmentName(t, "Staging")), want: true},
+		{name: "different environments are different", a: EnvironmentEndpoint(staging), b: EnvironmentEndpoint(mustEnvironmentName(t, "production")), want: false},
+		{name: "put and pattern addition of the same environment are different", a: EnvironmentEndpoint(staging), b: DeploymentPatternAdditionEndpoint(staging), want: false},
+		{name: "repository endpoint looked up from different settings is the same", a: UpdateEndpointOf(setting.HasWiki), b: UpdateEndpointOf(setting.SecretScanningEnabled), want: true},
+		{name: "different repository endpoints are different", a: UpdateEndpointOf(setting.HasWiki), b: UpdateEndpointOf(setting.Topics), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.a.Same(tc.b); got != tc.want {
+				t.Errorf("Same() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// wholeValueSetting は、リポジトリ設定 key を値の全体で観測する設定を返す。
+func wholeValueSetting(key setting.Key) EndpointObservedSetting {
+	return EndpointObservedSetting{unit: setting.RepositorySettingUnit(key), part: ObservedWholeValue}
+}
+
+// wholeValueSettings は、リポジトリ設定 keys をこの並びで値の全体で観測する設定を返す。
+func wholeValueSettings(keys ...setting.Key) []EndpointObservedSetting {
+	settings := make([]EndpointObservedSetting, len(keys))
+	for i, key := range keys {
+		settings[i] = wholeValueSetting(key)
+	}
+	return settings
 }

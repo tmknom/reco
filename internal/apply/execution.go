@@ -312,8 +312,8 @@ func endpointAreas(change changeplan.LogicalChange) []setting.Area {
 	var areas []setting.Area
 	for _, operation := range change.Operations {
 		if endpoint, ok := operation.Endpoint(); ok {
-			for _, key := range endpoint.ObservedSettings() {
-				areas = append(areas, key.Area())
+			for _, observed := range endpoint.ObservedSettings() {
+				areas = append(areas, observed.Unit().Key().Area())
 			}
 		}
 	}

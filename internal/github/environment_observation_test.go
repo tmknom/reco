@@ -84,6 +84,22 @@ func TestEnvironmentObservation(t *testing.T) {
 		}
 	})
 
+	t.Run("existing environment observes its deployment branch policy mode even with unavailable deployment patterns", func(t *testing.T) {
+		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
+		observation := Environments{Existing: []Environment{{
+			ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
+		}}}.Lookup(declared)
+		if got, want := observation.DeploymentBranchPolicyMode(), Observed(setting.DeploymentBranchPolicySelected); !reflect.DeepEqual(got, want) {
+			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("absent environment makes its deployment branch policy mode unavailable as absent", func(t *testing.T) {
+		if got, want := absent.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](UnavailableEnvironmentAbsent); !reflect.DeepEqual(got, want) {
+			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("existing environment observes its reviewer set with the same observation", func(t *testing.T) {
 		reviewers := setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}, {Type: setting.ReviewerTeam, ID: 2}})
 		withReviewerSet := func(reviewerSet SettingObservation[setting.ReviewerSet]) EnvironmentObservation {

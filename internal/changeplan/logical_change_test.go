@@ -35,7 +35,7 @@ func TestUpdateOperation_CreatesEnvironment(t *testing.T) {
 	})
 }
 
-// TestUpdateOperation_Endpoint は、更新操作が更新要求を送る更新エンドポイントを、設定の識別から引けるかの規則を確かめる。
+// TestUpdateOperation_Endpoint は、更新操作が更新要求を送る更新エンドポイントを、変更対象外の設定を比べるために引くかの規則と、引く更新エンドポイントを確かめる。
 //
 //trace:checks INV-001 FR-012
 func TestUpdateOperation_Endpoint(t *testing.T) {
@@ -47,28 +47,69 @@ func TestUpdateOperation_Endpoint(t *testing.T) {
 		wantOK       bool
 	}{
 		{
+			// 期待値は同じ更新エンドポイントの別の設定から引き、実装と同じ設定から引いた写しにしない
 			name:         "setting update is sent to the endpoint of its setting",
 			operation:    UpdateOperation{Kind: SettingUpdate, Unit: setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions)},
-			wantEndpoint: github.WorkflowPermissionsEndpoint, wantOK: true,
+			wantEndpoint: github.UpdateEndpointOf(setting.CanApprovePullRequestReviews), wantOK: true,
 		},
 		{
 			name:         "merge methods update is sent to the endpoint of its first merge method",
 			operation:    UpdateOperation{Kind: MergeMethodsUpdate, Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge)},
-			wantEndpoint: github.RepositoryEndpoint, wantOK: true,
+			wantEndpoint: github.UpdateEndpointOf(setting.DeleteBranchOnMerge), wantOK: true,
 		},
-		{name: "environment update has no endpoint of a setting", operation: UpdateOperation{Kind: DeploymentBranchPolicyModeUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)}},
-		{name: "ruleset creation has no endpoint of a setting", operation: UpdateOperation{Kind: RulesetCreation, Unit: rulesetUnit(t, "protect")}},
-		{name: "ruleset deletion has no endpoint of a setting", operation: UpdateOperation{Kind: RulesetDeletion, Unit: rulesetUnit(t, "protect")}},
-		{name: "environment deletion has no endpoint of a setting", operation: UpdateOperation{Kind: EnvironmentDeletion, Unit: setting.EnvironmentUnit(production)}},
-		{name: "reviewer set update has no endpoint of a setting", operation: UpdateOperation{Kind: ReviewerSetUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)}},
-		{name: "prevent self-review update has no endpoint of a setting", operation: UpdateOperation{Kind: PreventSelfReviewUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production)}},
-		{name: "wait timer update has no endpoint of a setting", operation: UpdateOperation{Kind: WaitTimerUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, production)}},
-		{name: "admin bypass update has no endpoint of a setting", operation: UpdateOperation{Kind: AdminBypassUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, production)}},
+		{
+			name:         "environment creation is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: EnvironmentCreation, Unit: setting.EnvironmentUnit(production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "environment creation with mode is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: EnvironmentCreationWithMode, Unit: setting.EnvironmentUnit(production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "mode update is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: DeploymentBranchPolicyModeUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "reviewer set update is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: ReviewerSetUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "prevent self-review update is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: PreventSelfReviewUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "wait timer update is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: WaitTimerUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "admin bypass update is sent to the environment endpoint",
+			operation:    UpdateOperation{Kind: AdminBypassUpdate, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, production)},
+			wantEndpoint: github.EnvironmentEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "deployment pattern addition is sent to the pattern addition endpoint",
+			operation:    UpdateOperation{Kind: DeploymentPatternAddition, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)},
+			wantEndpoint: github.DeploymentPatternAdditionEndpoint(production), wantOK: true,
+		},
+		{
+			name:         "deployment pattern removal is sent to the pattern removal endpoint",
+			operation:    UpdateOperation{Kind: DeploymentPatternRemoval, Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)},
+			wantEndpoint: github.DeploymentPatternRemovalEndpoint(production), wantOK: true,
+		},
+		{name: "ruleset creation has no endpoint to compare", operation: UpdateOperation{Kind: RulesetCreation, Unit: rulesetUnit(t, "protect")}},
+		{name: "ruleset deletion has no endpoint to compare", operation: UpdateOperation{Kind: RulesetDeletion, Unit: rulesetUnit(t, "protect")}},
+		{name: "environment deletion has no endpoint to compare", operation: UpdateOperation{Kind: EnvironmentDeletion, Unit: setting.EnvironmentUnit(production)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, ok := tc.operation.Endpoint(); got != tc.wantEndpoint || ok != tc.wantOK {
-				t.Errorf("Endpoint() = %d, %t, want %d, %t", got, ok, tc.wantEndpoint, tc.wantOK)
+				t.Errorf("Endpoint() = %v, %t, want %v, %t", got, ok, tc.wantEndpoint, tc.wantOK)
 			}
 		})
 	}
@@ -1933,7 +1974,7 @@ func TestCheckUpdateEndpoint(t *testing.T) {
 		{name: "setting update with an update endpoint passes", operation: UpdateOperation{Kind: SettingUpdate, Unit: autoMerge.Unit, Value: autoMerge.Desired}},
 		{name: "merge methods update sending only merge methods passes", operation: UpdateOperation{Kind: MergeMethodsUpdate, Unit: squash.Unit, Settings: []configuration.ManagedSetting{squash, rebase}}},
 		{name: "default setup update sending only default setup settings passes", operation: UpdateOperation{Kind: DefaultSetupUpdate, Unit: defaultSetupState.Unit, Settings: []configuration.ManagedSetting{defaultSetupState, defaultSetupLanguages}}},
-		{name: "environment creation passes without an endpoint of a setting", operation: UpdateOperation{Kind: EnvironmentCreation, Unit: setting.EnvironmentUnit(production)}},
+		{name: "environment creation passes with the environment endpoint", operation: UpdateOperation{Kind: EnvironmentCreation, Unit: setting.EnvironmentUnit(production)}},
 		{
 			name: "ruleset deletion based on an observed ID passes without looking up an endpoint",
 			operation: UpdateOperation{

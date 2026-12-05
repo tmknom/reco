@@ -98,7 +98,7 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			want:   nil,
 		},
 		{
-			// Environment の更新操作は UpdateEndpointOf で引けないため、引くと panic で失敗する
+			// Environment の PUT は、自分が変える方式を除いて、同じ更新エンドポイントの保護設定を比べる
 			name:   "mode change of an environment returns the changed protection but not the mode it changes",
 			change: modeChange(t, "staging", observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll), setting.DeploymentBranchPolicyProtectedBranches),
 			before: []github.ObservationResult{{Environments: environments(observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll))}},
@@ -317,17 +317,6 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("undefined kind of an update operation panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("unexpectedOutsideChanges() did not panic")
-			}
-		}()
-		change := allowAutoMergeChange()
-		change.Operations[0].Kind = changeplan.DefaultSetupUpdate + 1
-		unexpectedOutsideChanges(change, []github.ObservationResult{{}}, github.ObservationResult{})
-	})
 }
 
 // TestOmittedItemChanges は、更新操作の値が省略した項目を、更新直前と更新後の観測値で比べる規則を確かめる。
@@ -436,7 +425,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "same settings have no change",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			want:     nil,
@@ -444,7 +433,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "has_pull_requests change does not report its own setting but reports a different pull_request_creation_policy",
 			change:   singleUpdate(setting.HasPullRequests, setting.BoolValue(false), basesOf(setting.HasPullRequests, setting.BoolValue(true))),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
 			after: github.ObservationResult{
 				General:        withPullRequestCreationPolicy(withHasPullRequests(observedGeneral(github.General{}), false), setting.PullRequestCreationPolicyCollaboratorsOnly),
@@ -459,7 +448,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "is_template change does not report its own setting",
 			change:   singleUpdate(setting.IsTemplate, setting.BoolValue(true), basesOf(setting.IsTemplate, setting.BoolValue(false))),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: withIsTemplate(observedGeneral(github.General{}), true), SecretScanning: publicSecretScanning(true, true)},
 			want:     nil,
@@ -467,7 +456,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "description change does not report its own setting but reports a different homepage",
 			change:   singleUpdate(setting.Description, setting.FreeFormValue("b"), basesOf(setting.Description, setting.FreeFormValue("a"))),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{Description: "a", Homepage: ""}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{Description: "b", Homepage: "x"}), SecretScanning: publicSecretScanning(true, true)},
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.Homepage), observedOutside(setting.FreeFormValue("")), observedOutside(setting.FreeFormValue("x")))},
@@ -475,7 +464,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change reports a different default_branch",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "main"}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "release/v1"}), SecretScanning: publicSecretScanning(true, true)},
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.DefaultBranch), observedOutside(setting.DefaultBranchValue("main")), observedOutside(setting.DefaultBranchValue("release/v1")))},
@@ -483,7 +472,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "default_branch change does not report its own setting",
 			change:   defaultBranchChange("main", "develop"),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "main"}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "develop"}), SecretScanning: publicSecretScanning(true, true)},
 			want:     nil,
@@ -491,7 +480,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "workflow permissions change does not compare default_branch",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: github.WorkflowPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before: github.ObservationResult{
 				General:             github.General{DefaultBranch: "main"},
 				WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite)},
@@ -505,7 +494,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{DeleteBranchOnMerge: true}), SecretScanning: publicSecretScanning(true, true)},
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
@@ -513,7 +502,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allow_auto_merge change does not report its own setting",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(true, true)},
 			want:     nil,
@@ -521,7 +510,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "delete_branch_on_merge change reports different allow_auto_merge with both values",
 			change:   deleteBranchOnMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(true, true)},
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.AllowAutoMerge, false, true)},
@@ -529,7 +518,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "delete_branch_on_merge change does not report its own setting",
 			change:   deleteBranchOnMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{DeleteBranchOnMerge: true}), SecretScanning: publicSecretScanning(true, true)},
 			want:     nil,
@@ -537,7 +526,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "default_workflow_permissions change reports different can_approve_pull_request_reviews with both values",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: github.WorkflowPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false}},
 			after:    github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true}},
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
@@ -545,7 +534,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "can_approve_pull_request_reviews change reports different default_workflow_permissions with both values",
 			change:   canApprovePullRequestReviewsChange(),
-			endpoint: github.WorkflowPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true}},
 			after:    github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false}},
 			want: []unexpectedOutsideChange{outsideChange(
@@ -557,7 +546,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change reports different secret scanning settings at the same endpoint",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(false, false)},
 			want: []unexpectedOutsideChange{
@@ -568,7 +557,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "secret scanning change reports different general settings and the other secret scanning setting",
 			change:   singleUpdate(setting.RepositoryPushProtection, setting.BoolValue(false), basesOf(setting.RepositoryPushProtection, setting.BoolValue(true))),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(false, false)},
 			want: []unexpectedOutsideChange{
@@ -579,7 +568,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "workflow permissions change does not compare general settings",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: github.WorkflowPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before: github.ObservationResult{
 				General:             github.General{AllowAutoMerge: false, DeleteBranchOnMerge: false},
 				WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite)},
@@ -593,7 +582,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change does not compare workflow permissions settings",
 			change:   allowAutoMergeChange(),
-			endpoint: github.RepositoryEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowAutoMerge),
 			before: github.ObservationResult{
 				General:             observedGeneral(github.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}),
 				SecretScanning:      publicSecretScanning(true, true),
@@ -609,7 +598,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allowed_actions change reports different sha_pinning_required with both values",
 			change:   allowedActionsChange(),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsLocalOnly, true)},
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
@@ -618,7 +607,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 比べられない値を変化なしと推測しない。完了にしないことは、期待状態の確認が観測不能になることで保たれる
 			name:     "sha_pinning_required unavailable after the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
 			after:    github.ObservationResult{ActionsPermissions: actionsDisabled()},
 			want:     nil,
@@ -626,7 +615,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "sha_pinning_required unavailable before the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsDisabled()},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsLocalOnly, true)},
 			want:     nil,
@@ -634,7 +623,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "sha_pinning_required unavailable both before and after the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsDisabled()},
 			after:    github.ObservationResult{ActionsPermissions: actionsDisabled()},
 			want:     nil,
@@ -643,7 +632,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 観測不能を含む組の比べ方は TestObservationChange が確かめ、ここでは設定の観測結果がその判定を通ることだけを確かめる
 			name:     "allowed_actions of an unknown value before the update and observed after it is reported as unknown value",
 			change:   shaPinningRequiredChange(),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsWithUnknownPolicy(false)},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.AllowedActions), unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)))},
@@ -651,7 +640,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "selected_actions change does not compare allowed_actions or sha_pinning_required",
 			change:   selectedActionsChange(),
-			endpoint: github.SelectedActionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.SelectedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{})},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
 			want:     nil,
@@ -660,7 +649,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 値の保全は、GitHub が省略した値を保持するという確認結果を根拠にする
 			name:     "disabling actions does not report allowed_actions or sha_pinning_required unavailable after the update",
 			change:   enabledStateChange(false),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
 			after:    github.ObservationResult{ActionsPermissions: actionsDisabled()},
 			want:     nil,
@@ -668,7 +657,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "disabling actions not reflected reports different sha_pinning_required with both values",
 			change:   enabledStateChange(false),
-			endpoint: github.ActionsPermissionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.AllowedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
@@ -678,7 +667,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 比較が値の判定を通ることだけを、一覧に依らない入力で確かめる
 			name:     "outside criteria differing only in the order of patterns are not reported",
 			change:   allowedActionsChange(),
-			endpoint: github.SelectedActionsEndpoint,
+			endpoint: github.UpdateEndpointOf(setting.SelectedActions),
 			before:   github.ObservationResult{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{PatternsAllowed: []string{"a/*", "b/*"}})},
 			after:    github.ObservationResult{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{PatternsAllowed: []string{"b/*", "a/*"}})},
 			want:     nil,
@@ -693,20 +682,14 @@ func TestOutsideChangesAt(t *testing.T) {
 	}
 }
 
-// TestEnvironmentPutOutsideChanges は、Environment の PUT の更新操作の変更対象外の設定を、その名前の Environment のデプロイ元制限の方式と保護設定に限って比べる規則を確かめる。
+// TestOutsideChangesAt_EnvironmentEndpoint は、Environment の PUT の更新エンドポイントの変更対象外の設定を、その名前の Environment のデプロイ元制限の方式と保護設定に限って比べる規則を確かめる。
 // 個別パターンを比べないことは TestUnexpectedOutsideChanges が確かめる。
 //
 //trace:checks INV-001 FR-012
-func TestEnvironmentPutOutsideChanges(t *testing.T) {
+func TestOutsideChangesAt_EnvironmentEndpoint(t *testing.T) {
 	staging := mustEnvironmentName(t, "staging")
-	// observedWith は、方式 mode と保護設定 protection を持つ綴り Staging の Environment と others を一覧の全体とする観測。
-	observedWith := func(mode setting.DeploymentBranchPolicyMode, protection github.EnvironmentProtection, others ...github.Environment) github.ObservationResult {
-		e := observedEnvironment(7, "Staging", mode)
-		e.Protection = protection
-		return github.ObservationResult{Environments: environments(append(others, e)...)}
-	}
 	observed := func(protection github.EnvironmentProtection, others ...github.Environment) github.ObservationResult {
-		return observedWith(setting.DeploymentBranchPolicyAll, protection, others...)
+		return stagingObservedWith(setting.DeploymentBranchPolicyAll, protection, others...)
 	}
 	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}
 	stagingReviewers := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging)
@@ -750,7 +733,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		{
 			name:   "changed mode is named under the declared environment name with the mode names before the protection",
 			before: observed(base),
-			after:  observedWith(setting.DeploymentBranchPolicyProtectedBranches, github.EnvironmentProtection{WaitTimer: 10, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}),
+			after:  stagingObservedWith(setting.DeploymentBranchPolicyProtectedBranches, github.EnvironmentProtection{WaitTimer: 10, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}),
 			want: []unexpectedOutsideChange{
 				modeOutsideChange(t, "staging", setting.DeploymentBranchPolicyAll, setting.DeploymentBranchPolicyProtectedBranches),
 				waitTimerOutsideChange(t, "staging", 30, 10),
@@ -760,7 +743,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			name:     "mode changed by the logical change is not compared",
 			excluded: []setting.Unit{stagingPolicy},
 			before:   observed(base),
-			after:    observedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
+			after:    stagingObservedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
 			want:     nil,
 		},
 		{
@@ -768,7 +751,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			name:     "mode excluded under a name differing only in case is not compared",
 			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "STAGING"))},
 			before:   observed(base),
-			after:    observedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
+			after:    stagingObservedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
 			want:     nil,
 		},
 		{
@@ -776,8 +759,20 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 			name:     "reviewers changed by the logical change does not exclude the mode",
 			excluded: []setting.Unit{stagingReviewers},
 			before:   observed(base),
-			after:    observedWith(setting.DeploymentBranchPolicySelected, base),
+			after:    stagingObservedWith(setting.DeploymentBranchPolicySelected, base),
 			want:     []unexpectedOutsideChange{modeOutsideChange(t, "staging", setting.DeploymentBranchPolicyAll, setting.DeploymentBranchPolicySelected)},
+		},
+		{
+			// 方式は一覧の要素から読むため、個別パターンが観測不能でも比べる。値の全体で比べると、知らない値からの変化に見える
+			name: "mode is compared even if the deployment patterns before the update are unavailable",
+			before: func() github.ObservationResult {
+				o := stagingObservedWith(setting.DeploymentBranchPolicySelected, base)
+				unknown := github.Unavailable[github.DeploymentPatterns](github.UnavailableUnknownValue)
+				o.Environments.Existing[0].DeploymentPatterns = &unknown
+				return o
+			}(),
+			after: observed(base),
+			want:  []unexpectedOutsideChange{modeOutsideChange(t, "staging", setting.DeploymentBranchPolicySelected, setting.DeploymentBranchPolicyAll)},
 		},
 		{
 			name:   "changed mode of another environment is not compared",
@@ -822,18 +817,18 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := environmentPutOutsideChanges(staging, tc.excluded, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("environmentPutOutsideChanges() = %v, want %v", got, tc.want)
+			if got := outsideChangesAt(github.EnvironmentEndpoint(staging), tc.excluded, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("outsideChangesAt() = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestEnvironmentProtectionChanges は、Environment の保護設定の項目ごとの差を、項目の管理の単位と観測結果で返す規則を確かめる。
+// TestOutsideChangesAt_EnvironmentProtection は、Environment の PUT の更新エンドポイントで、保護設定の項目ごとの差を、項目の管理の単位と観測結果で返す規則を確かめる。
 // 観測不能を含む組の比べ方は TestObservationChange が確かめ、ここでは担当者の集合がその判定を通ることだけを確かめる。
 //
 //trace:checks INV-001 FR-012
-func TestEnvironmentProtectionChanges(t *testing.T) {
+func TestOutsideChangesAt_EnvironmentProtection(t *testing.T) {
 	staging := mustEnvironmentName(t, "staging")
 	unknown := github.Unavailable[setting.ReviewerSet](github.UnavailableUnknownValue)
 	noRule := github.Observed(setting.ReviewerSetOfRule(nil))
@@ -905,11 +900,30 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := environmentProtectionChanges(staging, tc.excluded, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("environmentProtectionChanges() = %v, want %v", got, tc.want)
+			before := stagingObservedWith(setting.DeploymentBranchPolicyAll, tc.before)
+			after := stagingObservedWith(setting.DeploymentBranchPolicyAll, tc.after)
+			if got := outsideChangesAt(github.EnvironmentEndpoint(staging), tc.excluded, before, after); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("outsideChangesAt() = %v, want %v", got, tc.want)
 			}
 		})
 	}
+}
+
+// stagingObservedWith は、方式 mode と保護設定 protection を持つ綴り Staging の Environment と others を一覧の全体とする観測。
+func stagingObservedWith(mode setting.DeploymentBranchPolicyMode, protection github.EnvironmentProtection, others ...github.Environment) github.ObservationResult {
+	e := observedEnvironment(7, "Staging", mode)
+	e.Protection = protection
+	return github.ObservationResult{Environments: environments(append(others, e)...)}
+}
+
+// TestObservedSettingChange_PanicsOnUndefinedPart は、観測する部分を足して比べ方を足し忘れた設定を、比べずに通さないことを確かめる。
+func TestObservedSettingChange_PanicsOnUndefinedPart(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("observedSettingChange() did not panic")
+		}
+	}()
+	observedSettingChange(github.EndpointObservedSetting{}, github.ObservationResult{}, github.ObservationResult{})
 }
 
 // TestObservationChange は、変更対象外の設定の更新の前後の観測結果が予期しない変化かを判定する規則を確かめる。

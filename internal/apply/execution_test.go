@@ -362,8 +362,14 @@ func TestEndpointAreas(t *testing.T) {
 			notWant: []setting.Area{setting.AreaSecretScanning},
 		},
 		{
-			name:    "environment change returns no area",
-			change:  creationChange(t, "production"),
+			name:   "environment creation returns the environments area",
+			change: creationChange(t, "production"),
+			want:   []setting.Area{setting.AreaEnvironments},
+		},
+		{
+			// 更新エンドポイントを引かない更新操作は、比べる設定の領域を加えない
+			name:    "repository variable change returns no area",
+			change:  variableValueChange(t, "REGION", "eu", "us"),
 			notWant: setting.Areas(),
 		},
 	}

@@ -58,7 +58,8 @@ func waitTimerOutsideChange(t *testing.T, name string, before, after int) unexpe
 // modeOutsideChange は、Environment name のデプロイ元制限の方式が before から after に変わった予期しない変化。
 func modeOutsideChange(t *testing.T, name string, before, after setting.DeploymentBranchPolicyMode) unexpectedOutsideChange {
 	t.Helper()
-	return environmentOutsideChange(t, name, setting.EnvironmentDeploymentBranchPolicy, observedOutsideMode(before), observedOutsideMode(after))
+	return environmentOutsideChange(t, name, setting.EnvironmentDeploymentBranchPolicy,
+		outsideObservation{value: modeOutsideValue(before), observed: true}, outsideObservation{value: modeOutsideValue(after), observed: true})
 }
 
 // observedReviewers は、担当者の集合 s を観測値とする観測結果。

@@ -170,19 +170,26 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 	return invariant.UnhandledCase[bool](o.Kind)
 }
 
-// Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、設定の識別から引けるときだけ、それと真を返す。
-// リポジトリリソースの更新操作は、更新エンドポイントが名前ごとに別で、設定の識別だけでは引けないため偽を返す。
+// Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、github.UpdateEndpoint の値として表しているときだけ、それと真を返す。
+// 値として表すのは、リポジトリ設定の更新エンドポイントと、Environment の PUT と個別パターンを加える・取り除く更新エンドポイントである。
+// 変数、Ruleset、Environment の削除の更新エンドポイントは値として表さず偽を返す。そこで reco が観測するのは宛先のリポジトリリソースとそれに属するものだけで、
+// 論理的な設定変更が変えるか、削除で失われると示したものであり、変更対象外の設定を決めるために引く必要がないため。
 // 更新要求を持たない設定は UpdateEndpointOf で止まる。
 func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	switch o.Kind {
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
 		return github.UpdateEndpointOf(o.Unit.Key()), true
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
-		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
-		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
+		ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate:
+		return github.EnvironmentEndpoint(o.Unit.Environment()), true
+	case DeploymentPatternAddition:
+		return github.DeploymentPatternAdditionEndpoint(o.Unit.Environment()), true
+	case DeploymentPatternRemoval:
+		return github.DeploymentPatternRemovalEndpoint(o.Unit.Environment()), true
+	case RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
-		return 0, false
+		return github.UpdateEndpoint{}, false
 	}
 	return invariant.UnhandledCase[github.UpdateEndpoint](o.Kind), false
 }
