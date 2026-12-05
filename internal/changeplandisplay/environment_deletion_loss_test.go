@@ -13,7 +13,7 @@ func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionL
 	return changeplan.SettingPlan{
 		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
 		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
-		Result: changeplan.Mismatch, Applicability: applicability, EnvironmentDeletionLoss: loss,
+		Judgment: changeplan.MismatchJudgment(applicability), EnvironmentDeletionLoss: loss,
 	}
 }
 
@@ -109,8 +109,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("not applicable deletion shows no value lines, the reason, then the uninterpreted parts", func(t *testing.T) {
-		s := environmentDeletionPlan(t, nil, changeplan.NotApplicable(changeplan.NotApplicableUninterpretedParts))
-		s.UninterpretedParts = parts
+		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUninterpreted(parts))
 		want := "  environments.legacy: present -> absent\n" +
 			"    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)\n" +
 			"      protection rule type: \"custom\"\n      protection rule type: \"a\\\"b\"\n"
@@ -130,7 +129,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		s := changeplan.SettingPlan{
 			Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
 			Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
-			Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
+			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 		}
 		want := "  environments.legacy: (existence unknown) -> absent\n" +
 			"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n"
@@ -138,29 +137,4 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 			t.Errorf("PlannedChangeText() = %q, want %q", got, want)
 		}
 	})
-}
-
-// 解釈しなかったものと適用不能の理由の整合は、Ruleset と同じく Environment でも確かめる。
-func TestPlannedChangeText_EnvironmentUninterpretedPartsMismatchPanics(t *testing.T) {
-	part := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}}
-	cases := []struct {
-		name          string
-		applicability changeplan.Applicability
-		parts         []github.UninterpretedPart
-	}{
-		{"reason without parts panics", changeplan.NotApplicable(changeplan.NotApplicableUninterpretedParts), nil},
-		{"parts without the reason panic", changeplan.NotApplicable(changeplan.NotApplicableUnknownValue), part},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("PlannedChangeText() did not panic")
-				}
-			}()
-			s := environmentDeletionPlan(t, nil, tc.applicability)
-			s.UninterpretedParts = tc.parts
-			_ = PlannedChangeText(s)
-		})
-	}
 }

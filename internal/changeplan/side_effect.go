@@ -112,10 +112,10 @@ func (s SettingPlan) SideEffectSetting(effect SideEffect) (setting.Unit, bool) {
 }
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。
-// settings は s と同じリポジトリの管理設定の計画で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。
+// settings は s と同じリポジトリの照合した管理設定で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。
 // 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか知らない値の Secret scanning) に限られ、更新しないため副作用を添えない。
-// Environment の削除は、計画時に読んだ削除で失われるもの (SettingPlan.EnvironmentDeletionLoss) から副作用を決める。
-func sideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+// Environment の削除は、計画時に読んだ削除で失われるもの (reconciledSetting.EnvironmentDeletionLoss) から副作用を決める。
+func sideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Unit.Key == setting.AllowedActions {
 		return selectedActionsSideEffects(s, observed), nil
 	}
@@ -145,7 +145,7 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 // selectedActionsSideEffects は、Actions 許可ポリシーの変更予定 s が選択方式の Actions 許可条件を失わせるときの副作用を返す。
 // 現在のポリシーを Actions が無効のために観測できないときも、無効にする前が selected だった可能性があるため副作用にする。
 // 知らない値か、値が返らなかったために観測できないポリシーの変更予定は適用不能で更新しないため、副作用を添えない。
-func selectedActionsSideEffects(s SettingPlan, observed github.ObservationResult) []SideEffect {
+func selectedActionsSideEffects(s reconciledSetting, observed github.ObservationResult) []SideEffect {
 	if s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected {
 		return nil
 	}
@@ -170,12 +170,12 @@ func selectedActionsSideEffects(s SettingPlan, observed github.ObservationResult
 // 承認のあとに外部主体が真にした値を、示さないまま失わせないため。
 // 同じ Environment の自己承認の禁止を宣言していれば、この変化は管理設定の変更か一致で、どちらにも数えない (Environments の設計の適用可能性と副作用)。
 // 不一致でない計画は、存在しない Environment (失われる値がない) か、保護ルールのない一致のため、何も返さない。
-func preventSelfReviewSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+func preventSelfReviewSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Result != Mismatch || !s.Desired.ReviewerSet().HasNoReviewers() {
 		return nil, nil
 	}
 	unit := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: s.Unit.Environment}
-	if _, declared := (RepositoryPlan{Settings: settings}).settingPlanOf(unit); declared {
+	if _, declared := reconciledSettingOf(settings, unit); declared {
 		return nil, nil
 	}
 	current := observed.Setting(unit)
@@ -203,7 +203,7 @@ func environmentDeletionLossSideEffects(loss EnvironmentDeletionLoss) []SideEffe
 // 計画時の観測結果つきで、この順に副作用として返す。3設定は state: not-configured と同時に宣言できないため、宣言した変化として数えることはない。
 // 構成する向きは何も返さない (Security の設計の適用可能性と副作用)。
 // 知らない値のために観測できない設定も、値を観測できないことは失われないことを意味しないため、観測不能の観測結果つきの副作用にする。
-func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) []SideEffect {
+func defaultSetupSideEffects(s reconciledSetting, observed github.ObservationResult) []SideEffect {
 	if !s.Desired.Equal(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)) {
 		return nil
 	}
@@ -218,7 +218,7 @@ func defaultSetupSideEffects(s SettingPlan, observed github.ObservationResult) [
 // GitHub は構成済みの Default setup を、構成を保ったまま Actions を有効に戻すまで未構成として扱う (Actions の設計の適用可能性と副作用)。
 // 構成済みか知らない値なら副作用で、未構成なら示さずに変更前提で未構成のままであることを確かめる。承認のあとに外部主体が構成した Default setup を、示さないまま止めないため。
 // 非公開リポジトリでは Default setup を観測しないため、どちらも返さない。
-func actionsDisabledSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+func actionsDisabledSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Desired.Bool() || declares(settings, setting.DefaultSetupState) {
 		return nil, nil
 	}
@@ -234,7 +234,7 @@ func actionsDisabledSideEffects(s SettingPlan, observed github.ObservationResult
 
 // dependencyGraphSideEffect は、Dependabot alerts の不一致 s に伴う Dependency graph の副作用を返す。
 // Dependency graph は観測しないため、計画時の値によらず起きる変化だけを示す。
-func dependencyGraphSideEffect(s SettingPlan) SideEffect {
+func dependencyGraphSideEffect(s reconciledSetting) SideEffect {
 	if s.Desired.Bool() {
 		return SideEffect{Kind: SideEffectDependencyGraphEnabled}
 	}
@@ -246,7 +246,7 @@ func dependencyGraphSideEffect(s SettingPlan) SideEffect {
 // 承認のあとに外部主体が有効にした依存する設定を、示さないまま無効にしないため。
 // 依存する設定が知らない値で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
 // 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
-func dependentSideEffects(s SettingPlan, observed github.ObservationResult, settings []SettingPlan) ([]SideEffect, []SettingExpectedUnaffected) {
+func dependentSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	d, ok := dependencyOnPrerequisite(s.Unit.Key)
 	if !ok || s.Desired.Bool() || declares(settings, d.Dependent) {
 		return nil, nil
@@ -289,7 +289,7 @@ func dependentDisabledSideEffect(dependent setting.Key) SideEffectKind {
 	}
 }
 
-// declares は、管理設定の計画 settings に key の計画があるかを返す。
-func declares(settings []SettingPlan, key setting.Key) bool {
-	return slices.ContainsFunc(settings, func(s SettingPlan) bool { return s.Unit.Key == key })
+// declares は、照合した管理設定 settings に key のものがあるかを返す。
+func declares(settings []reconciledSetting, key setting.Key) bool {
+	return slices.ContainsFunc(settings, func(s reconciledSetting) bool { return s.Unit.Key == key })
 }

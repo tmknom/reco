@@ -14,16 +14,12 @@ type applicability struct {
 	Message string `json:"message,omitempty"`
 }
 
-// applicabilityOf は、変更予定 s の適用可能性を、照合結果からではなく計画の判断から返す。
-// 判断を欠く変更予定は、Change Planning の不変条件が破れたときにしか生じない。適用可能と書くと確かめていない変更を受け手に適用させるため止まる。
-func applicabilityOf(s changeplan.SettingPlan) applicability {
-	switch {
-	case s.Applicability.IsApplicable():
+// applicabilityOf は、変更予定 s の適用可能性 a を JSON の表現にする。a は s の判断が持つ。
+func applicabilityOf(s changeplan.SettingPlan, a changeplan.Applicability) applicability {
+	if a.IsApplicable() {
 		return applicability{State: "applicable"}
-	case s.Applicability.IsNotApplicable():
-		return applicability{State: "not_applicable", Reason: notApplicableReasonWord(s.Applicability.Reason()), Message: changeplandisplay.NotApplicableReasonText(s)}
 	}
-	return invariant.Violated[applicability]("changeplanjson: %s has no applicability judgment", s.Unit.String())
+	return applicability{State: "not_applicable", Reason: notApplicableReasonWord(a.Reason()), Message: changeplandisplay.NotApplicableReasonText(s, a)}
 }
 
 // 観測不能の理由と同じ事実は、同じ語にする。

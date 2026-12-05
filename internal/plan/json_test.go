@@ -15,7 +15,7 @@ import (
 )
 
 // TestWriteJSON は、承認の対象を導いた終わり方を status にし、succeeded と書いたあとに error を返す経路がないことを確かめる。
-// 適用不能でも変更計画の全体を書き、適用不能でない理由で導けなければ何も書かない。
+// 適用不能でも変更計画の全体を書く。
 //
 //trace:checks FR-007 FR-014 QR-002
 func TestWriteJSON(t *testing.T) {
@@ -25,13 +25,13 @@ func TestWriteJSON(t *testing.T) {
 	mismatch := func(applicability changeplan.Applicability) changeplan.SettingPlan {
 		return changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-			Result: changeplan.Mismatch, Applicability: applicability,
+			Judgment: changeplan.MismatchJudgment(applicability),
 		}
 	}
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
+	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 	notApplicable := changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
+		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 	}
 	strict := jsonoutputtest.Strict(t, schemaPath, nil)
 
@@ -69,30 +69,6 @@ func TestWriteJSON(t *testing.T) {
 			}
 			if err := strict.Validate(any(got)); err != nil {
 				t.Errorf("the result does not conform to the schema: %v", err)
-			}
-		})
-	}
-
-	// 適用可能性の判断がない変更予定は、適用不能として挙がらず、承認の対象の導出で error になる。Change Planning の不変条件が破れたときにしか生じない
-	notJudged := mismatch(changeplan.Applicability{})
-	notDerivable := []struct {
-		name string
-		plan changeplan.Plan
-	}{
-		{name: "a plan whose changes to approve cannot be derived", plan: planOf(notJudged)},
-		{name: "a plan with a change that is not applicable and one without an applicability judgment", plan: planOf(notApplicable, notJudged)},
-	}
-	for _, tc := range notDerivable {
-		t.Run(tc.name+" is not written and returns the error", func(t *testing.T) {
-			var out bytes.Buffer
-
-			err := writeJSON(&out, tc.plan)
-
-			if err == nil || errors.Is(err, changeplan.ErrNotApplicable) {
-				t.Errorf("writeJSON() error = %v, want an error other than %v", err, changeplan.ErrNotApplicable)
-			}
-			if out.Len() != 0 {
-				t.Errorf("got Out %q, want empty", out.String())
 			}
 		})
 	}

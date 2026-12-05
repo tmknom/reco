@@ -30,7 +30,7 @@ func TestVariableOperationOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := SettingPlan{Unit: tc.unit, Desired: desired, Result: Mismatch, Applicability: Applicable()}
+			s := SettingPlan{Unit: tc.unit, Desired: desired, Judgment: MismatchJudgment(Applicable())}
 			want := UpdateOperation{
 				Kind: tc.wantKind, Unit: tc.unit, Value: desired,
 				PreconditionBases: []PreconditionBasis{{Unit: tc.unit, AnticipatedValue: AnticipateValue(tc.anticipated)}},
@@ -54,7 +54,7 @@ func TestVariableOperationOf(t *testing.T) {
 	}
 	for _, tc := range deletions {
 		t.Run(tc.name, func(t *testing.T) {
-			s := SettingPlan{Unit: tc.unit, Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable()}
+			s := SettingPlan{Unit: tc.unit, Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable())}
 			want := UpdateOperation{
 				Kind: tc.wantKind, Unit: tc.unit,
 				PreconditionBases: []PreconditionBasis{{Unit: tc.unit, AnticipatedValue: AnticipateValue(tc.anticipated)}},
@@ -83,7 +83,7 @@ func TestVariableOperationOf(t *testing.T) {
 					t.Error("variableOperationOf() did not panic")
 				}
 			}()
-			variableOperationOf(SettingPlan{Unit: tc.unit, Desired: tc.desired, Result: Mismatch, Applicability: Applicable()}, AnticipateUnchanged(tc.anticipated))
+			variableOperationOf(SettingPlan{Unit: tc.unit, Desired: tc.desired, Judgment: MismatchJudgment(Applicable())}, AnticipateUnchanged(tc.anticipated))
 		})
 	}
 }

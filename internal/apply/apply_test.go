@@ -59,7 +59,7 @@ func TestApplyPlan(t *testing.T) {
 		}
 	}
 
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
+	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("no change in any repository does not ask for approval or send a request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -446,7 +446,7 @@ func TestApplyPlanJSON(t *testing.T) {
 		}
 		return got
 	}
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
+	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("presentation failure writes nothing to Out and sends no request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -1844,22 +1844,20 @@ func actionsPermissionsConfigSource(policy string) string {
 // allowAutoMergeMismatch は、allowAutoMergeChange を導く適用可能な変更予定。
 func allowAutoMergeMismatch() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit:          setting.Unit{Key: setting.AllowAutoMerge},
-		Observed:      github.Observed(setting.BoolValue(false)),
-		Desired:       setting.BoolValue(true),
-		Result:        changeplan.Mismatch,
-		Applicability: changeplan.Applicable(),
+		Unit:     setting.Unit{Key: setting.AllowAutoMerge},
+		Observed: github.Observed(setting.BoolValue(false)),
+		Desired:  setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 }
 
 // deleteBranchOnMergeMismatch は、deleteBranchOnMergeChange を導く適用可能な変更予定。
 func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit:          setting.Unit{Key: setting.DeleteBranchOnMerge},
-		Observed:      github.Observed(setting.BoolValue(false)),
-		Desired:       setting.BoolValue(true),
-		Result:        changeplan.Mismatch,
-		Applicability: changeplan.Applicable(),
+		Unit:     setting.Unit{Key: setting.DeleteBranchOnMerge},
+		Observed: github.Observed(setting.BoolValue(false)),
+		Desired:  setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 }
 
@@ -1877,7 +1875,7 @@ func selectedToAllChange() changeplan.LogicalChange {
 func enableActionsNotComparable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
-		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
 	}
 }
@@ -1919,12 +1917,12 @@ func reviewerSetMismatch(t *testing.T, name string) []changeplan.SettingPlan {
 	return []changeplan.SettingPlan{
 		{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7), Result: changeplan.Match,
+			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7), Judgment: changeplan.MatchJudgment(),
 		},
 		{
 			Unit:     setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment},
 			Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
-			Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}})), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}})), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	}
 }
@@ -1936,11 +1934,11 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 	return []changeplan.SettingPlan{
 		{
 			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
-			Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		{
 			Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
-			Desired: setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+			Desired: setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	}
 }
@@ -1949,7 +1947,7 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
+		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 	}
 }
 

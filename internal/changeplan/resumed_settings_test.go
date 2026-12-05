@@ -10,52 +10,52 @@ import (
 
 //trace:checks FR-007
 func TestResumedSettings(t *testing.T) {
-	enabled := func(observed, desired bool, result ReconciliationResult) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
+	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
+		return reconciledSetting{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
 	}
 	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
-	shaPinningRequired := SettingPlan{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable}
+	shaPinningRequired := reconciledSetting{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable}
 	localOnly := setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)
-	enablingPolicy := SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: localOnly, Result: NotComparable}
-	policyMismatch := SettingPlan{
+	enablingPolicy := reconciledSetting{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: localOnly, Result: NotComparable}
+	policyMismatch := reconciledSetting{
 		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly, Result: Mismatch,
 	}
 	cases := []struct {
-		name     string
-		plan     SettingPlan
-		settings []SettingPlan
-		want     []setting.Key
+		name       string
+		reconciled reconciledSetting
+		settings   []reconciledSetting
+		want       []setting.Key
 	}{
 		{
-			name: "reenabling actions alone resumes with the policy, the criteria, and sha_pinning_required",
-			plan: enabled(false, true, Mismatch), settings: []SettingPlan{enabled(false, true, Mismatch)},
+			name:       "reenabling actions alone resumes with the policy, the criteria, and sha_pinning_required",
+			reconciled: enabled(false, true, Mismatch), settings: []reconciledSetting{enabled(false, true, Mismatch)},
 			want: []setting.Key{setting.AllowedActions, setting.SelectedActions, setting.SHAPinningRequired},
 		},
 		{
-			name: "reenabling actions with sha_pinning_required declared does not list it",
-			plan: enabled(false, true, Mismatch), settings: []SettingPlan{enabled(false, true, Mismatch), shaPinningRequired},
+			name:       "reenabling actions with sha_pinning_required declared does not list it",
+			reconciled: enabled(false, true, Mismatch), settings: []reconciledSetting{enabled(false, true, Mismatch), shaPinningRequired},
 			want: []setting.Key{setting.AllowedActions, setting.SelectedActions},
 		},
 		{
-			name: "policy enabling actions resumes with sha_pinning_required only",
-			plan: enablingPolicy, settings: []SettingPlan{enablingPolicy},
+			name:       "policy enabling actions resumes with sha_pinning_required only",
+			reconciled: enablingPolicy, settings: []reconciledSetting{enablingPolicy},
 			want: []setting.Key{setting.SHAPinningRequired},
 		},
 		{
-			name: "policy enabling actions with sha_pinning_required declared has no resumed settings",
-			plan: enablingPolicy, settings: []SettingPlan{enablingPolicy, shaPinningRequired},
+			name:       "policy enabling actions with sha_pinning_required declared has no resumed settings",
+			reconciled: enablingPolicy, settings: []reconciledSetting{enablingPolicy, shaPinningRequired},
 		},
-		{name: "policy change on enabled actions has no resumed settings", plan: policyMismatch, settings: []SettingPlan{policyMismatch}},
-		{name: "disabling actions has no resumed settings", plan: enabled(true, false, Mismatch), settings: []SettingPlan{enabled(true, false, Mismatch)}},
-		{name: "enabled already true has no resumed settings", plan: enabled(true, true, Match), settings: []SettingPlan{enabled(true, true, Match)}},
+		{name: "policy change on enabled actions has no resumed settings", reconciled: policyMismatch, settings: []reconciledSetting{policyMismatch}},
+		{name: "disabling actions has no resumed settings", reconciled: enabled(true, false, Mismatch), settings: []reconciledSetting{enabled(true, false, Mismatch)}},
+		{name: "enabled already true has no resumed settings", reconciled: enabled(true, true, Match), settings: []reconciledSetting{enabled(true, true, Match)}},
 		{
-			name: "another setting from false to true has no resumed settings",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			name:       "another setting from false to true has no resumed settings",
+			reconciled: reconciledSetting{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resumedSettings(tc.plan, tc.settings); !slices.Equal(got, tc.want) {
+			if got := resumedSettings(tc.reconciled, tc.settings); !slices.Equal(got, tc.want) {
 				t.Errorf("resumedSettings() = %v, want %v", got, tc.want)
 			}
 		})
@@ -72,33 +72,33 @@ func TestResumesDefaultSetup(t *testing.T) {
 	}
 	public := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
 	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
-	enabled := func(observed, desired bool, result ReconciliationResult) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
+	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
+		return reconciledSetting{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
 	}
-	enablingPolicy := SettingPlan{
+	enablingPolicy := reconciledSetting{
 		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: NotComparable,
 	}
-	declaredState := SettingPlan{
+	declaredState := reconciledSetting{
 		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
 		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Match,
 	}
 	cases := []struct {
-		name     string
-		plan     SettingPlan
-		declared []SettingPlan
-		observed github.ObservationResult
-		want     bool
+		name       string
+		reconciled reconciledSetting
+		declared   []reconciledSetting
+		observed   github.ObservationResult
+		want       bool
 	}{
-		{name: "reenabling actions on a public repository resumes the default setup", plan: enabled(false, true, Mismatch), observed: public, want: true},
-		{name: "policy enabling actions on a public repository resumes the default setup", plan: enablingPolicy, observed: public, want: true},
-		{name: "reenabling actions on a private repository does not resume the default setup", plan: enabled(false, true, Mismatch), observed: private},
-		{name: "reenabling actions with the default setup state declared does not resume it", plan: enabled(false, true, Mismatch), declared: []SettingPlan{declaredState}, observed: public},
-		{name: "disabling actions does not resume the default setup", plan: enabled(true, false, Mismatch), observed: public},
+		{name: "reenabling actions on a public repository resumes the default setup", reconciled: enabled(false, true, Mismatch), observed: public, want: true},
+		{name: "policy enabling actions on a public repository resumes the default setup", reconciled: enablingPolicy, observed: public, want: true},
+		{name: "reenabling actions on a private repository does not resume the default setup", reconciled: enabled(false, true, Mismatch), observed: private},
+		{name: "reenabling actions with the default setup state declared does not resume it", reconciled: enabled(false, true, Mismatch), declared: []reconciledSetting{declaredState}, observed: public},
+		{name: "disabling actions does not resume the default setup", reconciled: enabled(true, false, Mismatch), observed: public},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resumesDefaultSetup(tc.plan, append([]SettingPlan{tc.plan}, tc.declared...), tc.observed); got != tc.want {
+			if got := resumesDefaultSetup(tc.reconciled, append([]reconciledSetting{tc.reconciled}, tc.declared...), tc.observed); got != tc.want {
 				t.Errorf("resumesDefaultSetup() = %t, want %t", got, tc.want)
 			}
 		})

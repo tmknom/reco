@@ -25,7 +25,7 @@ func TestSideEffectsOf(t *testing.T) {
 			name: "a planned change without side effects has none",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `[]`,
 		},
@@ -34,7 +34,7 @@ func TestSideEffectsOf(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit:     setting.Unit{Key: setting.AllowedActions},
 				Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)), Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{{
 					Kind:     changeplan.SideEffectSelectedActionsDiscarded,
 					Observed: github.Observed(setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"octo/*"}})),
@@ -48,7 +48,7 @@ func TestSideEffectsOf(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit:     setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production},
 				Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
-				Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: enabled}},
 			},
 			want: `[{"kind": "prevent_self_review_discarded", "setting": {"key": "environments.prevent_self_review", "environment": "prod.eu"}, "current": {"value": true}}]`,
@@ -57,7 +57,7 @@ func TestSideEffectsOf(t *testing.T) {
 			name: "disabling dependabot alerts has the side effects in the order of the plan",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{
 					{Kind: changeplan.SideEffectDependencyGraphDisabled},
 					{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled))},
@@ -69,7 +69,7 @@ func TestSideEffectsOf(t *testing.T) {
 			name: "disabled push protection with an unknown value has the reason",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.SecretScanningEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment:    changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
 			},
 			want: `[{"kind": "push_protection_disabled", "setting": {"key": "security.secret_scanning_push_protection"}, "current": {"unavailable_reason": "unknown_value"}}]`,
@@ -78,7 +78,7 @@ func TestSideEffectsOf(t *testing.T) {
 			name: "deleting an environment deletes its variables and secrets in the observed order",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{
 					DeletedValue: setting.EnvironmentDeletedValue{DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}, ReviewerSet: setting.ReviewerSetOf(nil)},
 					// 名前の順でない並びにし、並べ替えを検出する

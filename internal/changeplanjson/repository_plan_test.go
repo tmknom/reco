@@ -15,17 +15,17 @@ import (
 //trace:checks FR-007 FR-014 QR-002
 func TestRepositoryPlans(t *testing.T) {
 	match := func(key setting.Key) changeplan.SettingPlan {
-		return changeplan.SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
+		return changeplan.SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 	}
 	mismatch := func(key setting.Key) changeplan.SettingPlan {
 		return changeplan.SettingPlan{
 			Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-			Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		}
 	}
 	notComparable := changeplan.SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+		Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 	}
 	// 宣言の綴りが大文字を含むリポジトリを、変更予定のないものとして先に置き、綴りの書き換えと、位置の飛ばしを検出する
 	p := changeplan.Plan{Repositories: []changeplan.RepositoryPlan{
@@ -62,11 +62,10 @@ func TestRepositoryPlans(t *testing.T) {
 //trace:checks FR-007 FR-014 QR-002
 func TestRepositoryPlans_RuleWithoutReviewers(t *testing.T) {
 	s := changeplan.SettingPlan{
-		Unit:          setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: mustEnvironmentName(t, "production")},
-		Observed:      github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOfRule(&setting.RequiredReviewers{}))),
-		Desired:       setting.ReviewerSetValue(setting.ReviewerSetOf(nil)),
-		Result:        changeplan.Mismatch,
-		Applicability: changeplan.Applicable(),
+		Unit:     setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: mustEnvironmentName(t, "production")},
+		Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOfRule(&setting.RequiredReviewers{}))),
+		Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf(nil)),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 
 	got := repositoryPlanJSON(t, s)

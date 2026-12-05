@@ -37,18 +37,40 @@ func ReconcileSetting(desired setting.Value, observed github.SettingObservation[
 // 並びは設定の領域の並び (YAML 設定仕様の章の並び) で、同じ領域の中では管理設定の列挙の並び (configuration.DesiredState.ManagedSettings) である。
 // Environment Variable は、設定の領域の並びではなく、属する Environment の計画の直後に宣言の並びで置く (planOrderArea)。
 // 宣言に名前のない Repository Variable、Environment、Environment Variable、Ruleset は、観測結果にあっても計画に現れない。
-func reconcile(desired configuration.DesiredState, observed github.ObservationResult) []SettingPlan {
-	var settings []SettingPlan
+func reconcile(desired configuration.DesiredState, observed github.ObservationResult) []reconciledSetting {
+	var settings []reconciledSetting
 	for _, managed := range desired.ManagedSettings() {
-		plan := newSettingPlan(managed.Unit, observed.Setting(managed.Unit), managed.Desired)
-		plan.EnvironmentIdentityBasis = environmentIdentityBasisOf(managed.Unit, observed)
-		plan.RulesetIdentityBasis = rulesetIdentityBasisOf(managed.Unit, observed)
-		plan.UninterpretedParts = uninterpretedPartsOf(managed.Unit, managed.Desired, observed)
-		plan.EnvironmentDeletionLoss = environmentDeletionLossOf(managed.Unit, managed.Desired, observed)
-		settings = append(settings, plan)
+		if managed.Unit.Key == setting.RulesetResource {
+			settings = append(settings, reconcileRuleset(managed, observed.Rulesets.Lookup(managed.Unit.Ruleset)))
+			continue
+		}
+		settings = append(settings, reconcileManaged(managed, observed))
 	}
-	slices.SortStableFunc(settings, func(a, b SettingPlan) int { return cmp.Compare(planOrderArea(a.Unit.Key), planOrderArea(b.Unit.Key)) })
+	slices.SortStableFunc(settings, func(a, b reconciledSetting) int {
+		return cmp.Compare(planOrderArea(a.Unit.Key), planOrderArea(b.Unit.Key))
+	})
 	return settings
+}
+
+// reconcileManaged は、Ruleset そのもの以外の管理設定 managed を、計画時の観測結果 observed と照合する。
+func reconcileManaged(managed configuration.ManagedSetting, observed github.ObservationResult) reconciledSetting {
+	reconciled := newReconciledSetting(managed.Unit, observed.Setting(managed.Unit), managed.Desired)
+	reconciled.EnvironmentIdentityBasis = environmentIdentityBasisOf(managed.Unit, observed)
+	reconciled.UninterpretedParts = uninterpretedProtectionRulesOf(managed.Unit, managed.Desired, observed)
+	reconciled.EnvironmentDeletionLoss = environmentDeletionLossOf(managed.Unit, managed.Desired, observed)
+	return reconciled
+}
+
+// reconcileRuleset は、Ruleset そのものの管理設定 managed を、その名前で一度だけ引いた観測結果 lookup と照合する。
+// 観測結果、ID の基準、解釈しなかったものを同じ引き当てから読み、互いに食い違わないようにする。
+// 解釈しない部分を含む Ruleset も、存在すれば ID の基準を持つ。解釈しなかったものは、値が解釈しない部分を含むときだけ持つ。
+func reconcileRuleset(managed configuration.ManagedSetting, lookup github.RulesetObservation) reconciledSetting {
+	reconciled := newReconciledSetting(managed.Unit, lookup.SettingObservation(), managed.Desired)
+	if ruleset, ok := lookup.Existing(); ok {
+		reconciled.RulesetIdentityBasis = ObservedRulesetIdentityBasis(ruleset.ID)
+	}
+	reconciled.UninterpretedParts = lookup.UninterpretedParts()
+	return reconciled
 }
 
 // planOrderArea は、変更計画の並びで key の管理の単位を置く設定の領域を返す。
@@ -108,16 +130,6 @@ func environmentsDeclaredAbsent(desired configuration.DesiredState) []setting.En
 	return names
 }
 
-// newSettingPlan は、観測値があるときは、期待値が宣言した項目に限った値で Observed を組み立て直す。
-// 省略した項目を、表示の現在値にも、Observed から作る変更前提の基準にも持ち込まないため。
-func newSettingPlan(unit setting.Unit, observed github.SettingObservation[setting.Value], desired setting.Value) SettingPlan {
-	result := ReconcileSetting(desired, observed)
-	if v, ok := observed.Value(); ok {
-		observed = github.Observed(v.WithItemsDeclaredIn(desired))
-	}
-	return SettingPlan{Unit: unit, Observed: observed, Desired: desired, Result: result}
-}
-
 // environmentIdentityBasisOf は、Environment そのものの管理の単位 unit について、計画時に存在を観測した Environment の ID を同一性の基準にして返す。
 // ほかの管理の単位と、存在すると観測しなかった Environment では、基準がないゼロ値を返す。
 func environmentIdentityBasisOf(unit setting.Unit, observed github.ObservationResult) EnvironmentIdentityBasis {
@@ -131,31 +143,12 @@ func environmentIdentityBasisOf(unit setting.Unit, observed github.ObservationRe
 	return ObservedEnvironmentIdentityBasis(environment.ID)
 }
 
-// rulesetIdentityBasisOf は、Ruleset そのものの管理の単位 unit について、計画時に存在を観測した Ruleset の ID を同一性の基準にして返す。
-// 解釈しない部分を含む Ruleset も、存在すれば基準を持つ。
-// ほかの管理の単位と、存在すると観測しなかった Ruleset では、基準がないゼロ値を返す。
-func rulesetIdentityBasisOf(unit setting.Unit, observed github.ObservationResult) RulesetIdentityBasis {
-	if unit.Key != setting.RulesetResource {
-		return RulesetIdentityBasis{}
-	}
-	ruleset, ok := observed.Rulesets.Lookup(unit.Ruleset).Existing()
-	if !ok {
-		return RulesetIdentityBasis{}
-	}
-	return ObservedRulesetIdentityBasis(ruleset.ID)
-}
-
-// uninterpretedPartsOf は、管理の単位 unit の計画が持つ解釈しなかったものを、観測の並びで返す。
-// Ruleset そのものの管理の単位では、値が解釈しない部分を含むときだけ、その解釈しなかったものを返す。
-// 比較できない理由と同じ観測結果から読むため、理由が解釈しない部分を含むことである計画だけが解釈しなかったものを持つ。
-// 存在しないことを期待値 desired にした Environment そのものの管理の単位では、存在を観測した Environment の知らない種類の保護ルールを返す。
+// uninterpretedProtectionRulesOf は、存在しないことを期待値 desired にした Environment そのものの管理の単位 unit について、
+// 存在を観測した Environment の知らない種類の保護ルールを、観測の並びで返す。
 // 削除はその保護ルールも消し、削除で失われる値を示せない理由をこれで決めるためである (unshowableDeletedValue)。
 // 存在の宣言の照合と更新はその保護ルールに触れないため、存在の宣言では返さない。
 // ほかの管理の単位では nil を返す。
-func uninterpretedPartsOf(unit setting.Unit, desired setting.Value, observed github.ObservationResult) []github.UninterpretedPart {
-	if unit.Key == setting.RulesetResource {
-		return observed.Rulesets.Lookup(unit.Ruleset).UninterpretedParts()
-	}
+func uninterpretedProtectionRulesOf(unit setting.Unit, desired setting.Value, observed github.ObservationResult) []github.UninterpretedPart {
 	if !declaresEnvironmentAbsent(unit, desired) {
 		return nil
 	}

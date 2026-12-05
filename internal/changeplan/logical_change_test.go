@@ -128,8 +128,8 @@ func TestLogicalChange_SettingsToChange(t *testing.T) {
 
 //trace:checks INV-001 INV-002 INV-004 FR-008 FR-011
 func TestRepositoryPlan_LogicalChanges(t *testing.T) {
-	match := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match}
-	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	match := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: MatchJudgment()}
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	newRepositoryPlan := func(settings ...SettingPlan) RepositoryPlan {
 		return RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}
 	}
@@ -146,9 +146,9 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 
 	t.Run("merge method changes are one logical change at the first one and allow_update_branch is another", func(t *testing.T) {
-		squash := SettingPlan{Unit: setting.Unit{Key: setting.AllowSquashMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-		rebase := SettingPlan{Unit: setting.Unit{Key: setting.AllowRebaseMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch, Applicability: Applicable()}
-		updateBranch := SettingPlan{Unit: setting.Unit{Key: setting.AllowUpdateBranch}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+		squash := SettingPlan{Unit: setting.Unit{Key: setting.AllowSquashMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
+		rebase := SettingPlan{Unit: setting.Unit{Key: setting.AllowRebaseMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: MismatchJudgment(Applicable())}
+		updateBranch := SettingPlan{Unit: setting.Unit{Key: setting.AllowUpdateBranch}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 		got := newRepositoryPlan(mismatch, squash, rebase, updateBranch).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false)))),
@@ -175,7 +175,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	})
 
 	t.Run("applicable mismatches of both settings become logical changes in the plan order", func(t *testing.T) {
-		deleteBranch := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+		deleteBranch := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 		got := newRepositoryPlan(deleteBranch, mismatch).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.DeleteBranchOnMerge, setting.BoolValue(true), basis(setting.DeleteBranchOnMerge, AnticipateValue(setting.BoolValue(false)))),
@@ -186,7 +186,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		}
 	})
 
-	enabling := SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	enabling := SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 
 	t.Run("applicable change of the enabled state becomes a logical change relevant only to its own observed value", func(t *testing.T) {
 		got := newRepositoryPlan(enabling).logicalChanges()
@@ -202,7 +202,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	policyChange := func(observed, desired setting.AllowedActionsPolicy, effects ...SideEffect) SettingPlan {
 		return SettingPlan{
 			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(observed)), Desired: policy(desired),
-			Result: Mismatch, Applicability: Applicable(), SideEffects: effects,
+			Judgment: MismatchJudgment(Applicable()), SideEffects: effects,
 		}
 	}
 
@@ -230,7 +230,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 
 	t.Run("policy not comparable because actions is disabled is relevant to the unavailable values", func(t *testing.T) {
 		enable := SettingPlan{
-			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Result: NotComparable, Applicability: Applicable(),
+			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Judgment: NotComparableJudgment(Applicable()),
 			SideEffects: []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: disabled}},
 		}
 		got := newRepositoryPlan(enable).logicalChanges()
@@ -244,7 +244,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	notComparableCriteria := func(reason github.UnavailableReason) SettingPlan {
 		return SettingPlan{
 			Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Unavailable[setting.Value](reason),
-			Desired: criteria, Result: NotComparable, Applicability: Applicable(),
+			Desired: criteria, Judgment: NotComparableJudgment(Applicable()),
 		}
 	}
 	// toSelected は、ポリシーを selected にする更新操作のあとに続く、選択方式の Actions 許可条件の更新操作。
@@ -254,7 +254,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	toSelectedDesired := []configuration.ManagedSetting{{Unit: setting.Unit{Key: setting.AllowedActions}, Desired: policy(setting.AllowedActionsSelected)}, {Unit: setting.Unit{Key: setting.SelectedActions}, Desired: criteria}}
 	workflow := SettingPlan{
 		Unit: setting.Unit{Key: setting.DefaultWorkflowPermissions}, Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)),
-		Desired: setting.PermissionLevelValue(setting.PermissionRead), Result: Mismatch, Applicability: Applicable(),
+		Desired: setting.PermissionLevelValue(setting.PermissionRead), Judgment: MismatchJudgment(Applicable()),
 	}
 
 	t.Run("policy to selected and the criteria not comparable become one logical change of two updates at the policy position", func(t *testing.T) {
@@ -273,7 +273,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	})
 
 	t.Run("policy enabling actions with selected and the criteria not comparable become one logical change of two updates", func(t *testing.T) {
-		enableSelected := SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsSelected), Result: NotComparable, Applicability: Applicable()}
+		enableSelected := SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsSelected), Judgment: NotComparableJudgment(Applicable())}
 		got := newRepositoryPlan(enableSelected, notComparableCriteria(github.UnavailableActionsDisabled)).logicalChanges()
 		want := []LogicalChange{{DesiredState: toSelectedDesired, Operations: []UpdateOperation{
 			settingUpdate(setting.AllowedActions, policy(setting.AllowedActionsSelected), basis(setting.AllowedActions, AnticipateUnchanged(disabled))),
@@ -301,7 +301,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		{
 			name: "policy already selected with the criteria not comparable panics",
 			settings: []SettingPlan{
-				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsSelected)), Desired: policy(setting.AllowedActionsSelected), Result: Match},
+				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsSelected)), Desired: policy(setting.AllowedActionsSelected), Judgment: MatchJudgment()},
 				notComparableCriteria(github.UnavailableNotInUse),
 			},
 		},
@@ -309,12 +309,12 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 			name: "policy to selected with the criteria mismatch panics",
 			settings: []SettingPlan{
 				policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected),
-				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Observed(criteria), Desired: criteria, Result: Mismatch, Applicability: Applicable()},
+				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Observed(criteria), Desired: criteria, Judgment: MismatchJudgment(Applicable())},
 			},
 		},
 		{
 			name:     "enabled state with a policy panics",
-			settings: []SettingPlan{enabling, {Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Result: NotComparable, Applicability: Applicable()}},
+			settings: []SettingPlan{enabling, {Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Judgment: NotComparableJudgment(Applicable())}},
 		},
 	}
 	for _, tc := range panicCases {
@@ -329,7 +329,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 
 	shaPinningMismatch := SettingPlan{
-		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable(),
+		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
 	}
 	actionsEnabled := basis(setting.ActionsEnabled, AnticipateValue(setting.BoolValue(true)))
 	shaPinningChange := settingChange(setting.SHAPinningRequired, setting.BoolValue(true), basis(setting.SHAPinningRequired, AnticipateValue(setting.BoolValue(false))), actionsEnabled)
@@ -342,7 +342,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required not comparable after enabling is a separate logical change relevant only to actions being enabled", func(t *testing.T) {
-		shaPinningNotComparable := SettingPlan{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()}
+		shaPinningNotComparable := SettingPlan{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: disabled, Desired: setting.BoolValue(true), Judgment: NotComparableJudgment(Applicable())}
 		got := newRepositoryPlan(enabling, shaPinningNotComparable).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.ActionsEnabled, setting.BoolValue(true), basis(setting.ActionsEnabled, AnticipateValue(setting.BoolValue(false)))),
@@ -365,12 +365,12 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 //
 //trace:checks INV-005 FR-011
 func TestRepositoryPlan_LogicalChangesOfRepositoryVariables(t *testing.T) {
-	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-	creation := SettingPlan{Unit: variableUnit(t, "ZETA"), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("z"), Result: Mismatch, Applicability: Applicable()}
-	valueChange := SettingPlan{Unit: variableUnit(t, "ALPHA"), Observed: github.Observed(setting.VariableValue("1")), Desired: setting.VariableValue("2"), Result: Mismatch, Applicability: Applicable()}
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
+	creation := SettingPlan{Unit: variableUnit(t, "ZETA"), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("z"), Judgment: MismatchJudgment(Applicable())}
+	valueChange := SettingPlan{Unit: variableUnit(t, "ALPHA"), Observed: github.Observed(setting.VariableValue("1")), Desired: setting.VariableValue("2"), Judgment: MismatchJudgment(Applicable())}
 	// 値が一致した変数は、変更予定がないため論理的な設定変更にならない
-	matched := SettingPlan{Unit: variableUnit(t, "MATCHED"), Observed: github.Observed(setting.VariableValue("m")), Desired: setting.VariableValue("m"), Result: Match}
-	deletion := SettingPlan{Unit: variableUnit(t, "LEGACY"), Observed: github.Observed(setting.VariableValue("old")), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable()}
+	matched := SettingPlan{Unit: variableUnit(t, "MATCHED"), Observed: github.Observed(setting.VariableValue("m")), Desired: setting.VariableValue("m"), Judgment: MatchJudgment()}
+	deletion := SettingPlan{Unit: variableUnit(t, "LEGACY"), Observed: github.Observed(setting.VariableValue("old")), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable())}
 	plan := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{mismatch, creation, deletion, matched, valueChange}}
 
 	got := plan.logicalChanges()
@@ -395,12 +395,12 @@ func TestRepositoryPlan_LogicalChangesOfRulesets(t *testing.T) {
 	desired := setting.RulesetValue(protectRuleset())
 	disabled := protectRuleset()
 	disabled.Enforcement = setting.RulesetEnforcementDisabled
-	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
-	creation := SettingPlan{Unit: rulesetUnit(t, "zeta"), Observed: github.Observed(setting.Absent()), Desired: desired, Result: Mismatch, Applicability: Applicable()}
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
+	creation := SettingPlan{Unit: rulesetUnit(t, "zeta"), Observed: github.Observed(setting.Absent()), Desired: desired, Judgment: MismatchJudgment(Applicable())}
 	// 値が一致した Ruleset は、変更予定がないため論理的な設定変更にならない
-	matched := SettingPlan{Unit: rulesetUnit(t, "matched"), Observed: github.Observed(desired), Desired: desired, Result: Match}
-	valueChange := SettingPlan{Unit: rulesetUnit(t, "alpha"), Observed: github.Observed(setting.RulesetValue(disabled)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(42), Desired: desired, Result: Mismatch, Applicability: Applicable()}
-	deletion := SettingPlan{Unit: rulesetUnit(t, "legacy"), Observed: github.Observed(setting.RulesetValue(disabled)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(43), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable()}
+	matched := SettingPlan{Unit: rulesetUnit(t, "matched"), Observed: github.Observed(desired), Desired: desired, Judgment: MatchJudgment()}
+	valueChange := SettingPlan{Unit: rulesetUnit(t, "alpha"), Observed: github.Observed(setting.RulesetValue(disabled)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(42), Desired: desired, Judgment: MismatchJudgment(Applicable())}
+	deletion := SettingPlan{Unit: rulesetUnit(t, "legacy"), Observed: github.Observed(setting.RulesetValue(disabled)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(43), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable())}
 	plan := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{mismatch, creation, matched, deletion, valueChange}}
 
 	got := plan.logicalChanges()
@@ -424,16 +424,16 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 	region, debug := mustVariableName(t, "REGION"), mustVariableName(t, "DEBUG")
 	stagingExistence := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match,
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Judgment: MatchJudgment(),
 	}
 	stagingEnvironment := PreconditionBasis{Unit: stagingExistence.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7)}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	dev := mustEnvironmentName(t, "dev")
 	devUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: dev}
 	variablePlan := func(unit setting.Unit, observed github.SettingObservation[setting.Value], result ReconciliationResult) SettingPlan {
-		return SettingPlan{Unit: unit, Observed: observed, Desired: setting.VariableValue("eu"), Result: result, Applicability: Applicable()}
+		return SettingPlan{Unit: unit, Observed: observed, Desired: setting.VariableValue("eu"), Judgment: judgmentOf(result)}
 	}
 	variableChange := func(kind UpdateOperationKind, unit setting.Unit, bases ...PreconditionBasis) LogicalChange {
 		return LogicalChange{
@@ -472,7 +472,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 		{
 			name: "deletion in an existing environment is based on the environment and then the planned value",
 			settings: []SettingPlan{stagingExistence, {
-				Unit: environmentVariableUnit(staging, region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable(),
+				Unit: environmentVariableUnit(staging, region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable()),
 			}},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: environmentVariableUnit(staging, region), Desired: setting.Absent()}},
@@ -487,9 +487,9 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 			settings: []SettingPlan{
 				productionCreation,
 				variablePlan(environmentVariableUnit(production, region), github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), NotComparable),
-				{Unit: environmentVariableUnit(production, debug), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Result: NotComparable, Applicability: Applicable()},
-				{Unit: devUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()},
-				{Unit: environmentVariableUnit(dev, region), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Result: NotComparable, Applicability: Applicable()},
+				{Unit: environmentVariableUnit(production, debug), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
+				{Unit: devUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())},
+				{Unit: environmentVariableUnit(dev, region), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				{
@@ -509,9 +509,9 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 				productionCreation,
 				{
 					Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
-					Desired: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}), Result: NotComparable, Applicability: Applicable(),
+					Desired: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}), Judgment: NotComparableJudgment(Applicable()),
 				},
-				{Unit: environmentVariableUnit(production, debug), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Result: NotComparable, Applicability: Applicable()},
+				{Unit: environmentVariableUnit(production, debug), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{
@@ -535,7 +535,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 		})
 	}
 
-	// 対にならない形は、reconcile と judgeApplicability が作らないため、基準のない更新操作を返さずに panic する
+	// 対にならない形は、reconcile と judge が作らないため、基準のない更新操作を返さずに panic する
 	panics := []struct {
 		name     string
 		settings []SettingPlan
@@ -570,11 +570,11 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 	region := mustVariableName(t, "REGION")
 	stagingExistence := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match,
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Judgment: MatchJudgment(),
 	}
 	stagingEnvironment := PreconditionBasis{Unit: stagingExistence.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7)}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	creationBasis := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}
 	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	stagingReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}
@@ -604,7 +604,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "mismatch of an existing environment is one update based on the environment and then the observed reviewers",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{reviewersChange(stagingReviewers, user2, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)})},
 		},
@@ -613,7 +613,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			settings: []SettingPlan{
 				stagingExistence,
 				{
-					Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Result: Mismatch, Applicability: Applicable(),
+					Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Judgment: MismatchJudgment(Applicable()),
 					SideEffects: []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Observed(setting.BoolValue(true))}},
 				},
 			},
@@ -631,7 +631,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			settings: []SettingPlan{
 				stagingExistence,
 				{
-					Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Result: Mismatch, Applicability: Applicable(),
+					Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Judgment: MismatchJudgment(Applicable()),
 					SettingsExpectedUnaffected: []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: github.Observed(selfReviewAllowed)}},
 				},
 			},
@@ -641,8 +641,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "removing every reviewer with declared prevent_self_review false that is true is one change of both based on the declared plan",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingPrevent, Observed: github.Observed(selfReviewPrevented), Desired: selfReviewAllowed, Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingPrevent, Observed: github.Observed(selfReviewPrevented), Desired: selfReviewAllowed, Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: stagingReviewers, Desired: noReviewers}, {Unit: stagingPrevent, Desired: selfReviewAllowed}},
@@ -656,8 +656,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "removing every reviewer with declared prevent_self_review false that matches is based on it without changing it",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingPrevent, Observed: github.Observed(selfReviewAllowed), Desired: selfReviewAllowed, Result: Match},
+				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: noReviewers, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingPrevent, Observed: github.Observed(selfReviewAllowed), Desired: selfReviewAllowed, Judgment: MatchJudgment()},
 			},
 			want: []LogicalChange{reviewersChange(stagingReviewers, noReviewers, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)}, PreconditionBasis{Unit: stagingPrevent, AnticipatedValue: AnticipateValue(selfReviewAllowed)})},
 		},
@@ -665,8 +665,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "replacing reviewers is not based on prevent_self_review",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingPrevent, Observed: github.Observed(selfReviewPrevented), Desired: selfReviewPrevented, Result: Match},
+				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingPrevent, Observed: github.Observed(selfReviewPrevented), Desired: selfReviewPrevented, Judgment: MatchJudgment()},
 			},
 			want: []LogicalChange{reviewersChange(stagingReviewers, user2, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)})},
 		},
@@ -674,7 +674,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "reviewers of an environment to create follow its creation as another change based on the created environment and then no reviewers",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				{
@@ -689,9 +689,9 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "no reviewers in an environment to create join the desired state of the creation between the mode and the declared absence of a variable",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionPolicy, Observed: absentEnvironment, Desired: all, Result: NotComparable, Applicability: Applicable()},
-				{Unit: productionReviewers, Observed: absentEnvironment, Desired: noReviewers, Result: NotComparable, Applicability: Applicable()},
-				{Unit: environmentVariableUnit(production, region), Observed: absentEnvironment, Desired: setting.Absent(), Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionPolicy, Observed: absentEnvironment, Desired: all, Judgment: NotComparableJudgment(Applicable())},
+				{Unit: productionReviewers, Observed: absentEnvironment, Desired: noReviewers, Judgment: NotComparableJudgment(Applicable())},
+				{Unit: environmentVariableUnit(production, region), Observed: absentEnvironment, Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{
@@ -707,7 +707,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "no reviewers in an environment to create without a mode join the creation without an update",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionReviewers, Observed: absentEnvironment, Desired: noReviewers, Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionReviewers, Observed: absentEnvironment, Desired: noReviewers, Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionReviewers, Desired: noReviewers}},
@@ -718,8 +718,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			name: "mode and reviewers of one existing environment are two changes in the plan order",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingPolicy, Observed: github.Observed(all), Desired: protected, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingPolicy, Observed: github.Observed(all), Desired: protected, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				{
@@ -742,27 +742,27 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 		})
 	}
 
-	// 対にならない形は、reconcile と judgeApplicability が作らないため、基準のない更新操作を返さずに panic する
+	// 対にならない形は、reconcile と judge が作らないため、基準のない更新操作を返さずに panic する
 	panics := []struct {
 		name     string
 		settings []SettingPlan
 	}{
 		{
 			name:     "reviewers without the plan of their environment panic",
-			settings: []SettingPlan{{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Result: Mismatch, Applicability: Applicable()}},
+			settings: []SettingPlan{{Unit: stagingReviewers, Observed: github.Observed(user1), Desired: user2, Judgment: MismatchJudgment(Applicable())}},
 		},
 		{
 			name: "not comparable reviewers of an existing environment panic",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: absentEnvironment, Desired: user1, Result: NotComparable, Applicability: Applicable()},
+				{Unit: stagingReviewers, Observed: absentEnvironment, Desired: user1, Judgment: NotComparableJudgment(Applicable())},
 			},
 		},
 		{
 			name: "mismatched reviewers of an environment to create panic",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionReviewers, Observed: github.Observed(user1), Desired: user2, Result: Mismatch, Applicability: Applicable()},
+				{Unit: productionReviewers, Observed: github.Observed(user1), Desired: user2, Judgment: MismatchJudgment(Applicable())},
 			},
 		},
 	}
@@ -786,11 +786,11 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	stagingExistence := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match,
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Judgment: MatchJudgment(),
 	}
 	stagingEnvironment := PreconditionBasis{Unit: stagingExistence.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7)}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	creation := LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
 		Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
@@ -824,7 +824,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "prevent_self_review mismatch of an existing environment is one update based on the environment and then its observed value",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{change(PreventSelfReviewUpdate, stagingPrevent, prevented, stagingEnvironment, PreconditionBasis{Unit: stagingPrevent, AnticipatedValue: AnticipateValue(allowed)})},
 		},
@@ -832,7 +832,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "wait_timer mismatch of an existing environment is one update based on the environment and then its observed value",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingWait, Observed: github.Observed(setting.WaitTimerValue(0)), Desired: setting.WaitTimerValue(30), Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingWait, Observed: github.Observed(setting.WaitTimerValue(0)), Desired: setting.WaitTimerValue(30), Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{change(WaitTimerUpdate, stagingWait, setting.WaitTimerValue(30), stagingEnvironment, PreconditionBasis{Unit: stagingWait, AnticipatedValue: AnticipateValue(setting.WaitTimerValue(0))})},
 		},
@@ -841,11 +841,11 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "reviewers, prevent_self_review, wait_timer, and can_admins_bypass of one environment are four changes in this order before its variables",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(noReviewers), Desired: user1, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingWait, Observed: github.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(0), Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingBypass, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
-				{Unit: stagingVariable, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("value"), Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingReviewers, Observed: github.Observed(noReviewers), Desired: user1, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingWait, Observed: github.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(0), Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingBypass, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
+				{Unit: stagingVariable, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("value"), Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				change(ReviewerSetUpdate, stagingReviewers, user1, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
@@ -866,8 +866,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "prevent_self_review false and wait_timer 0 of an environment to create join the desired state of the creation without an update",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionPrevent, Observed: absentEnvironment, Desired: allowed, Result: NotComparable, Applicability: Applicable()},
-				{Unit: productionWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(0), Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionPrevent, Observed: absentEnvironment, Desired: allowed, Judgment: NotComparableJudgment(Applicable())},
+				{Unit: productionWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(0), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPrevent, Desired: allowed}, {Unit: productionWait, Desired: setting.WaitTimerValue(0)}},
@@ -879,7 +879,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "can_admins_bypass true of an environment to create joins the desired state of the creation without an update",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(true), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
 				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionBypass, Desired: setting.BoolValue(true)}},
@@ -890,7 +890,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "can_admins_bypass false of an environment to create follows its creation as another change based on the created environment and then the value of a created environment",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(false), Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(false), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				creation,
@@ -901,9 +901,9 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "reviewers, prevent_self_review true, and wait_timer of an environment to create follow its creation as other changes based on the created environment and then the values of a created environment",
 			settings: []SettingPlan{
 				productionCreation,
-				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Result: NotComparable, Applicability: Applicable()},
-				{Unit: productionPrevent, Observed: absentEnvironment, Desired: prevented, Result: NotComparable, Applicability: Applicable()},
-				{Unit: productionWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(30), Result: NotComparable, Applicability: Applicable()},
+				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Judgment: NotComparableJudgment(Applicable())},
+				{Unit: productionPrevent, Observed: absentEnvironment, Desired: prevented, Judgment: NotComparableJudgment(Applicable())},
+				{Unit: productionWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(30), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{
 				creation,
@@ -922,20 +922,20 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 		})
 	}
 
-	// 対にならない形は、reconcile と judgeApplicability が作らないため、基準のない更新操作を返さずに panic する
+	// 対にならない形は、reconcile と judge が作らないため、基準のない更新操作を返さずに panic する
 	panics := []struct {
 		name     string
 		settings []SettingPlan
 	}{
 		{
 			name:     "prevent_self_review without the plan of its environment panics",
-			settings: []SettingPlan{{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Result: Mismatch, Applicability: Applicable()}},
+			settings: []SettingPlan{{Unit: stagingPrevent, Observed: github.Observed(allowed), Desired: prevented, Judgment: MismatchJudgment(Applicable())}},
 		},
 		{
 			name: "not comparable wait_timer of an existing environment panics",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(30), Result: NotComparable, Applicability: Applicable()},
+				{Unit: stagingWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(30), Judgment: NotComparableJudgment(Applicable())},
 			},
 		},
 		{
@@ -943,8 +943,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			name: "prevent_self_review mismatch with declared no reviewers that match panics",
 			settings: []SettingPlan{
 				stagingExistence,
-				{Unit: stagingReviewers, Observed: github.Observed(noReviewers), Desired: noReviewers, Result: Match},
-				{Unit: stagingPrevent, Observed: github.Observed(prevented), Desired: allowed, Result: Mismatch, Applicability: Applicable()},
+				{Unit: stagingReviewers, Observed: github.Observed(noReviewers), Desired: noReviewers, Judgment: MatchJudgment()},
+				{Unit: stagingPrevent, Observed: github.Observed(prevented), Desired: allowed, Judgment: MismatchJudgment(Applicable())},
 			},
 		},
 	}
@@ -975,19 +975,19 @@ func TestRepositoryPlan_SettingPlanOf(t *testing.T) {
 func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	staging := mustEnvironmentName(t, "staging")
-	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	all := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll})
 	protected := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches})
-	creation := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	creation := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	creationMode := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
-		Desired: protected, Result: NotComparable, Applicability: Applicable(),
+		Desired: protected, Judgment: NotComparableJudgment(Applicable()),
 	}
 	existing := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match,
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Judgment: MatchJudgment(),
 	}
-	modeChange := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}, Observed: github.Observed(all), Desired: protected, Result: Mismatch, Applicability: Applicable()}
+	modeChange := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}, Observed: github.Observed(all), Desired: protected, Judgment: MismatchJudgment(Applicable())}
 	newRepositoryPlan := func(settings ...SettingPlan) RepositoryPlan {
 		return RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}
 	}
@@ -1045,12 +1045,12 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	}
 	selectedMain := selectedOf(branch("main"))
 	selectedPolicyPlan := func(environment setting.EnvironmentName, observed, desired setting.Value, result ReconciliationResult) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: github.Observed(observed), Desired: desired, Result: result, Applicability: Applicable()}
+		return SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: github.Observed(observed), Desired: desired, Judgment: judgmentOf(result)}
 	}
 	creationSelected := func(environment setting.EnvironmentName, desired setting.Value) SettingPlan {
 		return SettingPlan{
 			Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
-			Desired: desired, Result: NotComparable, Applicability: Applicable(),
+			Desired: desired, Judgment: NotComparableJudgment(Applicable()),
 		}
 	}
 	// patternStep は、個別パターンの更新操作一つと、その更新操作の基準のデプロイ元制限の値。
@@ -1202,7 +1202,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 		})
 	}
 
-	// reconcile と judgeApplicability が作らない組
+	// reconcile と judge が作らない組
 	panicCases := []struct {
 		name     string
 		settings []SettingPlan
@@ -1215,7 +1215,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 			name: "mode of an absent environment following a matched existence panics",
 			settings: []SettingPlan{{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-				EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(1), Result: Match,
+				EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(1), Judgment: MatchJudgment(),
 			}, creationMode},
 		},
 		{
@@ -1224,24 +1224,24 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 		},
 		{
 			name:     "creation followed by a mode mismatch of the same name panics",
-			settings: []SettingPlan{creation, {Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(all), Desired: protected, Result: Mismatch, Applicability: Applicable()}},
+			settings: []SettingPlan{creation, {Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(all), Desired: protected, Judgment: MismatchJudgment(Applicable())}},
 		},
 		{
 			name:     "creation followed by a matched mode of the same name panics",
-			settings: []SettingPlan{creation, {Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(protected), Desired: protected, Result: Match}},
+			settings: []SettingPlan{creation, {Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(protected), Desired: protected, Judgment: MatchJudgment()}},
 		},
 		{
 			name: "applicable not comparable existence panics",
 			settings: []SettingPlan{{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(),
-				Result: NotComparable, Applicability: Applicable(),
+				Judgment: NotComparableJudgment(Applicable()),
 			}},
 		},
 		{
 			name: "applicable mode not comparable for another reason panics",
 			settings: []SettingPlan{creation, {
 				Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
-				Desired: protected, Result: NotComparable, Applicability: Applicable(),
+				Desired: protected, Judgment: NotComparableJudgment(Applicable()),
 			}},
 		},
 	}
@@ -1281,17 +1281,17 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentDeletion(t *testing.T) {
 	legacy, production, staging := mustEnvironmentName(t, "legacy"), mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	deletion := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: legacy}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(3), Result: Mismatch, Applicability: Applicable(),
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(3), Judgment: MismatchJudgment(Applicable()),
 		EnvironmentDeletionLoss: &EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}},
 	}
-	creation := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	creation := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	stagingExistence := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
-		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match,
+		EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Judgment: MatchJudgment(),
 	}
 	waitTimer := SettingPlan{
 		Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: staging}, Observed: github.Observed(setting.WaitTimerValue(0)), Desired: setting.WaitTimerValue(30),
-		Result: Mismatch, Applicability: Applicable(),
+		Judgment: MismatchJudgment(Applicable()),
 	}
 	type step struct {
 		kind UpdateOperationKind
@@ -1351,7 +1351,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	mismatch := func(key setting.Key, observed, desired bool) SettingPlan {
 		return SettingPlan{
 			Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired),
-			Result: Mismatch, Applicability: Applicable(),
+			Judgment: MismatchJudgment(Applicable()),
 		}
 	}
 	keys := func(changes []LogicalChange) []setting.Key {
@@ -1363,12 +1363,12 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	}
 	dependabotAlertsDisabled := SettingPlan{
 		Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-		Result: Mismatch, Applicability: Applicable(),
+		Judgment: MismatchJudgment(Applicable()),
 	}
 	dependabotUpdatesDisabled := SettingPlan{
 		Unit:     setting.Unit{Key: setting.DependabotSecurityUpdates},
 		Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
-		Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled), Result: Mismatch, Applicability: Applicable(),
+		Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled), Judgment: MismatchJudgment(Applicable()),
 	}
 	orders := []struct {
 		name     string
@@ -1458,7 +1458,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
 	plan := SettingPlan{
 		Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
-		Result: Mismatch, Applicability: Applicable(),
+		Judgment: MismatchJudgment(Applicable()),
 	}
 	got := RepositoryPlan{Settings: []SettingPlan{plan}}.logicalChanges()
 	want := []LogicalChange{{
@@ -1482,18 +1482,18 @@ func TestRepositoryPlan_LogicalChangesOfMergeMessages(t *testing.T) {
 		Unit:     setting.Unit{Key: setting.SquashMergeCommit},
 		Observed: github.Observed(setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages})),
 		Desired:  setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
-		Result:   Mismatch, Applicability: Applicable(),
+		Judgment: MismatchJudgment(Applicable()),
 	}
 	mergeCommitMessage := SettingPlan{
 		Unit:     setting.Unit{Key: setting.MergeCommit},
 		Observed: github.Observed(setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})),
 		Desired:  setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}),
-		Result:   Mismatch, Applicability: Applicable(),
+		Judgment: MismatchJudgment(Applicable()),
 	}
 	boolPlan := func(key setting.Key, observed, desired bool) SettingPlan {
-		plan := SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: Match}
+		plan := SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: MatchJudgment()}
 		if observed != desired {
-			plan.Result, plan.Applicability = Mismatch, Applicable()
+			plan.Judgment = MismatchJudgment(Applicable())
 		}
 		return plan
 	}
@@ -1587,7 +1587,7 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	alerts := func(observed, desired bool, unaffected ...SettingExpectedUnaffected) SettingPlan {
 		return SettingPlan{
 			Unit: setting.Unit{Key: setting.DependabotAlerts}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired),
-			Result: Mismatch, Applicability: Applicable(), SettingsExpectedUnaffected: unaffected,
+			Judgment: MismatchJudgment(Applicable()), SettingsExpectedUnaffected: unaffected,
 		}
 	}
 	updates := func(observed, desired setting.DependabotSecurityUpdatesState) SettingPlan {
@@ -1595,11 +1595,7 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 		if updatesValue(observed).Equal(updatesValue(desired)) {
 			result = Match
 		}
-		plan := SettingPlan{Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, Observed: github.Observed(updatesValue(observed)), Desired: updatesValue(desired), Result: result}
-		if result == Mismatch {
-			plan.Applicability = Applicable()
-		}
-		return plan
+		return SettingPlan{Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, Observed: github.Observed(updatesValue(observed)), Desired: updatesValue(desired), Judgment: judgmentOf(result)}
 	}
 	// changeOf は、計画 s の期待値を送る更新操作一つからなる論理的な設定変更で、基準は s の計画時の観測値と extra である。
 	changeOf := func(s SettingPlan, extra ...PreconditionBasis) LogicalChange {
@@ -1675,13 +1671,13 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
 	configure := SettingPlan{
 		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
-		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch, Applicability: Applicable(),
+		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Judgment: MismatchJudgment(Applicable()),
 	}
 	languages := SettingPlan{
 		Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Observed: github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured),
-		Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Result: NotComparable, Applicability: Applicable(),
+		Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Judgment: NotComparableJudgment(Applicable()),
 	}
-	autoMerge := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	autoMerge := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	settings := []SettingPlan{autoMerge, configure, languages}
 	want := []LogicalChange{
 		{DesiredState: []configuration.ManagedSetting{{Unit: autoMerge.Unit, Desired: autoMerge.Desired}}, Operations: []UpdateOperation{operationOf(autoMerge)}},
@@ -1700,10 +1696,10 @@ func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
 func TestRepositoryPlan_LogicalChangesOfActionsAndDefaultSetup(t *testing.T) {
 	stateValue := setting.CodeScanningDefaultSetupStateValue
 	enabled := func(observed, desired bool) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: Mismatch, Applicability: Applicable()}
+		return SettingPlan{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: MismatchJudgment(Applicable())}
 	}
 	state := func(observed, desired setting.CodeScanningDefaultSetupState) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(stateValue(observed)), Desired: stateValue(desired), Result: Mismatch, Applicability: Applicable()}
+		return SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(stateValue(observed)), Desired: stateValue(desired), Judgment: MismatchJudgment(Applicable())}
 	}
 	keys := func(changes []LogicalChange) []setting.Key {
 		var got []setting.Key
@@ -1791,11 +1787,11 @@ func TestUpdateOperation_ReflectsAfterProcessing(t *testing.T) {
 //trace:checks INV-002 FR-006 FR-007 FR-008 FR-009
 func TestPlan_ChangesToApprove(t *testing.T) {
 	zeta, alpha := mustReference(t, "owner/zeta"), mustReference(t, "owner/alpha")
-	match := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match}
-	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()}
+	match := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: MatchJudgment()}
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	notApplicable := SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
+		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
 	}
 
 	t.Run("each repository plan has its logical changes at the same position, empty without planned changes", func(t *testing.T) {
@@ -1836,8 +1832,8 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 		{
 			name: "not-applicable environment is named with its environment name",
 			repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{{
-				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "cafe")}, Result: NotComparable,
-				Applicability: NotApplicable(NotApplicableExistenceUnknown),
+				Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "cafe")},
+				Judgment: NotComparableJudgment(NotApplicable(NotApplicableExistenceUnknown)),
 			}}}},
 			want: "plan cannot be applied: owner/zeta: environments.cafe is not applicable",
 		},
@@ -1854,28 +1850,57 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 		})
 	}
 
-	// Generate は作らないが、適用可能性の判断がない変更予定を承認の対象にしない
-	t.Run("planned change without an applicability judgment in the second repository returns an error naming it that is not ErrNotApplicable", func(t *testing.T) {
-		notJudged := mismatch
-		notJudged.Applicability = Applicability{}
-		p := Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{mismatch}}, {Target: alpha, Settings: []SettingPlan{notJudged}}}}
-		if got, err := p.ChangesToApprove(); err == nil || err.Error() != "owner/alpha: general.allow_auto_merge cannot be applied" {
-			t.Errorf("ChangesToApprove() = %+v, %v, want the error naming owner/alpha", got, err)
+	// 公開のフィールドで作れる破れた形を、承認を求める前に止める
+	t.Run("ruleset value change without an observed ID panics before returning the changes to approve", func(t *testing.T) {
+		disabled := protectRuleset()
+		disabled.Enforcement = setting.RulesetEnforcementDisabled
+		withoutID := SettingPlan{
+			Unit: rulesetUnit(t, "protect"), Observed: github.Observed(setting.RulesetValue(disabled)), Desired: setting.RulesetValue(protectRuleset()),
+			Judgment: MismatchJudgment(Applicable()),
 		}
-		if _, err := p.ChangesToApprove(); errors.Is(err, ErrNotApplicable) {
-			t.Errorf("ChangesToApprove() error = %v, want an error that is not %v", err, ErrNotApplicable)
-		}
+		defer func() {
+			if recover() == nil {
+				t.Error("ChangesToApprove() did not panic")
+			}
+		}()
+		_, _ = Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{withoutID}}}}.ChangesToApprove()
 	})
+}
 
-	t.Run("planned change without an applicability judgment is reported before not-applicable changes in an earlier repository", func(t *testing.T) {
-		notJudged := mismatch
-		notJudged.Applicability = Applicability{}
-		p := Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{notApplicable}}, {Target: alpha, Settings: []SettingPlan{notJudged}}}}
-		got, err := p.ChangesToApprove()
-		if err == nil || err.Error() != "owner/alpha: general.allow_auto_merge cannot be applied" || errors.Is(err, ErrNotApplicable) {
-			t.Errorf("ChangesToApprove() = %+v, %v, want the error naming owner/alpha that is not %v", got, err, ErrNotApplicable)
-		}
-	})
+// TestPlan_HasNotApplicableChanges は、適用不能な変更予定の有無が、承認の対象を導くときに ErrNotApplicable を返すかと一致することを確かめる。
+func TestPlan_HasNotApplicableChanges(t *testing.T) {
+	zeta, alpha := mustReference(t, "owner/zeta"), mustReference(t, "owner/alpha")
+	mismatch := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
+	notApplicable := SettingPlan{
+		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
+	}
+	cases := []struct {
+		name string
+		plan Plan
+		want bool
+	}{
+		{
+			name: "only applicable changes have no not-applicable change",
+			plan: Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{mismatch}}, {Target: alpha, Settings: []SettingPlan{mismatch}}}},
+			want: false,
+		},
+		{
+			name: "a not-applicable change only in the second repository is found",
+			plan: Plan{Repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{mismatch}}, {Target: alpha, Settings: []SettingPlan{mismatch, notApplicable}}}},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.plan.HasNotApplicableChanges(); got != tc.want {
+				t.Errorf("HasNotApplicableChanges() = %t, want %t", got, tc.want)
+			}
+			if _, err := tc.plan.ChangesToApprove(); errors.Is(err, ErrNotApplicable) != tc.want {
+				t.Errorf("ChangesToApprove() error = %v, want ErrNotApplicable: %t", err, tc.want)
+			}
+		})
+	}
 }
 
 // TestCheckUpdateEndpoint は、更新操作の更新要求の宛先を承認の前に決められるかの規則を確かめる。

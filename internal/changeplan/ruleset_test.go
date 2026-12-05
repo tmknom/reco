@@ -32,7 +32,7 @@ func TestRulesetChangeOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := SettingPlan{Unit: unit, Observed: github.Observed(tc.observed), Desired: tc.desired, RulesetIdentityBasis: tc.identity, Result: Mismatch, Applicability: Applicable()}
+			s := SettingPlan{Unit: unit, Observed: github.Observed(tc.observed), Desired: tc.desired, RulesetIdentityBasis: tc.identity, Judgment: MismatchJudgment(Applicable())}
 			want := LogicalChange{
 				DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: tc.desired}},
 				Operations: []UpdateOperation{{
@@ -51,8 +51,8 @@ func TestRulesetChangeOf(t *testing.T) {
 		name string
 		plan SettingPlan
 	}{
-		{name: "matched ruleset panics", plan: SettingPlan{Unit: unit, Observed: github.Observed(desired), Desired: desired, Result: Match}},
-		{name: "absent ruleset declared absent panics", plan: SettingPlan{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Mismatch}},
+		{name: "matched ruleset panics", plan: SettingPlan{Unit: unit, Observed: github.Observed(desired), Desired: desired, Judgment: MatchJudgment()}},
+		{name: "absent ruleset declared absent panics", plan: SettingPlan{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable())}},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {

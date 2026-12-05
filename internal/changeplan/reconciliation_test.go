@@ -19,19 +19,19 @@ func TestReconcile(t *testing.T) {
 		name     string
 		desired  configuration.DesiredState
 		observed github.ObservationResult
-		want     []SettingPlan
+		want     []reconciledSetting
 	}{
 		{
 			name:     "desired true and observed false is a mismatch",
 			desired:  configuration.DesiredState{General: configuration.General{AllowAutoMerge: new(true)}},
 			observed: github.ObservationResult{General: github.General{AllowAutoMerge: false}},
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}},
 		},
 		{
 			name:     "explicit desired false and observed false is a match",
 			desired:  configuration.DesiredState{General: configuration.General{AllowAutoMerge: new(false)}},
 			observed: github.ObservationResult{General: github.General{AllowAutoMerge: false}},
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}},
 		},
 		{
 			name:     "omitted desired is outside the management scope",
@@ -45,7 +45,7 @@ func TestReconcile(t *testing.T) {
 				AllowAutoMerge: new(true), DeleteBranchOnMerge: new(true),
 			}},
 			observed: github.ObservationResult{General: github.General{AllowAutoMerge: false, DeleteBranchOnMerge: true}},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match},
 				{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 			},
@@ -68,7 +68,7 @@ func TestReconcile(t *testing.T) {
 				},
 				WorkflowPermissions: workflow(setting.PermissionWrite, true),
 			},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match},
 				{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected), Result: Mismatch},
@@ -128,37 +128,37 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 		name     string
 		desired  configuration.DesiredState
 		observed github.ObservationResult
-		want     []SettingPlan
+		want     []reconciledSetting
 	}{
 		{
 			name:     "enabled true on disabled actions is a mismatch, not not comparable",
 			desired:  declareEnabled(true),
 			observed: disabled,
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}},
 		},
 		{
 			name:     "enabled false on enabled actions is a mismatch of the enabled state alone",
 			desired:  declareEnabled(false),
 			observed: selected(criteria),
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch}},
 		},
 		{
 			name:     "enabled false on disabled actions is a match",
 			desired:  declareEnabled(false),
 			observed: disabled,
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}},
 		},
 		{
 			name:     "all to local_only is a mismatch of the policy",
 			desired:  declarePolicy(setting.AllowedActionsLocalOnly),
 			observed: notInUse(setting.AllowedActionsAll),
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsAll)), Desired: policyValue(setting.AllowedActionsLocalOnly), Result: Mismatch}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsAll)), Desired: policyValue(setting.AllowedActionsLocalOnly), Result: Mismatch}},
 		},
 		{
 			name:     "all to selected is a policy mismatch and criteria not comparable because they are not in use",
 			desired:  declareSelected(criteria),
 			observed: notInUse(setting.AllowedActionsAll),
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsAll)), Desired: policyValue(setting.AllowedActionsSelected), Result: Mismatch},
 				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: unavailable(github.UnavailableNotInUse), Desired: criteriaValue(criteria), Result: NotComparable},
 			},
@@ -167,7 +167,7 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 			name:     "selected with different criteria is a policy match and a criteria mismatch",
 			desired:  declareSelected(criteria),
 			observed: selected(changed),
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsSelected)), Desired: policyValue(setting.AllowedActionsSelected), Result: Match},
 				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Observed(criteriaValue(changed)), Desired: criteriaValue(criteria), Result: Mismatch},
 			},
@@ -176,19 +176,19 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 			name:     "selected to all reconciles only the policy because the criteria are not declared",
 			desired:  declarePolicy(setting.AllowedActionsAll),
 			observed: selected(criteria),
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsSelected)), Desired: policyValue(setting.AllowedActionsAll), Result: Mismatch}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsSelected)), Desired: policyValue(setting.AllowedActionsAll), Result: Mismatch}},
 		},
 		{
 			name:     "disabled to local_only is not comparable because actions is disabled",
 			desired:  declarePolicy(setting.AllowedActionsLocalOnly),
 			observed: disabled,
-			want:     []SettingPlan{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: unavailable(github.UnavailableActionsDisabled), Desired: policyValue(setting.AllowedActionsLocalOnly), Result: NotComparable}},
+			want:     []reconciledSetting{{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: unavailable(github.UnavailableActionsDisabled), Desired: policyValue(setting.AllowedActionsLocalOnly), Result: NotComparable}},
 		},
 		{
 			name:     "disabled to selected makes both not comparable because actions is disabled",
 			desired:  declareSelected(criteria),
 			observed: disabled,
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: unavailable(github.UnavailableActionsDisabled), Desired: policyValue(setting.AllowedActionsSelected), Result: NotComparable},
 				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: unavailable(github.UnavailableActionsDisabled), Desired: criteriaValue(criteria), Result: NotComparable},
 			},
@@ -197,7 +197,7 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 			name:     "patterns differing only in order are a match",
 			desired:  declareSelected(criteria),
 			observed: selected(reordered),
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policyValue(setting.AllowedActionsSelected)), Desired: policyValue(setting.AllowedActionsSelected), Result: Match},
 				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Observed(criteriaValue(reordered)), Desired: criteriaValue(criteria), Result: Match},
 			},
@@ -242,48 +242,6 @@ func TestReconcileSetting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ReconcileSetting(tc.desired, tc.observed); got != tc.want {
 				t.Errorf("ReconcileSetting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestNewSettingPlan_OIDCSubject は、期待値が省略できる項目を省略したとき、計画の観測結果がその項目を除いた値になり、
-// その項目の違いでは不一致にならず、宣言したときは観測値のまま比べることを確かめる。
-//
-//trace:checks FR-006
-func TestNewSettingPlan_OIDCSubject(t *testing.T) {
-	unit := setting.Unit{Key: setting.OIDCSubject}
-	cases := []struct {
-		name         string
-		observed     setting.OIDCSubjectCustomization
-		desired      setting.OIDCSubjectCustomization
-		wantObserved setting.OIDCSubjectCustomization
-		wantResult   ReconciliationResult
-	}{
-		{
-			name:         "omitted immutable subject is dropped from the observation",
-			observed:     setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)},
-			desired:      setting.OIDCSubjectCustomization{UseDefault: true},
-			wantObserved: setting.OIDCSubjectCustomization{UseDefault: true},
-			wantResult:   Match,
-		},
-		{
-			name:         "declared immutable subject keeps the observed value",
-			observed:     setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)},
-			desired:      setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)},
-			wantObserved: setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)},
-			wantResult:   Mismatch,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := newSettingPlan(unit, github.Observed(setting.OIDCSubjectCustomizationValue(tc.observed)), setting.OIDCSubjectCustomizationValue(tc.desired))
-			want := SettingPlan{
-				Unit: unit, Observed: github.Observed(setting.OIDCSubjectCustomizationValue(tc.wantObserved)),
-				Desired: setting.OIDCSubjectCustomizationValue(tc.desired), Result: tc.wantResult,
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("newSettingPlan() = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -429,37 +387,37 @@ func TestReconcile_Rulesets(t *testing.T) {
 		name     string
 		rulesets *github.Rulesets
 		desired  setting.Value
-		want     SettingPlan
+		want     reconciledSetting
 	}{
 		{
 			name:     "absent ruleset is a mismatch with its absence",
 			rulesets: observed(github.InterpretedRuleset(1, "release", protectRuleset())),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: desired, Result: Mismatch},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "same value under a name differing only in letter case is a match based on its ID",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", protectRuleset())),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(desired), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Match},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(desired), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Match},
 		},
 		{
 			name:     "value that the declaration cannot write is a mismatch with the observed value and ID",
 			rulesets: observed(github.InterpretedRuleset(1, "protect", evaluate)),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "ruleset with the same name and another target is the same ruleset with a different value",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", tag)),
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(tag)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(setting.RulesetValue(tag)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: Mismatch},
 		},
 		{
 			name:     "ruleset with uninterpreted parts is not comparable and carries the parts and its ID",
 			rulesets: observed(github.UninterpretedRuleset(1, "protect", parts)),
 			desired:  desired,
-			want: SettingPlan{
+			want: reconciledSetting{
 				Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: desired, Result: NotComparable,
 				UninterpretedParts: parts,
 			},
@@ -468,32 +426,32 @@ func TestReconcile_Rulesets(t *testing.T) {
 			name:     "private repository is not comparable without uninterpreted parts",
 			rulesets: &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
 			desired:  desired,
-			want:     SettingPlan{Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository), Desired: desired, Result: NotComparable},
+			want:     reconciledSetting{Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository), Desired: desired, Result: NotComparable},
 		},
 		{
 			name:     "declared absence of a ruleset under a name differing only in letter case is a mismatch with the whole observed value and ID",
 			rulesets: observed(github.InterpretedRuleset(1, "Protect", evaluate)),
 			desired:  setting.Absent(),
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: setting.Absent(), Result: Mismatch},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(setting.RulesetValue(evaluate)), RulesetIdentityBasis: ObservedRulesetIdentityBasis(1), Desired: setting.Absent(), Result: Mismatch},
 		},
 		{
 			name:     "declared absence with only another name listed is a match with absence",
 			rulesets: observed(github.InterpretedRuleset(1, "release", protectRuleset())),
 			desired:  setting.Absent(),
-			want:     SettingPlan{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match},
+			want:     reconciledSetting{Unit: unit, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match},
 		},
 		{
 			name:     "declared absence with only a name that cannot be compared is not comparable",
 			rulesets: observed(github.InterpretedRuleset(1, "Prot\u00e9ct", protectRuleset())),
 			desired:  setting.Absent(),
-			want:     SettingPlan{Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(), Result: NotComparable},
+			want:     reconciledSetting{Unit: unit, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(), Result: NotComparable},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			state := configuration.DesiredState{Rulesets: []configuration.RulesetDeclaration{{Name: unit.Ruleset, Desired: tc.desired}}}
 			got := reconcile(state, github.ObservationResult{Rulesets: tc.rulesets})
-			if want := []SettingPlan{tc.want}; !reflect.DeepEqual(got, want) {
+			if want := []reconciledSetting{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("reconcile() = %+v, want %+v", got, want)
 			}
 		})
@@ -548,7 +506,7 @@ func TestReconcile_RepositoryVariables(t *testing.T) {
 			unit := variableUnit(t, "GO_VERSION")
 			desired := configuration.DesiredState{RepositoryVariables: []configuration.VariableDeclaration{{Name: unit.Variable, Desired: tc.desired}}}
 			observed := github.ObservationResult{RepositoryVariables: &github.Variables{Existing: tc.observed}}
-			want := []SettingPlan{{Unit: unit, Observed: github.Observed(tc.wantObserved), Desired: tc.desired, Result: tc.wantResult}}
+			want := []reconciledSetting{{Unit: unit, Observed: github.Observed(tc.wantObserved), Desired: tc.desired, Result: tc.wantResult}}
 			if got := reconcile(desired, observed); !reflect.DeepEqual(got, want) {
 				t.Errorf("reconcile() = %+v, want %+v", got, want)
 			}
@@ -674,9 +632,9 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 	}
 	region, debug, level := mustVariableName(t, "REGION"), mustVariableName(t, "DEBUG"), mustVariableName(t, "LEVEL")
 	existence := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	matchedExistence := SettingPlan{Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Present(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match}
-	creation := SettingPlan{Unit: existence, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
-	existenceUnknown := SettingPlan{
+	matchedExistence := reconciledSetting{Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Present(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Match}
+	creation := reconciledSetting{Unit: existence, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
+	existenceUnknown := reconciledSetting{
 		Unit: existence, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable,
 	}
 	reviewersUnit := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}
@@ -700,19 +658,19 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		declared configuration.EnvironmentDeclaration
 		// observed は、Environment の一覧の全ページを読めた観測で確認できた Environment である。
 		observed []github.Environment
-		want     []SettingPlan
+		want     []reconciledSetting
 	}{
 		{
 			name:     "existing environment declared by name only matches",
 			declared: configuration.EnvironmentDeclaration{Name: production},
 			observed: []github.Environment{existing("production", all.Mode)},
-			want:     []SettingPlan{matchedExistence},
+			want:     []reconciledSetting{matchedExistence},
 		},
 		{
 			name:     "existing environment with the declared mode matches both",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
 			observed: []github.Environment{existing("production", protected.Mode)},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(setting.DeploymentBranchPolicyValue(protected)), Desired: setting.DeploymentBranchPolicyValue(protected), Result: Match},
 			},
@@ -721,13 +679,13 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "absent environment declared by name only is a creation",
 			declared: configuration.EnvironmentDeclaration{Name: production},
 			observed: []github.Environment{existing("staging", all.Mode)},
-			want:     []SettingPlan{creation},
+			want:     []reconciledSetting{creation},
 		},
 		{
 			name:     "absent environment with a mode is a creation and a not comparable mode",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
 			observed: nil,
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				creation,
 				{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.DeploymentBranchPolicyValue(protected), Result: NotComparable},
 			},
@@ -736,7 +694,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "environment whose existence cannot be determined is not comparable",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
 			observed: []github.Environment{existing("prodüction", all.Mode)},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				existenceUnknown,
 				{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.DeploymentBranchPolicyValue(protected), Result: NotComparable},
 			},
@@ -749,7 +707,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				{Name: level, Desired: setting.VariableValue("info")},
 			}},
 			observed: []github.Environment{withVariables(existing("production", protected.Mode), github.Variable{Name: "LEVEL", Value: "info"}, github.Variable{Name: "REGION", Value: "us"}, github.Variable{Name: "UNDECLARED", Value: "x"})},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(setting.DeploymentBranchPolicyValue(protected)), Desired: setting.DeploymentBranchPolicyValue(protected), Result: Match},
 				{Unit: environmentVariableUnit(production, region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.VariableValue("eu"), Result: Mismatch},
@@ -761,7 +719,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "variable of an absent environment is not comparable because the environment is absent",
 			declared: configuration.EnvironmentDeclaration{Name: production, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}}},
 			observed: nil,
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				creation,
 				{Unit: environmentVariableUnit(production, region), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.VariableValue("eu"), Result: NotComparable},
 			},
@@ -773,7 +731,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				{Name: debug, Desired: setting.Absent()},
 			}},
 			observed: []github.Environment{withVariables(existing("production", all.Mode), github.Variable{Name: "REGION", Value: "us"})},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: environmentVariableUnit(production, region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(), Result: Mismatch},
 				{Unit: environmentVariableUnit(production, debug), Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match},
@@ -786,7 +744,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}},
 			},
 			observed: []github.Environment{withVariables(withProtection(existing("production", protected.Mode), observedRule), github.Variable{Name: "REGION", Value: "eu"})},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}, Observed: github.Observed(setting.DeploymentBranchPolicyValue(protected)), Desired: setting.DeploymentBranchPolicyValue(protected), Result: Match},
 				{Unit: reviewersUnit, Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOfRule(&observedRule))), Desired: setting.ReviewerSetValue(declaredReviewers), Result: Match},
@@ -797,7 +755,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "no reviewers declared for an environment with a protection rule without reviewers mismatch",
 			declared: configuration.EnvironmentDeclaration{Name: production, ReviewerSet: &noReviewers},
 			observed: []github.Environment{withProtection(existing("production", all.Mode), setting.RequiredReviewers{})},
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: reviewersUnit, Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOfRule(&setting.RequiredReviewers{}))), Desired: setting.ReviewerSetValue(noReviewers), Result: Mismatch},
 			},
@@ -806,7 +764,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "reviewers of an absent environment are not comparable because the environment is absent",
 			declared: configuration.EnvironmentDeclaration{Name: production, ReviewerSet: &declaredReviewers},
 			observed: nil,
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				creation,
 				{Unit: reviewersUnit, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.ReviewerSetValue(declaredReviewers), Result: NotComparable},
 			},
@@ -816,7 +774,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "declared absence in an absent environment is not comparable because the environment is absent",
 			declared: configuration.EnvironmentDeclaration{Name: production, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.Absent()}}},
 			observed: nil,
-			want: []SettingPlan{
+			want: []reconciledSetting{
 				creation,
 				{Unit: environmentVariableUnit(production, region), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Result: NotComparable},
 			},
@@ -825,7 +783,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "existing environment declared absent under a name differing in letter case is a mismatch with its ID and what the deletion loses",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
 			observed: []github.Environment{readForDeletionLoss(existing("Production", all.Mode), []github.Variable{{Name: "REGION", Value: "eu"}}, deletionSecret)},
-			want: []SettingPlan{{
+			want: []reconciledSetting{{
 				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
 				EnvironmentDeletionLoss: &EnvironmentDeletionLoss{DeletedValue: allDeletedValue, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}, Secrets: []github.EnvironmentSecret{deletionSecret}},
 			}},
@@ -834,7 +792,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "existing environment declared absent with an unknown protection rule is a mismatch with the uninterpreted parts and without what the deletion loses",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
 			observed: []github.Environment{readForDeletionLoss(withUnknownRule(existing("production", all.Mode)), nil)},
-			want: []SettingPlan{{
+			want: []reconciledSetting{{
 				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
 				UninterpretedParts: unknownRules,
 			}},
@@ -844,13 +802,13 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			name:     "existing environment declared present with an unknown protection rule matches without the uninterpreted parts",
 			declared: configuration.EnvironmentDeclaration{Name: production},
 			observed: []github.Environment{withUnknownRule(existing("production", all.Mode))},
-			want:     []SettingPlan{matchedExistence},
+			want:     []reconciledSetting{matchedExistence},
 		},
 		{
 			name:     "absent environment declared absent matches with its absence",
 			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
 			observed: []github.Environment{existing("staging", all.Mode)},
-			want:     []SettingPlan{{Unit: existence, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match}},
+			want:     []reconciledSetting{{Unit: existence, Observed: github.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match}},
 		},
 	}
 	for _, tc := range cases {

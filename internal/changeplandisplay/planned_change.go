@@ -25,7 +25,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	}
 	var b strings.Builder
 	var current string
-	switch s.Result {
+	switch s.Judgment.Result() {
 	case changeplan.Match:
 		return ""
 	case changeplan.Mismatch:
@@ -50,10 +50,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	b.WriteString(deploymentPatternChangesText(s))
 	b.WriteString(reviewerChangesText(s))
 	b.WriteString(topicChangesText(s))
-	if s.Applicability.IsNotApplicable() {
-		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", NotApplicableReasonText(s))
-	}
-	b.WriteString(uninterpretedPartsLines(s))
+	b.WriteString(applicabilityLines(s))
 	for _, note := range s.Notes() {
 		fmt.Fprintf(&b, "    Note: %s\n", plannedChangeNoteText(note))
 	}
@@ -69,14 +66,16 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	return b.String()
 }
 
-// uninterpretedPartsLines は、解釈しなかったものを1行に一つずつ、適用不能の行の下の字下げで返す。
-// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため止まる。
-func uninterpretedPartsLines(s changeplan.SettingPlan) string {
-	if (s.Applicability.Reason() == changeplan.NotApplicableUninterpretedParts) != (len(s.UninterpretedParts) > 0) {
-		return invariant.Violated[string]("changeplandisplay: %s has %d uninterpreted parts for not-applicable reason %d", s.Unit.String(), len(s.UninterpretedParts), int(s.Applicability.Reason()))
+// applicabilityLines は、適用不能な変更予定の Applicability: の行と、理由に伴う解釈しなかったものを1行に一つずつ、その行の下の字下げで返す。
+// 適用可能な変更予定と一致は空文字列を返す。
+func applicabilityLines(s changeplan.SettingPlan) string {
+	a, ok := s.Judgment.Applicability()
+	if !ok || a.IsApplicable() {
+		return ""
 	}
 	var b strings.Builder
-	for _, part := range s.UninterpretedParts {
+	fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", NotApplicableReasonText(s, a))
+	for _, part := range a.UninterpretedParts() {
 		fmt.Fprintf(&b, "      %s\n", part.String())
 	}
 	return b.String()
@@ -111,9 +110,9 @@ func repositoryStateText(reason github.UnavailableReason) string {
 
 // NotApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
 // 公開範囲の理由は複数の設定が持つため、直し方に挙げるキーを s の管理の単位から決める。
-func NotApplicableReasonText(s changeplan.SettingPlan) string {
+func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicability) string {
 	key := s.Unit.Key
-	switch s.Applicability.Reason() {
+	switch a.Reason() {
 	case changeplan.NotApplicableActionsDisabled:
 		return "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
 	case changeplan.NotApplicablePublicRepository:
@@ -144,14 +143,14 @@ func NotApplicableReasonText(s changeplan.SettingPlan) string {
 	case changeplan.NotApplicableSecretScanningUnknown:
 		return "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
 	case changeplan.NotApplicableNoMergeMethodEnabled:
-		return noMergeMethodEnabledText(s.Applicability.UnmanagedSettings())
+		return noMergeMethodEnabledText(a.UnmanagedSettings())
 	case changeplan.NotApplicableUninterpretedParts:
 		if key == setting.EnvironmentResource {
 			return "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
 		}
 		return "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
 	case changeplan.NotApplicableAboveMaximumAllowed:
-		maximum := s.Applicability.MaximumAllowed()
+		maximum := a.MaximumAllowed()
 		return fmt.Sprintf("%d days exceeds the maximum of %d days that GitHub allows for this repository; declare %s: %d or less", s.Desired.RetentionDays(), maximum, key.DeclaredKeyName(), maximum)
 	case changeplan.NotApplicableNoReviewers:
 		return "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
@@ -175,12 +174,12 @@ func NotApplicableReasonText(s changeplan.SettingPlan) string {
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
 	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:
-		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(s.Applicability.AbsentEnvironments()) +
+		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(a.AbsentEnvironments()) +
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
 	}
-	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(s.Applicability.Reason()))
+	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(a.Reason()))
 }
 
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。
@@ -270,18 +269,14 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
 		}
-		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-			return invariant.Violated[string]("changeplandisplay: security updates side effect is unavailable for an unexpected reason %d", int(reason))
-		}
+		requireUnknownValue("security updates side effect", effect.Observed.UnavailableReason())
 		return "GitHub may also disable dependabot_security_updates (reco does not know its current value)"
 	case changeplan.SideEffectPushProtectionDisabled:
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
 		}
-		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-			return invariant.Violated[string]("changeplandisplay: push protection side effect is unavailable for an unexpected reason %d", int(reason))
-		}
+		requireUnknownValue("push protection side effect", effect.Observed.UnavailableReason())
 		return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
 	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
 		return defaultSetupDiscardedText("languages", effect.Observed)
@@ -294,9 +289,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently " + current.String() + ")"
 		}
-		if reason := effect.Observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-			return invariant.Violated[string]("changeplandisplay: default setup side effect is unavailable for an unexpected reason %d", int(reason))
-		}
+		requireUnknownValue("default setup side effect", effect.Observed.UnavailableReason())
 		return "GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)"
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
 		return "GitHub also deletes the environment variables " + environmentVariablesText(s.SideEffectEnvironmentDeletionLoss().Variables)
@@ -313,10 +306,16 @@ func defaultSetupDiscardedText(name string, observed github.SettingObservation[s
 	if current, ok := observed.Value(); ok {
 		return "GitHub discards the current " + name + " of the default setup (" + current.String() + ")"
 	}
-	if reason := observed.UnavailableReason(); reason != github.UnavailableUnknownValue {
-		return invariant.Violated[string]("changeplandisplay: %s of the default setup is unavailable for an unexpected reason %d", name, int(reason))
-	}
+	requireUnknownValue(name+" of the default setup", observed.UnavailableReason())
 	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
+}
+
+// requireUnknownValue は、観測不能の理由が知らない値であることを確かめる。
+// 観測は知らない値だけをその副作用の観測不能にするため、ほかの理由を知らない値の文言で黙って示さないよう止まる。
+func requireUnknownValue(subject string, reason github.UnavailableReason) {
+	if reason != github.UnavailableUnknownValue {
+		invariant.Violated[struct{}]("changeplandisplay: %s is unavailable for an unexpected reason %d", subject, int(reason))
+	}
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。
