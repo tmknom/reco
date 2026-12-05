@@ -1044,13 +1044,11 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 		putActionsAccess = "PUT /repos/owner/repo/actions/permissions/access"
 	)
 	noContent := response{status: http.StatusNoContent}
-	allDelays := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
 	cases := []struct {
 		name         string
 		responses    []response
 		wantRequests []string
 		wantBodies   []map[string]any
-		wantDelays   []time.Duration
 		wantPrecond  preconditionOutcome
 		wantChanged  setting.Key
 		wantDesired  confirmationOutcome
@@ -1076,14 +1074,9 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			wantResult:   notAttempted,
 		},
 		{
-			name: "repository made public after the update is a failed confirmation with the public reason",
-			responses: []response{
-				okPrivateRepository(1), okActionsAccess("none"), noContent,
-				okRepository(1, false, false), okRepository(1, false, false), okRepository(1, false, false),
-				okRepository(1, false, false), okRepository(1, false, false), okRepository(1, false, false),
-			},
-			wantRequests: []string{getRepository, getActionsAccess, putActionsAccess, getRepository, getRepository, getRepository, getRepository, getRepository, getRepository},
-			wantDelays:   allDelays,
+			name:         "repository made public after the update is a failed confirmation with the public reason without reading again",
+			responses:    []response{okPrivateRepository(1), okActionsAccess("none"), noContent, okRepository(1, false, false)},
+			wantRequests: []string{getRepository, getActionsAccess, putActionsAccess, getRepository},
 			wantPrecond:  preconditionHolds,
 			wantDesired:  desiredStateUnavailable,
 			wantReason:   github.UnavailablePublicRepository,
@@ -1103,8 +1096,8 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			if tc.wantBodies != nil && !reflect.DeepEqual(server.Bodies(), tc.wantBodies) {
 				t.Errorf("request bodies = %v, want %v", server.Bodies(), tc.wantBodies)
 			}
-			if !slices.Equal(delays.delays, tc.wantDelays) {
-				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
+			if len(delays.delays) != 0 {
+				t.Errorf("delays = %v, want none", delays.delays)
 			}
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
@@ -2167,6 +2160,44 @@ func TestReobservationDelaysAfterUpdate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReflectionMayResolve は、観測不能の理由ごとに、GitHub の反映の遅れで解消し得るかを確かめる (変更の実行の設計)。
+//
+//trace:checks FR-012
+func TestReflectionMayResolve(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason github.UnavailableReason
+		want   bool
+	}{
+		{name: "actions disabled may resolve after enabling actions", reason: github.UnavailableActionsDisabled, want: true},
+		{name: "not in use may resolve after selecting the policy", reason: github.UnavailableNotInUse, want: true},
+		{name: "absent environment may resolve after creating it", reason: github.UnavailableEnvironmentAbsent, want: true},
+		{name: "default setup not configured may resolve after configuring it", reason: github.UnavailableDefaultSetupNotConfigured, want: true},
+		{name: "existence unknown may resolve once the created resource is listed", reason: github.UnavailableExistenceUnknown, want: true},
+		{name: "public repository does not resolve", reason: github.UnavailablePublicRepository, want: false},
+		{name: "private repository does not resolve", reason: github.UnavailablePrivateRepository, want: false},
+		{name: "uninterpreted parts do not resolve", reason: github.UnavailableUninterpretedParts, want: false},
+		{name: "unknown value does not resolve", reason: github.UnavailableUnknownValue, want: false},
+		{name: "value not returned does not resolve", reason: github.UnavailableNotReturned, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := reflectionMayResolve(tc.reason); got != tc.want {
+				t.Errorf("reflectionMayResolve(%v) = %v, want %v", tc.reason, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("undefined reason panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("reflectionMayResolve() did not panic")
+			}
+		}()
+		reflectionMayResolve(0)
+	})
 }
 
 // TestSendUpdate は、更新操作ごとに送る更新要求の宛先と本文を確かめる。
