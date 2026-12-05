@@ -147,7 +147,7 @@ func TestChangesError(t *testing.T) {
 	})
 
 	t.Run("not attempted without a cause is an error naming the target", func(t *testing.T) {
-		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}}}
+		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: identityMismatchedPrecondition()}}}}
 		err := changesError(records, target)
 		if err == nil || !strings.Contains(err.Error(), "owner/repo") {
 			t.Errorf("changesError() = %v, want an error containing the target", err)
@@ -156,7 +156,7 @@ func TestChangesError(t *testing.T) {
 
 	t.Run("failed wraps the cause without repeating the target it names", func(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
-		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}}}
+		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}}}
 		err := changesError(records, target)
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("changesError() = %v, want it to wrap %v", err, github.ErrForbidden)
@@ -170,7 +170,7 @@ func TestChangesError(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
 		records := []changeRecord{
 			completedRecord(deleteBranchOnMergeChange()),
-			{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}},
+			{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}},
 		}
 		err := changesError(records, target)
 		if !errors.Is(err, github.ErrForbidden) {
@@ -183,7 +183,7 @@ func TestChangesError(t *testing.T) {
 
 	t.Run("failed change of two updates without a cause names both settings", func(t *testing.T) {
 		records := []changeRecord{toSelectedMismatchRecord(setting.AllowedActions,
-			started(github.UpdateSucceeded), operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))})}
+			started(github.UpdateSucceeded), operationRecord{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))})}
 		err := changesError(records, target)
 		want := "actions.permissions.allowed_actions + actions.permissions.selected_actions"
 		if err == nil || !strings.Contains(err.Error(), "owner/repo") || !strings.Contains(err.Error(), want) {
@@ -194,7 +194,7 @@ func TestChangesError(t *testing.T) {
 	t.Run("stopped change after a failed one adds no error", func(t *testing.T) {
 		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
 		records := []changeRecord{
-			{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: cause}},
+			{change: deleteBranchOnMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}},
 			{change: allowAutoMergeChange()},
 		}
 		err := changesError(records, target)
@@ -214,7 +214,7 @@ func TestPossibleCause(t *testing.T) {
 	const wiki = "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	const recreated = "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	const setupRun = "GitHub may not have finished the code scanning default setup run, after which it applies the change"
-	succeeded := []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}
+	succeeded := []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}}
 	// defaultSetupChange は、keys の Default setup の設定を一つの更新操作でまとめて送る論理的な設定変更。期待値は不一致の判定に使わないため、どれも状態の値にする。
 	defaultSetupChange := func(keys ...setting.Key) changeplan.LogicalChange {
 		var desired []configuration.ManagedSetting
@@ -305,12 +305,12 @@ func TestPossibleCause(t *testing.T) {
 		},
 		{
 			name:   "mismatch after an unknown outcome has no possible cause",
-			record: mismatchedRecord(enableWiki, operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}),
+			record: mismatchedRecord(enableWiki, operationRecord{precondition: heldPrecondition(), update: github.UpdateUnknown}),
 			want:   "",
 		},
 		{
 			name:   "unconfirmed state after a successful update has no possible cause",
-			record: changeRecord{change: allowAutoMergeChange(), operations: succeeded, confirmation: confirmationObservationFailed()},
+			record: changeRecord{change: allowAutoMergeChange(), operations: succeeded, confirmation: confirmationObservationFailed(executionFailure{err: github.ErrUnexpectedResponse})},
 			want:   "",
 		},
 	}
@@ -329,7 +329,7 @@ func TestNotAttemptedReason_StartedUpdatePanics(t *testing.T) {
 			t.Error("notAttemptedReason() did not panic for a record whose precondition holds")
 		}
 	}()
-	notAttemptedReason(changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds)}}})
+	notAttemptedReason(changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: heldPrecondition()}}})
 }
 
 // TestObservationFailureText は、変更前提と期待状態を確かめられなかった原因を、読み取りの失敗、中断、アーカイブに分けて示す規則を確かめる。
@@ -377,38 +377,38 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "not attempted because the repository ID differs",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: identityMismatchedPrecondition()}}},
 			want:   "  owner/repo: not attempted\n    Precondition: repository ID differs from the approved repository\n",
 		},
 		{
 			name:   "not attempted because the current value changed",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}},
 			want:   "  owner/repo: not attempted\n    Precondition: general.allow_auto_merge changed since approval\n",
 		},
 		{
 			name:   "not attempted because the value shown as a side effect changed names that setting rather than allowed_actions",
-			record: changeRecord{change: selectedToAllChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.SelectedActions))}}},
+			record: changeRecord{change: selectedToAllChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.SelectedActions))}}},
 			want:   "  owner/repo: not attempted\n    Precondition: actions.permissions.selected_actions changed since approval\n",
 		},
 		{
 			name:   "not attempted because the declared branch no longer exists names the branch rather than the default branch",
-			record: changeRecord{change: defaultBranchChange("main", "release/v1"), operations: []operationRecord{{precondition: preconditionOf(preconditionDeclaredBranchAbsent)}}},
+			record: changeRecord{change: defaultBranchChange("main", "release/v1"), operations: []operationRecord{{precondition: declaredBranchAbsentPrecondition()}}},
 			want:   "  owner/repo: not attempted\n    Precondition: branch \"release/v1\" does not exist on GitHub\n",
 		},
 		{
 			// Precondition: が更新直前の失敗を読むことを確かめる
 			name:   "unconfirmed precondition shows the cause of the failure before the update",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}, beforeUpdateFailure: executionFailure{err: context.Canceled, interrupted: true}},
+			record: changeRecord{change: change, operations: []operationRecord{unconfirmed(executionFailure{err: context.Canceled, interrupted: true})}},
 			want:   "  owner/repo: not attempted\n    Precondition: not confirmed (interrupted)\n",
 		},
 		{
 			name:   "rejected update has no note",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: github.ErrForbidden}},
+			record: changeRecord{change: change, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
 			want:   "  owner/repo: failed\n    Update request: rejected\n    Desired state: not checked\n",
 		},
 		{
 			name:   "unknown outcome with a matching state",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}}, confirmation: confirmationMatched()},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateUnknown}}, confirmation: confirmationMatched()},
 			want: "  owner/repo: failed\n    Update request: unknown\n" +
 				"    Desired state: matches (update outcome still unknown)\n\nNote: No automatic retry was performed. Run reco plan to see the remaining changes.\n",
 		},
@@ -416,22 +416,22 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			// Desired state: が更新後の失敗を読むことを確かめる
 			name: "unconfirmed state after a success shows the cause of the failure after the update",
 			record: changeRecord{
-				change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}},
-				confirmation: confirmationObservationFailed(), afterUpdateFailure: executionFailure{err: fmt.Errorf("repository owner/repo: %w", github.ErrArchivedRepository)},
+				change: change, operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}},
+				confirmation: confirmationObservationFailed(executionFailure{err: fmt.Errorf("repository owner/repo: %w", github.ErrArchivedRepository)}),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (the repository is archived)\n\n" +
 				rollbackNote,
 		},
 		{
 			name:   "success with a changed repository ID",
-			record: changeRecord{change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationIdentityMismatch()},
+			record: changeRecord{change: change, operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}}, confirmation: confirmationIdentityMismatch()},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (repository ID changed)\n\n" +
 				rollbackNote,
 		},
 		{
 			name: "success with an unavailable desired value shows that the declaration is not in effect with the reason",
 			record: changeRecord{
-				change: allowedActionsChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}},
+				change: allowedActionsChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}},
 				confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (GitHub Actions is disabled)\n\n" +
@@ -439,7 +439,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "success with a mismatch shows the possible cause after the desired state",
-			record: mismatchedRecord(change, operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}),
+			record: mismatchedRecord(change, operationRecord{precondition: heldPrecondition(), update: github.UpdateSucceeded}),
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: does not match\n" +
 				"    Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it\n\n" +
 				rollbackNote,
@@ -447,7 +447,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		{
 			name: "other setting change",
 			record: changeRecord{
-				change: change, operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(), unexpectedOutsideChanges: outside,
+				change: change, operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(), unexpectedOutsideChanges: outside,
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: matches\n" +
 				"    Other settings: general.delete_branch_on_merge changed false -> true (cause not determined)\n\n" +
@@ -456,7 +456,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		{
 			name: "other setting change with permission level values",
 			record: changeRecord{
-				change: canApprovePullRequestReviewsChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
+				change: canApprovePullRequestReviewsChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
 				unexpectedOutsideChanges: []unexpectedOutsideChange{outsideChange(
 					setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions),
 					observedOutside(setting.PermissionLevelValue(setting.PermissionRead)),
@@ -471,7 +471,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			// 完了済みの操作と未開始の操作を示す。未実行にしない
 			name: "second update not started because the policy is not the value expected after the first",
 			record: toSelectedMismatchRecord(setting.AllowedActions,
-				started(github.UpdateSucceeded), operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}),
+				started(github.UpdateSucceeded), operationRecord{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))}),
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
 				"    Precondition: actions.permissions.allowed_actions is not the value expected after the preceding update\n" +
 				"    Desired state: does not match (actions.permissions.allowed_actions)\n\n" + rollbackNote,
@@ -479,8 +479,8 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		{
 			name: "second update not started because the read before it failed",
 			record: changeRecord{
-				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), {precondition: preconditionOf(preconditionUnconfirmed)}},
-				beforeUpdateFailure: executionFailure{err: github.ErrNotFound}, confirmation: confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.SelectedActions)}),
+				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: github.ErrNotFound})},
+				confirmation: confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.SelectedActions)}),
 			},
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
 				"    Precondition: not confirmed (read failed)\n    Desired state: does not match (actions.permissions.selected_actions)\n\n" + rollbackNote,
@@ -489,11 +489,21 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			// 宣言した3項目が GitHub の戻す値と同じなら、後続を開始しなくても一致を観測し得る。必要な更新操作の成功を確認していないため failed のまま
 			name: "second update not started with a matching state stays failed",
 			record: changeRecord{
-				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), {precondition: preconditionOf(preconditionUnconfirmed)}},
-				beforeUpdateFailure: executionFailure{err: github.ErrNotFound}, confirmation: confirmationMatched(),
+				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: github.ErrNotFound})},
+				confirmation: confirmationMatched(),
 			},
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
 				"    Precondition: not confirmed (read failed)\n    Desired state: matches\n\n" + rollbackNote,
+		},
+		{
+			// 後続の更新操作の Precondition: が、先頭ではなくその更新操作の失敗を読むことを確かめる
+			name: "second update not started because of an interruption shows the interruption of the read before it",
+			record: changeRecord{
+				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: context.Canceled, interrupted: true})},
+				confirmation: confirmationObservationFailed(executionFailure{err: context.Canceled, interrupted: true}),
+			},
+			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
+				"    Precondition: not confirmed (interrupted)\n    Desired state: not confirmed (interrupted)\n\n" + rollbackNote,
 		},
 		{
 			name:   "rejected first update shows the second not started without a precondition and without a note",
@@ -525,7 +535,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "first precondition of two updates not holding is not attempted without update requests",
-			record: toSelectedRecord(desiredStateConfirmation{}, operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}),
+			record: toSelectedRecord(desiredStateConfirmation{}, operationRecord{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))}),
 			want:   "  owner/repo: not attempted\n    Precondition: actions.permissions.allowed_actions changed since approval\n",
 		},
 	}
@@ -571,7 +581,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			name: "complete then failed shows each setting without a repository result and the rollback note",
 			records: []changeRecord{
 				completedRecord(deleteBranchOnMergeChange()),
-				{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateRejected}}, updateFailure: executionFailure{err: github.ErrForbidden}},
+				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
 			},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
@@ -582,7 +592,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			name: "failed then stopped shows the stop reason",
 			records: []changeRecord{
 				{
-					change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
+					change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}}, confirmation: confirmationMatched(),
 					unexpectedOutsideChanges: []unexpectedOutsideChange{boolOutsideChange(setting.AllowAutoMerge, false, true)},
 				},
 				stopped,
@@ -599,14 +609,14 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 		},
 		{
 			name:    "precondition failure then stopped has no note because no update started",
-			records: []changeRecord{{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}}, stopped},
+			records: []changeRecord{{change: deleteBranchOnMergeChange(), operations: []operationRecord{{precondition: identityMismatchedPrecondition()}}}, stopped},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: not attempted\n      Precondition: repository ID differs from the approved repository\n" +
 				"    general.allow_auto_merge: not attempted\n      Stopped: a preceding change did not complete\n",
 		},
 		{
 			name:    "complete then precondition failure has the rollback note",
-			records: []changeRecord{completedRecord(deleteBranchOnMergeChange()), {change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}},
+			records: []changeRecord{completedRecord(deleteBranchOnMergeChange()), {change: allowAutoMergeChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
 				"    general.allow_auto_merge: not attempted\n      Precondition: general.allow_auto_merge changed since approval\n\n" +
@@ -616,7 +626,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			name: "complete then unknown outcome has the retry note",
 			records: []changeRecord{
 				completedRecord(deleteBranchOnMergeChange()),
-				{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateUnknown}}, confirmation: confirmationMatched()},
+				{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateUnknown}}, confirmation: confirmationMatched()},
 			},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
@@ -645,7 +655,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 		{
 			name: "change of two updates stopped by a preceding change shows the stop reason and no note after a rejection only",
 			records: []changeRecord{
-				{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}},
+				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
 				{change: toSelectedChange()},
 			},
 			want: "  owner/repo\n" +
@@ -676,8 +686,8 @@ func TestWriteChangeReport_Repositories(t *testing.T) {
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 	const stoppedByRepository = "    Stopped: a preceding repository did not complete\n"
 	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), started(github.UpdateSucceeded))
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}}
-	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
+	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
 	stoppedAutoMerge := changeRecord{change: allowAutoMergeChange()}
 	stoppedBranch := changeRecord{change: deleteBranchOnMergeChange()}
 
@@ -846,8 +856,8 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoriesError(t *testing.T) {
 	first, second, third := mustReference(t, "owner/first"), mustReference(t, "owner/second"), mustReference(t, "owner/third")
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}}
-	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
+	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
 
 	t.Run("complete and no change needed have no error", func(t *testing.T) {
 		records := []repositoryRecord{{target: first, changes: []changeRecord{completedRecord(allowAutoMergeChange())}}, {target: second}}
@@ -942,14 +952,14 @@ func TestWriteChangeReport_Environments(t *testing.T) {
 		{
 			name: "creation with an environment created since approval names the environment",
 			records: []changeRecord{{change: creation, operations: []operationRecord{{
-				precondition: preconditionChanged(setting.EnvironmentUnit(mustEnvironmentName(t, "production"))),
+				precondition: changedPrecondition(setting.EnvironmentUnit(mustEnvironmentName(t, "production"))),
 			}}}},
 			want: "  owner/repo: not attempted\n    Precondition: environments.production changed since approval\n",
 		},
 		{
 			name: "mode change with only the mode changed names the mode",
 			records: []changeRecord{{change: staging, operations: []operationRecord{{
-				precondition: preconditionChanged(setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "staging"))),
+				precondition: changedPrecondition(setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "staging"))),
 			}}}},
 			want: "  owner/repo: not attempted\n    Precondition: environments.staging.deployment_branch_policy changed since approval\n",
 		},
@@ -1010,7 +1020,7 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 	policy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "production"))
 	succeeded := started(github.UpdateSucceeded)
 	changed := func(unit setting.Unit) operationRecord {
-		return operationRecord{precondition: preconditionChanged(unit)}
+		return operationRecord{precondition: changedPrecondition(unit)}
 	}
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 
@@ -1130,7 +1140,7 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 func TestWriteChangeReport_RepositoryVariables(t *testing.T) {
 	records := []changeRecord{
 		completedRecord(variableCreationChange(t, "GO_VERSION", "s3cr3t-created")),
-		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrUnprocessable}},
+		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrUnprocessable})}},
 		{change: variableCreationChange(t, "RUBY_VERSION", "s3cr3t-stopped")},
 	}
 	var out bytes.Buffer
@@ -1155,7 +1165,7 @@ func TestWriteChangeReport_RepositoryVariableDeletions(t *testing.T) {
 	changed := setting.RepositoryVariableUnit(mustVariableName(t, "OLD_FLAG"))
 	records := []changeRecord{
 		completedRecord(variableDeletionChange(t, "LEGACY", "s3cr3t-deleted")),
-		{change: variableDeletionChange(t, "OLD_FLAG", "s3cr3t-approved"), operations: []operationRecord{{precondition: preconditionChanged(changed)}}},
+		{change: variableDeletionChange(t, "OLD_FLAG", "s3cr3t-approved"), operations: []operationRecord{{precondition: changedPrecondition(changed)}}},
 	}
 	var out bytes.Buffer
 	if err := writeChangeReport(&out, []repositoryRecord{{target: mustReference(t, "owner/repo"), changes: records}}); err != nil {
@@ -1184,7 +1194,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 		{
 			name: "variables after a rejected creation of their environment are not attempted",
 			records: []changeRecord{
-				{change: creationChange(t, "staging"), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrUnprocessable}},
+				{change: creationChange(t, "staging"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrUnprocessable})}},
 				{change: createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1")},
 				{change: createdEnvironmentVariableChange(t, "staging", "DEBUG", "true")},
 			},
@@ -1203,7 +1213,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 				change: environmentVariableValueChange(t, "production",
 					withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), github.Variable{Name: "REGION", Value: "us-east-1"}),
 					"REGION", "us-east-1", "ap-northeast-1"),
-				operations: []operationRecord{{precondition: preconditionChanged(region)}},
+				operations: []operationRecord{{precondition: changedPrecondition(region)}},
 			}},
 			want: "  example/project-a: not attempted\n    Precondition: environments.production.variables.REGION changed since approval\n",
 		},
@@ -1214,7 +1224,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 				completedRecord(creationChange(t, "staging")),
 				{
 					change:     createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1"),
-					operations: []operationRecord{{precondition: preconditionChanged(setting.EnvironmentUnit(mustEnvironmentName(t, "staging")))}},
+					operations: []operationRecord{{precondition: changedPrecondition(setting.EnvironmentUnit(mustEnvironmentName(t, "staging")))}},
 				},
 			},
 			want: "  example/project-a\n" +

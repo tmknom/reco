@@ -16,6 +16,14 @@ import (
 // メソッド式 ((*Client).updateActionsEnabled など) をそのまま渡せるよう、受け手の Client を先頭に置く。
 type updateRequestFunc func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error)
 
+// updateRequest は、一つの設定を変える更新要求の、送り先の更新エンドポイントと送り方の組。
+// 送る更新要求と比べる設定の範囲を別々の場所で足し忘れないよう、同じ switch から返す。
+// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
+type updateRequest struct {
+	endpoint updateEndpointKind
+	send     updateRequestFunc
+}
+
 // UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
 // マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
@@ -302,14 +310,6 @@ func enablementMethod(enabled bool) string {
 		return http.MethodPut
 	}
 	return http.MethodDelete
-}
-
-// updateRequest は、一つの設定を変える更新要求の、送り先の更新エンドポイントと送り方の組。
-// 送る更新要求と比べる設定の範囲を別々の場所で足し忘れないよう、同じ switch から返す。
-// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
-type updateRequest struct {
-	endpoint updateEndpointKind
-	send     updateRequestFunc
 }
 
 // updateRequestOf は、key の設定を変える更新要求を返す。

@@ -93,7 +93,8 @@ func TestRun_WriteToClosedPipeEndsWithError(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "reco.yaml")
 	var stderr bytes.Buffer
 	run := exec.CommandContext(t.Context(), bin, "plan", "--config", configPath, "--format", "json") //nolint:gosec // bin はこのテストがビルドした実行ファイルで、外部入力を含まない
-	run.Env = []string{"GH_TOKEN=token"}
+	// 親の環境の認証情報を引き継がないよう、空の環境で起動する。nil は親の環境を引き継ぐ
+	run.Env = []string{}
 	run.Stdout, run.Stderr = closedPipe(t), &stderr
 
 	err := run.Run()

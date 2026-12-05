@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/github"
@@ -19,6 +20,12 @@ import (
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/setting"
 )
+
+// showReadBackCase は、show の表示を読み戻して確かめる、GitHub の応答の組である。
+type showReadBackCase struct {
+	name   string
+	routes map[string]githubtest.Response
+}
 
 //trace:checks FR-003 FR-004 QR-001
 func TestShow_Success(t *testing.T) {
@@ -112,167 +119,6 @@ func TestShow_OutputReadsAsConfiguration(t *testing.T) {
 				t.Errorf("plan got stdout %q, want No changes. for the configuration %q", stdout, shown)
 			}
 		})
-	}
-}
-
-// showReadBackCase は、show の表示を読み戻して確かめる、GitHub の応答の組である。
-type showReadBackCase struct {
-	name   string
-	routes map[string]githubtest.Response
-}
-
-// showReadBackCases は、YAML の show が値をコメントにしない形と、コメントにする形の両方を含む応答の組を返す。
-func showReadBackCases() []showReadBackCase {
-	const environmentName = `prod "a" #1: x`
-	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
-	waitTimer := 30
-	return []showReadBackCase{
-		{
-			name: "private repository with selected policy and environments reads back with escaped strings",
-			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{
-					ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true,
-					// 文字列が改行のあとに設定宣言の行を模しても、値の行やコメントの外に出ないこと。
-					// GitHub は制御文字を含む説明を保存しないが、Homepage には保存する。
-					// 数字だけの Topic の名前も、引用符で囲んで文字列として読み戻せること
-					Description: "a \"b\" #c: d",
-					Homepage:    "https://example.com/\x00\t\n    general:\n      delete_branch_on_merge: false",
-					Topics:      []string{"cli", "2026"},
-					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
-					// / と # を含むデフォルトブランチも、引用されて同じ名前に読み戻せること。一致するため、ブランチの存在は読まない
-					DefaultBranch: "#release/v1",
-				}.JSON()),
-				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{
-					GitHubOwnedAllowed: true, PatternsAllowed: []string{`a"b\c`, "é/*", "#x: y", "\u200b"},
-				}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "write", CanApprovePullRequestReviews: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "user"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
-				// 既定の形を使わない subject のカスタマイズも、key の並びと use_immutable_subject とともに期待値として読み戻せる
-				"GET /repos/owner/repo/actions/oidc/customization/sub": githubtest.OK(githubtest.OIDCSubjectBody{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: true}.JSON()),
-				// 改行に続けてキーを模した値も、エスケープした1行の値として読み戻せ、設定宣言の構造を変えない
-				"GET /repos/owner/repo/actions/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
-					{Name: "GO_VERSION", Value: "1.27"},
-					{Name: "NOTE", Value: "a \"b\" #c\n    general:\n      delete_branch_on_merge: false"},
-				}}.JSON()),
-				"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 3, Environments: []githubtest.EnvironmentBody{
-					// can_admins_bypass は true と false の両方を、設定宣言として読み戻せる
-					{ID: 2, Name: environmentName, DeploymentBranchPolicy: selected, CanAdminsBypass: true},
-					{ID: 3, Name: "empty", DeploymentBranchPolicy: selected},
-					// 待機時間を持たせ、保護設定の項目の行も設定宣言として読み戻せることを確かめる
-					{ID: 4, Name: "staging", DeploymentBranchPolicy: &githubtest.DeploymentBranchPolicyBody{ProtectedBranches: true}, WaitTimer: &waitTimer},
-				}}.JSON()),
-				"GET /repos/owner/repo/environments/" + environmentName + "/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{TotalCount: 2, Patterns: []githubtest.DeploymentPatternBody{
-					{ID: 5, Name: "release/*", Type: "branch"},
-					{ID: 6, Name: `v"\*`, Type: "tag"},
-				}}.JSON()),
-				"GET /repos/owner/repo/environments/empty/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON()),
-				// Environment Variables も、改行に続けてキーを模した値をエスケープした1行の値として読み戻せ、plan がその Environment の一覧と照合する
-				"GET /repos/owner/repo/environments/" + environmentName + "/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
-					{Name: "GO_VERSION", Value: "1.26"},
-					{Name: "NOTE", Value: "x\n        deployment_branch_policy:\n          mode: all"},
-				}}.JSON()),
-				"GET /repos/owner/repo/environments/empty/variables":   githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/environments/staging/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "eu"}}}.JSON()),
-				"GET /repos/owner/repo/vulnerability-alerts":           {Status: http.StatusNoContent},
-				// 一時停止中の行末のコメントも、設定宣言として読むことを妨げない
-				"GET /repos/owner/repo/automated-security-fixes": githubtest.OK(githubtest.AutomatedSecurityFixesBody{Enabled: true, Paused: true}.JSON()),
-			},
-		},
-		{
-			name: "public repository with disabled actions and no environments reads back without the commented lines",
-			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo":                                                  githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, AllowRebaseMerge: true, Admin: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(`{"enabled": false}`),
-				"GET /repos/owner/repo/actions/permissions/workflow":                     githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":   githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
-				"GET /repos/owner/repo/actions/oidc/customization/sub":                   githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
-				"GET /repos/owner/repo/actions/variables":                                githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/environments":                                     githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
-				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
-				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
-				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{Enabled: true}.JSON()),
-				// CodeQL Default setup の状態の行は、設定宣言として読める
-				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"go"}}.JSON()),
-				// Ruleset が一つもないときのコメントの行も、設定宣言として読むことを妨げない
-				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),
-			},
-		},
-		{
-			name: "public repository with interpretable rulesets reads back with escaped names and patterns",
-			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, Admin: true}.JSON()),
-				// Actions が無効のあいだ GitHub は Default setup を未構成として返すため、構成済みの Default setup と並べるときは Actions を有効にする
-				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/workflow":                     githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":   githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
-				"GET /repos/owner/repo/actions/oidc/customization/sub":                   githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
-				"GET /repos/owner/repo/actions/variables":                                githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/environments":                                     githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
-				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
-				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
-				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{}.JSON()),
-				// 構成済みの Default setup は、3設定も期待値として読み戻せる。改行に続けてキーを模した言語も、エスケープした1行の値になり、設定宣言の構造を変えない
-				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{
-					State: "configured", Languages: []string{"go", "x\n    general:\n      delete_branch_on_merge: false"}, QuerySuite: "extended", ThreatModel: "remote_and_local",
-				}.JSON()),
-				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 10, Name: `protect "main" #1: x`}, {ID: 11, Name: "empty"}, {ID: 12, Name: "tags"}}.JSON()),
-				// 名前とパターンの引用符、#、: も、エスケープした値として読み戻せる。並びは GitHub が返した順のまま
-				"GET /repos/owner/repo/rulesets/10": githubtest.OK(githubtest.RulesetBody{
-					ID: 10, Name: `protect "main" #1: x`, Target: "branch", Enforcement: "active",
-					Include: []string{"~DEFAULT_BRANCH", `refs/heads/a"b #c: d`}, Exclude: []string{"refs/heads/wip/*"},
-					BypassActors: []githubtest.BypassActorBody{{ActorType: "DeployKey", BypassMode: "always"}, {ActorType: "RepositoryRole", ActorID: 5, BypassMode: "pull_request"}},
-					Rules:        []string{githubtest.DeletionRuleBody, githubtest.PullRequestRuleBody{RequiredApprovingReviewCount: 1, RequiredReviewThreadResolution: true}.JSON()},
-				}.JSON()),
-				// 空の集合の [] も、設定宣言として読める
-				"GET /repos/owner/repo/rulesets/11": githubtest.OK(githubtest.RulesetBody{ID: 11, Name: "empty", Target: "branch", Enforcement: "disabled", Include: []string{}, Exclude: []string{}}.JSON()),
-				// Tag Ruleset も、target とタグのパターンを設定宣言として読み戻せる
-				"GET /repos/owner/repo/rulesets/12": githubtest.OK(githubtest.RulesetBody{
-					ID: 12, Name: "tags", Target: "tag", Enforcement: "active", Include: []string{"~ALL", "refs/tags/v*"}, Exclude: []string{"refs/tags/wip/*"},
-					Rules: []string{githubtest.DeletionRuleBody},
-				}.JSON()),
-			},
-		},
-		{
-			name: "local_only policy without selected actions reads back",
-			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo":                                                     githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true, Private: true, Admin: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions":                                 githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "local_only"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "none"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
-				"GET /repos/owner/repo/actions/oidc/customization/sub":                      githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
-				"GET /repos/owner/repo/actions/variables":                                   githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{
-					{ID: 2, Name: "production"},
-				}}.JSON()),
-				"GET /repos/owner/repo/environments/production/variables": githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/vulnerability-alerts":              {Status: http.StatusNotFound},
-				"GET /repos/owner/repo/automated-security-fixes":          githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
-			},
-		},
-		{
-			name: "selected policy without patterns reads back with the empty sequence",
-			routes: map[string]githubtest.Response{
-				"GET /repos/owner/repo":                                                     githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowRebaseMerge: true, AllowUpdateBranch: true, Private: true, Admin: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions":                                 githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/selected-actions":                githubtest.OK(githubtest.SelectedActionsBody{VerifiedAllowed: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "none"}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
-				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
-				"GET /repos/owner/repo/actions/oidc/customization/sub":                      githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
-				"GET /repos/owner/repo/actions/variables":                                   githubtest.OK(githubtest.VariablesBody{}.JSON()),
-				"GET /repos/owner/repo/environments":                                        githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
-				"GET /repos/owner/repo/vulnerability-alerts":                                {Status: http.StatusNotFound},
-				"GET /repos/owner/repo/automated-security-fixes":                            githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
-			},
-		},
 	}
 }
 
@@ -635,6 +481,170 @@ func TestShow_JSON_HelpIsUnchanged(t *testing.T) {
 	code, got, _ := runExecute(t, env, nil, "show", "--format", "json", "--help")
 	if code != 0 || got != want {
 		t.Errorf("got (%d, %q), want (0, %q)", code, got, want)
+	}
+}
+
+func TestMarkFlagRequired_UndefinedFlagPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("markFlagRequired() did not panic for an undefined flag")
+		}
+	}()
+	markFlagRequired(&cobra.Command{Use: "show"}, "repo")
+}
+
+// showReadBackCases は、YAML の show が値をコメントにしない形と、コメントにする形の両方を含む応答の組を返す。
+func showReadBackCases() []showReadBackCase {
+	const environmentName = `prod "a" #1: x`
+	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
+	waitTimer := 30
+	return []showReadBackCase{
+		{
+			name: "private repository with selected policy and environments reads back with escaped strings",
+			routes: map[string]githubtest.Response{
+				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{
+					ID: 1, DeleteBranchOnMerge: true, AllowSquashMerge: true, AllowUpdateBranch: true, Private: true, Admin: true,
+					// 文字列が改行のあとに設定宣言の行を模しても、値の行やコメントの外に出ないこと。
+					// GitHub は制御文字を含む説明を保存しないが、Homepage には保存する。
+					// 数字だけの Topic の名前も、引用符で囲んで文字列として読み戻せること
+					Description: "a \"b\" #c: d",
+					Homepage:    "https://example.com/\x00\t\n    general:\n      delete_branch_on_merge: false",
+					Topics:      []string{"cli", "2026"},
+					IsTemplate:  true, PullRequestCreationPolicy: "collaborators_only",
+					// / と # を含むデフォルトブランチも、引用されて同じ名前に読み戻せること。一致するため、ブランチの存在は読まない
+					DefaultBranch: "#release/v1",
+				}.JSON()),
+				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{
+					GitHubOwnedAllowed: true, PatternsAllowed: []string{`a"b\c`, "é/*", "#x: y", "\u200b"},
+				}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "write", CanApprovePullRequestReviews: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "user"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+				// 既定の形を使わない subject のカスタマイズも、key の並びと use_immutable_subject とともに期待値として読み戻せる
+				"GET /repos/owner/repo/actions/oidc/customization/sub": githubtest.OK(githubtest.OIDCSubjectBody{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: true}.JSON()),
+				// 改行に続けてキーを模した値も、エスケープした1行の値として読み戻せ、設定宣言の構造を変えない
+				"GET /repos/owner/repo/actions/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
+					{Name: "GO_VERSION", Value: "1.27"},
+					{Name: "NOTE", Value: "a \"b\" #c\n    general:\n      delete_branch_on_merge: false"},
+				}}.JSON()),
+				"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 3, Environments: []githubtest.EnvironmentBody{
+					// can_admins_bypass は true と false の両方を、設定宣言として読み戻せる
+					{ID: 2, Name: environmentName, DeploymentBranchPolicy: selected, CanAdminsBypass: true},
+					{ID: 3, Name: "empty", DeploymentBranchPolicy: selected},
+					// 待機時間を持たせ、保護設定の項目の行も設定宣言として読み戻せることを確かめる
+					{ID: 4, Name: "staging", DeploymentBranchPolicy: &githubtest.DeploymentBranchPolicyBody{ProtectedBranches: true}, WaitTimer: &waitTimer},
+				}}.JSON()),
+				"GET /repos/owner/repo/environments/" + environmentName + "/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{TotalCount: 2, Patterns: []githubtest.DeploymentPatternBody{
+					{ID: 5, Name: "release/*", Type: "branch"},
+					{ID: 6, Name: `v"\*`, Type: "tag"},
+				}}.JSON()),
+				"GET /repos/owner/repo/environments/empty/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON()),
+				// Environment Variables も、改行に続けてキーを模した値をエスケープした1行の値として読み戻せ、plan がその Environment の一覧と照合する
+				"GET /repos/owner/repo/environments/" + environmentName + "/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
+					{Name: "GO_VERSION", Value: "1.26"},
+					{Name: "NOTE", Value: "x\n        deployment_branch_policy:\n          mode: all"},
+				}}.JSON()),
+				"GET /repos/owner/repo/environments/empty/variables":   githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/environments/staging/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "eu"}}}.JSON()),
+				"GET /repos/owner/repo/vulnerability-alerts":           {Status: http.StatusNoContent},
+				// 一時停止中の行末のコメントも、設定宣言として読むことを妨げない
+				"GET /repos/owner/repo/automated-security-fixes": githubtest.OK(githubtest.AutomatedSecurityFixesBody{Enabled: true, Paused: true}.JSON()),
+			},
+		},
+		{
+			name: "public repository with disabled actions and no environments reads back without the commented lines",
+			routes: map[string]githubtest.Response{
+				"GET /repos/owner/repo":                                                  githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, AllowRebaseMerge: true, Admin: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(`{"enabled": false}`),
+				"GET /repos/owner/repo/actions/permissions/workflow":                     githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":   githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+				"GET /repos/owner/repo/actions/oidc/customization/sub":                   githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
+				"GET /repos/owner/repo/actions/variables":                                githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/environments":                                     githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
+				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
+				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
+				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{Enabled: true}.JSON()),
+				// CodeQL Default setup の状態の行は、設定宣言として読める
+				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "not-configured", Languages: []string{"go"}}.JSON()),
+				// Ruleset が一つもないときのコメントの行も、設定宣言として読むことを妨げない
+				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),
+			},
+		},
+		{
+			name: "public repository with interpretable rulesets reads back with escaped names and patterns",
+			routes: map[string]githubtest.Response{
+				"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, Admin: true}.JSON()),
+				// Actions が無効のあいだ GitHub は Default setup を未構成として返すため、構成済みの Default setup と並べるときは Actions を有効にする
+				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/workflow":                     githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":   githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+				"GET /repos/owner/repo/actions/oidc/customization/sub":                   githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
+				"GET /repos/owner/repo/actions/variables":                                githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/environments":                                     githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
+				"GET /repos/owner/repo/vulnerability-alerts":                             {Status: http.StatusNotFound},
+				"GET /repos/owner/repo/automated-security-fixes":                         githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
+				"GET /repos/owner/repo/private-vulnerability-reporting":                  githubtest.OK(githubtest.PrivateVulnerabilityReportingBody{}.JSON()),
+				// 構成済みの Default setup は、3設定も期待値として読み戻せる。改行に続けてキーを模した言語も、エスケープした1行の値になり、設定宣言の構造を変えない
+				"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{
+					State: "configured", Languages: []string{"go", "x\n    general:\n      delete_branch_on_merge: false"}, QuerySuite: "extended", ThreatModel: "remote_and_local",
+				}.JSON()),
+				"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 10, Name: `protect "main" #1: x`}, {ID: 11, Name: "empty"}, {ID: 12, Name: "tags"}}.JSON()),
+				// 名前とパターンの引用符、#、: も、エスケープした値として読み戻せる。並びは GitHub が返した順のまま
+				"GET /repos/owner/repo/rulesets/10": githubtest.OK(githubtest.RulesetBody{
+					ID: 10, Name: `protect "main" #1: x`, Target: "branch", Enforcement: "active",
+					Include: []string{"~DEFAULT_BRANCH", `refs/heads/a"b #c: d`}, Exclude: []string{"refs/heads/wip/*"},
+					BypassActors: []githubtest.BypassActorBody{{ActorType: "DeployKey", BypassMode: "always"}, {ActorType: "RepositoryRole", ActorID: 5, BypassMode: "pull_request"}},
+					Rules:        []string{githubtest.DeletionRuleBody, githubtest.PullRequestRuleBody{RequiredApprovingReviewCount: 1, RequiredReviewThreadResolution: true}.JSON()},
+				}.JSON()),
+				// 空の集合の [] も、設定宣言として読める
+				"GET /repos/owner/repo/rulesets/11": githubtest.OK(githubtest.RulesetBody{ID: 11, Name: "empty", Target: "branch", Enforcement: "disabled", Include: []string{}, Exclude: []string{}}.JSON()),
+				// Tag Ruleset も、target とタグのパターンを設定宣言として読み戻せる
+				"GET /repos/owner/repo/rulesets/12": githubtest.OK(githubtest.RulesetBody{
+					ID: 12, Name: "tags", Target: "tag", Enforcement: "active", Include: []string{"~ALL", "refs/tags/v*"}, Exclude: []string{"refs/tags/wip/*"},
+					Rules: []string{githubtest.DeletionRuleBody},
+				}.JSON()),
+			},
+		},
+		{
+			name: "local_only policy without selected actions reads back",
+			routes: map[string]githubtest.Response{
+				"GET /repos/owner/repo":                                                     githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true, Private: true, Admin: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions":                                 githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "local_only"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "none"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+				"GET /repos/owner/repo/actions/oidc/customization/sub":                      githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
+				"GET /repos/owner/repo/actions/variables":                                   githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{
+					{ID: 2, Name: "production"},
+				}}.JSON()),
+				"GET /repos/owner/repo/environments/production/variables": githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/vulnerability-alerts":              {Status: http.StatusNotFound},
+				"GET /repos/owner/repo/automated-security-fixes":          githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
+			},
+		},
+		{
+			name: "selected policy without patterns reads back with the empty sequence",
+			routes: map[string]githubtest.Response{
+				"GET /repos/owner/repo":                                                     githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowRebaseMerge: true, AllowUpdateBranch: true, Private: true, Admin: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions":                                 githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/selected-actions":                githubtest.OK(githubtest.SelectedActionsBody{VerifiedAllowed: true}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/workflow":                        githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/access":                          githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "none"}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
+				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":      githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),
+				"GET /repos/owner/repo/actions/oidc/customization/sub":                      githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true}.JSON()),
+				"GET /repos/owner/repo/actions/variables":                                   githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				"GET /repos/owner/repo/environments":                                        githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
+				"GET /repos/owner/repo/vulnerability-alerts":                                {Status: http.StatusNotFound},
+				"GET /repos/owner/repo/automated-security-fixes":                            githubtest.OK(githubtest.AutomatedSecurityFixesBody{}.JSON()),
+			},
+		},
 	}
 }
 

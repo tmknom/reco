@@ -155,7 +155,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	single := allowAutoMergeChange()
 	allowAutoMerge := []jsonoutput.Identifier{jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
 	errForbidden := fmt.Errorf("update owner/repo: %w", github.ErrForbidden)
-	rejected := changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: errForbidden}}
+	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})}}
 	mismatched := completedRecord(single)
 	mismatched.confirmation = confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})
 	target := mustReference(t, "owner/repo")
@@ -203,8 +203,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	}
 
 	t.Run("failed request of no known kind panics", func(t *testing.T) {
-		record := rejected
-		record.updateFailure = executionFailure{err: errors.New("update owner/repo: broken")}
+		record := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errors.New("update owner/repo: broken")})}}
 		defer func() {
 			if recover() == nil {
 				t.Error("logicalChangeJSONOf() did not panic")
@@ -220,7 +219,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 //trace:checks FR-013
 func TestExecutedRepositories(t *testing.T) {
 	single := allowAutoMergeChange()
-	rejected := changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: fmt.Errorf("update: %w", github.ErrForbidden)}}
+	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update: %w", github.ErrForbidden)})}}
 	// 更新操作が成功したのに期待状態を確かめていない記録は、完了でないのに完了を妨げた事実がなく、実行が作らない
 	broken := completedRecord(single)
 	broken.confirmation = desiredStateConfirmation{}
@@ -302,8 +301,8 @@ func TestResultAfterExecution(t *testing.T) {
 		{
 			name: "a change not completed is not_completed with its error",
 			record: changeRecord{
-				change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)},
-				updateFailure: executionFailure{err: fmt.Errorf("update owner/repo: %w", github.ErrForbidden)},
+				change:     allowAutoMergeChange(),
+				operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update owner/repo: %w", github.ErrForbidden)})},
 			},
 			wantStatus: jsonoutput.StatusNotCompleted, wantErr: "change general.allow_auto_merge failed",
 		},

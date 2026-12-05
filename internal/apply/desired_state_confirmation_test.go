@@ -32,7 +32,7 @@ func TestConfirmationMismatched(t *testing.T) {
 	})
 }
 
-// TestConfirmationFailureOfConstructors は、値を比べない確認失敗が Not Confirmed の形を持つことを確かめる。
+// TestConfirmationFailureOfConstructors は、値を比べない確認失敗が Not Confirmed の形を持ち、観測の失敗による確認失敗が error のない失敗を受け付けないことを確かめる。
 //
 //trace:checks FR-012
 func TestConfirmationFailureOfConstructors(t *testing.T) {
@@ -40,7 +40,7 @@ func TestConfirmationFailureOfConstructors(t *testing.T) {
 		name string
 		got  desiredStateConfirmation
 	}{
-		{name: "observation failure is not confirmed", got: confirmationObservationFailed()},
+		{name: "observation failure is not confirmed", got: confirmationObservationFailed(executionFailure{err: github.ErrUnexpectedResponse})},
 		{name: "identity mismatch is not confirmed", got: confirmationIdentityMismatch()},
 	}
 	for _, tc := range cases {
@@ -50,6 +50,16 @@ func TestConfirmationFailureOfConstructors(t *testing.T) {
 			}
 		})
 	}
+
+	// 要求の失敗の種類を示せない確認失敗を記録しない
+	t.Run("observation failure without the error of the failed operation panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("confirmationObservationFailed() did not panic")
+			}
+		}()
+		confirmationObservationFailed(executionFailure{interrupted: true})
+	})
 }
 
 // TestUnavailableConfirmationFailure は、観測不能の理由と期待値から、確認失敗が Not In Effect か Not Confirmed かを決めることを確かめる。

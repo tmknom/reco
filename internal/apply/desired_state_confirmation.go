@@ -9,12 +9,14 @@ import (
 )
 
 // desiredStateConfirmation は、更新後の観測で期待状態を確かめた結果と、それに伴うもの。
-// 不一致は一致しなかった管理設定を一つ以上、観測不能による確認失敗は観測不能だった管理設定と理由を伴い、ほかの区別は何も伴わない。
-// 区別と伴うものを別々に持つと、伴うもののない不一致のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
+// 不一致は一致しなかった管理設定を一つ以上、観測不能による確認失敗は観測不能だった管理設定と理由を、
+// desiredStateObservationFailed は更新後の待機か観測の失敗を伴い、ほかの区別は何も伴わない。
+// 区別と伴うものを別々に持つと、伴うもののない不一致や、失敗を伴わない desiredStateObservationFailed のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
 type desiredStateConfirmation struct {
-	outcome     confirmationOutcome
-	mismatched  []setting.Unit
-	unavailable unavailableManagedSetting
+	outcome          confirmationOutcome
+	mismatched       []setting.Unit
+	unavailable      unavailableManagedSetting
+	executionFailure executionFailure
 	// failure は、確認失敗 (desiredStateObservationFailed、desiredStateIdentityMismatch、desiredStateUnavailable) のときだけ持つ。
 	// 区別には観測不能だった管理設定の期待値が要り、期待値は確認の時点でしか手元にないため、記録から後で導かずに確認結果に持つ。
 	failure confirmationFailureKind
@@ -63,8 +65,13 @@ func confirmationMismatched(units []setting.Unit) desiredStateConfirmation {
 }
 
 // confirmationObservationFailed と confirmationIdentityMismatch は、値を比べずに終わった確認失敗のため、reco が確かめられなかったことにする。
-func confirmationObservationFailed() desiredStateConfirmation {
-	return desiredStateConfirmation{outcome: desiredStateObservationFailed, failure: confirmationFailureNotConfirmed}
+// confirmationObservationFailed は、更新後の待機か観測の失敗 failure による確認失敗を返す。
+// Go の型は error が nil でないことを表せないため、error のない失敗は止まる。受け付けると、要求の失敗の種類を示せない確認失敗を黙って記録するため。
+func confirmationObservationFailed(failure executionFailure) desiredStateConfirmation {
+	if failure.err == nil {
+		return invariant.Violated[desiredStateConfirmation]("apply: desired state not confirmed without the error of the failed operation")
+	}
+	return desiredStateConfirmation{outcome: desiredStateObservationFailed, executionFailure: failure, failure: confirmationFailureNotConfirmed}
 }
 
 func confirmationIdentityMismatch() desiredStateConfirmation {

@@ -13,21 +13,23 @@ import (
 // preconditionCheck は、更新直前に変更前提を確かめた結果と、それに伴うもの。
 // 関係する現在値の変化だけが、変わっていた設定 changedSetting を伴う。
 // 副作用として提示した設定や、先行する更新操作が変えた設定が変わっていた場合は、この更新操作が変える設定と異なる。
-// 区別と伴うものを別々に持つと、変わっていた設定のない現在値の変化のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
+// 確認不能だけが、更新直前の待機か観測の失敗 executionFailure を伴う。
+// 区別と伴うものを別々に持つと、変わっていた設定のない現在値の変化や、失敗のない確認不能のような矛盾した値を作れるため、区別ごとのコンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
 type preconditionCheck struct {
-	outcome        preconditionOutcome
-	changedSetting setting.Unit
+	outcome          preconditionOutcome
+	changedSetting   setting.Unit
+	executionFailure executionFailure
 }
 
 // preconditionOutcome は、変更前提の確認結果の区別。
-// 未実行の理由はこの値から導く。preconditionNotChecked は先行する異常による停止、preconditionHolds 以外の残りの値は変更前提の不成立に当たる。
+// 未実行の理由はこの値から導く。preconditionNotChecked は先行する異常による停止、preconditionHeld 以外の残りの値は変更前提の不成立に当たる。
 // 理由を別のフィールドで持つと、前提は成立したのに理由は停止、のような矛盾した値を作れるため。
 type preconditionOutcome int
 
 const (
 	preconditionNotChecked preconditionOutcome = iota
 	preconditionUnconfirmed
-	preconditionHolds
+	preconditionHeld
 	preconditionIdentityMismatch
 	preconditionCurrentValueChanged
 	// preconditionDeclaredBranchAbsent は、関係する現在値の変化のうち、承認時に存在すると予定したブランチ (デフォルトブランチとして宣言したブランチ) が更新直前に存在しないこと。
@@ -35,18 +37,36 @@ const (
 	preconditionDeclaredBranchAbsent
 )
 
-// preconditionOf は、変わっていた設定を伴わない区別 outcome の確認結果を返す。
-// 関係する現在値の変化は変わっていた設定を伴うため preconditionChanged で作り、ここに渡せば止まる。
-func preconditionOf(outcome preconditionOutcome) preconditionCheck {
-	if outcome == preconditionCurrentValueChanged {
-		return invariant.Violated[preconditionCheck]("apply: current value change without the changed setting")
-	}
-	return preconditionCheck{outcome: outcome}
+func heldPrecondition() preconditionCheck {
+	return preconditionCheck{outcome: preconditionHeld}
 }
 
-// preconditionChanged は、関係する現在値が設定 unit で変わっていたことを返す。
-func preconditionChanged(unit setting.Unit) preconditionCheck {
+func identityMismatchedPrecondition() preconditionCheck {
+	return preconditionCheck{outcome: preconditionIdentityMismatch}
+}
+
+func declaredBranchAbsentPrecondition() preconditionCheck {
+	return preconditionCheck{outcome: preconditionDeclaredBranchAbsent}
+}
+
+// changedPrecondition は、関係する現在値が設定 unit で変わっていたことを返す。
+func changedPrecondition(unit setting.Unit) preconditionCheck {
 	return preconditionCheck{outcome: preconditionCurrentValueChanged, changedSetting: unit}
+}
+
+// unconfirmedPrecondition は、更新直前の待機か観測の失敗 failure で変更前提を確かめられなかったことを返す。
+// 失敗は、失敗した操作の error から作る。Go の型は error が nil でないことを表せないため、error のない失敗は止まる。
+// 受け付けると、要求の失敗の種類を示せない確認不能を黙って記録するため。
+func unconfirmedPrecondition(failure executionFailure) preconditionCheck {
+	if failure.err == nil {
+		return invariant.Violated[preconditionCheck]("apply: unconfirmed precondition without the error of the failed operation")
+	}
+	return preconditionCheck{outcome: preconditionUnconfirmed, executionFailure: failure}
+}
+
+// held は、変更前提が成立したかを返す。
+func (c preconditionCheck) held() bool {
+	return c.outcome == preconditionHeld
 }
 
 // checkPrecondition は、承認した更新操作を更新直前の観測と照らし、更新してよいかを判定する。
@@ -60,17 +80,17 @@ func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOper
 		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String())
 	}
 	if observed.RepositoryID != approvedID {
-		return preconditionOf(preconditionIdentityMismatch)
+		return identityMismatchedPrecondition()
 	}
 	for _, basis := range operation.PreconditionBases {
 		if !matchesPreconditionBasis(basis, observed, created) {
-			return preconditionChanged(basis.Unit)
+			return changedPrecondition(basis.Unit)
 		}
 		if branch, ok := anticipatedExistingBranchOf(basis); ok && !observed.NamedBranchExists(branch) {
-			return preconditionOf(preconditionDeclaredBranchAbsent)
+			return declaredBranchAbsentPrecondition()
 		}
 	}
-	return preconditionOf(preconditionHolds)
+	return heldPrecondition()
 }
 
 // anticipatedExistingBranchOf は、基準 basis が存在を予定するブランチの名前と真を返す。予定しなければ偽を返す。
@@ -259,5 +279,5 @@ func precedingUpdateNotReflected(approvedID repository.ID, preceding []changepla
 	if len(preceding) == 0 {
 		return false
 	}
-	return checkPrecondition(approvedID, preceding[len(preceding)-1], observed, created).outcome == preconditionHolds
+	return checkPrecondition(approvedID, preceding[len(preceding)-1], observed, created).held()
 }

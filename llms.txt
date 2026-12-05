@@ -82,6 +82,6 @@ Written for reco users, not implementers. When behavior users rely on changes, c
 
 ## Tooling
 
-- [Makefile](Makefile): Go build, format, vet, test, coverage, golangci-lint, govulncheck, and the release tag - Use when looking for the command to run a check locally, or why coverage fails, because `make cover` requires 100% under `internal/`
+- [Makefile](Makefile): Go build, format, vet, test, coverage, golangci-lint, govulncheck, and the release tag - Use when looking for the command to run a check locally, or why coverage fails, because `make cover` requires 100% under `internal/` and `cmd/`
 - [.github/workflows/](.github/workflows/): Go checks, YAML lint, pull request labeling, and release - Use when a pull request check fails or changing what runs on GitHub, because CI runs the Go checks directly rather than through `make`
 - [scripts/](scripts/): golangci-lint configuration, coverage check, OpenAPI excerpt update, and release tagging - Use when changing a lint rule, regenerating `docs/research/openapi.json`, or changing how the release tag is computed

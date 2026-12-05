@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/plan"
 )
 
@@ -31,15 +30,9 @@ func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 					GitHubOptions: deps.githubOptions,
 				})
 			}
-			switch format.format() {
-			case formatDefault:
-				return run(c.Context(), c.OutOrStdout(), plan.Run)
-			case formatJSON:
-				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), func(ctx context.Context, out io.Writer) error {
-					return run(ctx, out, plan.RunJSON)
-				})
-			}
-			return invariant.UnhandledCase[error](format.format())
+			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
+				func(ctx context.Context, out io.Writer) error { return run(ctx, out, plan.Run) },
+				func(ctx context.Context, out io.Writer) error { return run(ctx, out, plan.RunJSON) })
 		},
 	}
 	c.Flags().Var(config, "config", "path to the configuration file")

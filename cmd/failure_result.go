@@ -63,8 +63,8 @@ func failureDetail(ctx context.Context, err error) jsonoutput.ErrorDetail {
 		detail.Code = jsonoutput.ErrorCodePresentationFailed
 		return detail
 	}
-	var observationErr *github.ObservationError
-	if cause, ok := jsonoutput.CauseOf(err); ok && errors.As(err, &observationErr) {
+	observationErr, isObservationErr := errors.AsType[*github.ObservationError](err)
+	if cause, ok := jsonoutput.CauseOf(err); ok && isObservationErr {
 		detail.Code = jsonoutput.ErrorCodeObservationFailed
 		detail.Cause = cause
 		detail.Repository = observationErr.Repository.String()

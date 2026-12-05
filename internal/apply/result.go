@@ -42,21 +42,14 @@ type changeRecord struct {
 	operations               []operationRecord
 	confirmation             desiredStateConfirmation
 	unexpectedOutsideChanges []unexpectedOutsideChange
-	// beforeUpdateFailure、updateFailure、afterUpdateFailure は、失敗した操作を時点ごとに分けたもの。
-	// 更新要求の失敗の種類を、ほかの時点の失敗から読まないため、一つの error にまとめずに持つ。
-	// 変更前提の確認の失敗と更新要求の失敗は、どちらも起きたら更新操作の繰り返しを抜けるため、一つの論理的な設定変更で高々一つずつである。
-	// beforeUpdateFailure は、変更前提が確認不能だったときの、更新直前の待機か観測の失敗。
-	beforeUpdateFailure executionFailure
-	updateFailure       executionFailure
-	// afterUpdateFailure は、更新後の待機か観測の失敗。
-	afterUpdateFailure executionFailure
 	// internalError は、reco の不具合で論理的な設定変更の実行が止まったときの error。
 	// 送っている途中で止まった更新操作は、結果がゼロ値の成否不明のまま残る。
 	internalError error
 }
 
 // executionFailure は、論理的な設定変更の実行で失敗した操作 (待機、観測、更新要求) の error と、そのとき実行の中止を求められていたか。
-// ゼロ値は失敗がなかったことを表す。
+// ゼロ値は失敗がなかったことを表す。失敗は、それが妨げた確認結果か更新操作の結果と組で持つ。
+// 失敗を時点ごとのフィールドで別に持つと、確認不能なのに失敗がない、のような矛盾した記録を作れるため。
 type executionFailure struct {
 	err         error
 	interrupted bool
@@ -65,8 +58,10 @@ type executionFailure struct {
 // operationRecord は、論理的な設定変更を構成する一つの更新操作について、変更前提の確認結果と更新操作の結果。
 type operationRecord struct {
 	precondition preconditionCheck
-	// update は started が真のときだけ意味を持つ。偽のときのゼロ値は、開始しなかった更新操作の結果ではない。
+	// update と updateFailure は started が真のときだけ意味を持つ。偽のときのゼロ値は、開始しなかった更新操作の結果ではない。
 	update github.UpdateOutcome
+	// updateFailure は、更新要求の失敗。成功のときと、送っている途中で reco の不具合で止まったときはゼロ値である。
+	updateFailure executionFailure
 }
 
 // changeResult は、論理的な設定変更の変更結果。
@@ -123,7 +118,7 @@ func executionFailureOf(ctx context.Context, err error) executionFailure {
 // started は、この更新操作を開始したかを返す。
 // 変更前提が成立したときに限り、必ず更新操作を一度開始するため、前提の成立と同値になる。
 func (o operationRecord) started() bool {
-	return o.precondition.outcome == preconditionHolds
+	return o.precondition.held()
 }
 
 // operation は、i 番目の更新操作の記録を返す。変更前提を確かめなかった更新操作は、ゼロ値 (preconditionNotChecked) を返す。
@@ -136,7 +131,11 @@ func (r changeRecord) operation(i int) operationRecord {
 
 // cause は、失敗した操作の error を、起きた順にまとめて返す。失敗がなければ nil を返す。
 func (r changeRecord) cause() error {
-	return errors.Join(r.beforeUpdateFailure.err, r.updateFailure.err, r.afterUpdateFailure.err)
+	var errs []error
+	for _, operation := range r.operations {
+		errs = append(errs, operation.precondition.executionFailure.err, operation.updateFailure.err)
+	}
+	return errors.Join(append(errs, r.confirmation.executionFailure.err)...)
 }
 
 // stoppedByPrecedingAnomaly は、先行する異常によって、何も確かめずに止めた論理的な設定変更かを返す。
