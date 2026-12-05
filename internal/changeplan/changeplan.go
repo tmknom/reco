@@ -64,21 +64,11 @@ type SettingPlan struct {
 	EnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
 
-// Generate は、selection で選んだ対象の変更計画を生成する。selection が nil なら宣言された全リポジトリを選ぶ。
-// 設定ファイルの読み込みと対象の選択の失敗は ErrInvalidInput として判定でき、観測操作の失敗はそうならない。
-// どちらも、文言が設定ファイルのパスか対象名を含むため、文言を変えずに返す。
-// 観測操作の失敗は比較不能にしない。
-func Generate(ctx context.Context, client *github.Client, file configuration.File, selection *repository.Reference) (Plan, error) {
-	declaration, err := file.Load()
-	if err != nil {
-		return Plan{}, &invalidInputError{err: err}
-	}
-	targets, err := selectTargets(declaration, selection)
-	if err != nil {
-		return Plan{}, &invalidInputError{err: err}
-	}
-	repositories := make([]RepositoryPlan, 0, len(targets))
-	for _, target := range targets {
+// Generate は、targets の変更計画を生成する。
+// 観測操作の失敗は、文言が対象名を含むため文言を変えずに返し、比較不能にはしない。
+func Generate(ctx context.Context, client *github.Client, targets Targets) (Plan, error) {
+	repositories := make([]RepositoryPlan, 0, len(targets.repositories))
+	for _, target := range targets.repositories {
 		r, err := generateRepositoryPlan(ctx, client, target)
 		if err != nil {
 			return Plan{}, err

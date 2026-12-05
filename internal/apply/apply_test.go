@@ -598,7 +598,7 @@ func TestRunJSON(t *testing.T) {
 	const source = "repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n"
 	newJSONConfig := func(baseURL *url.URL, out *bytes.Buffer, method ApprovalMethod, files fstest.MapFS) Config {
 		return Config{
-			Token: "test-token", Configuration: configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
+			Token: staticToken("test-token"), Configuration: configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out: out, PresentationOut: &bytes.Buffer{}, ApprovalMethod: method, Approve: countApprovals(new(int)), After: elapsedAtOnce,
 			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
 		}
@@ -772,7 +772,7 @@ func TestApplyPlan_ReviewerSet(t *testing.T) {
 func TestRun_ReviewerSet(t *testing.T) {
 	newConfig := func(source string, out *bytes.Buffer, baseURL *url.URL) Config {
 		return Config{
-			Token:           "test-token",
+			Token:           staticToken("test-token"),
 			Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:             out,
 			PresentationOut: out,
@@ -983,7 +983,7 @@ func TestRun_ProtectionSettings(t *testing.T) {
 		var out bytes.Buffer
 
 		err := Run(context.Background(), Config{
-			Token: "test-token",
+			Token: staticToken("test-token"),
 			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
   - name: owner/repo
     environments:
@@ -1044,7 +1044,7 @@ func TestRun_ProtectionSettings(t *testing.T) {
 		var out bytes.Buffer
 
 		err := Run(context.Background(), Config{
-			Token: "test-token",
+			Token: staticToken("test-token"),
 			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
   - name: owner/repo
     environments:
@@ -1085,11 +1085,13 @@ const workflowConfigSource = `repositories:
         default_workflow_permissions: read
 `
 
+var errToken = errors.New("no token")
+
 //trace:checks INV-001 INV-002 INV-004 INV-005 FR-008 FR-011
 func TestRun(t *testing.T) {
 	newConfig := func(files fstest.MapFS, out *bytes.Buffer, baseURL *url.URL, calls *int) Config {
 		return Config{
-			Token:           "test-token",
+			Token:           staticToken("test-token"),
 			Configuration:   configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:             out,
 			PresentationOut: out,
@@ -1729,7 +1731,8 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	t.Run("selection is passed to change planning", func(t *testing.T) {
+	// 選択を渡し損ねると、宣言したリポジトリの計画が作られて成功する
+	t.Run("invalid input is returned without asking for the token", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
 		var out bytes.Buffer
 		calls := 0
@@ -1737,12 +1740,29 @@ func TestRun(t *testing.T) {
 		cfg := newConfig(files, &out, baseURL, &calls)
 		selection := mustReference(t, "owner/other")
 		cfg.Selection = &selection
+		cfg.Token = func(context.Context) (string, error) {
+			t.Error("Token was called, want it not to be called for invalid input")
+			return "", errToken
+		}
 
-		if err := Run(context.Background(), cfg); err == nil {
-			t.Fatal("Run() error = nil, want an error")
+		if err := Run(context.Background(), cfg); !errors.Is(err, changeplan.ErrInvalidInput) {
+			t.Errorf("Run() error = %v, want %v", err, changeplan.ErrInvalidInput)
 		}
 		if len(server.Methods()) != 0 {
 			t.Errorf("requests = %v, want none", server.Methods())
+		}
+	})
+
+	t.Run("token failure is returned", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t)
+		var out bytes.Buffer
+		calls := 0
+		files := fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}
+		cfg := newConfig(files, &out, baseURL, &calls)
+		cfg.Token = func(context.Context) (string, error) { return "", errToken }
+
+		if err := Run(context.Background(), cfg); !errors.Is(err, errToken) {
+			t.Errorf("Run() error = %v, want %v", err, errToken)
 		}
 	})
 

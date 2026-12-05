@@ -176,3 +176,30 @@ func TestExecute_DoesNotRunGitHubCLI(t *testing.T) {
 		})
 	}
 }
+
+// plan と apply は、両方の環境変数が空でも、入力不正の実行では gh を起動せず、入力不正の失敗結果を書く。
+// 入力不正の種類の区別は changeplan が確かめるため、ここでは gh の起動を遅らせる配線をコマンドごとに一つの入力で確かめる。
+//
+//trace:checks FR-001 FR-003
+func TestExecute_InvalidInputDoesNotRunGitHubCLI(t *testing.T) {
+	for _, command := range []string{"plan", "apply"} {
+		t.Run(command+" with an invalid configuration fails as invalid input without running gh", func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", "repositories: []\n")
+			deps := testDependencies(nil)
+			deps.githubCLIToken = func(context.Context) (string, error) {
+				t.Error("gh was run, want it not to run")
+				return "", errGitHubCLIFailed
+			}
+
+			code, stdout, _ := runExecuteWith(t, Environment{WorkDir: workDir, Getenv: fakeGetenv(nil)}, deps, command, "--format", "json")
+			if code != 1 {
+				t.Errorf("got exit code %d, want 1", code)
+			}
+			result := decodeSingleJSONObject(t, stdout)
+			if errorDetail, _ := result["error"].(map[string]any); errorDetail["code"] != "invalid_input" {
+				t.Errorf("got %v, want the invalid_input failure result", result)
+			}
+		})
+	}
+}

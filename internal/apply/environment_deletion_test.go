@@ -31,7 +31,7 @@ func TestRun_EnvironmentDeletion(t *testing.T) {
       - name: staging
 `
 		return Config{
-			Token:           "test-token",
+			Token:           staticToken("test-token"),
 			Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:             out,
 			PresentationOut: out,

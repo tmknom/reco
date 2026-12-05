@@ -3,7 +3,6 @@ package changeplan
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"net/http"
 	"reflect"
 	"slices"
@@ -274,7 +273,7 @@ func TestGenerate(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(declared), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(declared), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -302,7 +301,7 @@ func TestGenerate(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		sel := mustReference(t, "Owner/Second")
 
-		got, err := Generate(context.Background(), client, file(declared), &sel)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(declared), &sel))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -321,57 +320,6 @@ func TestGenerate(t *testing.T) {
 			t.Errorf("Repositories = %+v, want %+v", got.Repositories, want)
 		}
 	})
-
-	t.Run("missing configuration file is reported before any request", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, nil))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		_, err := Generate(context.Background(), client, file(fstest.MapFS{}), nil)
-		if !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("Generate() error = %v, want %v", err, fs.ErrNotExist)
-		}
-		if !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("Generate() error = %v, want %v", err, ErrInvalidInput)
-		}
-		if err == nil || !strings.HasPrefix(err.Error(), "load configuration ./reco.yaml: ") {
-			t.Errorf("Generate() error = %v, want its message to start with %q", err, "load configuration ./reco.yaml: ")
-		}
-		if len(server.Requests()) != 0 {
-			t.Errorf("got requests %v, want none", server.RequestLines())
-		}
-	})
-
-	t.Run("invalid declaration of an unselected repository is rejected before any request", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, nil))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		const src = "repositories:\n  - name: owner/first\n    general:\n      allow_auto_merge: true\n  - name: owner/second\n    general:\n      allow_auto_merge: yes\n"
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(src)}}
-
-		_, err := Generate(context.Background(), client, file(files), new(mustReference(t, "owner/first")))
-		if !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("Generate() error = %v, want %v", err, ErrInvalidInput)
-		}
-		if len(server.Requests()) != 0 {
-			t.Errorf("got requests %v, want none", server.RequestLines())
-		}
-	})
-
-	t.Run("target selection failure is returned before any request", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, nil))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		sel := mustReference(t, "owner/other")
-
-		_, err := Generate(context.Background(), client, file(declared), &sel)
-		if !errors.Is(err, ErrInvalidInput) {
-			t.Fatalf("Generate() error = %v, want %v", err, ErrInvalidInput)
-		}
-		if want := "repository owner/other is not declared"; err.Error() != want {
-			t.Errorf("Generate() error = %q, want %q", err.Error(), want)
-		}
-		if len(server.Requests()) != 0 {
-			t.Errorf("got requests %v, want none", server.RequestLines())
-		}
-	})
 }
 
 //trace:checks FR-008
@@ -387,7 +335,7 @@ func TestGenerate_SecondObservationFailureStopsPlan(t *testing.T) {
 		"  - name: owner/third\n    general:\n      allow_auto_merge: true\n"
 	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-	got, err := Generate(context.Background(), client, file, nil)
+	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 	if !errors.Is(err, github.ErrForbidden) {
 		t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
 	}
@@ -429,7 +377,7 @@ func TestGenerate_DefaultBranch(t *testing.T) {
 	}))
 	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil)
+	got, err := Generate(context.Background(), client, mustLoadTargets(t, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil))
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -460,7 +408,7 @@ func TestGenerate_MergeMethods(t *testing.T) {
 	}))
 	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil)
+	got, err := Generate(context.Background(), client, mustLoadTargets(t, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil))
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -492,7 +440,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		if _, err := Generate(context.Background(), client, file(twoRepositoriesSource), new(mustReference(t, "owner/first"))); err != nil {
+		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(twoRepositoriesSource), new(mustReference(t, "owner/first")))); err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		if want := []string{"GET /repos/owner/first"}; !slices.Equal(server.RequestLines(), want) {
@@ -507,7 +455,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(workflowSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(workflowSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -542,7 +490,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			"  - name: owner/second\n    actions:\n      workflow_permissions:\n        default_workflow_permissions: read\n" +
 			"  - name: owner/third\n    general:\n      allow_auto_merge: true\n"
 
-		if _, err := Generate(context.Background(), client, file(src), nil); err != nil {
+		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil)); err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		want := []string{"GET /repos/owner/first", "GET /repos/owner/second", "GET /repos/owner/second/actions/permissions/workflow", "GET /repos/owner/third"}
@@ -562,7 +510,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(environmentsSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(environmentsSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -603,7 +551,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -650,7 +598,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -697,7 +645,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -722,7 +670,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(environmentsSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(environmentsSource), nil))
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
 		}
@@ -742,7 +690,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(variablesSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(variablesSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -765,7 +713,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(variablesSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(variablesSource), nil))
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
 		}
@@ -781,7 +729,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(workflowSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(workflowSource), nil))
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
 		}
@@ -844,7 +792,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(rulesetsSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(rulesetsSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -875,7 +823,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(requiringStagingSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(requiringStagingSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -899,7 +847,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		// rulesets を environments より前に書いても、Environment の作成が先になる
 		src := requiringStagingSource + "    environments:\n      - name: staging\n      - name: production\n"
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -937,7 +885,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 			"        conditions:\n          ref_name:\n            include: [\"~ALL\"]\n            exclude: [refs/tags/wip/*]\n" +
 			"        bypass_actors: []\n        rules:\n          - type: deletion\n"
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -961,7 +909,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -986,7 +934,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1014,7 +962,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 			"              require_last_push_approval: false\n              required_review_thread_resolution: false\n" +
 			"              allowed_merge_methods: [squash]\n              require_extra_approval_for_unattributed_changes: false\n"
 
-		got, err := Generate(context.Background(), client, file(src), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1038,7 +986,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		const src = "repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n"
 
-		if _, err := Generate(context.Background(), client, file(src), nil); err != nil {
+		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil)); err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		if want := []string{"GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
@@ -1052,7 +1000,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file(rulesetsSource), nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(rulesetsSource), nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1091,7 +1039,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1125,7 +1073,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: false", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, enabledFile, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, enabledFile, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1150,7 +1098,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        allowed_actions: all", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, enabledFile, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, enabledFile, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1170,7 +1118,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, shaFile, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1195,7 +1143,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, shaFile, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1222,7 +1170,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, shaFile, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1245,7 +1193,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1268,7 +1216,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if !errors.Is(err, github.ErrForbidden) {
 			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
 		}
@@ -1296,7 +1244,7 @@ func TestGenerate_ActionsAccess(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1334,7 +1282,7 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1361,7 +1309,7 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1413,7 +1361,7 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1446,7 +1394,7 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, file, nil)
+		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
@@ -1491,7 +1439,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	}))
 	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, file, nil)
+	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -1539,7 +1487,7 @@ func TestGenerate_RetentionDays(t *testing.T) {
 	}))
 	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, file, nil)
+	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -1558,4 +1506,13 @@ func TestGenerate_RetentionDays(t *testing.T) {
 	if !reflect.DeepEqual(got.Repositories[0].Settings, want) {
 		t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, want)
 	}
+}
+
+func mustLoadTargets(t *testing.T, file configuration.File, selection *repository.Reference) Targets {
+	t.Helper()
+	targets, err := LoadTargets(file, selection)
+	if err != nil {
+		t.Fatalf("LoadTargets() error = %v", err)
+	}
+	return targets
 }
