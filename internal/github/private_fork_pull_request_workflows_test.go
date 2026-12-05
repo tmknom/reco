@@ -12,27 +12,6 @@ import (
 )
 
 //trace:checks FR-004 QR-002
-func TestPrivateForkPullRequestWorkflowsUnavailability(t *testing.T) {
-	cases := []struct {
-		name            string
-		private         bool
-		wantReason      UnavailableReason
-		wantUnavailable bool
-	}{
-		{name: "public repository is unavailable as public", private: false, wantReason: UnavailablePublicRepository, wantUnavailable: true},
-		{name: "private repository is available", private: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := privateForkPullRequestWorkflowsUnavailability(tc.private)
-			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("privateForkPullRequestWorkflowsUnavailability(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
 func TestDecodePrivateForkPullRequestWorkflows(t *testing.T) {
 	// 4項目のどの2つを取り違えても、どちらかのケースで値が入れ替わるよう、真の項目の組を2通りに選ぶ
 	successes := []struct {

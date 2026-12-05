@@ -60,7 +60,7 @@ func observationJSON(observed github.ObservationResult) repositoryObservation {
 	for _, area := range setting.Areas() {
 		for _, key := range setting.RepositorySettingUnits() {
 			if key.Area() == area {
-				unit := setting.Unit{Key: key}
+				unit := setting.RepositorySettingUnit(key)
 				result.Settings = append(result.Settings, settingElement{jsonoutput.IdentifierOf(unit), jsonoutput.ObservationOf(key, observed.Setting(unit))})
 			}
 		}
@@ -91,8 +91,7 @@ func observationJSON(observed github.ObservationResult) repositoryObservation {
 func environmentSettings(environment github.Environment) []settingElement {
 	var elements []settingElement
 	for _, s := range environment.Settings() {
-		identifier := jsonoutput.IdentifierWithNames(s.Key, jsonoutput.ResourceNames{Environment: environment.Name})
-		elements = append(elements, settingElement{identifier, jsonoutput.ObservationOf(s.Key, s.Observation)})
+		elements = append(elements, settingElement{jsonoutput.EnvironmentSettingIdentifier(s), jsonoutput.ObservationOf(s.Key(), s.Observation())})
 	}
 	return elements
 }

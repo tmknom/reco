@@ -22,8 +22,8 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 	single, two := allowAutoMergeChange(), toSelectedChange()
 	succeeded := []operationRecord{started(github.UpdateSucceeded), started(github.UpdateSucceeded)}
 	outside := []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
-	actionsDisabled := confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired)
-	unknownValue := confirmationUnavailable(setting.Unit{Key: setting.AllowedActions}, github.UnavailableUnknownValue, allowedActionsChange().DesiredState[0].Desired)
+	actionsDisabled := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired)
+	unknownValue := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableUnknownValue, allowedActionsChange().DesiredState[0].Desired)
 
 	cases := []struct {
 		name   string
@@ -42,7 +42,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "changed current value is a current value change",
-			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowAutoMerge})}}},
+			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}},
 			want:   blockingCurrentValueChanged,
 		},
 		{
@@ -114,7 +114,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		{
 			name: "changed current value before the second update is a current value change even if the state matches",
 			record: changeRecord{
-				change: two, operations: []operationRecord{started(github.UpdateSucceeded), {precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
+				change: two, operations: []operationRecord{started(github.UpdateSucceeded), {precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}},
 				confirmation: confirmationMatched(),
 			},
 			want: blockingCurrentValueChanged,
@@ -234,7 +234,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 			name: "unavailable confirmation without a failure kind panics",
 			record: changeRecord{
 				change: single, operations: succeeded[:1],
-				confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: setting.Unit{Key: setting.AllowAutoMerge}, reason: github.UnavailableUnknownValue}},
+				confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), reason: github.UnavailableUnknownValue}},
 			},
 		},
 		{

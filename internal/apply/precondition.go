@@ -92,11 +92,11 @@ func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) 
 // matchesPreconditionBasis は、変更前提の基準 basis の設定が、更新直前の観測 observed で承認時に予定した値と同じかを返す。
 // Environment そのものは、存在に加えて同一性を確かめるため、一覧から一度だけ引いた観測結果で両方を比べる。
 func matchesPreconditionBasis(basis changeplan.PreconditionBasis, observed github.ObservationResult, created createdEnvironmentBases) bool {
-	switch basis.Unit.Key {
+	switch basis.Unit.Key() {
 	case setting.EnvironmentResource:
-		return matchesAnticipatedEnvironment(basis, observed.Environments.Lookup(basis.Unit.Environment), created)
+		return matchesAnticipatedEnvironment(basis, observed.Environments.Lookup(basis.Unit.Environment()), created)
 	case setting.RulesetResource:
-		return matchesAnticipatedRuleset(basis, observed.Rulesets.Lookup(basis.Unit.Ruleset))
+		return matchesAnticipatedRuleset(basis, observed.Rulesets.Lookup(basis.Unit.Ruleset()))
 	default:
 		return matchesAnticipatedValue(basis.AnticipatedValue, observed.Setting(basis.Unit))
 	}
@@ -140,7 +140,7 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 	if basis.AnticipatedEnvironmentDeletionLoss != nil && !hasID {
 		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
 	}
-	createdByPrecedingChange, hasCreatedByPrecedingChange := created.byPrecedingChanges.environments.Lookup(basis.Unit.Environment).Existing()
+	createdByPrecedingChange, hasCreatedByPrecedingChange := created.byPrecedingChanges.environments.Lookup(basis.Unit.Environment()).Existing()
 	if identity.IsCreatedByPrecedingChange() && !hasCreatedByPrecedingChange {
 		return invariant.Violated[bool]("apply: %s is anticipated to be created by a preceding change that created no such environment", basis.Unit.String())
 	}
@@ -244,7 +244,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []github.Obser
 	if len(before) < 2 {
 		return github.EnvironmentObservation{}
 	}
-	created := before[1].Environments.Lookup(creation.Unit.Environment)
+	created := before[1].Environments.Lookup(creation.Unit.Environment())
 	if _, ok := created.Existing(); !ok {
 		return invariant.Violated[github.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit.String())
 	}

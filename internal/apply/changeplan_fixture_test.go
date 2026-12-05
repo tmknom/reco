@@ -102,8 +102,8 @@ func selectedActionsChange() changeplan.LogicalChange {
 // enableActionsChange は、enableActionsNotComparable から導く論理的な設定変更。基準はどちらも Actions が無効による観測不能。
 func enableActionsChange() changeplan.LogicalChange {
 	return singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), []changeplan.PreconditionBasis{
-		{Unit: setting.Unit{Key: setting.AllowedActions}, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
-		{Unit: setting.Unit{Key: setting.SelectedActions}, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
+		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
+		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
 	})
 }
 
@@ -115,8 +115,8 @@ func enabledStateChange(to bool) changeplan.LogicalChange {
 // shaPinningRequiredChange は、Actions が有効のリポジトリで sha_pinning_required を false から true にする論理的な設定変更。
 func shaPinningRequiredChange() changeplan.LogicalChange {
 	return singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), []changeplan.PreconditionBasis{
-		{Unit: setting.Unit{Key: setting.SHAPinningRequired}, AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))},
-		{Unit: setting.Unit{Key: setting.ActionsEnabled}, AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(true))},
+		{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))},
+		{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(true))},
 	})
 }
 
@@ -129,7 +129,7 @@ func shaPinningRequiredAfterEnablingChange() changeplan.LogicalChange {
 func creationChange(t *testing.T, name string) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
-	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: environment}
+	unit := setting.EnvironmentUnit(environment)
 	return changeplan.LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}},
 		Operations: []changeplan.UpdateOperation{{
@@ -143,9 +143,9 @@ func creationChange(t *testing.T, name string) changeplan.LogicalChange {
 func creationWithModeChange(t *testing.T, name string, mode setting.DeploymentBranchPolicyMode) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
-	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: environment}
+	unit := setting.EnvironmentUnit(environment)
 	return changeplan.LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}, {Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Desired: modeValue(mode)}},
+		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}, {Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Desired: modeValue(mode)}},
 		Operations: []changeplan.UpdateOperation{{
 			Kind: changeplan.EnvironmentCreationWithMode, Unit: unit, Mode: mode,
 			PreconditionBases: []changeplan.PreconditionBasis{{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}},
@@ -157,7 +157,7 @@ func creationWithModeChange(t *testing.T, name string, mode setting.DeploymentBr
 func modeChange(t *testing.T, name string, approved github.Environment, desired setting.DeploymentBranchPolicyMode) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
-	policy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}
+	policy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment)
 	approvedPolicy, ok := approved.DeploymentBranchPolicy().Value()
 	if !ok {
 		t.Fatalf("deployment branch policy of %q is unavailable, want an observed value", approved.Name)
@@ -166,7 +166,7 @@ func modeChange(t *testing.T, name string, approved github.Environment, desired 
 		Kind: changeplan.DeploymentBranchPolicyModeUpdate, Unit: policy, Mode: desired,
 		PreconditionBases: []changeplan.PreconditionBasis{
 			{
-				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, AnticipatedValue: changeplan.AnticipateValue(setting.Present()),
+				Unit: setting.EnvironmentUnit(environment), AnticipatedValue: changeplan.AnticipateValue(setting.Present()),
 				EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID),
 			},
 			{Unit: policy, AnticipatedValue: changeplan.AnticipateValue(setting.DeploymentBranchPolicyValue(approvedPolicy))},
@@ -187,12 +187,12 @@ func newRepositoryPlanOf(t *testing.T, name string, id repository.ID, settings .
 
 // basesOf は、key の設定だけを関係する現在値に当たる設定とし、承認時に予定した値を観測値 observed とする変更前提の基準。
 func basesOf(key setting.Key, observed setting.Value) []changeplan.PreconditionBasis {
-	return []changeplan.PreconditionBasis{{Unit: setting.Unit{Key: key}, AnticipatedValue: changeplan.AnticipateValue(observed)}}
+	return []changeplan.PreconditionBasis{{Unit: setting.RepositorySettingUnit(key), AnticipatedValue: changeplan.AnticipateValue(observed)}}
 }
 
 // singleUpdate は、key を desired にする更新操作一つからなる論理的な設定変更。
 func singleUpdate(key setting.Key, desired setting.Value, bases []changeplan.PreconditionBasis) changeplan.LogicalChange {
-	unit := setting.Unit{Key: key}
+	unit := setting.RepositorySettingUnit(key)
 	return changeplan.LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations:   []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
@@ -215,11 +215,11 @@ func deploymentPatternsChange(t *testing.T, name string, approved github.Environ
 	observed := github.Environments{Existing: []github.Environment{approved}}.Lookup(environment)
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.SettingObservation(), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: observed.SettingObservation(), Desired: setting.Present(),
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 		},
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: observed.DeploymentBranchPolicy(),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.DeploymentBranchPolicy(),
 			Desired: setting.DeploymentBranchPolicyValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	))
@@ -233,11 +233,11 @@ func creationWithPatternsChange(t *testing.T, name string, desired setting.Deplo
 	observed := github.Environments{}.Lookup(environment)
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: observed.SettingObservation(), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: observed.SettingObservation(), Desired: setting.Present(),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: environment}, Observed: observed.DeploymentBranchPolicy(),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.DeploymentBranchPolicy(),
 			Desired: setting.DeploymentBranchPolicyValue(desired), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	))
@@ -251,11 +251,11 @@ func reviewersChange(t *testing.T, name string, approved github.Environment, des
 	environment := mustEnvironmentName(t, name)
 	observed := github.ObservationResult{Environments: environments(approved)}
 	reviewers := changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment}, Observed: observed.Environments.Lookup(environment).ReviewerSet(),
+		Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: observed.Environments.Lookup(environment).ReviewerSet(),
 		Desired: setting.ReviewerSetValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 	if desired.HasNoReviewers() {
-		preventSelfReview := observed.Setting(setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: environment})
+		preventSelfReview := observed.Setting(setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, environment))
 		if value, _ := preventSelfReview.Value(); value.Bool() {
 			reviewers.SideEffects = []changeplan.SideEffect{{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: preventSelfReview}}
 		} else {
@@ -270,7 +270,7 @@ func reviewersChange(t *testing.T, name string, approved github.Environment, des
 func protectionItemChange(t *testing.T, name string, approved github.Environment, key setting.Key, desired setting.Value) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
-	unit := setting.Unit{Key: key, Environment: environment}
+	unit := setting.EnvironmentSettingUnit(key, environment)
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		observedExistencePlan(environment, approved),
 		changeplan.SettingPlan{
@@ -283,7 +283,7 @@ func protectionItemChange(t *testing.T, name string, approved github.Environment
 // observedExistencePlan は、計画時に approved と観測した、宣言の名前 environment の Environment が存在することの一致した計画。
 func observedExistencePlan(environment setting.EnvironmentName, approved github.Environment) changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
+		Unit: setting.EnvironmentUnit(environment), Observed: github.Observed(setting.Present()), Desired: setting.Present(),
 		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 	}
 }
@@ -300,7 +300,7 @@ func reviewerSet(ids ...int64) setting.ReviewerSet {
 // mergeMethodMismatch は、マージ方式 key を計画時の観測値 observed から desired にする、適用可能な変更予定。
 func mergeMethodMismatch(key setting.Key, observed, desired bool) changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired),
+		Unit: setting.RepositorySettingUnit(key), Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired),
 		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 }
@@ -326,7 +326,7 @@ func onlyLogicalChange(t *testing.T, r changeplan.RepositoryPlan) changeplan.Log
 func variableMismatch(t *testing.T, name string, observed setting.Value, desired string) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, name)}, Observed: github.Observed(observed),
+		Unit: setting.RepositoryVariableUnit(mustVariableName(t, name)), Observed: github.Observed(observed),
 		Desired: setting.VariableValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 }
@@ -351,7 +351,7 @@ func variableValueChange(t *testing.T, name, observed, desired string) changepla
 func variableDeletionChange(t *testing.T, name, observed string) changeplan.LogicalChange {
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, name)}, Observed: github.Observed(setting.VariableValue(observed)),
+		Unit: setting.RepositoryVariableUnit(mustVariableName(t, name)), Observed: github.Observed(setting.VariableValue(observed)),
 		Desired: setting.Absent(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}))
 }
@@ -361,7 +361,7 @@ func variableDeletionChange(t *testing.T, name, observed string) changeplan.Logi
 func environmentVariablePlan(t *testing.T, environment, name string, observed github.SettingObservation[setting.Value], desired string, judgment changeplan.Judgment) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, environment), Variable: mustVariableName(t, name)},
+		Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, environment), mustVariableName(t, name)),
 		Observed: observed, Desired: setting.VariableValue(desired), Judgment: judgment,
 	}
 }
@@ -373,7 +373,7 @@ func environmentVariableValueChange(t *testing.T, environment string, approved g
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, environment)}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(mustEnvironmentName(t, environment)), Observed: github.Observed(setting.Present()), Desired: setting.Present(),
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 		},
 		environmentVariablePlan(t, environment, name, github.Observed(setting.VariableValue(observed)), desired, changeplan.MismatchJudgment(changeplan.Applicable())),
@@ -387,11 +387,11 @@ func environmentVariableDeletionChange(t *testing.T, environment string, approve
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, environment)}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(mustEnvironmentName(t, environment)), Observed: github.Observed(setting.Present()), Desired: setting.Present(),
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 		},
 		changeplan.SettingPlan{
-			Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, environment), Variable: mustVariableName(t, name)},
+			Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, environment), mustVariableName(t, name)),
 			Observed: github.Observed(setting.VariableValue(observed)), Desired: setting.Absent(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	))
@@ -404,11 +404,11 @@ func environmentCreationWithAbsentVariableChange(t *testing.T, environment, name
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, environment)}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(mustEnvironmentName(t, environment)), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		changeplan.SettingPlan{
-			Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, environment), Variable: mustVariableName(t, name)},
+			Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, environment), mustVariableName(t, name)),
 			Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	))
@@ -422,7 +422,7 @@ func createdEnvironmentVariableChange(t *testing.T, environment, name, desired s
 	environmentName := mustEnvironmentName(t, environment)
 	repositories, err := changeplan.Plan{Repositories: []changeplan.RepositoryPlan{newRepositoryPlan(t,
 		changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environmentName}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environmentName), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		environmentVariablePlan(t, environment, name, github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), desired, changeplan.NotComparableJudgment(changeplan.Applicable())),
@@ -444,7 +444,7 @@ func environmentDeletionChange(t *testing.T, name string, approved github.Enviro
 		t.Fatalf("environment %q cannot show what its deletion loses", approved.Name)
 	}
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)}, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
+		Unit: setting.EnvironmentUnit(mustEnvironmentName(t, name)), Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
 		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: approved.Variables.Existing, Secrets: approved.Secrets.Existing},
 	}))
@@ -466,7 +466,7 @@ func protectRuleset(enforcement setting.RulesetEnforcement) setting.Ruleset {
 func rulesetMismatch(t *testing.T, name string, observed setting.Value) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, name)}, Observed: github.Observed(observed),
+		Unit: setting.RulesetUnit(mustRulesetName(t, name)), Observed: github.Observed(observed),
 		Desired: setting.RulesetValue(protectRuleset(setting.RulesetEnforcementActive)), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 }
@@ -501,7 +501,7 @@ func rulesetValueUpdateChange(t *testing.T, name string) changeplan.LogicalChang
 func rulesetDeletionChange(t *testing.T, name string) changeplan.LogicalChange {
 	t.Helper()
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
-		Unit:                 setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, name)},
+		Unit:                 setting.RulesetUnit(mustRulesetName(t, name)),
 		Observed:             github.Observed(setting.RulesetValue(protectRuleset(setting.RulesetEnforcementDisabled))),
 		RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
 		Desired:              setting.Absent(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),

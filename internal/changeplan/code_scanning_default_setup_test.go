@@ -21,21 +21,21 @@ func TestDefaultSetupChange(t *testing.T) {
 	querySuite := github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))
 	threatModel := github.Unavailable[setting.Value](github.UnavailableUnknownValue)
 
-	configure := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(notConfigured), Desired: configured, Judgment: MismatchJudgment(Applicable())}
-	keepConfigured := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(configured), Desired: configured, Judgment: MatchJudgment()}
+	configure := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(notConfigured), Desired: configured, Judgment: MismatchJudgment(Applicable())}
+	keepConfigured := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(configured), Desired: configured, Judgment: MatchJudgment()}
 	unconfigure := SettingPlan{
-		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(configured), Desired: notConfigured, Judgment: MismatchJudgment(Applicable()),
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(configured), Desired: notConfigured, Judgment: MismatchJudgment(Applicable()),
 		SideEffects: []SideEffect{
 			{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: languages},
 			{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: querySuite},
 			{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: threatModel},
 		},
 	}
-	languagesNotComparable := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Observed: unconfiguredSetting, Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Judgment: NotComparableJudgment(Applicable())}
-	querySuiteNotComparable := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Observed: unconfiguredSetting, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended), Judgment: NotComparableJudgment(Applicable())}
-	languagesMismatch := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, Observed: languages, Desired: setting.CodeScanningLanguagesValue([]string{"actions", "go"}), Judgment: MismatchJudgment(Applicable())}
-	querySuiteMatch := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Observed: querySuite, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended), Judgment: MatchJudgment()}
-	autoMerge := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
+	languagesNotComparable := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), Observed: unconfiguredSetting, Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Judgment: NotComparableJudgment(Applicable())}
+	querySuiteNotComparable := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Observed: unconfiguredSetting, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended), Judgment: NotComparableJudgment(Applicable())}
+	languagesMismatch := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), Observed: languages, Desired: setting.CodeScanningLanguagesValue([]string{"actions", "go"}), Judgment: MismatchJudgment(Applicable())}
+	querySuiteMatch := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Observed: querySuite, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended), Judgment: MatchJudgment()}
+	autoMerge := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 
 	managed := func(plans ...SettingPlan) []configuration.ManagedSetting {
 		var settings []configuration.ManagedSetting
@@ -78,11 +78,11 @@ func TestDefaultSetupChange(t *testing.T) {
 				DesiredState: managed(unconfigure),
 				Operations: []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: unconfigure.Unit, Settings: managed(unconfigure), PreconditionBases: []PreconditionBasis{
 					{Unit: unconfigure.Unit, AnticipatedValue: AnticipateUnchanged(unconfigure.Observed)},
-					{Unit: setting.Unit{Key: setting.DefaultSetupLanguages}, AnticipatedValue: AnticipateUnchanged(languages)},
-					{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, AnticipatedValue: AnticipateUnchanged(querySuite)},
-					{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, AnticipatedValue: AnticipateUnchanged(threatModel)},
+					{Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), AnticipatedValue: AnticipateUnchanged(languages)},
+					{Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), AnticipatedValue: AnticipateUnchanged(querySuite)},
+					{Unit: setting.RepositorySettingUnit(setting.DefaultSetupThreatModel), AnticipatedValue: AnticipateUnchanged(threatModel)},
 				}}},
-				SideEffectSettings: []setting.Unit{{Key: setting.DefaultSetupLanguages}, {Key: setting.DefaultSetupQuerySuite}, {Key: setting.DefaultSetupThreatModel}},
+				SideEffectSettings: []setting.Unit{setting.RepositorySettingUnit(setting.DefaultSetupLanguages), setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), setting.RepositorySettingUnit(setting.DefaultSetupThreatModel)},
 			},
 		},
 	}
@@ -98,7 +98,7 @@ func TestDefaultSetupChange(t *testing.T) {
 // TestDefaultSetupChangeWithoutPlannedChangePanics は、Default setup の変更予定がない計画からは送るものがなく、不変条件の破れとして止まることを確かめる。
 func TestDefaultSetupChangeWithoutPlannedChangePanics(t *testing.T) {
 	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
-	match := SettingPlan{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(configured), Desired: configured, Judgment: MatchJudgment()}
+	match := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(configured), Desired: configured, Judgment: MatchJudgment()}
 	defer func() {
 		if recover() == nil {
 			t.Error("defaultSetupChange() did not panic")

@@ -170,28 +170,28 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 		return a
 	}
 	// GitHub は Dependabot alerts が無効のあいだ、Dependabot security updates の更新を向きによらず拒否する
-	if s.Unit.Key == setting.DependabotSecurityUpdates && !enabledAtUpdate(setting.DependabotAlerts, settings, observed) {
+	if s.Unit.Key() == setting.DependabotSecurityUpdates && !enabledAtUpdate(setting.DependabotAlerts, settings, observed) {
 		return NotApplicable(NotApplicableDependabotAlertsDisabled)
 	}
 	// GitHub は Secret scanning が無効のあいだ、push protection を有効にする更新に成功を応答して値を変えない
-	if s.Unit.Key == setting.RepositoryPushProtection && s.Desired.Bool() && !enabledAtUpdate(setting.SecretScanningEnabled, settings, observed) {
-		if observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}).HasUnknownValue() {
+	if s.Unit.Key() == setting.RepositoryPushProtection && s.Desired.Bool() && !enabledAtUpdate(setting.SecretScanningEnabled, settings, observed) {
+		if observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)).HasUnknownValue() {
 			return NotApplicable(NotApplicableSecretScanningUnknown)
 		}
 		return NotApplicable(NotApplicableSecretScanningDisabled)
 	}
 	// GitHub は対応するマージ方式が無効のあいだ、マージメッセージの更新を拒否する。reco はマージ方式を宣言なしに有効にしない
-	if method, ok := s.Unit.Key.CorrespondingMergeMethod(); ok && !enabledAtUpdate(method, settings, observed) {
+	if method, ok := s.Unit.Key().CorrespondingMergeMethod(); ok && !enabledAtUpdate(method, settings, observed) {
 		return NotApplicable(NotApplicableMergeMethodDisabled)
 	}
 	// GitHub は上限を超える値の更新を拒否し、値を変えない
-	if s.Unit.Key == setting.RetentionDays && s.Desired.RetentionDays() > observed.Retention.MaximumAllowedDays {
+	if s.Unit.Key() == setting.RetentionDays && s.Desired.RetentionDays() > observed.Retention.MaximumAllowedDays {
 		return NotApplicableAboveMaximum(observed.Retention.MaximumAllowedDays)
 	}
 	if left := mergeMethodsLeftDisabled(s, settings, observed); len(left) > 0 {
 		return NotApplicable(NotApplicableNoMergeMethodEnabled, left...)
 	}
-	if s.Unit.Key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
+	if s.Unit.Key() == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
 		return NotApplicable(NotApplicableNoReviewers)
 	}
 	// GitHub は存在しない Environment へのデプロイを求める Ruleset の作成と更新を拒否する。reco は宣言されていない Environment を作らない
@@ -199,7 +199,7 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 		return NotApplicableEnvironmentsAbsent(absent)
 	}
 	// 宣言したブランチがなければ適用不能 (General の設計の適用可能性と副作用)。計画時の観測は、観測値と違う宣言のブランチの存在を読んでいる
-	if s.Unit.Key == setting.DefaultBranch && !observed.NamedBranchExists(s.Desired.DefaultBranch()) {
+	if s.Unit.Key() == setting.DefaultBranch && !observed.NamedBranchExists(s.Desired.DefaultBranch()) {
 		return NotApplicable(NotApplicableDeclaredBranchAbsent)
 	}
 	return Applicable()
@@ -209,7 +209,7 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 // 知らない値と値が返らなかったことは設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、ほかの理由は設定ごとの設計の遷移表に挙がる設定に限って判断する。
 // 遷移表にない組を適用可能として黙って通さないよう止まる。
 func notComparableApplicability(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) Applicability {
-	key := s.Unit.Key
+	key := s.Unit.Key()
 	reason := s.Observed.UnavailableReason()
 	switch reason {
 	case github.UnavailableExistenceUnknown:
@@ -231,7 +231,7 @@ func notComparableApplicability(s reconciledSetting, settings []reconciledSettin
 	case github.UnavailableEnvironmentAbsent:
 		if key.HasEnvironmentName() && key != setting.EnvironmentResource {
 			// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
-			if !createsEnvironment(settings, s.Unit.Environment) {
+			if !createsEnvironment(settings, s.Unit.Environment()) {
 				return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String())
 			}
 			if key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
@@ -295,14 +295,14 @@ func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
 // Actions 許可ポリシーの期待値は、照合結果によらず Actions が有効であることを含む。
 func expectsActionsEnabled(settings []reconciledSetting) bool {
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key == setting.AllowedActions || (s.Unit.Key == setting.ActionsEnabled && s.Desired.Bool())
+		return s.Unit.Key() == setting.AllowedActions || (s.Unit.Key() == setting.ActionsEnabled && s.Desired.Bool())
 	})
 }
 
 // expectsDefaultSetupConfigured は、照合した管理設定 settings の期待状態が、CodeQL Default setup が構成済みであることを含むかを返す。
 func expectsDefaultSetupConfigured(settings []reconciledSetting) bool {
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupConfigured
+		return s.Unit.Key() == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupConfigured
 	})
 }
 
@@ -314,7 +314,7 @@ func expectsDefaultSetupConfigured(settings []reconciledSetting) bool {
 // 宣言していない担当者の集合が知らない値で観測不能なら、担当者がいる。観測不能になるのは、知らない種類の担当者が一人以上いるときに限るため。
 // ほかに担当者の集合を観測できないのは作成する Environment だけで、そのときの担当者は作成直後の値 (担当者がいない) とする。
 func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
-	reviewersUnit := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: s.Unit.Environment}
+	reviewersUnit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, s.Unit.Environment())
 	reviewers, declared := reconciledSettingOf(settings, reviewersUnit)
 	atUpdate := reviewers.Desired
 	if !declared {
@@ -331,13 +331,13 @@ func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSettin
 	if !atUpdate.ReviewerSet().HasNoReviewers() {
 		return true
 	}
-	return !s.Desired.Bool() && (declared || createsEnvironment(settings, s.Unit.Environment))
+	return !s.Desired.Bool() && (declared || createsEnvironment(settings, s.Unit.Environment()))
 }
 
 // createsEnvironment は、照合した管理設定 settings が、name の Environment の作成を含むかを返す。
 func createsEnvironment(settings []reconciledSetting, name setting.EnvironmentName) bool {
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return isEnvironmentCreation(s.Unit, s.Result, s.Observed) && s.Unit.Environment.EqualFold(name)
+		return isEnvironmentCreation(s.Unit, s.Result, s.Observed) && s.Unit.Environment().EqualFold(name)
 	})
 }
 
@@ -346,7 +346,7 @@ func createsEnvironment(settings []reconciledSetting, name setting.EnvironmentNa
 // observed は、名前を持つ required_deployments を宣言したリポジトリでは Environments の領域を読んでいる (planScope)。
 // 存在するとみなす名前と比べ方は、Rulesets の設計の適用可能性と副作用に従う。
 func deploymentEnvironmentsAbsentAtUpdate(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) []string {
-	if s.Unit.Key != setting.RulesetResource || isDeletion(s.Result, s.Desired) {
+	if s.Unit.Key() != setting.RulesetResource || isDeletion(s.Result, s.Desired) {
 		return nil
 	}
 	required := s.Desired.Ruleset().RequiredDeploymentEnvironments()
@@ -373,10 +373,10 @@ func environmentNamesAtUpdate(settings []reconciledSetting, observed github.Obse
 	for _, s := range settings {
 		switch {
 		case isEnvironmentCreation(s.Unit, s.Result, s.Observed):
-			names[s.Unit.Environment.String()] = struct{}{}
+			names[s.Unit.Environment().String()] = struct{}{}
 		case isEnvironmentDeletion(s.Unit, s.Result, s.Desired):
 			for name := range names {
-				if s.Unit.Environment.Compare(name) == setting.NameSame {
+				if s.Unit.Environment().Compare(name) == setting.NameSame {
 					delete(names, name)
 				}
 			}
@@ -389,10 +389,10 @@ func environmentNamesAtUpdate(settings []reconciledSetting, observed github.Obse
 // 計画時に有効か、同じ変更計画が required を有効にするときに限る。計画時に有効で同じ変更計画が無効にするときも真を返す。
 // そのときは実行順で、無効にする変更より先に更新するため。期待値どうしは互いの状態を含まないため、更新する設定の期待値からは決めない。
 func enabledAtUpdate(required setting.Key, settings []reconciledSetting, observed github.ObservationResult) bool {
-	if v, ok := observed.Setting(setting.Unit{Key: required}).Value(); ok && v.Bool() {
+	if v, ok := observed.Setting(setting.RepositorySettingUnit(required)).Value(); ok && v.Bool() {
 		return true
 	}
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key == required && s.Desired.Bool()
+		return s.Unit.Key() == required && s.Desired.Bool()
 	})
 }

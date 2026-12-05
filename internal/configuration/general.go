@@ -114,54 +114,46 @@ func (d document) boolFields(entries map[string]*yaml.Node, path string, fields 
 	return nil
 }
 
-// squashMergeCommit は squash merge のコミットメッセージの設定グループを読む。必須のキーと誤りを示す順は YAML 設定仕様の General が定める。
+// squashMergeCommit は squash merge のマージメッセージの設定グループを読む。
 func (d document) squashMergeCommit(n *yaml.Node, path string) (setting.SquashMergeCommitDefault, error) {
-	entries, err := d.mappingEntries(n, path, []string{"title", "message"}, nil)
-	if err != nil {
-		return setting.SquashMergeCommitDefault{}, err
-	}
-	title, err := enumValue(d, entries["title"], path+".title", setting.ParseSquashMergeCommitTitle, "PR_TITLE or COMMIT_OR_PR_TITLE")
-	if err != nil {
-		return setting.SquashMergeCommitDefault{}, err
-	}
-	message, err := enumValue(d, entries["message"], path+".message", setting.ParseSquashMergeCommitMessage, "PR_BODY, COMMIT_MESSAGES, or BLANK")
-	if err != nil {
-		return setting.SquashMergeCommitDefault{}, err
-	}
-	declared := setting.SquashMergeCommitDefault{Title: title, Message: message}
-	accepted := setting.AcceptedSquashMergeCommitDefaults()
-	if !slices.Contains(accepted, declared) {
-		combinations := make([]string, len(accepted))
-		for i, a := range accepted {
-			combinations[i] = fmt.Sprintf("%s with %s", a.Title, a.Message)
-		}
-		return setting.SquashMergeCommitDefault{}, invalid(n, path, "title %s cannot be declared with message %s; GitHub accepts %s", title, message, joinAlternatives(combinations))
-	}
-	return declared, nil
+	return mergeMessage(d, n, path,
+		setting.ParseSquashMergeCommitTitle, "PR_TITLE or COMMIT_OR_PR_TITLE",
+		setting.ParseSquashMergeCommitMessage, "PR_BODY, COMMIT_MESSAGES, or BLANK",
+		setting.AcceptedSquashMergeCommitDefaults())
 }
 
-// mergeCommit は merge commit のコミットメッセージの設定グループを読む。規則は squashMergeCommit と同じで、値の列挙と受け付ける組み合わせが異なる。
+// mergeCommit は merge commit のマージメッセージの設定グループを読む。
 func (d document) mergeCommit(n *yaml.Node, path string) (setting.MergeCommitDefault, error) {
+	return mergeMessage(d, n, path,
+		setting.ParseMergeCommitTitle, "PR_TITLE or MERGE_MESSAGE",
+		setting.ParseMergeCommitMessage, "PR_BODY, PR_TITLE, or BLANK",
+		setting.AcceptedMergeCommitDefaults())
+}
+
+// mergeMessage は、マージメッセージの設定グループを読む。必須のキーと誤りを示す順は YAML 設定仕様の General が定める。
+func mergeMessage[T, M ~string](d document, n *yaml.Node, path string,
+	parseTitle func(string) (T, bool), titles string,
+	parseMessage func(string) (M, bool), messages string,
+	accepted []setting.MergeMessage[T, M]) (setting.MergeMessage[T, M], error) {
 	entries, err := d.mappingEntries(n, path, []string{"title", "message"}, nil)
 	if err != nil {
-		return setting.MergeCommitDefault{}, err
+		return setting.MergeMessage[T, M]{}, err
 	}
-	title, err := enumValue(d, entries["title"], path+".title", setting.ParseMergeCommitTitle, "PR_TITLE or MERGE_MESSAGE")
+	title, err := enumValue(d, entries["title"], path+".title", parseTitle, titles)
 	if err != nil {
-		return setting.MergeCommitDefault{}, err
+		return setting.MergeMessage[T, M]{}, err
 	}
-	message, err := enumValue(d, entries["message"], path+".message", setting.ParseMergeCommitMessage, "PR_BODY, PR_TITLE, or BLANK")
+	message, err := enumValue(d, entries["message"], path+".message", parseMessage, messages)
 	if err != nil {
-		return setting.MergeCommitDefault{}, err
+		return setting.MergeMessage[T, M]{}, err
 	}
-	declared := setting.MergeCommitDefault{Title: title, Message: message}
-	accepted := setting.AcceptedMergeCommitDefaults()
+	declared := setting.MergeMessage[T, M]{Title: title, Message: message}
 	if !slices.Contains(accepted, declared) {
 		combinations := make([]string, len(accepted))
 		for i, a := range accepted {
 			combinations[i] = fmt.Sprintf("%s with %s", a.Title, a.Message)
 		}
-		return setting.MergeCommitDefault{}, invalid(n, path, "title %s cannot be declared with message %s; GitHub accepts %s", title, message, joinAlternatives(combinations))
+		return setting.MergeMessage[T, M]{}, invalid(n, path, "title %s cannot be declared with message %s; GitHub accepts %s", title, message, joinAlternatives(combinations))
 	}
 	return declared, nil
 }

@@ -13,7 +13,7 @@ import (
 //trace:checks FR-006 INV-001
 func TestMergeMethodsLeftDisabled(t *testing.T) {
 	plan := func(key setting.Key, observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: key}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(key), github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observation := func(squash, mergeCommit, rebase bool) github.ObservationResult {
 		return github.ObservationResult{General: github.General{AllowSquashMerge: squash, AllowMergeCommit: mergeCommit, AllowRebaseMerge: rebase}}
@@ -121,13 +121,13 @@ func TestMergeMethodsChange(t *testing.T) {
 		if observed == desired {
 			judgment = MatchJudgment()
 		}
-		return SettingPlan{Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: judgment}
+		return SettingPlan{Unit: setting.RepositorySettingUnit(key), Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: judgment}
 	}
 	desired := func(key setting.Key, value bool) configuration.ManagedSetting {
-		return configuration.ManagedSetting{Unit: setting.Unit{Key: key}, Desired: setting.BoolValue(value)}
+		return configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.BoolValue(value)}
 	}
 	basis := func(key setting.Key, observed bool) PreconditionBasis {
-		return PreconditionBasis{Unit: setting.Unit{Key: key}, AnticipatedValue: AnticipateValue(setting.BoolValue(observed))}
+		return PreconditionBasis{Unit: setting.RepositorySettingUnit(key), AnticipatedValue: AnticipateValue(setting.BoolValue(observed))}
 	}
 	// change は、期待状態 state を一つの更新操作で送り、その計画時の観測値 anticipated を基準にする論理的な設定変更。
 	change := func(state []configuration.ManagedSetting, anticipated ...PreconditionBasis) LogicalChange {

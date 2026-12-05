@@ -24,11 +24,11 @@ type impliedSetting struct {
 // Actions を有効にすることを含めるのは、default の表示が (enables GitHub Actions) を添える変更予定と同じ判定のときだけにする。
 // 表示と JSON で、ほかにどの設定が変わるかの結論を食い違わせないため。
 func desiredOf(s changeplan.SettingPlan) desired {
-	existence, value := jsonoutput.EncodeValue(s.Unit.Key, s.Desired)
+	existence, value := jsonoutput.EncodeValue(s.Unit.Key(), s.Desired)
 	d := desired{Existence: existence, Value: value}
 	if s.EnablesActionsByPolicy() {
 		_, enabled := jsonoutput.EncodeValue(setting.ActionsEnabled, setting.BoolValue(true))
-		d.ImpliedSettings = []impliedSetting{{Identifier: jsonoutput.IdentifierOf(setting.Unit{Key: setting.ActionsEnabled}), Value: enabled}}
+		d.ImpliedSettings = []impliedSetting{{Identifier: jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.ActionsEnabled)), Value: enabled}}
 	}
 	return d
 }

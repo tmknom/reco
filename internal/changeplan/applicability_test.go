@@ -13,7 +13,7 @@ import (
 //
 //trace:checks FR-006
 func TestJudge(t *testing.T) {
-	unit := setting.Unit{Key: setting.AllowAutoMerge}
+	unit := setting.RepositorySettingUnit(setting.AllowAutoMerge)
 	cases := []struct {
 		name string
 		in   reconciledSetting
@@ -57,22 +57,22 @@ func TestJudge(t *testing.T) {
 //trace:checks FR-006
 func TestJudgeApplicability(t *testing.T) {
 	notComparable := func(key setting.Key, reason github.UnavailableReason) reconciledSetting {
-		return reconciledSetting{Unit: setting.Unit{Key: key}, Observed: github.Unavailable[setting.Value](reason), Result: NotComparable}
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Observed: github.Unavailable[setting.Value](reason), Result: NotComparable}
 	}
 	shaPinningDisabled := notComparable(setting.SHAPinningRequired, github.UnavailableActionsDisabled)
-	generalMismatch := reconciledSetting{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
-	enablesActions := reconciledSetting{Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
+	generalMismatch := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
+	enablesActions := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	accessLevelPublic := notComparable(setting.ActionsAccessLevel, github.UnavailablePublicRepository)
 	notConfigured := github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
-	configuresDefaultSetup := reconciledSetting{Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
+	configuresDefaultSetup := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	creation := func(name setting.EnvironmentName) reconciledSetting {
-		return reconciledSetting{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: name}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
+		return reconciledSetting{Unit: setting.EnvironmentUnit(name), Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
 	}
 	environmentPolicy := func(name setting.EnvironmentName, reason github.UnavailableReason) reconciledSetting {
 		return reconciledSetting{
-			Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: name}, Observed: github.Unavailable[setting.Value](reason),
-			Desired: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}), Result: NotComparable,
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, name), Observed: github.Unavailable[setting.Value](reason),
+			Desired: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)), Result: NotComparable,
 		}
 	}
 	environmentVariable := func(name setting.EnvironmentName, reason github.UnavailableReason) reconciledSetting {
@@ -82,7 +82,7 @@ func TestJudgeApplicability(t *testing.T) {
 		}
 	}
 	existenceUnknownEnvironment := reconciledSetting{
-		Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable,
+		Unit: setting.EnvironmentUnit(production), Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable,
 	}
 	cases := []struct {
 		name string
@@ -93,7 +93,7 @@ func TestJudgeApplicability(t *testing.T) {
 	}{
 		{
 			name: "mismatch is applicable",
-			in:   reconciledSetting{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			in:   reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 			want: Applicable(),
 		},
 		{
@@ -113,7 +113,7 @@ func TestJudgeApplicability(t *testing.T) {
 		},
 		{
 			name: "sha_pinning_required mismatch is applicable without a declaration enabling actions",
-			in:   reconciledSetting{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			in:   reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 			want: Applicable(),
 		},
 		{
@@ -189,7 +189,7 @@ func TestJudgeApplicability(t *testing.T) {
 		{
 			name: "default setup query suite mismatch is applicable",
 			in: reconciledSetting{
-				Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Result: Mismatch,
+				Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Result: Mismatch,
 				Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault)),
 				Desired:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
 			},
@@ -198,7 +198,7 @@ func TestJudgeApplicability(t *testing.T) {
 		{
 			name: "default setup state mismatch to not configure is applicable",
 			in: reconciledSetting{
-				Unit: setting.Unit{Key: setting.DefaultSetupState}, Result: Mismatch,
+				Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Result: Mismatch,
 				Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
 				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
 			},
@@ -306,7 +306,7 @@ func TestJudgeApplicability(t *testing.T) {
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
+	unit := setting.EnvironmentUnit(production)
 	uninterpreted := github.UninterpretedPart{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}
 	// deletion は、削除で失われるもの loss と解釈しなかったもの parts を持つ削除の変更予定
 	deletion := func(loss *EnvironmentDeletionLoss, parts ...github.UninterpretedPart) reconciledSetting {
@@ -350,8 +350,8 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	preventUnit := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}
-	reviewersUnit := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}
+	preventUnit := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production)
+	reviewersUnit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)
 	user1 := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
 	observedWith := func(protection github.EnvironmentProtection) github.ObservationResult {
 		return github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{{ID: 7, Name: "production", Protection: protection}}}}
@@ -367,7 +367,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	reviewers := func(observed github.ObservationResult, desired ...setting.Reviewer) reconciledSetting {
 		return newReconciledSetting(reviewersUnit, observed.Setting(reviewersUnit), setting.ReviewerSetValue(setting.ReviewerSetOf(desired)))
 	}
-	creation := reconciledSetting{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
+	creation := reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
 	notApplicable := NotApplicable(NotApplicableNoReviewers)
 	cases := []struct {
 		name     string
@@ -464,8 +464,8 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 		in   reconciledSetting
 	}{
 		{name: "ruleset not comparable because actions is disabled panics", in: notComparable(github.UnavailableActionsDisabled)},
-		{name: "repository setting not comparable because of uninterpreted parts panics", in: newReconciledSetting(setting.Unit{Key: setting.AllowAutoMerge}, github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), setting.BoolValue(true))},
-		{name: "repository setting not comparable because a name cannot be compared panics", in: newReconciledSetting(setting.Unit{Key: setting.AllowAutoMerge}, github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), setting.BoolValue(true))},
+		{name: "repository setting not comparable because of uninterpreted parts panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), setting.BoolValue(true))},
+		{name: "repository setting not comparable because a name cannot be compared panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), setting.BoolValue(true))},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
@@ -482,10 +482,10 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 	updatesPlan := func(observed setting.DependabotSecurityUpdatesState, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.DependabotSecurityUpdates}, github.Observed(setting.DependabotSecurityUpdatesValue(observed)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesStateOf(desired)))
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), github.Observed(setting.DependabotSecurityUpdatesValue(observed)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesStateOf(desired)))
 	}
 	alertsPlan := func(observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.DependabotAlerts}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
 		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: github.Observed(updates)}}
@@ -500,7 +500,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 	}{
 		{
 			name:     "an unknown value with alerts enabled is not applicable because of the unknown value",
-			in:       newReconciledSetting(setting.Unit{Key: setting.DependabotSecurityUpdates}, github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
+			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 			observed: unknownUpdates,
 			want:     NotApplicable(NotApplicableUnknownValue),
 		},
@@ -564,7 +564,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	boolPlan := func(key setting.Key, observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: key}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(key), github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observation := func(enabled, pushProtection bool) github.ObservationResult {
 		return github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(enabled), PushProtection: github.Observed(pushProtection)}}
@@ -575,7 +575,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 		}}
 	}
 	unknownSecretScanningPlan := func(desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.SecretScanningEnabled}, github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.BoolValue(desired))
 	}
 	cases := []struct {
 		name           string
@@ -656,7 +656,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 
 func TestExpectsActionsEnabled(t *testing.T) {
 	reconciled := func(key setting.Key, desired setting.Value, result ReconciliationResult) reconciledSetting {
-		return reconciledSetting{Unit: setting.Unit{Key: key}, Desired: desired, Result: result}
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Desired: desired, Result: result}
 	}
 	cases := []struct {
 		name     string
@@ -679,7 +679,7 @@ func TestExpectsActionsEnabled(t *testing.T) {
 
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_MergeMethods(t *testing.T) {
-	disableSquash := newReconciledSetting(setting.Unit{Key: setting.AllowSquashMerge}, github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
+	disableSquash := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowSquashMerge), github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
 	cases := []struct {
 		name     string
 		observed github.ObservationResult
@@ -714,13 +714,13 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 	current := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}
 	declared := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
 	squashPlan := func(observed, desired setting.SquashMergeCommitDefault) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.SquashMergeCommit}, github.Observed(setting.SquashMergeCommitDefaultValue(observed)), setting.SquashMergeCommitDefaultValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.SquashMergeCommit), github.Observed(setting.SquashMergeCommitDefaultValue(observed)), setting.SquashMergeCommitDefaultValue(desired))
 	}
-	mergeCommitPlan := newReconciledSetting(setting.Unit{Key: setting.MergeCommit},
+	mergeCommitPlan := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit),
 		github.Observed(setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})),
 		setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
 	methodPlan := func(key setting.Key, observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: key}, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(key), github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	cases := []struct {
 		name     string
@@ -770,7 +770,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 		},
 		{
 			name:     "not comparable because of an unknown value is not applicable",
-			in:       newReconciledSetting(setting.Unit{Key: setting.MergeCommit}, github.Unavailable[setting.Value](github.UnavailableUnknownValue), mergeCommitPlan.Desired),
+			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), github.Unavailable[setting.Value](github.UnavailableUnknownValue), mergeCommitPlan.Desired),
 			observed: github.General{AllowMergeCommit: true},
 			want:     NotApplicable(NotApplicableUnknownValue),
 		},
@@ -791,7 +791,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 				t.Error("judge() did not panic")
 			}
 		}()
-		in := newReconciledSetting(setting.Unit{Key: setting.MergeCommit}, github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
+		in := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
 			setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
 		judge(in, []reconciledSetting{in}, github.ObservationResult{})
 	})
@@ -810,17 +810,17 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 		{
 			// GitHub Free の非公開リポジトリでは反映されないが、計画の時点では料金プランを観測できない
 			name: "has_wiki mismatch is applicable",
-			in:   newReconciledSetting(setting.Unit{Key: setting.HasWiki}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
+			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.HasWiki), github.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
 			want: Applicable(),
 		},
 		{
 			name: "web_commit_signoff_required mismatch is applicable",
-			in:   newReconciledSetting(setting.Unit{Key: setting.WebCommitSignoffRequired}, github.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
+			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), github.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
 			want: Applicable(),
 		},
 		{
 			name: "web_commit_signoff_required not comparable because the value was not returned is not applicable",
-			in:   newReconciledSetting(setting.Unit{Key: setting.WebCommitSignoffRequired}, github.Unavailable[setting.Value](github.UnavailableNotReturned), setting.BoolValue(false)),
+			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), github.Unavailable[setting.Value](github.UnavailableNotReturned), setting.BoolValue(false)),
 			want: NotApplicable(NotApplicableNotReturned),
 		},
 	}
@@ -839,7 +839,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 	}{
 		{
 			name: "web_commit_signoff_required not comparable for another reason panics",
-			in:   newReconciledSetting(setting.Unit{Key: setting.WebCommitSignoffRequired}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.BoolValue(true)),
+			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.BoolValue(true)),
 		},
 	}
 	for _, tc := range panics {
@@ -858,7 +858,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 //
 //trace:checks FR-006
 func TestJudgeApplicability_DefaultBranch(t *testing.T) {
-	reconciled := newReconciledSetting(setting.Unit{Key: setting.DefaultBranch}, github.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
+	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DefaultBranch), github.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
 	cases := []struct {
 		name   string
 		exists bool
@@ -894,7 +894,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.Unit{Key: setting.RetentionDays}, github.Observed(setting.RetentionDaysValue(tc.observed)), setting.RetentionDaysValue(tc.desired))
+			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), github.Observed(setting.RetentionDaysValue(tc.observed)), setting.RetentionDaysValue(tc.desired))
 			observed := github.ObservationResult{Retention: &github.Retention{Days: tc.observed, MaximumAllowedDays: tc.maximum}}
 			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
@@ -904,7 +904,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 
 	// 上限があとから下がったときに生じる状況で、reco が送る更新がない
 	t.Run("matching days over the maximum is not judged", func(t *testing.T) {
-		reconciled := newReconciledSetting(setting.Unit{Key: setting.RetentionDays}, github.Observed(setting.RetentionDaysValue(120)), setting.RetentionDaysValue(120))
+		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), github.Observed(setting.RetentionDaysValue(120)), setting.RetentionDaysValue(120))
 		observed := github.ObservationResult{Retention: &github.Retention{Days: 120, MaximumAllowedDays: 90}}
 		if got, ok := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); ok {
 			t.Errorf("judge().Applicability() = %+v, want no judgment", got)
@@ -930,7 +930,7 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		return newReconciledSetting(unit, github.Observed(setting.RulesetValue(protectRuleset())), desired)
 	}
 	environmentPlan := func(name string, observed, desired setting.Value) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)}, github.Observed(observed), desired)
+		return newReconciledSetting(setting.EnvironmentUnit(mustEnvironmentName(t, name)), github.Observed(observed), desired)
 	}
 	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{
 		{ID: 1, Name: "staging", Protection: unprotected()}, {ID: 2, Name: "Legacy", Protection: unprotected()},

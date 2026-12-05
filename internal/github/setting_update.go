@@ -13,7 +13,7 @@ import (
 )
 
 // updateRequestFunc は、reference のリポジトリの設定を value にする更新要求を一度送る。
-// メソッド式 ((*Client).updateAllowAutoMerge など) をそのまま渡せるよう、受け手の Client を先頭に置く。
+// メソッド式 ((*Client).updateActionsEnabled など) をそのまま渡せるよう、受け手の Client を先頭に置く。
 type updateRequestFunc func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error)
 
 // UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
@@ -67,39 +67,9 @@ func (c *Client) UpdateCodeScanningDefaultSetup(ctx context.Context, reference r
 	return describeUpdateOutcome("update code scanning default setup", reference, status, err)
 }
 
-// updateAllowAutoMerge は reference のリポジトリの allow_auto_merge を allow に更新する。
-func (c *Client) updateAllowAutoMerge(ctx context.Context, reference repository.Reference, allow bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"allow_auto_merge":%t}`, allow))
-}
-
-// updateDeleteBranchOnMerge は reference のリポジトリの delete_branch_on_merge を enabled に更新する。
-func (c *Client) updateDeleteBranchOnMerge(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"delete_branch_on_merge":%t}`, enabled))
-}
-
-// updateAllowUpdateBranch は reference のリポジトリの allow_update_branch を allow に更新する。
-func (c *Client) updateAllowUpdateBranch(ctx context.Context, reference repository.Reference, allow bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"allow_update_branch":%t}`, allow))
-}
-
-// updateHasIssues は reference のリポジトリの has_issues を enabled に更新する。
-func (c *Client) updateHasIssues(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_issues":%t}`, enabled))
-}
-
-// updateHasProjects は reference のリポジトリの has_projects を enabled に更新する。
-func (c *Client) updateHasProjects(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_projects":%t}`, enabled))
-}
-
-// updateHasWiki は reference のリポジトリの has_wiki を enabled に更新する。
-func (c *Client) updateHasWiki(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_wiki":%t}`, enabled))
-}
-
-// updateWebCommitSignoffRequired は reference のリポジトリの web_commit_signoff_required を required に更新する。
-func (c *Client) updateWebCommitSignoffRequired(ctx context.Context, reference repository.Reference, required bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"web_commit_signoff_required":%t}`, required))
+// updateRepositoryBool は reference のリポジトリの真偽値のフィールド field を value に更新する。field の項目だけを送る。
+func (c *Client) updateRepositoryBool(ctx context.Context, reference repository.Reference, field string, value bool) (UpdateOutcome, error) {
+	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]bool{field: value}))
 }
 
 // updateDescription は reference のリポジトリの description を text に更新する。
@@ -140,16 +110,6 @@ func decodeTopicsUpdateResponse(data []byte) error {
 		return fmt.Errorf("%w: null element in names", ErrUnexpectedResponse)
 	}
 	return nil
-}
-
-// updateIsTemplate は reference のリポジトリの is_template を isTemplate に更新する。
-func (c *Client) updateIsTemplate(ctx context.Context, reference repository.Reference, isTemplate bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"is_template":%t}`, isTemplate))
-}
-
-// updateHasPullRequests は reference のリポジトリの has_pull_requests を hasPullRequests に更新する。
-func (c *Client) updateHasPullRequests(ctx context.Context, reference repository.Reference, hasPullRequests bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"has_pull_requests":%t}`, hasPullRequests))
 }
 
 // updateDefaultBranch は reference のリポジトリの default_branch を name に更新する。
@@ -356,11 +316,11 @@ type updateRequest struct {
 func updateRequestOf(key setting.Key) updateRequest {
 	switch key {
 	case setting.DeleteBranchOnMerge:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateDeleteBranchOnMerge)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("delete_branch_on_merge")}
 	case setting.AllowAutoMerge:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateAllowAutoMerge)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("allow_auto_merge")}
 	case setting.AllowUpdateBranch:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateAllowUpdateBranch)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("allow_update_branch")}
 	case setting.SquashMergeCommit:
 		return updateRequest{RepositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateSquashMergeCommitDefault(ctx, reference, value.SquashMergeCommitDefault())
@@ -370,13 +330,13 @@ func updateRequestOf(key setting.Key) updateRequest {
 			return c.updateMergeCommitDefault(ctx, reference, value.MergeCommitDefault())
 		}}
 	case setting.HasIssues:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasIssues)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("has_issues")}
 	case setting.HasProjects:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasProjects)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("has_projects")}
 	case setting.HasWiki:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasWiki)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("has_wiki")}
 	case setting.WebCommitSignoffRequired:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateWebCommitSignoffRequired)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("web_commit_signoff_required")}
 	case setting.Description:
 		return updateRequest{RepositoryEndpoint, freeFormUpdate((*Client).updateDescription)}
 	case setting.Homepage:
@@ -386,9 +346,9 @@ func updateRequestOf(key setting.Key) updateRequest {
 			return c.updateTopics(ctx, reference, value.Topics())
 		}}
 	case setting.IsTemplate:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateIsTemplate)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("is_template")}
 	case setting.HasPullRequests:
-		return updateRequest{RepositoryEndpoint, boolUpdate((*Client).updateHasPullRequests)}
+		return updateRequest{RepositoryEndpoint, repositoryBoolUpdate("has_pull_requests")}
 	case setting.PullRequestCreation:
 		return updateRequest{RepositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updatePullRequestCreationPolicy(ctx, reference, value.PullRequestCreationPolicy())
@@ -463,6 +423,13 @@ func updateRequestOf(key setting.Key) updateRequest {
 func boolUpdate(update func(*Client, context.Context, repository.Reference, bool) (UpdateOutcome, error)) updateRequestFunc {
 	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 		return update(c, ctx, reference, value.Bool())
+	}
+}
+
+// repositoryBoolUpdate は、リポジトリの真偽値のフィールド field だけを送る更新要求を返す。
+func repositoryBoolUpdate(field string) updateRequestFunc {
+	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return c.updateRepositoryBool(ctx, reference, field, value.Bool())
 	}
 }
 

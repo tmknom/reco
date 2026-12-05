@@ -93,7 +93,7 @@ func rulesetDifferenceLines(observed, desired setting.Ruleset) string {
 	b.WriteString(elementsLine("Bypass actors to remove", actorsRemoved, bypassActorsText))
 	b.WriteString(elementsLine("Bypass actors to add", actorsAdded, bypassActorsText))
 	for _, change := range modeChanges {
-		fmt.Fprintf(&b, "    Bypass actor %s: %s -> %s\n", bypassActorIdentityText(change.to), change.from.BypassMode, change.to.BypassMode)
+		fmt.Fprintf(&b, "    Bypass actor %s: %s -> %s\n", change.to.ActorString(), change.from.BypassMode, change.to.BypassMode)
 	}
 	sameType := func(x, y setting.RulesetRule) bool { return x.Type() == y.Type() }
 	rulesRemoved, rulesAdded, parameterChanges := pairChanged(d.RulesRemoved, d.RulesAdded, sameType)
@@ -196,17 +196,9 @@ func onlySameIndex[T any](elements []T, e T, same func(T, T) bool) int {
 func bypassActorsText(actors []setting.BypassActor) string {
 	texts := make([]string, len(actors))
 	for i, a := range actors {
-		texts[i] = bypassActorIdentityText(a) + " " + string(a.BypassMode)
+		texts[i] = a.ActorString() + " " + string(a.BypassMode)
 	}
 	return "[" + strings.Join(texts, ", ") + "]"
-}
-
-// bypassActorIdentityText は、Bypass の主体を返す。DeployKey は ID を持たず、0 を ID として示さない。
-func bypassActorIdentityText(a setting.BypassActor) string {
-	if a.ActorType == setting.BypassActorDeployKey {
-		return string(a.ActorType)
-	}
-	return string(a.ActorType) + " " + strconv.FormatInt(a.ActorID, 10)
 }
 
 // rulesText は、ルールの一覧を、パラメータを含めた要素の並びで返す。

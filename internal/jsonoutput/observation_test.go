@@ -47,7 +47,7 @@ func TestObservationOf(t *testing.T) {
 			out := struct {
 				Identifier
 				Observation
-			}{IdentifierWithNames(tc.key, sampleNames(tc.key)), got}
+			}{IdentifierOf(sampleUnit(t, tc.key)), got}
 			if err := validateOutput(t, element, out); err != nil {
 				t.Errorf("the output does not conform to the schema: %v", err)
 			}

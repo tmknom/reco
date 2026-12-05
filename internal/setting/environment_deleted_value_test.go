@@ -5,13 +5,10 @@ import "testing"
 //trace:checks FR-007 INV-001
 func TestEnvironmentDeletedValueEqual(t *testing.T) {
 	base := EnvironmentDeletedValue{
-		DeploymentBranchPolicy: DeploymentBranchPolicy{
-			Mode: DeploymentBranchPolicySelected,
-			Patterns: []DeploymentPattern{
-				{Type: DeploymentPatternBranch, Name: "main"},
-				{Type: DeploymentPatternTag, Name: "v*"},
-			},
-		},
+		DeploymentBranchPolicy: SelectedDeploymentBranchPolicy([]DeploymentPattern{
+			{Type: DeploymentPatternBranch, Name: "main"},
+			{Type: DeploymentPatternTag, Name: "v*"},
+		}),
 		ReviewerSet:       observedReviewerSet(map[Reviewer]string{reviewerUser1: "octocat"}, reviewerUser1),
 		PreventSelfReview: true,
 		WaitTimer:         30,
@@ -24,13 +21,13 @@ func TestEnvironmentDeletedValueEqual(t *testing.T) {
 	}{
 		{name: "same items are equal", modify: func(*EnvironmentDeletedValue) {}, want: true},
 		{name: "different mode is not equal", modify: func(v *EnvironmentDeletedValue) {
-			v.DeploymentBranchPolicy = DeploymentBranchPolicy{Mode: DeploymentBranchPolicyAll}
+			v.DeploymentBranchPolicy = DeploymentBranchPolicyOf(DeploymentBranchPolicyAll)
 		}, want: false},
 		{name: "patterns in another order are equal", modify: func(v *EnvironmentDeletedValue) {
-			v.DeploymentBranchPolicy.Patterns = []DeploymentPattern{
+			v.DeploymentBranchPolicy = SelectedDeploymentBranchPolicy([]DeploymentPattern{
 				{Type: DeploymentPatternTag, Name: "v*"},
 				{Type: DeploymentPatternBranch, Name: "main"},
-			}
+			})
 		}, want: true},
 		{name: "reviewers differing only in login are equal", modify: func(v *EnvironmentDeletedValue) {
 			v.ReviewerSet = observedReviewerSet(map[Reviewer]string{reviewerUser1: "renamed"}, reviewerUser1)

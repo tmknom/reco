@@ -48,7 +48,7 @@ func TestEnvironmentObservation(t *testing.T) {
 		if !ok {
 			t.Fatal("DeploymentBranchPolicy().Value() ok = false, want true")
 		}
-		want := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected})
+		want := setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy(nil))
 		if !v.Equal(want) {
 			t.Errorf("value = %v, want %v", v, want)
 		}

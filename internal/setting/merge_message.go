@@ -1,16 +1,17 @@
 package setting
 
-// SquashMergeCommitDefault は、squash merge のマージメッセージである。タイトルと本文の組を一つの値として持つ。
-type SquashMergeCommitDefault struct {
-	Title   SquashMergeCommitTitle
-	Message SquashMergeCommitMessage
+// MergeMessage は、マージメッセージである。タイトルと本文の組を一つの値として持つ。
+// squash merge と merge commit で取り得る値が違うため、タイトルと本文の型を型引数で受ける。
+type MergeMessage[T, M ~string] struct {
+	Title   T
+	Message M
 }
 
-// MergeCommitDefault は、merge commit のマージメッセージである。タイトルと本文の組を一つの値として持つ。
-type MergeCommitDefault struct {
-	Title   MergeCommitTitle
-	Message MergeCommitMessage
-}
+// SquashMergeCommitDefault は、squash merge のマージメッセージである。
+type SquashMergeCommitDefault = MergeMessage[SquashMergeCommitTitle, SquashMergeCommitMessage]
+
+// MergeCommitDefault は、merge commit のマージメッセージである。
+type MergeCommitDefault = MergeMessage[MergeCommitTitle, MergeCommitMessage]
 
 // SquashMergeCommitTitle は、squash merge のマージメッセージのタイトルが取り得る値。値は GitHub REST API の文字列で、表示にもそのまま使う。
 type SquashMergeCommitTitle string

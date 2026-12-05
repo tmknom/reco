@@ -56,6 +56,14 @@ type DeploymentPatterns struct {
 	IDs map[setting.DeploymentPattern]DeploymentPatternID
 }
 
+// DeletedValueObservation は、一つの Environment の削除で失われる値を、示せる（失われる値）か示せない（知らない種類の保護ルールか知らない値）かの一方で持つ。
+// 示せることと保護ルールを持つことを同時に成り立たせないため、フィールドを公開しない。
+type DeletedValueObservation struct {
+	value         setting.EnvironmentDeletedValue
+	shown         bool
+	uninterpreted []UninterpretedPart
+}
+
 // EnvironmentID は、GitHub が Environment の実体に付ける ID。同じ名前で作り直すと変わる。
 type EnvironmentID int64
 
@@ -63,9 +71,11 @@ type EnvironmentID int64
 type DeploymentPatternID int64
 
 // EnvironmentSetting は、Environment の中の一つの設定の観測結果。
+// Environment.Settings だけが作り、Environment の中の設定の形の Key と、観測した Environment の綴りの組を保つため、フィールドを公開しない。
 type EnvironmentSetting struct {
-	Key         setting.Key
-	Observation SettingObservation[setting.Value]
+	environment string
+	key         setting.Key
+	observation SettingObservation[setting.Value]
 }
 
 // Settings は、その Environment の中の設定の観測結果を、setting.EnvironmentSettingUnits の並びで返す。
@@ -73,7 +83,7 @@ func (e Environment) Settings() []EnvironmentSetting {
 	keys := setting.EnvironmentSettingUnits()
 	settings := make([]EnvironmentSetting, len(keys))
 	for i, key := range keys {
-		settings[i] = EnvironmentSetting{Key: key, Observation: e.settingObservation(key)}
+		settings[i] = EnvironmentSetting{environment: e.Name, key: key, observation: e.settingObservation(key)}
 	}
 	return settings
 }
@@ -109,40 +119,39 @@ func (e Environment) settingObservation(key setting.Key) SettingObservation[sett
 // 方式が selected で個別パターンが観測不能なら、方式と個別パターンの組を同じ理由の観測不能にする。方式だけの値は、個別パターンのない宣言と同じ値に読めるため。
 func (e Environment) DeploymentBranchPolicy() SettingObservation[setting.DeploymentBranchPolicy] {
 	if e.DeploymentBranchPolicyMode != setting.DeploymentBranchPolicySelected {
-		return Observed(setting.DeploymentBranchPolicy{Mode: e.DeploymentBranchPolicyMode})
+		return Observed(setting.DeploymentBranchPolicyOf(e.DeploymentBranchPolicyMode))
 	}
 	observation := e.readDeploymentPatterns()
 	patterns, ok := observation.Value()
 	if !ok {
 		return Unavailable[setting.DeploymentBranchPolicy](observation.UnavailableReason())
 	}
-	return Observed(setting.DeploymentBranchPolicy{Mode: e.DeploymentBranchPolicyMode, Patterns: patterns.Existing})
+	return Observed(setting.SelectedDeploymentBranchPolicy(patterns.Existing))
 }
 
-// DeletedValue は、削除で失われる値の観測結果を返す。担当者は観測した login を持つ。
-// 知らない種類の保護ルールがあれば、削除がその保護ルールも消すことを値で示せないため、解釈しない部分を理由にした観測不能にする。
-// そうでなく、デプロイ元制限か担当者の集合が観測不能なら、同じ理由（知らない値）の観測不能にする。観測不能を方式だけの値や空集合で埋めると、失われる値を少なく示すため。
+// DeletedValue は、削除で失われる値を示せるか示せないかを返す。担当者は観測した login を持つ。
+// 知らない種類の保護ルールがあれば、削除がその保護ルールも消すことを値で示せないため、値を返さずにその保護ルールを返す。
+// そうでなく、デプロイ元制限か担当者の集合が観測不能なら、値も保護ルールも返さない。観測不能を方式だけの値や空集合で埋めると、失われる値を少なく示すため。
 // 方式が selected で個別パターンを読んでいなければ、DeploymentBranchPolicy と同じく止まる。
-func (e Environment) DeletedValue() SettingObservation[setting.EnvironmentDeletedValue] {
+func (e Environment) DeletedValue() DeletedValueObservation {
 	if len(e.UninterpretedProtectionRules) > 0 {
-		return Unavailable[setting.EnvironmentDeletedValue](UnavailableUninterpretedParts)
+		return DeletedValueObservation{uninterpreted: e.UninterpretedProtectionRules}
 	}
-	policy := e.DeploymentBranchPolicy()
-	deploymentBranchPolicy, ok := policy.Value()
+	deploymentBranchPolicy, ok := e.DeploymentBranchPolicy().Value()
 	if !ok {
-		return Unavailable[setting.EnvironmentDeletedValue](policy.UnavailableReason())
+		return DeletedValueObservation{}
 	}
 	reviewerSet, ok := e.Protection.ReviewerSet.Value()
 	if !ok {
-		return Unavailable[setting.EnvironmentDeletedValue](e.Protection.ReviewerSet.UnavailableReason())
+		return DeletedValueObservation{}
 	}
-	return Observed(setting.EnvironmentDeletedValue{
+	return DeletedValueObservation{shown: true, value: setting.EnvironmentDeletedValue{
 		DeploymentBranchPolicy: deploymentBranchPolicy,
 		ReviewerSet:            reviewerSet,
 		PreventSelfReview:      e.Protection.PreventSelfReview,
 		WaitTimer:              e.Protection.WaitTimer,
 		AdminBypass:            e.Protection.AdminBypass,
-	})
+	}}
 }
 
 // DeploymentPatternID は、読んだ個別パターン pattern の ID を返す。方式が selected でないか、個別パターンが観測不能か、pattern を読んでいなければ偽を返す。
@@ -163,6 +172,31 @@ func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatte
 		return invariant.Violated[SettingObservation[DeploymentPatterns]]("github: deployment patterns of environment %q were not read in this observation", e.Name)
 	}
 	return *e.DeploymentPatterns
+}
+
+// Value は、削除で失われる値を示せるときにその値を返す。示せなければ偽を返す。
+func (o DeletedValueObservation) Value() (setting.EnvironmentDeletedValue, bool) {
+	return o.value, o.shown
+}
+
+// UninterpretedProtectionRules は、示せない理由が知らない種類の保護ルールのときだけ、その保護ルールを観測の並びで返す。ほかは nil を返す。
+func (o DeletedValueObservation) UninterpretedProtectionRules() []UninterpretedPart {
+	return o.uninterpreted
+}
+
+// EnvironmentName は、設定が属する Environment の名前を、GitHub が返した綴りのまま返す。
+func (s EnvironmentSetting) EnvironmentName() string {
+	return s.environment
+}
+
+// Key は、設定の Key を返す。Environment の中の設定の形である。
+func (s EnvironmentSetting) Key() setting.Key {
+	return s.key
+}
+
+// Observation は、設定の観測結果を返す。
+func (s EnvironmentSetting) Observation() SettingObservation[setting.Value] {
+	return s.observation
 }
 
 // Lookup は、同一性を判定できる名前 name の Environment を、一覧の全体と突き合わせて引く。

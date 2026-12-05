@@ -20,7 +20,7 @@ const UnknownValueText = "(unknown value)"
 // PlannedChangeText は、変更予定を表示仕様の現在 -> 期待値の形で返し、適用不能の理由、変更予定の注記、再開する設定、副作用をその下に添える。
 // 末尾に改行を含む複数行になりうる。一致は空文字列を返す。
 func PlannedChangeText(s changeplan.SettingPlan) string {
-	if s.Unit.Key == setting.RulesetResource {
+	if s.Unit.Key() == setting.RulesetResource {
 		return rulesetChangeText(s)
 	}
 	var b strings.Builder
@@ -35,7 +35,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 		current = repositoryStateText(s.Observed.UnavailableReason())
 	}
 	desired := s.Desired.String()
-	if s.Unit.Key == setting.EnvironmentReviewerSet {
+	if s.Unit.Key() == setting.EnvironmentReviewerSet {
 		desired = desiredReviewersWithLogins(s).String()
 	}
 	if s.EnablesActionsByPolicy() {
@@ -111,7 +111,7 @@ func repositoryStateText(reason github.UnavailableReason) string {
 // NotApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
 // 公開範囲の理由は複数の設定が持つため、直し方に挙げるキーを s の管理の単位から決める。
 func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicability) string {
-	key := s.Unit.Key
+	key := s.Unit.Key()
 	switch a.Reason() {
 	case changeplan.NotApplicableActionsDisabled:
 		return "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
@@ -337,22 +337,22 @@ func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
 // showsValuesOnSeparateLines は、現在と期待値を別の行に書くかを返す。
 // 選択方式の Actions 許可条件、非公開リポジトリの Fork Pull Request ワークフローの実行条件、OIDC subject のカスタマイズ、マージメッセージ、リポジトリの説明と Homepage、Topics、個別パターンを並べる selected のデプロイ元制限、Environment の担当者の集合は値が長く、1 行では -> を見つけにくい。
 func showsValuesOnSeparateLines(s changeplan.SettingPlan) bool {
-	if slices.Contains([]setting.Key{setting.SelectedActions, setting.PrivateForkPullRequestWorkflows, setting.OIDCSubject, setting.SquashMergeCommit, setting.MergeCommit, setting.Description, setting.Homepage, setting.Topics, setting.EnvironmentReviewerSet}, s.Unit.Key) {
+	if slices.Contains([]setting.Key{setting.SelectedActions, setting.PrivateForkPullRequestWorkflows, setting.OIDCSubject, setting.SquashMergeCommit, setting.MergeCommit, setting.Description, setting.Homepage, setting.Topics, setting.EnvironmentReviewerSet}, s.Unit.Key()) {
 		return true
 	}
-	if s.Unit.Key != setting.EnvironmentDeploymentBranchPolicy {
+	if s.Unit.Key() != setting.EnvironmentDeploymentBranchPolicy {
 		return false
 	}
-	if s.Desired.DeploymentBranchPolicy().Mode == setting.DeploymentBranchPolicySelected {
+	if s.Desired.DeploymentBranchPolicy().Mode() == setting.DeploymentBranchPolicySelected {
 		return true
 	}
 	observed, ok := s.Observed.Value()
-	return ok && observed.DeploymentBranchPolicy().Mode == setting.DeploymentBranchPolicySelected
+	return ok && observed.DeploymentBranchPolicy().Mode() == setting.DeploymentBranchPolicySelected
 }
 
 // deploymentPatternChangesText は、現在と期待値の両方が selected の確認済みの差分について、なくなるパターンと加わるパターンの行を返す。
 func deploymentPatternChangesText(s changeplan.SettingPlan) string {
-	if s.Unit.Key != setting.EnvironmentDeploymentBranchPolicy {
+	if s.Unit.Key() != setting.EnvironmentDeploymentBranchPolicy {
 		return ""
 	}
 	observedValue, ok := s.Observed.Value()
@@ -360,15 +360,15 @@ func deploymentPatternChangesText(s changeplan.SettingPlan) string {
 		return ""
 	}
 	observed, desired := observedValue.DeploymentBranchPolicy(), s.Desired.DeploymentBranchPolicy()
-	if observed.Mode != setting.DeploymentBranchPolicySelected || desired.Mode != setting.DeploymentBranchPolicySelected {
+	if observed.Mode() != setting.DeploymentBranchPolicySelected || desired.Mode() != setting.DeploymentBranchPolicySelected {
 		return ""
 	}
 	var b strings.Builder
 	if removed := observed.PatternsNotIn(desired); len(removed) > 0 {
-		fmt.Fprintf(&b, "    Patterns to remove: %s\n", patternListText(removed))
+		fmt.Fprintf(&b, "    Patterns to remove: %s\n", setting.DeploymentPatternsString(removed))
 	}
 	if added := desired.PatternsNotIn(observed); len(added) > 0 {
-		fmt.Fprintf(&b, "    Patterns to add: %s\n", patternListText(added))
+		fmt.Fprintf(&b, "    Patterns to add: %s\n", setting.DeploymentPatternsString(added))
 	}
 	return b.String()
 }
@@ -386,7 +386,7 @@ func desiredReviewersWithLogins(s changeplan.SettingPlan) setting.ReviewerSet {
 // reviewerChangesText は、なくなる担当者と加わる担当者の行を返す。
 // 比較不能な変更予定には添えない。現在の担当者を確かめておらず、差を示せないため。
 func reviewerChangesText(s changeplan.SettingPlan) string {
-	if s.Unit.Key != setting.EnvironmentReviewerSet {
+	if s.Unit.Key() != setting.EnvironmentReviewerSet {
 		return ""
 	}
 	observedValue, ok := s.Observed.Value()
@@ -407,7 +407,7 @@ func reviewerChangesText(s changeplan.SettingPlan) string {
 // topicChangesText は、外れる Topics の名前と加わる名前の行を返す。
 // 比較不能な変更予定には添えない。現在の Topics を確かめておらず、差を示せないため。
 func topicChangesText(s changeplan.SettingPlan) string {
-	if s.Unit.Key != setting.Topics {
+	if s.Unit.Key() != setting.Topics {
 		return ""
 	}
 	observedValue, ok := s.Observed.Value()
@@ -423,9 +423,4 @@ func topicChangesText(s changeplan.SettingPlan) string {
 		fmt.Fprintf(&b, "    Topics to add: %s\n", setting.TopicsValue(added).String())
 	}
 	return b.String()
-}
-
-// patternListText は、個別パターンの一覧を、デプロイ元制限の値の中と同じ表記で返す。
-func patternListText(patterns []setting.DeploymentPattern) string {
-	return setting.DeploymentBranchPolicy{Patterns: patterns}.PatternsString()
 }

@@ -181,7 +181,7 @@ func outsideObservationText(s outsideSetting, o outsideObservation) string {
 		return changeplandisplay.UnknownValueText
 	case o.value.mode != "":
 		return string(o.value.mode)
-	case s.unit.Key == setting.EnvironmentReviewerSet:
+	case s.unit.Key() == setting.EnvironmentReviewerSet:
 		return o.value.value.ReviewerSet().WithoutLogins().String()
 	default:
 		return o.value.value.String()
@@ -250,9 +250,9 @@ func updateRequestLabel(operation changeplan.UpdateOperation, patterns []setting
 	case changeplan.MergeMethodsUpdate, changeplan.DefaultSetupUpdate:
 		// マージ方式と Default setup をまとめた論理的な設定変更は更新操作が一つで、Update request の行に対象を示さないため、ここに届かない
 	case changeplan.DeploymentPatternAddition:
-		return "patterns to add " + setting.DeploymentBranchPolicy{Patterns: patterns}.PatternsString()
+		return "patterns to add " + setting.DeploymentPatternsString(patterns)
 	case changeplan.DeploymentPatternRemoval:
-		return "patterns to remove " + setting.DeploymentBranchPolicy{Patterns: patterns}.PatternsString()
+		return "patterns to remove " + setting.DeploymentPatternsString(patterns)
 	}
 	return invariant.Violated[string]("apply: undefined kind %d of an update operation", int(operation.Kind))
 }
@@ -280,14 +280,14 @@ func possibleCause(record changeRecord) string {
 		return ""
 	}
 	switch units := record.change.Units(); {
-	case slices.Equal(units, []setting.Unit{{Key: setting.AllowAutoMerge}}) && record.change.DesiredState[0].Desired.Bool():
+	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}) && record.change.DesiredState[0].Desired.Bool():
 		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
-	case slices.Equal(units, []setting.Unit{{Key: setting.HasWiki}}) && record.change.DesiredState[0].Desired.Bool():
+	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.HasWiki)}) && record.change.DesiredState[0].Desired.Bool():
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	case record.change.Operations[0].Kind == changeplan.EnvironmentDeletion:
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
-		return slices.Contains(setting.DefaultSetupSettingsUnderState(), unit.Key)
+		return slices.Contains(setting.DefaultSetupSettingsUnderState(), unit.Key())
 	}):
 		// 状態は構成の途中でも直後に反映されるため、状態だけの不一致には添えない
 		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
@@ -324,11 +324,11 @@ func preconditionText(record changeRecord, index int) string {
 		return "Precondition: repository ID differs from the approved repository"
 	case preconditionCurrentValueChanged:
 		switch {
-		case changed.Key == setting.EnvironmentResource && expectsEnvironmentCreatedInRun(change.Operations[index]):
+		case changed.Key() == setting.EnvironmentResource && expectsEnvironmentCreatedInRun(change.Operations[index]):
 			return "Precondition: " + changed.String() + " is not the environment expected after the preceding update"
 		case index == 0:
 			return "Precondition: " + changed.String() + " changed since approval"
-		case changed.Key == setting.EnvironmentResource:
+		case changed.Key() == setting.EnvironmentResource:
 			return "Precondition: " + changed.String() + " changed since approval"
 		default:
 			return "Precondition: " + changed.String() + " is not the value expected after the preceding update"
@@ -437,7 +437,7 @@ func notInEffectText(u unavailableManagedSetting) string {
 		return "not in effect (default setup not configured)"
 	case github.UnavailableUninterpretedParts:
 		// 削除した名前の Ruleset が残っていた場合で、値は比べられなくても、存在することで削除が効いていないと分かる
-		if u.unit.Key == setting.RulesetResource {
+		if u.unit.Key() == setting.RulesetResource {
 			return "not in effect (the ruleset contains parts that reco does not interpret)"
 		}
 	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
@@ -450,13 +450,13 @@ func notConfirmedText(u unavailableManagedSetting) string {
 	switch u.reason {
 	case github.UnavailableExistenceUnknown:
 		switch {
-		case u.unit.Key == setting.RulesetResource:
+		case u.unit.Key() == setting.RulesetResource:
 			return "not confirmed (ruleset existence unknown)"
-		case u.unit.Key.HasEnvironmentName():
+		case u.unit.Key().HasEnvironmentName():
 			return "not confirmed (environment existence unknown)"
 		}
 	case github.UnavailableUninterpretedParts:
-		if u.unit.Key == setting.RulesetResource {
+		if u.unit.Key() == setting.RulesetResource {
 			return "not confirmed (the ruleset contains parts that reco does not interpret)"
 		}
 	case github.UnavailableUnknownValue:

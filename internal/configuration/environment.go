@@ -200,13 +200,13 @@ func (d document) deploymentBranchPolicy(n *yaml.Node, path string) (setting.Dep
 	case mode != setting.DeploymentBranchPolicySelected && hasPatterns:
 		return setting.DeploymentBranchPolicy{}, invalid(patternsNode, path+".patterns", `patterns is allowed only when mode is "selected"; got mode %q`, mode)
 	case !hasPatterns:
-		return setting.DeploymentBranchPolicy{Mode: mode}, nil
+		return setting.DeploymentBranchPolicyOf(mode), nil
 	}
 	patterns, err := d.deploymentPatterns(patternsNode, path+".patterns")
 	if err != nil {
 		return setting.DeploymentBranchPolicy{}, err
 	}
-	return setting.DeploymentBranchPolicy{Mode: mode, Patterns: patterns}, nil
+	return setting.SelectedDeploymentBranchPolicy(patterns), nil
 }
 
 // deploymentPatterns は、個別パターンの一覧を宣言の順のまま返す。

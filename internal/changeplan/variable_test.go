@@ -74,7 +74,7 @@ func TestVariableOperationOf(t *testing.T) {
 		{name: "not comparable anticipated value panics", unit: repositoryUnit, desired: desired, anticipated: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)},
 		{name: "not comparable anticipated value of a declared absence panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent)},
 		{name: "declared absence of an absent variable panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: github.Observed(setting.Absent())},
-		{name: "unit other than a variable panics", unit: setting.Unit{Key: setting.AllowAutoMerge}, desired: desired, anticipated: github.Observed(setting.Absent())},
+		{name: "unit other than a variable panics", unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), desired: desired, anticipated: github.Observed(setting.Absent())},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {

@@ -85,7 +85,7 @@ func (r Rulesets) Lookup(name setting.RulesetName) RulesetObservation {
 // 詳細は scope にある Ruleset にだけ一覧の並びで読み、ほかの Ruleset は値を読まないまま一覧の並びに残す。
 // 公開と観測したあとの失敗の扱いは、Rulesets の設計の読み取り要求に従う。
 func (c *Client) observeRulesets(ctx context.Context, reference repository.Reference, private bool, scope ObservationScope) (Rulesets, error) {
-	if reason, unavailable := rulesetsUnavailability(private); unavailable {
+	if reason, unavailable := unavailableInPrivateRepository(private); unavailable {
 		return Rulesets{Existing: Unavailable[[]Ruleset](reason)}, nil
 	}
 	items, err := c.listSinglePage(ctx, c.rulesetsExcludingParentsURL(reference))
@@ -124,16 +124,6 @@ func (c *Client) observeRuleset(ctx context.Context, reference repository.Refere
 		return Ruleset{}, err
 	}
 	return detail, nil
-}
-
-// rulesetsUnavailability は、観測した公開範囲から、Rulesets の一覧が取得条件により観測不能になる理由を返す。
-// 読み取り要求を送るかもこの戻り値で決め、表す理由と送る条件を食い違わせない。
-// Private vulnerability reporting と同じ条件だが、別々に確かめた取得条件で片方だけが変わり得るため、共有しない。
-func rulesetsUnavailability(private bool) (reason UnavailableReason, unavailable bool) {
-	if private {
-		return UnavailablePrivateRepository, true
-	}
-	return 0, false
 }
 
 // checkRulesetDetail は、詳細 detail が一覧の要素 summary と同じ実体から読んだものかを確かめる。

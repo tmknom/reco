@@ -1,6 +1,10 @@
 package jsonoutput
 
-import "github.com/tmknom/reco/internal/setting"
+import (
+	"testing"
+
+	"github.com/tmknom/reco/internal/setting"
+)
 
 // valueSample は、一つのキーの値と、YAML 設定仕様の設定宣言の形から導いた JSON の表現。
 type valueSample struct {
@@ -142,20 +146,20 @@ func valueSamples() []valueSample {
 		{name: "absent environment", key: setting.EnvironmentResource, value: setting.Absent(), existence: ExistenceAbsent},
 		{
 			name: "deployment_branch_policy for all branches", key: setting.EnvironmentDeploymentBranchPolicy,
-			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}),
+			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)),
 			json:  `{"mode": "all"}`,
 		},
 		{
 			name: "deployment_branch_policy for selected patterns", key: setting.EnvironmentDeploymentBranchPolicy,
-			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{
+			value: setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{
 				{Type: setting.DeploymentPatternBranch, Name: "main"},
 				{Type: setting.DeploymentPatternTag, Name: "v*"},
-			}}),
+			})),
 			json: `{"mode": "selected", "patterns": [{"type": "branch", "name": "main"}, {"type": "tag", "name": "v*"}]}`,
 		},
 		{
 			name: "deployment_branch_policy for no selected patterns", key: setting.EnvironmentDeploymentBranchPolicy,
-			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected}),
+			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicySelected)),
 			json:  `{"mode": "selected", "patterns": []}`,
 		},
 		{
@@ -285,17 +289,33 @@ func valueSamples() []valueSample {
 	}
 }
 
-// sampleNames は、key の形が持つ名前に、標本の名前を入れて返す。
-func sampleNames(key setting.Key) ResourceNames {
-	var names ResourceNames
-	if key.HasEnvironmentName() {
-		names.Environment = "production"
+// sampleUnit は、key の形の管理の単位を、形が持つ名前に標本の名前を入れて返す。
+func sampleUnit(t *testing.T, key setting.Key) setting.Unit {
+	t.Helper()
+	environment := mustParseName(t, setting.ParseEnvironmentName, "production")
+	variable := mustParseName(t, setting.ParseVariableName, "REGION")
+	switch {
+	case key == setting.EnvironmentResource:
+		return setting.EnvironmentUnit(environment)
+	case key == setting.EnvironmentVariable:
+		return setting.EnvironmentVariableUnit(environment, variable)
+	case key == setting.RepositoryVariable:
+		return setting.RepositoryVariableUnit(variable)
+	case key == setting.RulesetResource:
+		return setting.RulesetUnit(mustParseName(t, setting.ParseRulesetName, "main"))
+	case key.HasEnvironmentName():
+		return setting.EnvironmentSettingUnit(key, environment)
+	default:
+		return setting.RepositorySettingUnit(key)
 	}
-	if key.HasVariableName() {
-		names.Variable = "REGION"
+}
+
+// mustParseName は、宣言の名前の規則を満たす s を parse で名前にする。
+func mustParseName[N any](t *testing.T, parse func(string) (N, error), s string) N {
+	t.Helper()
+	name, err := parse(s)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if key.HasRulesetName() {
-		names.Ruleset = "main"
-	}
-	return names
+	return name
 }

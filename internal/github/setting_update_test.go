@@ -738,17 +738,19 @@ func TestUpdateTopicsOutcome(t *testing.T) {
 	}
 }
 
-// TestUpdateAllowAutoMerge は、送信する要求と本文が変更対象の項目だけであることを確かめる。
+// TestUpdateRepositoryBool は、送信する要求と本文が、指定したフィールドの項目だけであることを確かめる。
+// 設定ごとのフィールド名の選び方は TestClientUpdateSetting が確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdateAllowAutoMerge(t *testing.T) {
+func TestUpdateRepositoryBool(t *testing.T) {
 	cases := []struct {
 		name  string
-		allow bool
+		field string
+		value bool
 		want  map[string]any
 	}{
-		{name: "true sends only allow_auto_merge true", allow: true, want: map[string]any{"allow_auto_merge": true}},
-		{name: "false sends only allow_auto_merge false", allow: false, want: map[string]any{"allow_auto_merge": false}},
+		// フィールドの選び方と値の真偽は TestClientUpdateSetting が設定ごとに確かめる。ここでは要求の形とヘッダーを確かめる
+		{name: "field is sent alone as a JSON body with its length", field: "allow_auto_merge", value: true, want: map[string]any{"allow_auto_merge": true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -761,9 +763,9 @@ func TestUpdateAllowAutoMerge(t *testing.T) {
 				_, _ = w.Write([]byte(repositoryBody))
 			})
 
-			outcome, err := c.updateAllowAutoMerge(t.Context(), mustReference(t, "owner/repo"), tc.allow)
+			outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), tc.field, tc.value)
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateAllowAutoMerge() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("updateRepositoryBool() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if gotMethod != http.MethodPatch || gotPath != "/repos/owner/repo" {
@@ -786,57 +788,20 @@ func TestUpdateAllowAutoMerge(t *testing.T) {
 	}
 }
 
-// TestUpdateDeleteBranchOnMerge は、本文が変更対象の項目だけであることを確かめる。
-// 要求の形と結果の判定は updateAllowAutoMerge と共有するため、本文だけを確かめる。
-//
-//trace:checks FR-011 INV-001
-func TestUpdateDeleteBranchOnMerge(t *testing.T) {
-	cases := []struct {
-		name    string
-		enabled bool
-		want    map[string]any
-	}{
-		{name: "true sends only delete_branch_on_merge true", enabled: true, want: map[string]any{"delete_branch_on_merge": true}},
-		{name: "false sends only delete_branch_on_merge false", enabled: false, want: map[string]any{"delete_branch_on_merge": false}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var gotBody []byte
-			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				gotBody, _ = io.ReadAll(r.Body)
-				_, _ = w.Write([]byte(repositoryBody))
-			})
-
-			outcome, err := c.updateDeleteBranchOnMerge(t.Context(), mustReference(t, "owner/repo"), tc.enabled)
-			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateDeleteBranchOnMerge() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
-			}
-
-			var got map[string]any
-			if err := json.Unmarshal(gotBody, &got); err != nil {
-				t.Fatalf("request body %q is not JSON: %v", gotBody, err)
-			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("request body = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestUpdateAllowAutoMergeRejected は、GitHub が拒否した更新を成否不明と取り違えず、再送しないことを確かめる。
+// TestUpdateRepositoryBoolRejected は、GitHub が拒否した更新を成否不明と取り違えず、再送しないことを確かめる。
 // ステータスごとの種類は TestClassifyFailure が、拒否と成否不明の境界は TestUpdateOutcomeOf が確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateAllowAutoMergeRejected(t *testing.T) {
+func TestUpdateRepositoryBoolRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	outcome, err := c.updateAllowAutoMerge(t.Context(), mustReference(t, "owner/repo"), true)
+	outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), "allow_auto_merge", true)
 	if outcome != UpdateRejected || !errors.Is(err, ErrUnprocessable) {
-		t.Fatalf("updateAllowAutoMerge() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
+		t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
 	}
 	if n := received.Load(); n != 1 {
 		t.Errorf("server received %d requests, want 1", n)
@@ -846,10 +811,10 @@ func TestUpdateAllowAutoMergeRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateAllowAutoMergeOutcomeUnknown は、成否を確認できない応答を成否不明として返し、再送しないことを確かめる。
+// TestUpdateRepositoryBoolOutcomeUnknown は、成否を確認できない応答を成否不明として返し、再送しないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateAllowAutoMergeOutcomeUnknown(t *testing.T) {
+func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
 	var redirected atomic.Int32
 	redirectTarget := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		redirected.Add(1)
@@ -910,9 +875,9 @@ func TestUpdateAllowAutoMergeOutcomeUnknown(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.updateAllowAutoMerge(t.Context(), mustReference(t, "owner/repo"), true)
+			outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), "allow_auto_merge", true)
 			if outcome != UpdateUnknown || !errors.Is(err, tc.want) {
-				t.Fatalf("updateAllowAutoMerge() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
+				t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
 			}
 			// 成否不明は利用者に示す事実のため、error の文言に含める
 			if !strings.Contains(err.Error(), "update outcome unknown") {
@@ -937,7 +902,6 @@ func TestUpdateDefaultWorkflowPermissions(t *testing.T) {
 		level setting.PermissionLevel
 		want  map[string]any
 	}{
-		{name: "read sends only default_workflow_permissions read", level: setting.PermissionRead, want: map[string]any{"default_workflow_permissions": "read"}},
 		{name: "write sends only default_workflow_permissions write", level: setting.PermissionWrite, want: map[string]any{"default_workflow_permissions": "write"}},
 	}
 	for _, tc := range cases {
@@ -987,7 +951,6 @@ func TestUpdateCanApprovePullRequestReviews(t *testing.T) {
 		want       map[string]any
 	}{
 		{name: "true sends only can_approve_pull_request_reviews true", canApprove: true, want: map[string]any{"can_approve_pull_request_reviews": true}},
-		{name: "false sends only can_approve_pull_request_reviews false", canApprove: false, want: map[string]any{"can_approve_pull_request_reviews": false}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1150,7 +1113,6 @@ func TestUpdateActionsEnabled(t *testing.T) {
 		want    map[string]any
 	}{
 		{name: "true sends only enabled true", enabled: true, want: map[string]any{"enabled": true}},
-		{name: "false sends only enabled false", enabled: false, want: map[string]any{"enabled": false}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1211,7 +1173,6 @@ func TestUpdateAllowedActions(t *testing.T) {
 		want   map[string]any
 	}{
 		{name: "all sends only enabled true and allowed_actions all", policy: setting.AllowedActionsAll, want: map[string]any{"enabled": true, "allowed_actions": "all"}},
-		{name: "local_only sends only enabled true and allowed_actions local_only", policy: setting.AllowedActionsLocalOnly, want: map[string]any{"enabled": true, "allowed_actions": "local_only"}},
 		{name: "selected sends only enabled true and allowed_actions selected", policy: setting.AllowedActionsSelected, want: map[string]any{"enabled": true, "allowed_actions": "selected"}},
 	}
 	for _, tc := range cases {

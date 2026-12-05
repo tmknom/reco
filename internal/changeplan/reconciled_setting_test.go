@@ -13,7 +13,7 @@ import (
 //
 //trace:checks FR-006
 func TestNewReconciledSetting_OIDCSubject(t *testing.T) {
-	unit := setting.Unit{Key: setting.OIDCSubject}
+	unit := setting.RepositorySettingUnit(setting.OIDCSubject)
 	cases := []struct {
 		name         string
 		observed     setting.OIDCSubjectCustomization

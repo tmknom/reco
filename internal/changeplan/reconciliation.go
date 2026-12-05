@@ -40,25 +40,19 @@ func ReconcileSetting(desired setting.Value, observed github.SettingObservation[
 func reconcile(desired configuration.DesiredState, observed github.ObservationResult) []reconciledSetting {
 	var settings []reconciledSetting
 	for _, managed := range desired.ManagedSettings() {
-		if managed.Unit.Key == setting.RulesetResource {
-			settings = append(settings, reconcileRuleset(managed, observed.Rulesets.Lookup(managed.Unit.Ruleset)))
-			continue
+		switch managed.Unit.Key() {
+		case setting.RulesetResource:
+			settings = append(settings, reconcileRuleset(managed, observed.Rulesets.Lookup(managed.Unit.Ruleset())))
+		case setting.EnvironmentResource:
+			settings = append(settings, reconcileEnvironment(managed, observed.Environments.Lookup(managed.Unit.Environment())))
+		default:
+			settings = append(settings, newReconciledSetting(managed.Unit, observed.Setting(managed.Unit), managed.Desired))
 		}
-		settings = append(settings, reconcileManaged(managed, observed))
 	}
 	slices.SortStableFunc(settings, func(a, b reconciledSetting) int {
-		return cmp.Compare(planOrderArea(a.Unit.Key), planOrderArea(b.Unit.Key))
+		return cmp.Compare(planOrderArea(a.Unit.Key()), planOrderArea(b.Unit.Key()))
 	})
 	return settings
-}
-
-// reconcileManaged は、Ruleset そのもの以外の管理設定 managed を、計画時の観測結果 observed と照合する。
-func reconcileManaged(managed configuration.ManagedSetting, observed github.ObservationResult) reconciledSetting {
-	reconciled := newReconciledSetting(managed.Unit, observed.Setting(managed.Unit), managed.Desired)
-	reconciled.EnvironmentIdentityBasis = environmentIdentityBasisOf(managed.Unit, observed)
-	reconciled.UninterpretedParts = uninterpretedProtectionRulesOf(managed.Unit, managed.Desired, observed)
-	reconciled.EnvironmentDeletionLoss = environmentDeletionLossOf(managed.Unit, managed.Desired, observed)
-	return reconciled
 }
 
 // reconcileRuleset は、Ruleset そのものの管理設定 managed を、その名前で一度だけ引いた観測結果 lookup と照合する。
@@ -70,6 +64,23 @@ func reconcileRuleset(managed configuration.ManagedSetting, lookup github.Rulese
 		reconciled.RulesetIdentityBasis = ObservedRulesetIdentityBasis(ruleset.ID)
 	}
 	reconciled.UninterpretedParts = lookup.UninterpretedParts()
+	return reconciled
+}
+
+// reconcileEnvironment は、Environment そのものの管理設定 managed を、その名前で一度だけ引いた観測結果 lookup と照合する。
+// 観測結果、ID の基準、削除で失われるものか解釈しなかったものを同じ引き当てから読み、互いに食い違わないようにする。
+// 存在すれば ID の基準を持つ。削除で失われるものか解釈しなかったものは、存在しないことを宣言したときだけ、どちらか一方を持つ。
+// 存在の宣言の照合と更新は知らない種類の保護ルールに触れないため、存在の宣言では解釈しなかったものを持たない。
+func reconcileEnvironment(managed configuration.ManagedSetting, lookup github.EnvironmentObservation) reconciledSetting {
+	reconciled := newReconciledSetting(managed.Unit, lookup.SettingObservation(), managed.Desired)
+	environment, ok := lookup.Existing()
+	if !ok {
+		return reconciled
+	}
+	reconciled.EnvironmentIdentityBasis = ObservedEnvironmentIdentityBasis(environment.ID)
+	if declaresEnvironmentAbsent(managed.Unit, managed.Desired) {
+		reconciled.EnvironmentDeletionLoss, reconciled.UninterpretedParts = environmentDeletionLossOf(managed.Unit, environment)
+	}
 	return reconciled
 }
 
@@ -119,39 +130,13 @@ func declaredDefaultBranch(desired configuration.DesiredState) string {
 }
 
 // environmentsDeclaredAbsent は、管理範囲内の管理設定のうち、存在しないことを期待値にした Environment の名前を、管理設定の列挙の並びで返す。
-// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (environmentDeletionLossOf) を作る Environment は必ず変数と Secret まで読まれる。
+// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (reconcileEnvironment) を作る Environment は必ず変数と Secret まで読まれる。
 func environmentsDeclaredAbsent(desired configuration.DesiredState) []setting.EnvironmentName {
 	var names []setting.EnvironmentName
 	for _, managed := range desired.ManagedSettings() {
 		if declaresEnvironmentAbsent(managed.Unit, managed.Desired) {
-			names = append(names, managed.Unit.Environment)
+			names = append(names, managed.Unit.Environment())
 		}
 	}
 	return names
-}
-
-// environmentIdentityBasisOf は、Environment そのものの管理の単位 unit について、計画時に存在を観測した Environment の ID を同一性の基準にして返す。
-// ほかの管理の単位と、存在すると観測しなかった Environment では、基準がないゼロ値を返す。
-func environmentIdentityBasisOf(unit setting.Unit, observed github.ObservationResult) EnvironmentIdentityBasis {
-	if unit.Key != setting.EnvironmentResource {
-		return EnvironmentIdentityBasis{}
-	}
-	environment, ok := observed.Environments.Lookup(unit.Environment).Existing()
-	if !ok {
-		return EnvironmentIdentityBasis{}
-	}
-	return ObservedEnvironmentIdentityBasis(environment.ID)
-}
-
-// uninterpretedProtectionRulesOf は、存在しないことを期待値 desired にした Environment そのものの管理の単位 unit について、
-// 存在を観測した Environment の知らない種類の保護ルールを、観測の並びで返す。
-// 削除はその保護ルールも消し、削除で失われる値を示せない理由をこれで決めるためである (unshowableDeletedValue)。
-// 存在の宣言の照合と更新はその保護ルールに触れないため、存在の宣言では返さない。
-// ほかの管理の単位では nil を返す。
-func uninterpretedProtectionRulesOf(unit setting.Unit, desired setting.Value, observed github.ObservationResult) []github.UninterpretedPart {
-	if !declaresEnvironmentAbsent(unit, desired) {
-		return nil
-	}
-	environment, _ := observed.Environments.Lookup(unit.Environment).Existing()
-	return environment.UninterpretedProtectionRules
 }

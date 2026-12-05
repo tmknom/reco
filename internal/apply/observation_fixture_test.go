@@ -69,7 +69,7 @@ func unprotected() github.EnvironmentProtection {
 
 // modeValue は、方式 mode のデプロイ元制限の値。
 func modeValue(mode setting.DeploymentBranchPolicyMode) setting.Value {
-	return setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: mode})
+	return setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(mode))
 }
 
 // selectedEnvironment は、ID id、GitHub の綴り name、方式 selected で、個別パターン patterns を一覧の並びで持つ Environment の観測結果。
@@ -100,7 +100,7 @@ func tagPattern(name string) setting.DeploymentPattern {
 
 // selectedPolicy は、方式 selected で、個別パターン patterns を宣言の並びで持つデプロイ元制限。
 func selectedPolicy(patterns ...setting.DeploymentPattern) setting.DeploymentBranchPolicy {
-	return setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: append([]setting.DeploymentPattern{}, patterns...)}
+	return setting.SelectedDeploymentBranchPolicy(append([]setting.DeploymentPattern{}, patterns...))
 }
 
 // withReviewers は、e に、自己承認の禁止が preventSelfReview で、種類が利用者で ID が ids の担当者を並べた required_reviewers の保護ルールを持たせた Environment の観測結果。

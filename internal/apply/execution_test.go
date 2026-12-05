@@ -78,14 +78,14 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			responses:               repeat(6, localOnly),
 			wantRequests:            repeatRequests(6, readNotInUse),
 			wantReobservationDelays: allDelays,
-			want:                    operationRecord{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
+			want:                    operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))},
 		},
 		{
 			name:         "policy neither before the first update nor selected is a current value change without reading again",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(1, false, false), okAllowedActions("all", false)},
 			wantRequests: readNotInUse,
-			want:         operationRecord{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
+			want:         operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))},
 		},
 		{
 			name:         "failed read is unconfirmed without reading again",
@@ -220,9 +220,9 @@ func TestUpdateIntervalWait(t *testing.T) {
 //trace:checks INV-004 FR-012
 func TestScopeBeforeUpdate(t *testing.T) {
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
-	productionExistence := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	stagingPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}
-	allowAutoMerge := setting.Unit{Key: setting.AllowAutoMerge}
+	productionExistence := setting.EnvironmentUnit(production)
+	stagingPolicy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
+	allowAutoMerge := setting.RepositorySettingUnit(setting.AllowAutoMerge)
 	// repositoryEndpointAreas は、リポジトリの更新エンドポイントで観測する設定の領域。
 	repositoryEndpointAreas := []setting.Area{setting.AreaGeneral, setting.AreaSecretScanning}
 	cases := []struct {
@@ -239,7 +239,7 @@ func TestScopeBeforeUpdate(t *testing.T) {
 			// 変更前提で宣言したブランチの存在を確かめるため、更新直前の観測がそれを読む
 			name:   "default branch change names the branch anticipated to exist",
 			change: defaultBranchChange("main", "develop"),
-			want:   github.ScopeOf([]setting.Unit{{Key: setting.DefaultBranch}}).WithAreas(repositoryEndpointAreas...).WithBranch("develop"),
+			want:   github.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(repositoryEndpointAreas...).WithBranch("develop"),
 		},
 		{
 			// 削除の変更前提が比べる変数と Secret の一覧は、削除で失われるものまで読む Environment にしか読まれない
@@ -291,8 +291,8 @@ func TestScopeBeforeUpdate(t *testing.T) {
 //trace:checks INV-004 FR-012
 func TestScopeAfterUpdate(t *testing.T) {
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
-	productionExistence := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	stagingPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}
+	productionExistence := setting.EnvironmentUnit(production)
+	stagingPolicy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
 	cases := []struct {
 		name   string
 		change changeplan.LogicalChange
@@ -323,7 +323,7 @@ func TestScopeAfterUpdate(t *testing.T) {
 			// 期待状態はデフォルトブランチの設定の値で確かめるため、ブランチの存在は読まない
 			name:   "default branch change does not name the branch after the update",
 			change: defaultBranchChange("main", "develop"),
-			want:   github.ScopeOf([]setting.Unit{{Key: setting.DefaultBranch}}).WithAreas(setting.AreaGeneral, setting.AreaSecretScanning),
+			want:   github.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(setting.AreaGeneral, setting.AreaSecretScanning),
 		},
 	}
 	for _, tc := range cases {
@@ -957,7 +957,7 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
 			wantOutside: []unexpectedOutsideChange{outsideChange(
-				setting.Unit{Key: setting.AllowedActions},
+				setting.RepositorySettingUnit(setting.AllowedActions),
 				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
 				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
 			)},
@@ -1003,8 +1003,8 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key, tc.wantChanged)
+			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
@@ -1102,8 +1102,8 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key, tc.wantChanged)
+			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -1184,8 +1184,8 @@ func TestExecuteChange_ForkPullRequestApproval(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key, tc.wantChanged)
+			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.result() != tc.wantResult {
 				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
@@ -1423,8 +1423,8 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key, tc.wantChanged)
+			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -1505,7 +1505,7 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			responses: join(beforeFirst, []response{noContent, okRepository(1, false, false), okAllowedActions("all", false)},
 				[]response{okRepository(1, false, false), okAllowedActions("all", false)}),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readNotInUse, readNotInUse),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), {precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
+			wantOperations: []operationRecord{holds(github.UpdateSucceeded), {precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}},
 			wantDesired:    desiredStateMismatched,
 			wantResult:     failed,
 		},
@@ -2140,8 +2140,8 @@ func TestExecuteRepositories(t *testing.T) {
 //
 //trace:checks FR-012
 func TestReobservationDelaysAfterUpdate(t *testing.T) {
-	stateOnly := []configuration.ManagedSetting{{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}}
-	withQuerySuite := append(slices.Clone(stateOnly), configuration.ManagedSetting{Unit: setting.Unit{Key: setting.DefaultSetupQuerySuite}, Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)})
+	stateOnly := []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}}
+	withQuerySuite := append(slices.Clone(stateOnly), configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)})
 	defaultSetupChange := func(settings []configuration.ManagedSetting) changeplan.LogicalChange {
 		return changeplan.LogicalChange{DesiredState: settings, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: settings[0].Unit, Settings: settings}}}
 	}
@@ -2237,9 +2237,9 @@ func TestSendUpdate(t *testing.T) {
 		},
 		{
 			name: "default setup settings are sent together in one request",
-			operation: changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate, Unit: setting.Unit{Key: setting.DefaultSetupState}, Settings: []configuration.ManagedSetting{
-				{Unit: setting.Unit{Key: setting.DefaultSetupState}, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)},
-				{Unit: setting.Unit{Key: setting.DefaultSetupThreatModel}, Desired: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal)},
+			operation: changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate, Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Settings: []configuration.ManagedSetting{
+				{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)},
+				{Unit: setting.RepositorySettingUnit(setting.DefaultSetupThreatModel), Desired: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal)},
 			}},
 			response: response{status: http.StatusAccepted, body: `{"run_id":0,"run_url":""}`},
 			want: githubtest.Request{Method: http.MethodPatch, Path: "/repos/owner/repo/code-scanning/default-setup", Body: map[string]any{
@@ -2481,7 +2481,7 @@ func TestSendUpdate(t *testing.T) {
 //
 //trace:checks INV-004
 func TestVerifyUpdate(t *testing.T) {
-	checked := operationRecord{precondition: preconditionChanged(setting.Unit{Key: setting.AllowAutoMerge})}
+	checked := operationRecord{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
 	if _, ok := verifyUpdate(allowAutoMergeChange().Operations[0], github.ObservationResult{}, checked); ok {
 		t.Error("verifyUpdate() = true, want false")
 	}
@@ -2548,7 +2548,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			responses:    []response{okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 9, Name: "Production"})},
 			wantRequests: []string{getRepository, getEnvironments},
 			wantPrecond:  preconditionCurrentValueChanged,
-			wantChanged:  setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")},
+			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
 			wantResult:   notAttempted,
 		},
 		{
@@ -2598,7 +2598,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 			responses:    []response{okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 9, Name: "staging", WaitTimer: &waitTimer})},
 			wantRequests: []string{getRepository, getEnvironments},
 			wantPrecond:  preconditionCurrentValueChanged,
-			wantChanged:  setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "staging")},
+			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "staging")),
 			wantResult:   notAttempted,
 		},
 	}
@@ -2810,7 +2810,7 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 			responses:    []response{okRepository(1, false, false), okEnvironments()},
 			wantRequests: []string{getRepository, getEnvironments},
 			wantPrecond:  preconditionCurrentValueChanged,
-			wantChanged:  setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")},
+			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
 			wantResult:   notAttempted,
 		},
 		{
@@ -2902,7 +2902,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 		return []string{"POST " + path + "/environments/production/variables", "GET " + path, "GET " + path + "/environments", "GET " + path + "/environments/production/variables"}
 	}
 	const first, second = "/repos/owner/first", "/repos/owner/second"
-	existence := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
+	existence := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
 	cases := []struct {
 		name         string
 		repositories []changeplan.RepositoryChanges
@@ -3012,8 +3012,8 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 		return githubtest.DeploymentPatternBody{ID: id, Name: p.Name, Type: string(p.Type)}
 	}
 	main, feature, release, version := branchPattern("main"), branchPattern("feature/*"), branchPattern("release/*"), tagPattern("v*")
-	existence := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
-	policy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "production")}
+	existence := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
+	policy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "production"))
 	approvedAll := observedEnvironment(7, "production", setting.DeploymentBranchPolicyAll)
 	// 計画時の ID は main が 10、feature/* が 11
 	approvedMainFeature := selectedEnvironment(7, "production", []setting.DeploymentPattern{main, feature}, 10, 11)

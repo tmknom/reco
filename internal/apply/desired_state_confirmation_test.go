@@ -15,7 +15,7 @@ import (
 //trace:checks FR-012
 func TestConfirmationMismatched(t *testing.T) {
 	t.Run("mismatch carries the mismatched settings in the given order", func(t *testing.T) {
-		units := []setting.Unit{{Key: setting.AllowSquashMerge}, {Key: setting.AllowMergeCommit}}
+		units := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)}
 		got := confirmationMismatched(units)
 		if got.outcome != desiredStateMismatched || !slices.Equal(got.mismatched, units) {
 			t.Errorf("confirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, desiredStateMismatched, units)
@@ -359,7 +359,7 @@ func TestConfirmDesiredState_RepositoryVariables(t *testing.T) {
 //trace:checks FR-001 FR-012
 func TestConfirmDesiredState_RulesetValue(t *testing.T) {
 	name := mustRulesetName(t, "protect")
-	unit := setting.Unit{Key: setting.RulesetResource, Ruleset: name}
+	unit := setting.RulesetUnit(name)
 	value := func(doNotEnforceOnCreate bool) setting.Ruleset {
 		return setting.Ruleset{
 			Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
@@ -557,17 +557,17 @@ func TestMismatchedManagedSettings(t *testing.T) {
 		{name: "all matching settings return none", change: mergeMethodSwapChange(t), observed: general(true, false), want: nil},
 		{
 			name: "only the differing one of the bundled settings is returned", change: mergeMethodSwapChange(t), observed: general(true, true),
-			want: []setting.Unit{{Key: setting.AllowMergeCommit}},
+			want: []setting.Unit{setting.RepositorySettingUnit(setting.AllowMergeCommit)},
 		},
 		{
 			name: "both differing settings are returned in the order of the desired state", change: mergeMethodSwapChange(t), observed: general(false, true),
-			want: []setting.Unit{{Key: setting.AllowSquashMerge}, {Key: setting.AllowMergeCommit}},
+			want: []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)},
 		},
 		{
 			// 値を確認できていない設定を、期待値と異なるとは示さないため
 			name: "unavailable setting is not returned", change: toSelectedChange(),
 			observed: github.ObservationResult{RepositoryID: 1, ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
-			want:     []setting.Unit{{Key: setting.AllowedActions}},
+			want:     []setting.Unit{setting.RepositorySettingUnit(setting.AllowedActions)},
 		},
 	}
 	for _, tc := range cases {

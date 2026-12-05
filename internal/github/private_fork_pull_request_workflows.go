@@ -19,7 +19,7 @@ type PrivateForkPullRequestWorkflows struct {
 // observePrivateForkPullRequestWorkflows は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ実行条件を読み取る。
 // 非公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
 func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (PrivateForkPullRequestWorkflows, error) {
-	if reason, unavailable := privateForkPullRequestWorkflowsUnavailability(private); unavailable {
+	if reason, unavailable := unavailableInPublicRepository(private); unavailable {
 		return PrivateForkPullRequestWorkflows{Conditions: Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.privateForkPullRequestWorkflowsURL(reference), nil, http.StatusOK)
@@ -31,15 +31,6 @@ func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, ref
 		return PrivateForkPullRequestWorkflows{}, err
 	}
 	return PrivateForkPullRequestWorkflows{Conditions: Observed(conditions)}, nil
-}
-
-// privateForkPullRequestWorkflowsUnavailability は、観測した公開範囲から、実行条件が取得条件により観測不能になる理由を返す。
-// 読み取り要求を送るかもこの戻り値で決め、表す理由と送る条件を食い違わせない。
-func privateForkPullRequestWorkflowsUnavailability(private bool) (reason UnavailableReason, unavailable bool) {
-	if !private {
-		return UnavailablePublicRepository, true
-	}
-	return 0, false
 }
 
 // privateForkPullRequestWorkflowsPayload は欠落と null を検出するため、フィールドをポインタで受ける。

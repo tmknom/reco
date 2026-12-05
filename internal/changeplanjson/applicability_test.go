@@ -23,7 +23,7 @@ func TestApplicabilityOf(t *testing.T) {
 		{
 			name: "an applicable mismatch has only the state",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: func(changeplan.SettingPlan) map[string]any { return map[string]any{"state": "applicable"} },
@@ -31,7 +31,7 @@ func TestApplicabilityOf(t *testing.T) {
 		{
 			name: "an applicable planned change that is not comparable has only the state",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+				Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 				Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 			},
 			want: func(changeplan.SettingPlan) map[string]any { return map[string]any{"state": "applicable"} },
@@ -39,7 +39,7 @@ func TestApplicabilityOf(t *testing.T) {
 		{
 			name: "a mismatch that is not applicable has the reason and the message of the display",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.DependabotSecurityUpdates}, Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
+				Unit: setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), Observed: github.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 				Desired: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
@@ -49,7 +49,7 @@ func TestApplicabilityOf(t *testing.T) {
 		{
 			name: "a planned change that is not comparable and not applicable has the reason and the message of the display",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+				Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {

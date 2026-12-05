@@ -24,7 +24,7 @@ func TestChangeRecord_MayHaveChangedState(t *testing.T) {
 		{
 			// 開始しなかった記録の update はゼロ値の UpdateUnknown で、成否不明ではない
 			name:       "first precondition not holding has not changed the state",
-			operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
+			operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}},
 			want:       false,
 		},
 		{name: "only a rejected update has not changed the state", operations: []operationRecord{rejected}, want: false},
@@ -99,7 +99,7 @@ func TestChangeRecord_Result(t *testing.T) {
 			name: "two updates whose first precondition does not hold is not attempted",
 			record: changeRecord{
 				change:     toSelectedChange(),
-				operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})}},
+				operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}},
 			},
 			want: notAttempted,
 		},
@@ -111,7 +111,7 @@ func TestChangeRecord_Result(t *testing.T) {
 				change: toSelectedChange(),
 				operations: []operationRecord{
 					{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded},
-					{precondition: preconditionChanged(setting.Unit{Key: setting.AllowedActions})},
+					{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))},
 				},
 				confirmation: confirmationMatched(),
 			},
@@ -153,7 +153,7 @@ func TestChangeRecord_Result(t *testing.T) {
 		},
 		{
 			name:   "success and mismatch is failed",
-			record: changeRecord{operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMismatched([]setting.Unit{{Key: setting.AllowAutoMerge}})},
+			record: changeRecord{operations: []operationRecord{{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}}, confirmation: confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})},
 			want:   failed,
 		},
 		{

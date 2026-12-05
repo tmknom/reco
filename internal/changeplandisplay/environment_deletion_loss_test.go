@@ -11,7 +11,7 @@ import (
 func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionLoss, applicability changeplan.Applicability) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
+		Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
 		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
 		Judgment: changeplan.MismatchJudgment(applicability), EnvironmentDeletionLoss: loss,
 	}
@@ -20,7 +20,7 @@ func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionL
 func TestEnvironmentDeletedValueLines(t *testing.T) {
 	octocat := setting.Reviewer{Type: setting.ReviewerUser, ID: 583231}
 	team := setting.Reviewer{Type: setting.ReviewerTeam, ID: 42}
-	selected := setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{{Type: setting.DeploymentPatternBranch, Name: "main"}}}
+	selected := setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{{Type: setting.DeploymentPatternBranch, Name: "main"}})
 	cases := []struct {
 		name  string
 		value setting.EnvironmentDeletedValue
@@ -38,14 +38,14 @@ func TestEnvironmentDeletedValueLines(t *testing.T) {
 		{
 			name: "an environment without protection rules still shows every item with its default value",
 			value: setting.EnvironmentDeletedValue{
-				DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll},
+				DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 			},
 			want: "    deployment_branch_policy: all\n    reviewers: []\n    prevent_self_review: false\n    wait_timer: 0 minutes\n    can_admins_bypass: false\n",
 		},
 		{
 			name: "protected branches mode and a protection rule without reviewers",
 			value: setting.EnvironmentDeletedValue{
-				DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches},
+				DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches),
 				ReviewerSet:            setting.ReviewerSetOfRule(&setting.RequiredReviewers{}),
 				AdminBypass:            true,
 			},
@@ -72,7 +72,7 @@ func TestEnvironmentDeletedValueLines(t *testing.T) {
 //trace:checks FR-005 FR-007 QR-002 INV-001
 func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	deleted := setting.EnvironmentDeletedValue{
-		DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll},
+		DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 		WaitTimer:              5,
 	}
 	const valueLines = "    deployment_branch_policy: all\n    reviewers: []\n    prevent_self_review: false\n    wait_timer: 5 minutes\n    can_admins_bypass: false\n"
@@ -127,7 +127,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	})
 	t.Run("deletion of an environment whose name cannot be compared shows existence unknown and the reason", func(t *testing.T) {
 		s := changeplan.SettingPlan{
-			Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
+			Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
 			Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
 			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 		}

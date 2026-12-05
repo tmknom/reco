@@ -34,9 +34,9 @@ func writeDeploymentBranchPolicy(b *strings.Builder, o github.SettingObservation
 		fmt.Fprintf(b, "        # deployment_branch_policy: %s\n", unknownValueText)
 		return
 	}
-	fmt.Fprintf(b, "        deployment_branch_policy:\n          mode: %s\n", policy.Mode)
-	if policy.Mode == setting.DeploymentBranchPolicySelected {
-		writeDeploymentPatterns(b, policy.Patterns)
+	fmt.Fprintf(b, "        deployment_branch_policy:\n          mode: %s\n", policy.Mode())
+	if policy.Mode() == setting.DeploymentBranchPolicySelected {
+		writeDeploymentPatterns(b, policy.Patterns())
 	}
 }
 

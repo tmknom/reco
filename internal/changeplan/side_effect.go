@@ -116,10 +116,10 @@ func (s SettingPlan) SideEffectSetting(effect SideEffect) (setting.Unit, bool) {
 // 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか知らない値の Secret scanning) に限られ、更新しないため副作用を添えない。
 // Environment の削除は、計画時に読んだ削除で失われるもの (reconciledSetting.EnvironmentDeletionLoss) から副作用を決める。
 func sideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
-	if s.Unit.Key == setting.AllowedActions {
+	if s.Unit.Key() == setting.AllowedActions {
 		return selectedActionsSideEffects(s, observed), nil
 	}
-	if s.Unit.Key == setting.EnvironmentReviewerSet {
+	if s.Unit.Key() == setting.EnvironmentReviewerSet {
 		return preventSelfReviewSideEffects(s, observed, settings)
 	}
 	if s.Result != Mismatch {
@@ -128,14 +128,14 @@ func sideEffects(s reconciledSetting, observed github.ObservationResult, setting
 	if s.EnvironmentDeletionLoss != nil {
 		return environmentDeletionLossSideEffects(*s.EnvironmentDeletionLoss), nil
 	}
-	if s.Unit.Key == setting.DefaultSetupState {
+	if s.Unit.Key() == setting.DefaultSetupState {
 		return defaultSetupSideEffects(s, observed), nil
 	}
-	if s.Unit.Key == setting.ActionsEnabled {
+	if s.Unit.Key() == setting.ActionsEnabled {
 		return actionsDisabledSideEffects(s, observed, settings)
 	}
 	var effects []SideEffect
-	if s.Unit.Key == setting.DependabotAlerts {
+	if s.Unit.Key() == setting.DependabotAlerts {
 		effects = append(effects, dependencyGraphSideEffect(s))
 	}
 	dependentEffects, unaffected := dependentSideEffects(s, observed, settings)
@@ -159,10 +159,10 @@ func selectedActionsSideEffects(s reconciledSetting, observed github.Observation
 		case github.UnavailableUnknownValue, github.UnavailableNotReturned:
 			return nil
 		default:
-			return invariant.Violated[[]SideEffect]("changeplan: %s is unavailable for an unexpected reason %d", s.Unit.Key, int(reason))
+			return invariant.Violated[[]SideEffect]("changeplan: %s is unavailable for an unexpected reason %d", s.Unit.Key(), int(reason))
 		}
 	}
-	return []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.SelectedActions})}}
+	return []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observed.Setting(setting.RepositorySettingUnit(setting.SelectedActions))}}
 }
 
 // preventSelfReviewSideEffects は、担当者の集合の不一致 s が担当者をすべて外すとき、GitHub が同じ Environment の自己承認の禁止を偽にする変化を、
@@ -174,7 +174,7 @@ func preventSelfReviewSideEffects(s reconciledSetting, observed github.Observati
 	if s.Result != Mismatch || !s.Desired.ReviewerSet().HasNoReviewers() {
 		return nil, nil
 	}
-	unit := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: s.Unit.Environment}
+	unit := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, s.Unit.Environment())
 	if _, declared := reconciledSettingOf(settings, unit); declared {
 		return nil, nil
 	}
@@ -208,9 +208,9 @@ func defaultSetupSideEffects(s reconciledSetting, observed github.ObservationRes
 		return nil
 	}
 	return []SideEffect{
-		{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupLanguages})},
-		{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupQuerySuite})},
-		{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.DefaultSetupThreatModel})},
+		{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupLanguages))},
+		{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite))},
+		{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupThreatModel))},
 	}
 }
 
@@ -222,7 +222,7 @@ func actionsDisabledSideEffects(s reconciledSetting, observed github.Observation
 	if s.Desired.Bool() || declares(settings, setting.DefaultSetupState) {
 		return nil, nil
 	}
-	state := observed.Setting(setting.Unit{Key: setting.DefaultSetupState})
+	state := observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupState))
 	if !observesDefaultSetup(state) {
 		return nil, nil
 	}
@@ -247,17 +247,17 @@ func dependencyGraphSideEffect(s reconciledSetting) SideEffect {
 // 依存する設定が知らない値で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
 // 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
 func dependentSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
-	d, ok := dependencyOnPrerequisite(s.Unit.Key)
+	d, ok := dependencyOnPrerequisite(s.Unit.Key())
 	if !ok || s.Desired.Bool() || declares(settings, d.Dependent) {
 		return nil, nil
 	}
-	dependent := observed.Setting(setting.Unit{Key: d.Dependent})
+	dependent := observed.Setting(setting.RepositorySettingUnit(d.Dependent))
 	if dependent.HasUnknownValue() {
 		return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
 	}
 	current, ok := dependent.Value()
 	if !ok {
-		return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key, d.Dependent), nil
+		return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key(), d.Dependent), nil
 	}
 	// 無効の値と Equal で比べるため、一時停止中の Dependabot security updates は有効として副作用に示す
 	if current.Equal(d.DisabledDependent) {
@@ -291,5 +291,5 @@ func dependentDisabledSideEffect(dependent setting.Key) SideEffectKind {
 
 // declares は、照合した管理設定 settings に key のものがあるかを返す。
 func declares(settings []reconciledSetting, key setting.Key) bool {
-	return slices.ContainsFunc(settings, func(s reconciledSetting) bool { return s.Unit.Key == key })
+	return slices.ContainsFunc(settings, func(s reconciledSetting) bool { return s.Unit.Key() == key })
 }

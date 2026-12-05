@@ -13,27 +13,6 @@ import (
 )
 
 //trace:checks FR-004 QR-002
-func TestAccessLevelUnavailability(t *testing.T) {
-	cases := []struct {
-		name            string
-		private         bool
-		wantReason      UnavailableReason
-		wantUnavailable bool
-	}{
-		{name: "public repository is unavailable as public", private: false, wantReason: UnavailablePublicRepository, wantUnavailable: true},
-		{name: "private repository is available", private: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := accessLevelUnavailability(tc.private)
-			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("accessLevelUnavailability(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
 func TestDecodeActionsAccess(t *testing.T) {
 	// 受け付ける値の規則は setting.ParseAccessLevel が持つため、ここでは読み取りの経路を1つの値で確かめる
 	successes := []struct {

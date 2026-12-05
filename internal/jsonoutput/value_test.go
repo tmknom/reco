@@ -30,7 +30,7 @@ func TestEncodeValue(t *testing.T) {
 			out := struct {
 				Identifier
 				Observation
-			}{IdentifierWithNames(tc.key, sampleNames(tc.key)), ObservationOf(tc.key, github.Observed(tc.value))}
+			}{IdentifierOf(sampleUnit(t, tc.key)), ObservationOf(tc.key, github.Observed(tc.value))}
 			if err := validateOutput(t, element, out); err != nil {
 				t.Errorf("the output does not conform to the schema: %v", err)
 			}
@@ -104,9 +104,9 @@ func TestEncodeValue_KeepsOrderAndDuplicates(t *testing.T) {
 		},
 		{
 			name: "deployment patterns", key: setting.EnvironmentDeploymentBranchPolicy,
-			value: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{
+			value: setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{
 				{Type: setting.DeploymentPatternBranch, Name: "b"}, {Type: setting.DeploymentPatternBranch, Name: "a"}, {Type: setting.DeploymentPatternBranch, Name: "b"},
-			}}),
+			})),
 			want: `{"mode": "selected", "patterns": [{"type": "branch", "name": "b"}, {"type": "branch", "name": "a"}, {"type": "branch", "name": "b"}]}`,
 		},
 		{

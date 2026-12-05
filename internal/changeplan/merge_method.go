@@ -13,12 +13,12 @@ import (
 // 計画時の観測結果 observed から求めた更新後のマージ方式の値がすべて無効になるとき、無効のまま残るマージ方式を YAML 設定仕様の表の並びで返す (General の設計の適用可能性と副作用)。
 // 当たらなければ nil を返す。有効にする差分は、s 自身の期待値が有効のため当たらない。
 func mergeMethodsLeftDisabled(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) []setting.Key {
-	if !slices.Contains(setting.MergeMethods(), s.Unit.Key) || s.Result != Mismatch {
+	if !slices.Contains(setting.MergeMethods(), s.Unit.Key()) || s.Result != Mismatch {
 		return nil
 	}
 	var leftDisabled []setting.Key
 	for _, key := range setting.MergeMethods() {
-		unit := setting.Unit{Key: key}
+		unit := setting.RepositorySettingUnit(key)
 		if i := slices.IndexFunc(settings, func(p reconciledSetting) bool { return p.Unit.Same(unit) }); i >= 0 {
 			if settings[i].Desired.Bool() {
 				return nil
@@ -31,7 +31,7 @@ func mergeMethodsLeftDisabled(s reconciledSetting, settings []reconciledSetting,
 		leftDisabled = append(leftDisabled, key)
 	}
 	if len(leftDisabled) == 0 {
-		return invariant.Violated[[]setting.Key]("changeplan: every merge method is declared false with %s", s.Unit.Key)
+		return invariant.Violated[[]setting.Key]("changeplan: every merge method is declared false with %s", s.Unit.Key())
 	}
 	return leftDisabled
 }
@@ -44,7 +44,7 @@ func mergeMethodsChange(settings []SettingPlan) LogicalChange {
 	var desired []configuration.ManagedSetting
 	var bases []PreconditionBasis
 	for _, s := range settings {
-		if !slices.Contains(setting.MergeMethods(), s.Unit.Key) || !s.IsPlannedChange() {
+		if !slices.Contains(setting.MergeMethods(), s.Unit.Key()) || !s.IsPlannedChange() {
 			continue
 		}
 		desired = append(desired, configuration.ManagedSetting{Unit: s.Unit, Desired: s.Desired})

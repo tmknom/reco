@@ -19,7 +19,7 @@ const (
 	UnavailableExistenceUnknown
 	// UnavailablePrivateRepository は、リポジトリが非公開であることを表す。
 	UnavailablePrivateRepository
-	// UnavailableUninterpretedParts は、リポジトリリソースの値か、Environment の削除で失われる中の設定が、reco の解釈しない部分を含むことを表す。
+	// UnavailableUninterpretedParts は、リポジトリリソースの値が、reco の解釈しない部分を含むことを表す。
 	// 値の中の列挙の項目に GitHub が reco の知らない値を返したことも、解釈しない部分に数えてこの理由にする。
 	UnavailableUninterpretedParts
 	// UnavailableUnknownValue は、GitHub が値を足し得る列挙の設定に、GitHub が reco の知らない値を返したことを表す。
@@ -88,4 +88,23 @@ func enumObservation[T any](s string, parse func(string) (T, bool)) SettingObser
 		return Observed(v)
 	}
 	return Unavailable[T](UnavailableUnknownValue)
+}
+
+// unavailableInPrivateRepository は、非公開のリポジトリでは取得できない設定について、観測した公開範囲 private から観測不能になる理由を返す。
+// 読み取り要求を送るかもこの戻り値で決め、表す理由と送る条件を食い違わせない。
+// 取得条件は設定ごとに確かめたもので、どちらの判定を使うかは設定ごとの観測の関数が選ぶ。
+func unavailableInPrivateRepository(private bool) (reason UnavailableReason, unavailable bool) {
+	if private {
+		return UnavailablePrivateRepository, true
+	}
+	return 0, false
+}
+
+// unavailableInPublicRepository は、公開のリポジトリでは取得できない設定について、観測した公開範囲 private から観測不能になる理由を返す。
+// 送る条件と使い分けは unavailableInPrivateRepository と同じ。
+func unavailableInPublicRepository(private bool) (reason UnavailableReason, unavailable bool) {
+	if !private {
+		return UnavailablePublicRepository, true
+	}
+	return 0, false
 }

@@ -476,3 +476,21 @@ func TestBypassActor_SameActor(t *testing.T) {
 		})
 	}
 }
+
+func TestBypassActor_ActorString(t *testing.T) {
+	cases := []struct {
+		name  string
+		actor BypassActor
+		want  string
+	}{
+		{name: "actor with an ID shows the type and the ID", actor: BypassActor{ActorType: BypassActorRepositoryRole, ActorID: 5, BypassMode: BypassModeAlways}, want: "RepositoryRole 5"},
+		{name: "deploy key shows only the type because it has no ID", actor: BypassActor{ActorType: BypassActorDeployKey, BypassMode: BypassModeAlways}, want: "DeployKey"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.actor.ActorString(); got != tc.want {
+				t.Errorf("ActorString() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -13,7 +13,7 @@ import (
 func TestDesiredState_ManagedSettings(t *testing.T) {
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	region, debug := mustVariableName(t, "REGION"), mustVariableName(t, "DEBUG")
-	protected := setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches}
+	protected := setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)
 
 	t.Run("declared settings are listed with their desired values in the order of the management units and the declarations", func(t *testing.T) {
 		desired := DesiredState{
@@ -26,14 +26,14 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Desired: setting.BoolValue(true)},
-			{Unit: setting.Unit{Key: setting.DependabotAlerts}, Desired: setting.BoolValue(false)},
-			{Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Desired: setting.VariableValue("eu")},
-			{Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: debug}, Desired: setting.VariableValue("")},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}, Desired: setting.DeploymentBranchPolicyValue(protected)},
-			{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: staging, Variable: region}, Desired: setting.VariableValue("us")},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
+			{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Desired: setting.BoolValue(true)},
+			{Unit: setting.RepositorySettingUnit(setting.DependabotAlerts), Desired: setting.BoolValue(false)},
+			{Unit: setting.RepositoryVariableUnit(region), Desired: setting.VariableValue("eu")},
+			{Unit: setting.RepositoryVariableUnit(debug), Desired: setting.VariableValue("")},
+			{Unit: setting.EnvironmentUnit(staging), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging), Desired: setting.DeploymentBranchPolicyValue(protected)},
+			{Unit: setting.EnvironmentVariableUnit(staging, region), Desired: setting.VariableValue("us")},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -50,12 +50,12 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}, Desired: setting.DeploymentBranchPolicyValue(protected)},
-			{Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}, Desired: setting.ReviewerSetValue(reviewers)},
-			{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: staging, Variable: region}, Desired: setting.VariableValue("us")},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}, Desired: setting.ReviewerSetValue(none)},
+			{Unit: setting.EnvironmentUnit(staging), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging), Desired: setting.DeploymentBranchPolicyValue(protected)},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging), Desired: setting.ReviewerSetValue(reviewers)},
+			{Unit: setting.EnvironmentVariableUnit(staging, region), Desired: setting.VariableValue("us")},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production), Desired: setting.ReviewerSetValue(none)},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -64,7 +64,7 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 
 	t.Run("omitted reviewers create no managed setting", func(t *testing.T) {
 		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production}}}).ManagedSettings() {
-			if m.Unit.Key == setting.EnvironmentReviewerSet {
+			if m.Unit.Key() == setting.EnvironmentReviewerSet {
 				t.Errorf("ManagedSettings() contains %+v, want no reviewers setting", m)
 			}
 		}
@@ -79,14 +79,14 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}, Desired: setting.ReviewerSetValue(reviewers)},
-			{Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: staging}, Desired: setting.BoolValue(true)},
-			{Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: staging}, Desired: setting.WaitTimerValue(30)},
-			{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: staging, Variable: region}, Desired: setting.VariableValue("us")},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}, Desired: setting.BoolValue(false)},
-			{Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: production}, Desired: setting.WaitTimerValue(0)},
+			{Unit: setting.EnvironmentUnit(staging), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging), Desired: setting.ReviewerSetValue(reviewers)},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, staging), Desired: setting.BoolValue(true)},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, staging), Desired: setting.WaitTimerValue(30)},
+			{Unit: setting.EnvironmentVariableUnit(staging, region), Desired: setting.VariableValue("us")},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production), Desired: setting.BoolValue(false)},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, production), Desired: setting.WaitTimerValue(0)},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -101,12 +101,12 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: staging}, Desired: setting.WaitTimerValue(30)},
-			{Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: staging}, Desired: setting.BoolValue(false)},
-			{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: staging, Variable: region}, Desired: setting.VariableValue("us")},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: production}, Desired: setting.BoolValue(true)},
+			{Unit: setting.EnvironmentUnit(staging), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, staging), Desired: setting.WaitTimerValue(30)},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, staging), Desired: setting.BoolValue(false)},
+			{Unit: setting.EnvironmentVariableUnit(staging, region), Desired: setting.VariableValue("us")},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
+			{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, production), Desired: setting.BoolValue(true)},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -115,7 +115,7 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 
 	t.Run("omitted self review prevention, wait timer, and admin bypass create no managed setting", func(t *testing.T) {
 		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production}}}).ManagedSettings() {
-			if m.Unit.Key == setting.EnvironmentPreventSelfReview || m.Unit.Key == setting.EnvironmentWaitTimer || m.Unit.Key == setting.EnvironmentAdminBypass {
+			if m.Unit.Key() == setting.EnvironmentPreventSelfReview || m.Unit.Key() == setting.EnvironmentWaitTimer || m.Unit.Key() == setting.EnvironmentAdminBypass {
 				t.Errorf("ManagedSettings() contains %+v, want neither setting", m)
 			}
 		}
@@ -131,9 +131,9 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
-			{Unit: setting.Unit{Key: setting.RulesetResource, Ruleset: zeta}, Desired: setting.RulesetValue(baseRuleset())},
-			{Unit: setting.Unit{Key: setting.RulesetResource, Ruleset: alpha}, Desired: setting.RulesetValue(setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled})},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
+			{Unit: setting.RulesetUnit(zeta), Desired: setting.RulesetValue(baseRuleset())},
+			{Unit: setting.RulesetUnit(alpha), Desired: setting.RulesetValue(setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled})},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -148,8 +148,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			},
 		}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: staging}, Desired: setting.Absent()},
-			{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Desired: setting.Present()},
+			{Unit: setting.EnvironmentUnit(staging), Desired: setting.Absent()},
+			{Unit: setting.EnvironmentUnit(production), Desired: setting.Present()},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)
@@ -161,9 +161,9 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 		merge := setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}
 		desired := DesiredState{General: General{AllowUpdateBranch: new(true), SquashMergeCommit: &squash, MergeCommit: &merge}}
 		want := []ManagedSetting{
-			{Unit: setting.Unit{Key: setting.AllowUpdateBranch}, Desired: setting.BoolValue(true)},
-			{Unit: setting.Unit{Key: setting.SquashMergeCommit}, Desired: setting.SquashMergeCommitDefaultValue(squash)},
-			{Unit: setting.Unit{Key: setting.MergeCommit}, Desired: setting.MergeCommitDefaultValue(merge)},
+			{Unit: setting.RepositorySettingUnit(setting.AllowUpdateBranch), Desired: setting.BoolValue(true)},
+			{Unit: setting.RepositorySettingUnit(setting.SquashMergeCommit), Desired: setting.SquashMergeCommitDefaultValue(squash)},
+			{Unit: setting.RepositorySettingUnit(setting.MergeCommit), Desired: setting.MergeCommitDefaultValue(merge)},
 		}
 		if got := desired.ManagedSettings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ManagedSettings() =\n%+v\nwant\n%+v", got, want)

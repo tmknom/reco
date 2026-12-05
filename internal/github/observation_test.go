@@ -509,7 +509,7 @@ func TestObservationResult_Setting(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(string(tc.key)+" returns its observed value", func(t *testing.T) {
 			for i, observed := range observations {
-				if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want[i]) {
+				if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want[i]) {
 					t.Errorf("observations[%d].Setting(%q) = %v, want %v", i, tc.key, got, tc.want[i])
 				}
 			}
@@ -533,7 +533,7 @@ func TestObservationResult_SettingOfGeneral(t *testing.T) {
 		t.Run(string(key)+" returns its observed value", func(t *testing.T) {
 			for i, observed := range observations {
 				want := Observed(setting.BoolValue(i == k))
-				if got := observed.Setting(setting.Unit{Key: key}); !reflect.DeepEqual(got, want) {
+				if got := observed.Setting(setting.RepositorySettingUnit(key)); !reflect.DeepEqual(got, want) {
 					t.Errorf("observations[%d].Setting(%q) = %v, want %v", i, key, got, want)
 				}
 			}
@@ -569,7 +569,7 @@ func TestObservationResult_SettingOfOptionalBoolSettings(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{General: tc.observed}
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})
@@ -592,7 +592,7 @@ func TestObservationResult_SettingOfPullRequestCreationPolicy(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{General: General{PullRequestCreationPolicy: tc.observed}}
-			if got := observed.Setting(setting.Unit{Key: setting.PullRequestCreation}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(setting.PullRequestCreation)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})
@@ -611,7 +611,7 @@ func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.key)+" returns its observed free-form value", func(t *testing.T) {
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})
@@ -622,7 +622,7 @@ func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
 func TestObservationResult_SettingOfDefaultBranch(t *testing.T) {
 	observed := ObservationResult{General: General{DefaultBranch: "release/v1"}}
 	want := Observed(setting.DefaultBranchValue("release/v1"))
-	if got := observed.Setting(setting.Unit{Key: setting.DefaultBranch}); !reflect.DeepEqual(got, want) {
+	if got := observed.Setting(setting.RepositorySettingUnit(setting.DefaultBranch)); !reflect.DeepEqual(got, want) {
 		t.Errorf("Setting() = %v, want %v", got, want)
 	}
 }
@@ -640,7 +640,7 @@ func TestObservationResult_SettingOfTopics(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{General: General{Topics: tc.topics}}
-			if got := observed.Setting(setting.Unit{Key: setting.Topics}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(setting.Topics)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})
@@ -673,7 +673,7 @@ func TestObservationResult_SettingOfMergeMessages(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{General: tc.observed}
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
 			}
 		})
@@ -710,7 +710,7 @@ func TestObservationResult_SettingOfDependabot(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{Dependabot: &tc.observed}
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
 			}
 		})
@@ -754,7 +754,7 @@ func TestObservationResult_SettingOfSecretScanning(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{SecretScanning: &tc.observed}
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
 			}
 		})
@@ -778,7 +778,7 @@ func TestObservationResult_SettingOfPrivateVulnerabilityReporting(t *testing.T) 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{PrivateVulnerabilityReporting: &tc.observed}
-			if got := observed.Setting(setting.Unit{Key: setting.PrivateVulnerabilityReportingEnabled}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(setting.PrivateVulnerabilityReportingEnabled)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting() = %v, want %v", got, tc.want)
 			}
 		})
@@ -820,7 +820,7 @@ func TestObservationResult_SettingOfCodeScanningDefaultSetup(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := ObservationResult{CodeScanningDefaultSetup: &tc.observed}
-			if got := observed.Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
 			}
 		})
@@ -888,7 +888,7 @@ func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ActionsPermissions: &tc.observed}).Setting(setting.Unit{Key: tc.key}); !reflect.DeepEqual(got, tc.want) {
+			if got := (ObservationResult{ActionsPermissions: &tc.observed}).Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %+v, want %+v", tc.key, got, tc.want)
 			}
 		})
@@ -907,7 +907,7 @@ func TestObservationResult_SettingOfActionsAccess(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ActionsAccess: &tc.observed}).Setting(setting.Unit{Key: setting.ActionsAccessLevel}); !reflect.DeepEqual(got, tc.want) {
+			if got := (ObservationResult{ActionsAccess: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.ActionsAccessLevel)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %+v, want %+v", setting.ActionsAccessLevel, got, tc.want)
 			}
 		})
@@ -934,7 +934,7 @@ func TestObservationResult_SettingOfForkPullRequestApproval(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ForkPullRequestApproval: &tc.observed}).Setting(setting.Unit{Key: setting.ForkPullRequestApproval}); !reflect.DeepEqual(got, tc.want) {
+			if got := (ObservationResult{ForkPullRequestApproval: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.ForkPullRequestApproval)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %+v, want %+v", setting.ForkPullRequestApproval, got, tc.want)
 			}
 		})
@@ -945,7 +945,7 @@ func TestObservationResult_SettingOfForkPullRequestApproval(t *testing.T) {
 //
 //trace:checks FR-004 QR-002
 func TestObservationResult_SettingOfRetentionDays(t *testing.T) {
-	got := (ObservationResult{Retention: &Retention{Days: 30, MaximumAllowedDays: 400}}).Setting(setting.Unit{Key: setting.RetentionDays})
+	got := (ObservationResult{Retention: &Retention{Days: 30, MaximumAllowedDays: 400}}).Setting(setting.RepositorySettingUnit(setting.RetentionDays))
 	if want := Observed(setting.RetentionDaysValue(30)); !reflect.DeepEqual(got, want) {
 		t.Errorf("Setting(%q) = %+v, want %+v", setting.RetentionDays, got, want)
 	}
@@ -972,7 +972,7 @@ func TestObservationResult_SettingOfPrivateForkPullRequestWorkflows(t *testing.T
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{PrivateForkPullRequestWorkflows: &tc.observed}).Setting(setting.Unit{Key: setting.PrivateForkPullRequestWorkflows}); !reflect.DeepEqual(got, tc.want) {
+			if got := (ObservationResult{PrivateForkPullRequestWorkflows: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Setting(%q) = %+v, want %+v", setting.PrivateForkPullRequestWorkflows, got, tc.want)
 			}
 		})
@@ -984,7 +984,7 @@ func TestObservationResult_SettingOfEnvironmentDeploymentBranchPolicy(t *testing
 	// 別の Environment の方式を返す誤りと、宣言の名前を綴りのまま比べる誤りを検出するため、
 	// 方式の異なる二つを並べ、ASCII の大小が違う宣言の名前で引く。
 	patterns := []setting.DeploymentPattern{{Type: setting.DeploymentPatternBranch, Name: "main"}, {Type: setting.DeploymentPatternTag, Name: "v*"}}
-	selected := setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: patterns}
+	selected := setting.SelectedDeploymentBranchPolicy(patterns)
 	readPatterns := Observed(DeploymentPatterns{Existing: patterns})
 	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
 		{ID: 1, Name: "staging", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
@@ -997,12 +997,12 @@ func TestObservationResult_SettingOfEnvironmentDeploymentBranchPolicy(t *testing
 	}{
 		{
 			name: "declared name differing in ASCII case returns that environment's policy with its patterns",
-			unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "production")),
 			want: Observed(setting.DeploymentBranchPolicyValue(selected)),
 		},
 		{
 			name: "absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "qa")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "qa")),
 			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
 		},
 	}
@@ -1032,12 +1032,12 @@ func TestObservationResult_SettingOfEnvironmentReviewerSet(t *testing.T) {
 	}{
 		{
 			name: "declared name differing in ASCII case returns that environment's reviewers",
-			unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "production")),
 			want: Observed(setting.ReviewerSetValue(setting.ReviewerSetOf(reviewers))),
 		},
 		{
 			name: "absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: mustEnvironmentName(t, "qa")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "qa")),
 			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
 		},
 	}
@@ -1068,27 +1068,27 @@ func TestObservationResult_SettingOfPreventSelfReviewWaitTimerAndAdminBypass(t *
 	}{
 		{
 			name: "prevent_self_review of a declared name differing in ASCII case returns that environment's value",
-			unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "production")),
 			want: Observed(setting.BoolValue(true)),
 		},
 		{
 			name: "prevent_self_review of an absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: mustEnvironmentName(t, "qa")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "qa")),
 			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
 		},
 		{
 			name: "wait_timer of a declared name differing in ASCII case returns that environment's minutes",
-			unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "production")),
 			want: Observed(setting.WaitTimerValue(30)),
 		},
 		{
 			name: "wait_timer of an absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "qa")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "qa")),
 			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
 		},
 		{
 			name: "can_admins_bypass of a declared name differing in ASCII case returns that environment's value",
-			unit: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, mustEnvironmentName(t, "production")),
 			want: Observed(setting.BoolValue(false)),
 		},
 	}
@@ -1104,7 +1104,7 @@ func TestObservationResult_SettingOfPreventSelfReviewWaitTimerAndAdminBypass(t *
 //trace:checks FR-004
 func TestObservationResult_SettingOfRepositoryVariable(t *testing.T) {
 	observed := ObservationResult{RepositoryVariables: &Variables{Existing: []Variable{{Name: "GO_VERSION", Value: "1.27"}}}}
-	unit := setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "GO_VERSION")}
+	unit := setting.RepositoryVariableUnit(mustVariableName(t, "GO_VERSION"))
 	if got, want := observed.Setting(unit), Observed(setting.VariableValue("1.27")); !reflect.DeepEqual(got, want) {
 		t.Errorf("Setting(%v) = %+v, want %+v", unit.String(), got, want)
 	}
@@ -1122,7 +1122,7 @@ func TestObservationResult_SettingOfEnvironmentVariable(t *testing.T) {
 			{ID: 2, Name: "production", Variables: &Variables{Existing: []Variable{{Name: "REGION", Value: "production"}}}},
 		}},
 	}
-	unit := setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, "production"), Variable: mustVariableName(t, "REGION")}
+	unit := setting.EnvironmentVariableUnit(mustEnvironmentName(t, "production"), mustVariableName(t, "REGION"))
 	if got, want := observed.Setting(unit), Observed(setting.VariableValue("production")); !reflect.DeepEqual(got, want) {
 		t.Errorf("Setting(%v) = %+v, want %+v", unit.String(), got, want)
 	}
@@ -1140,12 +1140,12 @@ func TestObservationResult_SettingOfEnvironmentResource(t *testing.T) {
 	}{
 		{
 			name: "declared name differing in ASCII case observes the environment as present",
-			unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")},
+			unit: setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
 			want: Observed(setting.Present()),
 		},
 		{
 			name: "unlisted name observes the environment as absent",
-			unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "qa")},
+			unit: setting.EnvironmentUnit(mustEnvironmentName(t, "qa")),
 			want: Observed(setting.Absent()),
 		},
 	}
@@ -1173,12 +1173,12 @@ func TestObservationResult_SettingOfRulesetResource(t *testing.T) {
 	}{
 		{
 			name: "declared name differing in ASCII case observes the value of the ruleset",
-			unit: setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, "protect")},
+			unit: setting.RulesetUnit(mustRulesetName(t, "protect")),
 			want: Observed(setting.RulesetValue(interpretedRulesetValue())),
 		},
 		{
 			name: "unlisted name observes the ruleset as absent",
-			unit: setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, "tags")},
+			unit: setting.RulesetUnit(mustRulesetName(t, "tags")),
 			want: Observed(setting.Absent()),
 		},
 	}
@@ -1197,7 +1197,7 @@ func TestObservationResult_SettingOfUnknownSettingPanics(t *testing.T) {
 			t.Error("Setting() did not panic for an unknown setting")
 		}
 	}()
-	_ = ObservationResult{}.Setting(setting.Unit{Key: "general.unknown"})
+	_ = ObservationResult{}.Setting(setting.RepositorySettingUnit("general.unknown"))
 }
 
 // TestObservationResult_SettingOfOIDCSubject は、観測した3項目を落とさずに値にし、観測不能を同じ理由のまま返し、
@@ -1205,7 +1205,7 @@ func TestObservationResult_SettingOfUnknownSettingPanics(t *testing.T) {
 //
 //trace:checks FR-004 QR-002
 func TestObservationResult_SettingOfOIDCSubject(t *testing.T) {
-	unit := setting.Unit{Key: setting.OIDCSubject}
+	unit := setting.RepositorySettingUnit(setting.OIDCSubject)
 	t.Run("observation keeps all three items", func(t *testing.T) {
 		customization := setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}
 		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Observed(customization)}}).Setting(unit)
