@@ -77,18 +77,21 @@ func (o EnvironmentObservation) AdminBypass() SettingObservation[setting.Value] 
 	return o.observeSetting(setting.EnvironmentAdminBypass)
 }
 
+// DeploymentBranchPolicyMode は、その Environment のデプロイ元制限の方式の観測結果を返す。
+// 方式は一覧の要素から読むため、個別パターンの観測の可否や観測の範囲によらず、存在する Environment なら観測値になる。
+// 存在しない Environment の方式は値として読めないため、存在しないことを理由にした観測不能にする。
+func (o EnvironmentObservation) DeploymentBranchPolicyMode() SettingObservation[setting.DeploymentBranchPolicyMode] {
+	return observeInExisting(o, func(e Environment) SettingObservation[setting.DeploymentBranchPolicyMode] {
+		return Observed(e.DeploymentBranchPolicyMode)
+	})
+}
+
 // observeSetting は、存在する Environment の中の設定 key の観測結果を返す。
 // 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
 func (o EnvironmentObservation) observeSetting(key setting.Key) SettingObservation[setting.Value] {
-	switch o.state {
-	case resourceExisting:
-		return o.existing.settingObservation(key)
-	case resourceAbsent:
-		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
-	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
-		return Unavailable[setting.Value](o.UnavailableReason())
-	}
+	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
+		return e.settingObservation(key)
+	})
 }
 
 // Variable は、その Environment に属する、名前 name の Environment Variable の観測結果を返す。
@@ -96,16 +99,24 @@ func (o EnvironmentObservation) observeSetting(key setting.Key) SettingObservati
 // 存在する Environment の Variables が nil なのは、変数の領域を読まなかった観測か、その Environment を観測の範囲に含めなかった観測である。
 // どちらも変数が一つもないこととは異なるため、どの Environment かを示して止まる。
 func (o EnvironmentObservation) Variable(name setting.VariableName) SettingObservation[setting.Value] {
+	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
+		if e.Variables == nil {
+			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", e.Name)
+		}
+		return e.Variables.Lookup(name)
+	})
+}
+
+// observeInExisting は、o が存在するなら、その Environment から read で読んだ観測結果を返す。
+// 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
+func observeInExisting[T any](o EnvironmentObservation, read func(Environment) SettingObservation[T]) SettingObservation[T] {
 	switch o.state {
 	case resourceExisting:
-		if o.existing.Variables == nil {
-			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", o.existing.Name)
-		}
-		return o.existing.Variables.Lookup(name)
+		return read(o.existing)
 	case resourceAbsent:
-		return Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		return Unavailable[T](UnavailableEnvironmentAbsent)
 	default:
 		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
-		return Unavailable[setting.Value](o.UnavailableReason())
+		return Unavailable[T](o.UnavailableReason())
 	}
 }
