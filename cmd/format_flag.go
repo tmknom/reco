@@ -1,8 +1,12 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 // outputFormat は、利用者の操作の結果を示す出力形式。
@@ -45,4 +49,16 @@ func (f *formatFlag) format() outputFormat {
 		return formatDefault
 	}
 	return f.selected
+}
+
+// runInFormat は、出力形式 format の利用者の操作を、ctx と結果を書く先 stdout を渡して実行する。
+// JSON の操作 runJSON は、結果を書けずに失敗したときに失敗結果を書くため writeFailureResultOnError で包む。
+func runInFormat(ctx context.Context, format outputFormat, stdout io.Writer, runDefault, runJSON func(context.Context, io.Writer) error) error {
+	switch format {
+	case formatDefault:
+		return runDefault(ctx, stdout)
+	case formatJSON:
+		return writeFailureResultOnError(ctx, stdout, runJSON)
+	}
+	return invariant.UnhandledCase[error](format)
 }

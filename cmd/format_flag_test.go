@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"context"
+	"io"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,4 +55,14 @@ func TestFormatFlag_Set(t *testing.T) {
 			t.Errorf("Set() error = %v, want it to contain %q", err, "only once")
 		}
 	})
+}
+
+func TestRunInFormat_UndefinedFormatPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("runInFormat() did not panic for an undefined output format")
+		}
+	}()
+	run := func(context.Context, io.Writer) error { return nil }
+	_ = runInFormat(context.Background(), outputFormat("yaml"), io.Discard, run, run)
 }

@@ -318,8 +318,7 @@ func preconditionText(record changeRecord, index int) string {
 	changed := o.precondition.changedSetting
 	switch o.precondition.outcome {
 	case preconditionUnconfirmed:
-		// 確認不能は更新操作の繰り返しを抜けるため、記録の更新直前の失敗はこの更新操作のものである
-		return "Precondition: " + observationFailureText(record.beforeUpdateFailure)
+		return "Precondition: " + observationFailureText(o.precondition.executionFailure)
 	case preconditionIdentityMismatch:
 		return "Precondition: repository ID differs from the approved repository"
 	case preconditionCurrentValueChanged:
@@ -389,7 +388,7 @@ func confirmationText(record changeRecord) string {
 		}
 		return "does not match (" + mismatchedSettingsText(record.confirmation.mismatched) + ")"
 	case desiredStateObservationFailed:
-		return observationFailureText(record.afterUpdateFailure)
+		return observationFailureText(record.confirmation.executionFailure)
 	case desiredStateIdentityMismatch:
 		return "not confirmed (repository ID changed)"
 	case desiredStateUnavailable:

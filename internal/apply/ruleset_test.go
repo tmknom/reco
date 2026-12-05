@@ -1,9 +1,11 @@
 package apply
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,7 +59,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			name:         "creation absent before the update is sent once and completes",
 			responses:    slices.Concat([]response{okRepository(1, false, false), okRulesets(other), createdRuleset(created)}, matching),
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, matchingRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
@@ -78,7 +80,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 				okRepository(1, false, false), okRulesets(), {status: http.StatusUnprocessableEntity, body: `{"message":"Validation Failed","errors":["Name must be unique"]}`},
 			},
 			wantRequests: []string{getRepository, getRulesets, postRuleset},
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateRejected,
 			wantResult:   failed,
 		},
@@ -86,7 +88,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			name:         "creation answered with 500 is not sent again and fails even if the ruleset is seen in the read for diagnosis",
 			responses:    slices.Concat([]response{okRepository(1, false, false), okRulesets(), {status: http.StatusInternalServerError}}, matching),
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, matchingRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateUnknown,
 			wantDesired:  desiredStateMatched,
 			wantResult:   failed,
@@ -95,7 +97,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			name:         "created ruleset whose value differs from the declaration in every read is a mismatch",
 			responses:    slices.Concat([]response{okRepository(1, false, false), okRulesets(), createdRuleset(created)}, disabled),
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, disabledRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
@@ -104,7 +106,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			name:         "created ruleset with uninterpreted parts is unavailable by those parts without reading again",
 			responses:    slices.Concat([]response{okRepository(1, false, false), okRulesets(), createdRuleset(created)}, uninterpreted),
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, uninterpretedRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateUnavailable,
 			wantReason:   github.UnavailableUninterpretedParts,
@@ -118,7 +120,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 				okRepository(1, false, false), okRulesets(protect, githubtest.RulesetSummaryBody{ID: 43, Name: "Protect"}),
 			},
 			wantRequests: []string{getRepository, getRulesets, postRuleset, getRepository, getRulesets},
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateObservationFailed,
 			wantResult:   failed,
@@ -136,7 +138,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
+			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
@@ -194,7 +196,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			name:         "ruleset as approved before the update is replaced once and completes",
 			responses:    slices.Concat(before, []response{okRuleset(updated)}, matching),
 			wantRequests: slices.Concat(beforeRequests, []string{putProtect}, matchingRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
@@ -211,7 +213,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			name:         "ruleset whose value differs from the declaration in every read after the update is a mismatch",
 			responses:    slices.Concat(before, []response{okRuleset(updated)}, unchanged),
 			wantRequests: slices.Concat(beforeRequests, []string{putProtect}, unchangedRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
@@ -229,7 +231,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
+			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
@@ -281,7 +283,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			name:         "ruleset as approved is deleted once and completes when the read after the update finds it absent",
 			responses:    slices.Concat(before, []response{noContent(), okRepository(1, false, false), okRulesets(other)}),
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect, getRepository, getRulesets}),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMatched,
 			wantResult:   completed,
@@ -312,7 +314,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			name:         "404 to DELETE is a rejected update and is not read as absence",
 			responses:    slices.Concat(before, []response{{status: http.StatusNotFound}}),
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect}),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateRejected,
 			wantResult:   failed,
 		},
@@ -320,7 +322,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			name:         "ruleset still present in every read after the update is a mismatch",
 			responses:    slices.Concat(before, []response{noContent()}, remaining),
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect}, remainingRequests),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateMismatched,
 			wantResult:   failed,
@@ -329,7 +331,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			name:         "read failure after the update is not read as absence",
 			responses:    slices.Concat(before, []response{noContent(), okRepository(1, false, false), {status: http.StatusNotFound}}),
 			wantRequests: slices.Concat(beforeRequests, []string{deleteProtect, getRepository, getRulesets}),
-			wantPrecond:  preconditionHolds,
+			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateObservationFailed,
 			wantResult:   failed,
@@ -347,7 +349,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 			if got.operation(0).precondition.outcome != tc.wantPrecond {
 				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if tc.wantPrecond == preconditionHolds && got.operation(0).update != tc.wantUpdate {
+			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
 				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
@@ -399,5 +401,55 @@ func TestExecuteChanges_Rulesets(t *testing.T) {
 		if record.result() != completed {
 			t.Errorf("records[%d].result() = %v, want %v", i, record.result(), completed)
 		}
+	}
+}
+
+// TestApplyPlan_RulesetValueUpdateAndCreation は、既存の Ruleset の値の変更と Ruleset の作成が混ざる変更計画を、
+// 承認を一度だけ求めてから、宣言の並びで別々の論理的な設定変更として実行することを確かめる。
+// 値の変更を先に宣言し、作成を先に並べ替える実装を失敗させる。
+//
+//trace:checks INV-003 FR-010 FR-011
+func TestApplyPlan_RulesetValueUpdateAndCreation(t *testing.T) {
+	protect := githubtest.RulesetSummaryBody{ID: 42, Name: "protect"}
+	release := githubtest.RulesetSummaryBody{ID: 43, Name: "release"}
+	updated := protectRulesetBody(42, "protect", setting.RulesetEnforcementActive)
+	created := protectRulesetBody(43, "release", setting.RulesetEnforcementActive)
+	baseURL, server := newSequenceServer(t,
+		okRepository(1, false, false), okRulesets(protect), okRuleset(protectRulesetBody(42, "protect", setting.RulesetEnforcementDisabled)),
+		okRuleset(updated),
+		okRepository(1, false, false), okRulesets(protect), okRuleset(updated),
+		okRepository(1, false, false), okRulesets(protect),
+		createdRuleset(created),
+		okRepository(1, false, false), okRulesets(protect, release), okRuleset(created),
+	)
+	calls := 0
+	approve := func(context.Context) error {
+		calls++
+		return nil
+	}
+	var out bytes.Buffer
+	p := newPlan(t, rulesetValueMismatch(t, "protect", 42), rulesetMismatch(t, "release", setting.Absent()))
+
+	err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve, After: elapsedAtOnce}, newClient(baseURL), p)
+
+	if err != nil {
+		t.Fatalf("applyPlan() error = %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("approve calls = %d, want 1", calls)
+	}
+	wantRequests := []string{
+		"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/42",
+		"PUT /repos/owner/repo/rulesets/42",
+		"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/42",
+		"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets",
+		"POST /repos/owner/repo/rulesets",
+		"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/43",
+	}
+	if !slices.Equal(server.RequestLines(), wantRequests) {
+		t.Errorf("requests = %v, want %v", server.RequestLines(), wantRequests)
+	}
+	if !strings.Contains(out.String(), "Apply complete.") {
+		t.Errorf("got Out %q, want it to contain %q", out.String(), "Apply complete.")
 	}
 }

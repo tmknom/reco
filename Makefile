@@ -61,7 +61,7 @@ test: ## run test
 	go test -count=1 ./...
 
 .PHONY: cover
-cover: ## measure test coverage excluding main.go and require 100% under internal/
+cover: ## measure test coverage excluding main.go and require 100% under internal/ and cmd/
 	mkdir -p $(DIST_DIR)
 	go test -count=1 -coverprofile=$(DIST_DIR)/coverage.out ./...
 	scripts/coverage/check.sh $(DIST_DIR)/coverage.out

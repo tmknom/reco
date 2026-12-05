@@ -31,22 +31,21 @@ func newShowCmd(env Environment, deps dependencies) *cobra.Command {
 					GitHubOptions: deps.githubOptions,
 				})
 			}
-			switch format.format() {
-			case formatDefault:
-				return run(c.Context(), c.OutOrStdout(), show.Run)
-			case formatJSON:
-				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), func(ctx context.Context, out io.Writer) error {
-					return run(ctx, out, show.RunJSON)
-				})
-			}
-			return invariant.UnhandledCase[error](format.format())
+			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
+				func(ctx context.Context, out io.Writer) error { return run(ctx, out, show.Run) },
+				func(ctx context.Context, out io.Writer) error { return run(ctx, out, show.RunJSON) })
 		},
 	}
 	c.Flags().Var(&repo, "repo", "repository to show")
 	c.Flags().Var(&format, "format", "output format: default or json")
-	// MarkFlagRequired が失敗するのは、直前に定義した flag の名前を誤ったときだけである
-	if err := c.MarkFlagRequired("repo"); err != nil {
+	markFlagRequired(c, "repo")
+	return c
+}
+
+// markFlagRequired は、c の flag name を必須にする。
+// MarkFlagRequired が失敗するのは、定義していない flag の名前を渡したときだけである。
+func markFlagRequired(c *cobra.Command, name string) {
+	if err := c.MarkFlagRequired(name); err != nil {
 		invariant.Violated[struct{}]("cmd: %v", err)
 	}
-	return c
 }

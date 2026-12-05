@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/apply"
-	"github.com/tmknom/reco/internal/invariant"
 )
 
 func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
@@ -47,16 +46,14 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 					GitHubOptions:   deps.githubOptions,
 				})
 			}
-			switch format.format() {
-			case formatDefault:
-				return run(c.Context(), c.OutOrStdout(), c.OutOrStdout(), apply.Run)
-			case formatJSON:
-				return writeFailureResultOnError(c.Context(), c.OutOrStdout(), func(ctx context.Context, out io.Writer) error {
+			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
+				func(ctx context.Context, out io.Writer) error {
+					return run(ctx, out, out, apply.Run)
+				},
+				func(ctx context.Context, out io.Writer) error {
 					// stdout を一つの JSON オブジェクトに保つため、人が読む変更計画は stderr に提示する
 					return run(ctx, c.ErrOrStderr(), out, apply.RunJSON)
 				})
-			}
-			return invariant.UnhandledCase[error](format.format())
 		},
 	}
 	c.Flags().Var(config, "config", "path to the configuration file")

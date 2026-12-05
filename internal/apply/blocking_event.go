@@ -81,18 +81,17 @@ func (r changeRecord) firstBlockingEvent() (blockingEvent, bool) {
 func (r changeRecord) operationBlockingEvent() (blockingEvent, bool) {
 	for _, operation := range r.operations {
 		switch operation.precondition.outcome {
-		case preconditionHolds:
+		case preconditionHeld:
 			switch operation.update {
 			case github.UpdateSucceeded:
 				continue
 			case github.UpdateRejected:
-				// 拒否は応答を受け取っているため、同時に中断を受けていても拒否とする
-				return requestFailureEvent(blockingUpdateRejected, r.updateFailure.err), true
+				return rejectedUpdateEvent(operation.updateFailure.err), true
 			case github.UpdateUnknown:
-				if r.updateFailure.err == nil {
+				if operation.updateFailure.err == nil {
 					return blockingEvent{}, false
 				}
-				return failureBlockingEvent(r.updateFailure, blockingUpdateOutcomeUnknown), true
+				return failureBlockingEvent(operation.updateFailure, blockingUpdateOutcomeUnknown), true
 			}
 			return invariant.UnhandledCase[blockingEvent](operation.update), false
 		case preconditionIdentityMismatch:
@@ -100,7 +99,7 @@ func (r changeRecord) operationBlockingEvent() (blockingEvent, bool) {
 		case preconditionCurrentValueChanged, preconditionDeclaredBranchAbsent:
 			return blockingEvent{kind: blockingCurrentValueChanged}, true
 		case preconditionUnconfirmed:
-			return failureBlockingEvent(r.beforeUpdateFailure, blockingObservationFailed), true
+			return failureBlockingEvent(operation.precondition.executionFailure, blockingObservationFailed), true
 		case preconditionNotChecked:
 			// 記録は変更前提を確かめた更新操作の分だけ並ぶ
 			return invariant.Violated[blockingEvent]("apply: change %s has an operation record without a precondition check", changeLabel(r.change)), false
@@ -119,7 +118,7 @@ func (r changeRecord) confirmationBlockingEvent() (blockingEvent, bool) {
 	case desiredStateMismatched:
 		return blockingEvent{kind: blockingDesiredStateMismatched}, true
 	case desiredStateObservationFailed:
-		return failureBlockingEvent(r.afterUpdateFailure, blockingObservationFailed), true
+		return failureBlockingEvent(r.confirmation.executionFailure, blockingObservationFailed), true
 	case desiredStateIdentityMismatch, desiredStateUnavailable:
 		switch r.confirmation.failure {
 		case confirmationFailureNotInEffect:
@@ -138,14 +137,14 @@ func failureBlockingEvent(f executionFailure, kind blockingEventKind) blockingEv
 	if f.interrupted {
 		return blockingEvent{kind: blockingInterrupted}
 	}
-	return requestFailureEvent(kind, f.err)
+	return blockingEvent{kind: kind, requestFailure: f.err}
 }
 
-// requestFailureEvent は、GitHub への要求の失敗 err を伴う出来事 kind を返す。
-// 要求の失敗の種類を示せない出来事を黙って作らないため、err がなければ止まる。実行は、確認不能、拒否、更新後の観測の失敗を、どれも失敗の error と組で記録する。
-func requestFailureEvent(kind blockingEventKind, err error) blockingEvent {
+// rejectedUpdateEvent は、更新要求の拒否の error err を伴う出来事を返す。拒否は応答を受け取っているため、同時に中断を受けていても拒否とする。
+// GitHub のクライアントは拒否を必ず error と組で返す。要求の失敗の種類を示せない出来事を黙って作らないため、err がなければ止まる。
+func rejectedUpdateEvent(err error) blockingEvent {
 	if err == nil {
-		return invariant.Violated[blockingEvent]("apply: blocking event %d has no error of the failed request", int(kind))
+		return invariant.Violated[blockingEvent]("apply: rejected update has no error of the failed request")
 	}
-	return blockingEvent{kind: kind, requestFailure: err}
+	return blockingEvent{kind: blockingUpdateRejected, requestFailure: err}
 }

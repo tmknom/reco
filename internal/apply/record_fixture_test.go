@@ -12,14 +12,41 @@ import (
 func completedRecord(change changeplan.LogicalChange) changeRecord {
 	operations := make([]operationRecord, len(change.Operations))
 	for i := range operations {
-		operations[i] = operationRecord{precondition: preconditionOf(preconditionHolds), update: github.UpdateSucceeded}
+		operations[i] = operationRecord{precondition: heldPrecondition(), update: github.UpdateSucceeded}
 	}
 	return changeRecord{change: change, operations: operations, confirmation: confirmationMatched()}
 }
 
 // started は、変更前提が成立して開始し、update に終わった更新操作の記録。
 func started(update github.UpdateOutcome) operationRecord {
-	return operationRecord{precondition: preconditionOf(preconditionHolds), update: update}
+	return operationRecord{precondition: heldPrecondition(), update: update}
+}
+
+// startedFailing は、変更前提が成立して開始し、更新要求の失敗 failure を伴って update に終わった更新操作の記録。
+func startedFailing(update github.UpdateOutcome, failure executionFailure) operationRecord {
+	return operationRecord{precondition: heldPrecondition(), update: update, updateFailure: failure}
+}
+
+// unconfirmed は、更新直前の待機か観測の失敗 failure で変更前提を確かめられなかった更新操作の記録。
+func unconfirmed(failure executionFailure) operationRecord {
+	return operationRecord{precondition: unconfirmedPrecondition(failure)}
+}
+
+// operationSummary は、更新操作の記録から失敗を除いた、変更前提の確認結果の区別、変わっていた設定、更新操作の結果。
+// 失敗の error は実行の中で包まれて同一性で比べられないため、記録はこれに写して == で比べ、失敗は cause で確かめる。
+type operationSummary struct {
+	outcome        preconditionOutcome
+	changedSetting setting.Unit
+	update         github.UpdateOutcome
+}
+
+// summarize は、更新操作の記録 records を、並びを保って operationSummary に写す。
+func summarize(records []operationRecord) []operationSummary {
+	out := make([]operationSummary, len(records))
+	for i, r := range records {
+		out[i] = operationSummary{outcome: r.precondition.outcome, changedSetting: r.precondition.changedSetting, update: r.update}
+	}
+	return out
 }
 
 // outsideChange は、変更対象外の設定 unit の値の全体か方式が、更新直前 before から更新後 after に変わった予期しない変化。

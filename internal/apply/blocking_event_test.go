@@ -37,84 +37,82 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		{name: "change stopped by a preceding anomaly is blocked by the preceding change", record: changeRecord{change: single}, want: blockingPrecedingChangeNotCompleted},
 		{
 			name:   "identity mismatch of the first precondition is an identity mismatch",
-			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionOf(preconditionIdentityMismatch)}}},
+			record: changeRecord{change: single, operations: []operationRecord{{precondition: identityMismatchedPrecondition()}}},
 			want:   blockingIdentityMismatch,
 		},
 		{
 			name:   "changed current value is a current value change",
-			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}},
+			record: changeRecord{change: single, operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}},
 			want:   blockingCurrentValueChanged,
 		},
 		{
 			name:   "absent declared branch is a current value change",
-			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionOf(preconditionDeclaredBranchAbsent)}}},
+			record: changeRecord{change: single, operations: []operationRecord{{precondition: declaredBranchAbsentPrecondition()}}},
 			want:   blockingCurrentValueChanged,
 		},
 		{
-			name: "unconfirmed precondition not interrupted is an observation failure with the read error",
-			record: changeRecord{
-				change: single, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}, beforeUpdateFailure: executionFailure{err: errRead},
-			},
-			want: blockingObservationFailed, wantFailure: errRead,
+			name:   "unconfirmed precondition not interrupted is an observation failure with the read error",
+			record: changeRecord{change: single, operations: []operationRecord{unconfirmed(executionFailure{err: errRead})}},
+			want:   blockingObservationFailed, wantFailure: errRead,
 		},
 		{
-			name: "unconfirmed precondition interrupted is an interruption",
-			record: changeRecord{
-				change: single, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}, beforeUpdateFailure: executionFailure{err: errRead, interrupted: true},
-			},
-			want: blockingInterrupted,
+			name:   "unconfirmed precondition interrupted is an interruption",
+			record: changeRecord{change: single, operations: []operationRecord{unconfirmed(executionFailure{err: errRead, interrupted: true})}},
+			want:   blockingInterrupted,
 		},
 		{
 			name:   "rejected update is a rejection with the update error",
-			record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: errForbidden}},
+			record: changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})}},
 			want:   blockingUpdateRejected, wantFailure: errForbidden,
 		},
 		{
 			// 拒否は応答を受け取っているため、同時に中断を受けても拒否とする
 			name:   "rejected update while interrupted is still a rejection",
-			record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: errForbidden, interrupted: true}},
+			record: changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden, interrupted: true})}},
 			want:   blockingUpdateRejected, wantFailure: errForbidden,
 		},
 		{
 			name:   "unknown update not interrupted is an unknown outcome with the update error",
-			record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateUnknown)}, updateFailure: executionFailure{err: errRedirect}},
+			record: changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateUnknown, executionFailure{err: errRedirect})}},
 			want:   blockingUpdateOutcomeUnknown, wantFailure: errRedirect,
 		},
 		{
 			name: "unknown update interrupted is an interruption",
 			record: changeRecord{
-				change: single, operations: []operationRecord{started(github.UpdateUnknown)},
-				updateFailure: executionFailure{err: fmt.Errorf("%w: %w", github.ErrCommunicationFailure, errors.New("context canceled")), interrupted: true},
+				change: single,
+				operations: []operationRecord{
+					startedFailing(github.UpdateUnknown, executionFailure{err: fmt.Errorf("%w: %w", github.ErrCommunicationFailure, errors.New("context canceled")), interrupted: true}),
+				},
 			},
 			want: blockingInterrupted,
 		},
 		{
 			name: "rejected second update before a mismatch is a rejection",
 			record: changeRecord{
-				change: two, operations: []operationRecord{started(github.UpdateSucceeded), started(github.UpdateRejected)},
-				updateFailure: executionFailure{err: errForbidden}, confirmation: confirmationMismatched(two.Units()),
+				change: two, operations: []operationRecord{started(github.UpdateSucceeded), startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})},
+				confirmation: confirmationMismatched(two.Units()),
 			},
 			want: blockingUpdateRejected, wantFailure: errForbidden,
 		},
 		{
 			name: "unknown update followed by a match is still an unknown outcome",
 			record: changeRecord{
-				change: single, operations: []operationRecord{started(github.UpdateUnknown)}, updateFailure: executionFailure{err: errRedirect}, confirmation: confirmationMatched(),
+				change: single, operations: []operationRecord{startedFailing(github.UpdateUnknown, executionFailure{err: errRedirect})}, confirmation: confirmationMatched(),
 			},
 			want: blockingUpdateOutcomeUnknown, wantFailure: errRedirect,
 		},
 		{
 			name: "unknown update followed by a forbidden read keeps the redirect as the request failure",
 			record: changeRecord{
-				change: single, operations: []operationRecord{started(github.UpdateUnknown)}, updateFailure: executionFailure{err: errRedirect},
-				confirmation: confirmationObservationFailed(), afterUpdateFailure: executionFailure{err: errReadForbidden},
+				change: single, operations: []operationRecord{startedFailing(github.UpdateUnknown, executionFailure{err: errRedirect})},
+				confirmation: confirmationObservationFailed(executionFailure{err: errReadForbidden}),
 			},
 			want: blockingUpdateOutcomeUnknown, wantFailure: github.ErrRedirect, wantNotFailure: github.ErrForbidden,
 		},
 		{
 			name: "changed current value before the second update is a current value change even if the state matches",
 			record: changeRecord{
-				change: two, operations: []operationRecord{started(github.UpdateSucceeded), {precondition: preconditionChanged(setting.RepositorySettingUnit(setting.AllowedActions))}},
+				change: two, operations: []operationRecord{started(github.UpdateSucceeded), {precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))}},
 				confirmation: confirmationMatched(),
 			},
 			want: blockingCurrentValueChanged,
@@ -126,12 +124,12 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "failed read after all updates succeeded is an observation failure with the read error",
-			record: changeRecord{change: two, operations: succeeded, confirmation: confirmationObservationFailed(), afterUpdateFailure: executionFailure{err: errRead}},
+			record: changeRecord{change: two, operations: succeeded, confirmation: confirmationObservationFailed(executionFailure{err: errRead})},
 			want:   blockingObservationFailed, wantFailure: errRead,
 		},
 		{
 			name:   "interruption while waiting after all updates succeeded is an interruption",
-			record: changeRecord{change: two, operations: succeeded, confirmation: confirmationObservationFailed(), afterUpdateFailure: executionFailure{err: errRead, interrupted: true}},
+			record: changeRecord{change: two, operations: succeeded, confirmation: confirmationObservationFailed(executionFailure{err: errRead, interrupted: true})},
 			want:   blockingInterrupted,
 		},
 		{
@@ -173,7 +171,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "internal error after a rejection is a rejection",
-			record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: errForbidden}, internalError: internal},
+			record: changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})}, internalError: internal},
 			want:   blockingUpdateRejected, wantFailure: errForbidden,
 		},
 		{
@@ -223,9 +221,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 			record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionCheck{outcome: preconditionDeclaredBranchAbsent + 1}}}},
 		},
 		// 要求の失敗の種類を示せない出来事を作らない
-		{name: "unconfirmed precondition without the read error panics", record: changeRecord{change: single, operations: []operationRecord{{precondition: preconditionOf(preconditionUnconfirmed)}}}},
 		{name: "rejected update without the update error panics", record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}}},
-		{name: "failed read after the update without the read error panics", record: changeRecord{change: two, operations: succeeded, confirmation: confirmationObservationFailed()}},
 		{
 			name:   "undefined update outcome panics",
 			record: changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected + 1)}, internalError: internal},
@@ -260,7 +256,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 func TestRepositoryRecord_FirstBlockingEvent(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	stopped := []changeRecord{{change: allowAutoMergeChange()}, {change: deleteBranchOnMergeChange()}}
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: github.ErrForbidden}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
 	cases := []struct {
 		name   string
 		record repositoryRecord

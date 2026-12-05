@@ -10,6 +10,14 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// lostCriteria は、selectedToAllChange が失わせる選択方式の Actions 許可条件。
+var lostCriteria = setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}
+
+// declaredCriteria は、toSelectedChange と enableSelectedChange が宣言する選択方式の Actions 許可条件。
+// github_owned_allowed を false にし、GitHub がポリシーの更新で戻す値 (github_owned_allowed: true、verified_allowed: false、patterns_allowed: []) と
+// 3項目とも異ならせる。許可パターンは2つ持ち、順序だけの違いを作れるようにする。
+var declaredCriteria = setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}
+
 // accessLevelChange は、access_level を none から user にする論理的な設定変更。
 func accessLevelChange() changeplan.LogicalChange {
 	return singleUpdate(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessUser), basesOf(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone)))
@@ -506,4 +514,86 @@ func rulesetDeletionChange(t *testing.T, name string) changeplan.LogicalChange {
 		RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
 		Desired:              setting.Absent(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}))
+}
+
+// allowAutoMergeMismatch は、allowAutoMergeChange を導く適用可能な変更予定。
+func allowAutoMergeMismatch() changeplan.SettingPlan {
+	return changeplan.SettingPlan{
+		Unit:     setting.RepositorySettingUnit(setting.AllowAutoMerge),
+		Observed: github.Observed(setting.BoolValue(false)),
+		Desired:  setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+	}
+}
+
+// deleteBranchOnMergeMismatch は、deleteBranchOnMergeChange を導く適用可能な変更予定。
+func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
+	return changeplan.SettingPlan{
+		Unit:     setting.RepositorySettingUnit(setting.DeleteBranchOnMerge),
+		Observed: github.Observed(setting.BoolValue(false)),
+		Desired:  setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+	}
+}
+
+// selectedToAllChange は、Actions 許可ポリシーを selected から all にし、lostCriteria を失わせる副作用を伴う論理的な設定変更。
+// 失われる値も変更前提の基準に並ぶ。
+func selectedToAllChange() changeplan.LogicalChange {
+	return singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), []changeplan.PreconditionBasis{
+		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))},
+		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateValue(setting.SelectedActionsCriteriaValue(lostCriteria))},
+	})
+}
+
+// enableActionsNotComparable は、Actions が無効のリポジトリで Actions 許可ポリシーを local_only と宣言した、
+// 比較不能で適用可能な変更予定。選択方式の Actions 許可条件が失われる可能性を副作用として伴う。
+func enableActionsNotComparable() changeplan.SettingPlan {
+	return changeplan.SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
+		SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
+	}
+}
+
+// enableSelectedChange は、Actions が無効のリポジトリで Actions を有効にして Actions 許可ポリシーを selected にし、
+// 選択方式の Actions 許可条件を declaredCriteria にする、二つの更新操作からなる論理的な設定変更。
+func enableSelectedChange() changeplan.LogicalChange {
+	change := toSelectedChange()
+	change.Operations[0].PreconditionBases = []changeplan.PreconditionBasis{
+		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
+	}
+	return change
+}
+
+// toSelectedChange は、Actions 許可ポリシーを local_only から selected にし、選択方式の Actions 許可条件を declaredCriteria にする、
+// 二つの更新操作からなる論理的な設定変更。2つ目の基準は、1つ目による予定どおりの変化を反映したポリシーだけである。
+func toSelectedChange() changeplan.LogicalChange {
+	policy, criteria := setting.RepositorySettingUnit(setting.AllowedActions), setting.RepositorySettingUnit(setting.SelectedActions)
+	selected, declared := setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected), setting.SelectedActionsCriteriaValue(declaredCriteria)
+	return changeplan.LogicalChange{
+		DesiredState: []configuration.ManagedSetting{{Unit: policy, Desired: selected}, {Unit: criteria, Desired: declared}},
+		Operations: []changeplan.UpdateOperation{
+			{
+				Kind: changeplan.SettingUpdate, Unit: policy, Value: selected,
+				PreconditionBases: basesOf(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
+			},
+			{
+				Kind: changeplan.SettingUpdate, Unit: criteria, Value: declared,
+				PreconditionBases: basesOf(setting.AllowedActions, selected),
+			},
+		},
+	}
+}
+
+// shaPinningRequiredNotApplicable は、Actions が無効で観測不能だった sha_pinning_required の、理由つきの適用不能な変更予定。
+func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
+	return changeplan.SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+	}
+}
+
+func newPlan(t *testing.T, settings ...changeplan.SettingPlan) changeplan.Plan {
+	t.Helper()
+	return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{newRepositoryPlan(t, settings...)}}
 }

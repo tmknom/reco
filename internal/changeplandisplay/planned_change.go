@@ -155,10 +155,12 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 	case changeplan.NotApplicableNoReviewers:
 		return "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
 	case changeplan.NotApplicableMergeMethodDisabled:
-		if method, ok := key.CorrespondingMergeMethod(); ok {
-			methodName, name := method.DeclaredKeyName(), key.DeclaredKeyName()
-			return methodName + " is disabled, and GitHub does not accept changes to " + name + " while it is disabled; declare " + methodName + ": true or remove " + name
+		method, ok := key.CorrespondingMergeMethod()
+		if !ok {
+			return invariant.Violated[string]("changeplandisplay: %s has no merge method for its not-applicable reason", s.Unit.String())
 		}
+		methodName, name := method.DeclaredKeyName(), key.DeclaredKeyName()
+		return methodName + " is disabled, and GitHub does not accept changes to " + name + " while it is disabled; declare " + methodName + ": true or remove " + name
 	case changeplan.NotApplicableUnknownValue:
 		if key == setting.EnvironmentResource {
 			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
@@ -179,7 +181,7 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
 	}
-	return invariant.Violated[string]("changeplandisplay: undefined not-applicable reason %d", int(a.Reason()))
+	return invariant.UnhandledCase[string](a.Reason())
 }
 
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。

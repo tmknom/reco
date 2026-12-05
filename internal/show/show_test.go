@@ -28,27 +28,46 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errWrite }
 //trace:checks FR-004 QR-002
 func TestWriteObservationResult(t *testing.T) {
 	target := mustReference(t, "owner/repo")
-	// 各ケースは、すべての領域の観測結果の一部を差し替えて作る。どのケースも同じ General の値にする
-	base := observationOfAllAreas()
-	general := base.General
-	allPolicy := base.ActionsPermissions
-	readOnly := base.WorkflowPermissions
-	notShared := base.ActionsAccess
-	privateApproval := base.ForkPullRequestApproval
-	noForkWorkflows := base.PrivateForkPullRequestWorkflows
-	retention := base.Retention
-	defaultOIDCSubject := base.OIDCSubject
-	noVariables := base.RepositoryVariables
-	noEnvironments := base.Environments
-	enabledDependabot := base.Dependabot
-	enabledSecretScanning := base.SecretScanning
-	disabledPrivateVulnerabilityReporting := base.PrivateVulnerabilityReporting
-	notConfiguredDefaultSetup := base.CodeScanningDefaultSetup
-	emptyRulesets := base.Rulesets
+	// 非公開リポジトリと公開リポジトリでは観測できる設定が違うため、基準を公開範囲ごとに作る。
+	// 各ケースは、どちらかの基準の一部を差し替えて作る。どのケースも同じ General の値にする
+	private := observationOfAllAreas()
+	private.SecretScanning = &github.SecretScanning{
+		Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
+	}
+	private.PrivateVulnerabilityReporting = &github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository)}
+	private.CodeScanningDefaultSetup = &github.CodeScanningDefaultSetup{
+		State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
+		Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
+		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
+	}
+	private.Rulesets = &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)}
+	public := observationOfAllAreas()
+	public.ActionsAccess = &github.ActionsAccess{AccessLevel: github.Unavailable[setting.AccessLevel](github.UnavailablePublicRepository)}
+	public.ForkPullRequestApproval = &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
+	public.PrivateForkPullRequestWorkflows = &github.PrivateForkPullRequestWorkflows{
+		Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
+	}
+	general := private.General
+	allPolicy := private.ActionsPermissions
+	readOnly := private.WorkflowPermissions
+	notShared := private.ActionsAccess
+	privateApproval := private.ForkPullRequestApproval
+	noForkWorkflows := private.PrivateForkPullRequestWorkflows
+	retention := private.Retention
+	defaultOIDCSubject := private.OIDCSubject
+	noVariables := private.RepositoryVariables
+	noEnvironments := private.Environments
+	enabledDependabot := private.Dependabot
+	privateSecretScanning := private.SecretScanning
+	privateVulnerabilityReporting := private.PrivateVulnerabilityReporting
+	privateDefaultSetup := private.CodeScanningDefaultSetup
+	privateRulesets := private.Rulesets
 	const (
-		noRulesets   = "    # rulesets: none\n"
-		header       = "repositories:\n  - name: owner/repo\n"
-		generalLines = "    general:\n      delete_branch_on_merge: true\n      allow_auto_merge: false\n" +
+		noRulesets          = "    # rulesets: none\n"
+		privateRulesetLines = "    # rulesets: unavailable (the repository is private)\n"
+		header              = "repositories:\n  - name: owner/repo\n"
+		generalLines        = "    general:\n      delete_branch_on_merge: true\n      allow_auto_merge: false\n" +
 			"      allow_squash_merge: true\n      allow_merge_commit: false\n      allow_rebase_merge: false\n      allow_update_branch: false\n" +
 			"      squash_merge_commit:\n        title: COMMIT_OR_PR_TITLE\n        message: COMMIT_MESSAGES\n" +
 			"      merge_commit:\n        title: MERGE_MESSAGE\n        message: PR_TITLE\n" +
@@ -67,9 +86,14 @@ func TestWriteObservationResult(t *testing.T) {
 		defaultOIDCSubjectLines = "      oidc_subject:\n        use_default: true\n        use_immutable_subject: false\n"
 		noVariable              = "      # variables: none\n"
 		noEnvironment           = "    # environments: none\n"
-		enabledSecurity         = "    security:\n      dependabot_alerts: true\n      dependabot_security_updates: true\n" +
+		publicSecurity          = "    security:\n      dependabot_alerts: true\n      dependabot_security_updates: true\n" +
 			"      secret_scanning: true\n      secret_scanning_push_protection: true\n      private_vulnerability_reporting: false\n" +
 			"      code_scanning_default_setup:\n        state: not-configured\n"
+		privateSecurity = "    security:\n      dependabot_alerts: true\n      dependabot_security_updates: true\n" +
+			"      # secret_scanning: unavailable (the repository is private)\n" +
+			"      # secret_scanning_push_protection: unavailable (the repository is private)\n" +
+			"      # private_vulnerability_reporting: unavailable (the repository is private)\n" +
+			"      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)\n"
 	)
 	cases := []struct {
 		name     string
@@ -77,11 +101,11 @@ func TestWriteObservationResult(t *testing.T) {
 		want     string
 	}{
 		{
-			name:     "all areas are shown in the configuration structure and the all policy omits the criteria",
-			observed: base,
+			name:     "all areas of a private repository are shown in the configuration structure with rulesets after security, and the all policy omits the criteria",
+			observed: private,
 			want: header +
 				generalLines +
-				allPermissions + readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				allPermissions + readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "opposite workflow and access values are shown as observed",
@@ -98,17 +122,17 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header +
 				generalLines +
 				allPermissions +
 				"      workflow_permissions:\n        default_workflow_permissions: write\n        can_approve_pull_request_reviews: true\n" +
 				"      access:\n        access_level: user\n" +
-				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "selected policy shows the three criteria with one quoted pattern per line",
@@ -134,16 +158,16 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines +
 				"    actions:\n      permissions:\n        enabled: true\n        allowed_actions: selected\n        selected_actions:\n" +
 				"          github_owned_allowed: true\n          verified_allowed: false\n          patterns_allowed:\n" +
 				"            - \"actions/checkout@v4\"\n            - \"example/*\"\n        sha_pinning_required: false\n" +
-				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "selected policy without patterns shows the empty sequence",
@@ -165,15 +189,15 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines +
 				"    actions:\n      permissions:\n        enabled: true\n        allowed_actions: selected\n        selected_actions:\n" +
 				"          github_owned_allowed: true\n          verified_allowed: true\n          patterns_allowed: []\n        sha_pinning_required: false\n" +
-				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "disabled actions shows only enabled without the policy, the criteria, and sha_pinning_required",
@@ -194,43 +218,41 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines +
 				"    actions:\n      permissions:\n        enabled: false\n" +
-				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
-			name: "public repository shows access and the unavailable access level as comments",
+			name: "public repository shows the settings readable only on public repositories, and access and private fork workflows as comments",
 			observed: github.ObservationResult{
-				RepositoryID:            1,
-				General:                 general,
-				ActionsPermissions:      allPolicy,
-				WorkflowPermissions:     readOnly,
-				ActionsAccess:           &github.ActionsAccess{AccessLevel: github.Unavailable[setting.AccessLevel](github.UnavailablePublicRepository)},
-				ForkPullRequestApproval: &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
-				PrivateForkPullRequestWorkflows: &github.PrivateForkPullRequestWorkflows{
-					Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
-				},
-				Retention:                     &github.Retention{Days: 30, MaximumAllowedDays: 90},
-				OIDCSubject:                   defaultOIDCSubject,
-				RepositoryVariables:           noVariables,
-				Environments:                  noEnvironments,
-				Dependabot:                    enabledDependabot,
-				SecretScanning:                enabledSecretScanning,
-				PrivateVulnerabilityReporting: disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:      notConfiguredDefaultSetup,
-				Rulesets:                      emptyRulesets,
+				RepositoryID:                    1,
+				General:                         general,
+				ActionsPermissions:              allPolicy,
+				WorkflowPermissions:             readOnly,
+				ActionsAccess:                   public.ActionsAccess,
+				ForkPullRequestApproval:         public.ForkPullRequestApproval,
+				PrivateForkPullRequestWorkflows: public.PrivateForkPullRequestWorkflows,
+				Retention:                       &github.Retention{Days: 30, MaximumAllowedDays: 90},
+				OIDCSubject:                     defaultOIDCSubject,
+				RepositoryVariables:             noVariables,
+				Environments:                    noEnvironments,
+				Dependabot:                      enabledDependabot,
+				SecretScanning:                  public.SecretScanning,
+				PrivateVulnerabilityReporting:   public.PrivateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        public.CodeScanningDefaultSetup,
+				Rulesets:                        public.Rulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
 				"      # access:\n      #   access_level: unavailable (the repository is public)\n" +
 				"      fork_pr_contributor_approval:\n        approval_policy: first_time_contributors\n" +
 				"      # fork_pr_workflows_private_repos: unavailable (the repository is public)\n" +
 				"      artifact_and_log_retention:\n        days: 30 # maximum allowed: 90\n" +
-				defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				defaultOIDCSubjectLines + noVariable + noEnvironment + publicSecurity + noRulesets,
 		},
 		{
 			name: "organization access level is shown as observed",
@@ -247,14 +269,14 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
 				"      access:\n        access_level: organization\n" +
-				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "an unknown allowed_actions value is a comment, selected_actions is omitted, and sha_pinning_required is shown",
@@ -276,16 +298,16 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines +
 				"    actions:\n      permissions:\n        enabled: true\n" +
 				"        # allowed_actions: unavailable (GitHub returned a value that reco does not know)\n" +
 				"        sha_pinning_required: true\n" +
-				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				readOnlyWorkflow + notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "an unknown default_workflow_permissions value is a comment and can_approve_pull_request_reviews is shown",
@@ -305,14 +327,14 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines + allPermissions +
 				"      workflow_permissions:\n        # default_workflow_permissions: unavailable (GitHub returned a value that reco does not know)\n        can_approve_pull_request_reviews: true\n" +
-				notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
+				notSharedAccess + privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 		{
 			name: "an unknown access_level value comments out the whole access key",
@@ -329,37 +351,14 @@ func TestWriteObservationResult(t *testing.T) {
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
 				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        emptyRulesets,
+				SecretScanning:                  privateSecretScanning,
+				PrivateVulnerabilityReporting:   privateVulnerabilityReporting,
+				CodeScanningDefaultSetup:        privateDefaultSetup,
+				Rulesets:                        privateRulesets,
 			},
 			want: header + generalLines + allPermissions + readOnlyWorkflow +
 				"      # access:\n      #   access_level: unavailable (GitHub returned a value that reco does not know)\n" +
-				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + noRulesets,
-		},
-		{
-			name: "rulesets are shown after security",
-			observed: github.ObservationResult{
-				RepositoryID:                    1,
-				General:                         general,
-				ActionsPermissions:              allPolicy,
-				WorkflowPermissions:             readOnly,
-				ActionsAccess:                   notShared,
-				ForkPullRequestApproval:         privateApproval,
-				PrivateForkPullRequestWorkflows: noForkWorkflows,
-				Retention:                       retention,
-				OIDCSubject:                     defaultOIDCSubject,
-				RepositoryVariables:             noVariables,
-				Environments:                    noEnvironments,
-				Dependabot:                      enabledDependabot,
-				SecretScanning:                  enabledSecretScanning,
-				PrivateVulnerabilityReporting:   disabledPrivateVulnerabilityReporting,
-				CodeScanningDefaultSetup:        notConfiguredDefaultSetup,
-				Rulesets:                        &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
-			},
-			want: header + generalLines + allPermissions + readOnlyWorkflow + notSharedAccess +
-				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + enabledSecurity + "    # rulesets: unavailable (the repository is private)\n",
+				privateForkPullRequestsAndRetention + defaultOIDCSubjectLines + noVariable + noEnvironment + privateSecurity + privateRulesetLines,
 		},
 	}
 	for _, tc := range cases {
@@ -375,7 +374,7 @@ func TestWriteObservationResult(t *testing.T) {
 	}
 
 	t.Run("write failure is returned", func(t *testing.T) {
-		err := writeObservationResult(failingWriter{}, target, base)
+		err := writeObservationResult(failingWriter{}, target, private)
 		if !errors.Is(err, errWrite) {
 			t.Errorf("writeObservationResult() error = %v, want %v", err, errWrite)
 		}
