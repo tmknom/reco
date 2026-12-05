@@ -22,7 +22,7 @@ type protectionItem struct {
 // 存在しない Environment のデプロイ元制限の変更予定は、同じ名前の作成の論理的な設定変更にまとめ、単独の論理的な設定変更にしないため偽を返す。
 // 更新操作の並びと基準は Environments の設計の論理的な設定変更と更新操作に従う。
 // 対にならない形（作成のない存在しないことを理由にした方式、存在が一致でない方式の不一致）と適用可能な比較不能の存在は、
-// reconcile と judgeApplicability が作らないため止まる。
+// reconcile と judge が作らないため止まる。
 func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool) {
 	if s.IsEnvironmentDeletion() {
 		return environmentDeletionOf(s), true
@@ -30,23 +30,19 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 	if s.Unit.Key == setting.EnvironmentResource {
 		return r.creationOf(s), true
 	}
-	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
 	if p, isProtectionItem := protectionItemOf(s.Unit.Key); isProtectionItem {
-		return r.protectionItemChangeOf(s, p, existence, ok)
+		return r.protectionItemChangeOf(s, p)
 	}
-	switch {
-	case isOfAbsentEnvironment(s) && ok && existence.IsEnvironmentCreation():
+	environment, createdBySamePlan := r.environmentBasisOf(s)
+	if createdBySamePlan {
 		return LogicalChange{}, false
-	case s.Result == Mismatch && ok && existence.Result == Match:
-		environment := existence.existenceBasis()
-		return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
 	}
-	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
+	return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
 }
 
 // environmentDeletionOf は、Environment の削除の変更予定 s を、存在しないことを期待状態にし、値を送らない削除の更新操作一つからなる論理的な設定変更にして返す。
 // 基準は一つで、計画時の存在と ID に加えて、承認の前に示した削除で失われるものを載せる。示した内容と比べる内容を同じ値から取るため。
-// 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judgeApplicability)、ここに届けば止まる。
+// 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judge)、ここに届けば止まる。
 func environmentDeletionOf(s SettingPlan) LogicalChange {
 	if s.EnvironmentDeletionLoss == nil {
 		return invariant.Violated[LogicalChange]("changeplan: deletion of %s has no loss shown before approval", s.Unit.String())
@@ -63,7 +59,7 @@ func environmentDeletionOf(s SettingPlan) LogicalChange {
 // 同じ名前の Environment の中で存在しないことを宣言した変数の変更予定を、一つにまとめた論理的な設定変更を返す。
 // 期待状態は、Environment、方式、担当者の集合、自己承認の禁止、デプロイの待機時間、管理者による迂回、存在しないことを宣言した変数 (計画の並び) の順である。
 // 存在しない Environment の方式、担当者の集合、変数を基準に載せないのは、存在しないことの基準が成立すれば同じ理由の観測不能に必ずなり、確かめる条件が重なるため。
-// 作成でない Environment の変更予定と、存在しないことを理由にした比較不能でない方式との組は、reconcile と judgeApplicability が作らないため止まる。
+// 作成でない Environment の変更予定と、存在しないことを理由にした比較不能でない方式との組は、reconcile と judge が作らないため止まる。
 func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	if !s.IsEnvironmentCreation() {
 		return invariant.Violated[LogicalChange]("changeplan: %s is a planned change other than a creation", s.Unit.String())
@@ -104,28 +100,26 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	return change
 }
 
-// protectionItemChangeOf は、保護設定の項目 p の変更予定 s を、同じ名前の Environment の存在の計画 existence と組み、
+// protectionItemChangeOf は、保護設定の項目 p の変更予定 s を、同じ名前の Environment の基準と組み、
 // その設定だけを送る更新操作からなる論理的な設定変更にして返す。作成との分け方と基準は Environments の設計の論理的な設定変更と更新操作に従う。
 // 作成直後の値と同じ宣言は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
 // 担当者をすべて外す変更と重なる自己承認の禁止は、担当者の論理的な設定変更に加わるため (withPreventSelfReviewOfRemoval)、偽を返す。
-// 対にならない形は reconcile と judgeApplicability が作らないため止まる。
-func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem, existence SettingPlan, ok bool) (LogicalChange, bool) {
-	switch {
-	case ok && existence.Result == Match && s.Result == Mismatch:
-		if s.Unit.Key == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
+func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem) (LogicalChange, bool) {
+	environment, createdBySamePlan := r.environmentBasisOf(s)
+	if createdBySamePlan {
+		if s.Desired.Equal(p.created) {
 			return LogicalChange{}, false
 		}
-		change := protectionItemChange(p, s, existence.existenceBasis(), PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
-		if s.Unit.Key == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
-			return r.withPreventSelfReviewOfRemoval(change, s), true
-		}
-		return change, true
-	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s) && s.Desired.Equal(p.created):
-		return LogicalChange{}, false
-	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
-		return protectionItemChange(p, s, existence.createdBasis(), PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
+		return protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
-	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
+	if s.Unit.Key == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
+		return LogicalChange{}, false
+	}
+	change := protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
+	if s.Unit.Key == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
+		return r.withPreventSelfReviewOfRemoval(change, s), true
+	}
+	return change, true
 }
 
 // protectionItemChange は、保護設定の項目 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
@@ -144,7 +138,7 @@ func (r RepositoryPlan) removesEveryReviewer(s SettingPlan) bool {
 	if !declared || !reviewers.Desired.ReviewerSet().HasNoReviewers() {
 		return false
 	}
-	if reviewers.Result != Mismatch {
+	if reviewers.Judgment.Result() != Mismatch {
 		return invariant.Violated[bool]("changeplan: %s differs while %s declares no reviewers and matches", s.Unit.String(), reviewers.Unit.String())
 	}
 	return true
@@ -161,10 +155,25 @@ func (r RepositoryPlan) withPreventSelfReviewOfRemoval(change LogicalChange, s S
 		return change
 	}
 	operation.PreconditionBases = append(operation.PreconditionBases, PreconditionBasis{Unit: declared.Unit, AnticipatedValue: AnticipateUnchanged(declared.Observed)})
-	if declared.Result == Mismatch {
+	if declared.Judgment.Result() == Mismatch {
 		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: declared.Unit, Desired: declared.Desired})
 	}
 	return change
+}
+
+// environmentBasisOf は、Environment の中の設定の変更予定 s が組む、同じ名前の Environment の基準を返す。
+// 計画時に存在した Environment では存在と ID の基準を、同じ変更計画が作成する Environment では先行する論理的な設定変更が作成した Environment の基準と真を返す。
+// 対にならない形 (存在の計画のない設定、存在が一致なのに不一致でない設定、作成なのに存在しないことを理由にした比較不能でない設定) は、
+// reconcile と judge が作らないため止まる。
+func (r RepositoryPlan) environmentBasisOf(s SettingPlan) (basis PreconditionBasis, createdBySamePlan bool) {
+	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
+	switch {
+	case ok && existence.Judgment.Result() == Match && s.Judgment.Result() == Mismatch:
+		return existence.existenceBasis(), false
+	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
+		return existence.createdBasis(), true
+	}
+	return invariant.Violated[PreconditionBasis]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
 
 // protectionItems は、保護設定の項目を計画の並び (YAML 設定仕様の表の並び) で返す。
@@ -203,23 +212,18 @@ func createdValueOf(key setting.Key) setting.Value {
 // 基準は Environments の設計の論理的な設定変更と更新操作に従い、計画時に存在した Environment では Environment (ID を含む)、変数の順、
 // 同じ変更計画が作成する Environment では、先行する論理的な設定変更が作成した Environment、変数が存在しないことの順である。
 // 作成する Environment の中で存在しないことを宣言した変数は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
-// 対にならない形 (存在の計画のない変数、存在が一致なのに比較不能な変数、作成なのに不一致の変数) は、
-// reconcile と judgeApplicability が作らないため止まる。
 func (r RepositoryPlan) environmentVariableOperationOf(s SettingPlan) (UpdateOperation, bool) {
-	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
-	switch {
-	case ok && existence.Result == Match && s.Result == Mismatch:
-		operation := variableOperationOf(s, AnticipateUnchanged(s.Observed))
-		operation.PreconditionBases = append([]PreconditionBasis{existence.existenceBasis()}, operation.PreconditionBases...)
-		return operation, true
-	case ok && existence.IsEnvironmentCreation() && isDeclaredAbsentInAbsentEnvironment(s):
-		return UpdateOperation{}, false
-	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
-		operation := variableOperationOf(s, AnticipateValue(setting.Absent()))
-		operation.PreconditionBases = append([]PreconditionBasis{existence.createdBasis()}, operation.PreconditionBases...)
-		return operation, true
+	environment, createdBySamePlan := r.environmentBasisOf(s)
+	anticipated := AnticipateUnchanged(s.Observed)
+	if createdBySamePlan {
+		if isDeclaredAbsentInAbsentEnvironment(s) {
+			return UpdateOperation{}, false
+		}
+		anticipated = AnticipateValue(setting.Absent())
 	}
-	return invariant.Violated[UpdateOperation]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
+	operation := variableOperationOf(s, anticipated)
+	operation.PreconditionBases = append([]PreconditionBasis{environment}, operation.PreconditionBases...)
+	return operation, true
 }
 
 // deploymentBranchPolicyOperations は、存在する Environment のデプロイ元制限の不一致 s を実現する更新操作を、実行順に返す。
@@ -282,7 +286,7 @@ func (s SettingPlan) createdBasis() PreconditionBasis {
 
 // isOfAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、方式か変数の計画かを返す。
 func isOfAbsentEnvironment(s SettingPlan) bool {
-	return s.Result == NotComparable && s.Observed.UnavailableReason() == github.UnavailableEnvironmentAbsent
+	return s.Judgment.Result() == NotComparable && s.Observed.UnavailableReason() == github.UnavailableEnvironmentAbsent
 }
 
 // isDeclaredAbsentInAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、存在しないことを宣言した変数の計画かを返す。

@@ -24,13 +24,13 @@ type RepositoryPlan struct {
 	Target repository.Reference
 	// RepositoryID は計画時の観測で得た、Target が指す実体の ID。承認されると、変更前提の同一性の基準になる。
 	RepositoryID repository.ID
-	// Settings は一致した設定も含む。変更予定とは Result で区別する。
+	// Settings は一致した設定も含む。変更予定とは IsPlannedChange で区別する。
 	// 並びは表示仕様が定める変更予定の表示順。
 	Settings []SettingPlan
 }
 
 // SettingPlan は、一つの管理設定についての計画。
-// Result は Observed と Desired から決まる。判定は Result で行い、Observed は値と理由の取り出しに使う。
+// Judgment の照合結果は Observed と Desired から決まる。判定は照合結果で行い、Observed は値と理由の取り出しに使う。
 type SettingPlan struct {
 	// Unit は、この計画の管理の単位。Environment と Ruleset の名前の綴りは宣言のまま。
 	Unit setting.Unit
@@ -45,8 +45,7 @@ type SettingPlan struct {
 	// ほかの計画と、存在しない Ruleset の計画ではゼロ値。
 	RulesetIdentityBasis RulesetIdentityBasis
 	Desired              setting.Value
-	Result               ReconciliationResult
-	Applicability        Applicability
+	Judgment             Judgment
 	// SideEffects は変更予定に伴う副作用。副作用がなければ nil。
 	SideEffects []SideEffect
 	// SettingsExpectedUnaffected は、副作用を示さなかった設定。変更前提にだけ含める。当たらなければ nil。
@@ -56,10 +55,6 @@ type SettingPlan struct {
 	// ResumesDefaultSetup は、Actions を有効にする変更予定で、無効にする前に構成済みだった Default setup が再開し得ることを添えるか。
 	// 構成が残っているかを観測できないため、ResumedSettings と分けて持つ。
 	ResumesDefaultSetup bool
-	// UninterpretedParts は、値が解釈しない部分を含むことを理由に比較不能な計画と、知らない種類の保護ルールを持つ Environment の削除の変更予定でだけ、
-	// その解釈しなかったものを観測の並びで持つ。ほかの計画では nil。
-	// 観測結果に伴うもので、適用可能性の判断の産物ではないため、Applicability ではなくここに置く。
-	UninterpretedParts []github.UninterpretedPart
 	// EnvironmentDeletionLoss は、失われる値の全体を示せる Environment の削除の変更予定でだけ持つ。ほかの計画では nil。
 	EnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
@@ -82,7 +77,7 @@ func Generate(ctx context.Context, client *github.Client, targets Targets) (Plan
 func (r RepositoryPlan) Count(result ReconciliationResult) int {
 	n := 0
 	for _, s := range r.Settings {
-		if s.Result == result {
+		if s.Judgment.Result() == result {
 			n++
 		}
 	}
@@ -99,7 +94,7 @@ func (r RepositoryPlan) HasPlannedChanges() bool {
 func (r RepositoryPlan) NotApplicableChanges() []SettingPlan {
 	var found []SettingPlan
 	for _, s := range r.Settings {
-		if s.Applicability.IsNotApplicable() {
+		if a, ok := s.Judgment.Applicability(); ok && !a.IsApplicable() {
 			found = append(found, s)
 		}
 	}
@@ -107,50 +102,39 @@ func (r RepositoryPlan) NotApplicableChanges() []SettingPlan {
 }
 
 // EnablesActionsByPolicy は、この変更予定が Actions 許可ポリシーの変更として GitHub Actions を有効にするかを返す。
-// Actions 許可ポリシーの期待値は Actions が有効であることを含むため、Actions が無効で観測不能だったポリシーの変更予定が当たる。
 func (s SettingPlan) EnablesActionsByPolicy() bool {
-	return s.Unit.Key == setting.AllowedActions && s.Result == NotComparable && s.Observed.UnavailableReason() == github.UnavailableActionsDisabled
+	return enablesActionsByPolicy(s.Unit, s.Judgment.Result(), s.Observed)
 }
 
 // IsConfirmedCreation は、この変更予定が確認済みの差分の作成 (存在しないと確かめたリポジトリリソースの不一致) かを返す。
-// 属する先が存在しないために比較不能で、先に属する先を作成する作成は含まない。
-// 作成かどうかを読む処理ごとに条件を組み立てると、存在しないことの宣言を受け付ける種類で削除を作成と取り違えるため、ここだけで判定する。
-// 存在しないことはリポジトリリソースの観測値にだけ現れるため、Key でリポジトリリソースに限らない。
-// 不一致は観測値があるときにだけ生じるため、観測値のない不一致は Equal で止まる。
 func (s SettingPlan) IsConfirmedCreation() bool {
-	if s.Result != Mismatch {
-		return false
-	}
-	observed, _ := s.Observed.Value()
-	return observed.Equal(setting.Absent())
+	return isConfirmedCreation(s.Judgment.Result(), s.Observed)
 }
 
 // IsEnvironmentCreation は、この変更予定が Environment の作成かを返す。
-// Environment はリポジトリに属するため、その作成は常に確認済みの差分である。
 func (s SettingPlan) IsEnvironmentCreation() bool {
-	return s.Unit.Key == setting.EnvironmentResource && s.IsConfirmedCreation()
+	return isEnvironmentCreation(s.Unit, s.Judgment.Result(), s.Observed)
 }
 
 // IsDeletion は、この変更予定が削除 (存在しないことを宣言し、存在を観測したリポジトリリソースの不一致) かを返す。
-// 削除かどうかを読む処理ごとに条件を組み立てると、比較不能な変更予定を削除と取り違えるため、ここだけで判定する。
-// 期待値が存在しないことの不一致は、観測が存在することのときにだけ生じるため、観測値を読まない。
 func (s SettingPlan) IsDeletion() bool {
-	return s.Result == Mismatch && s.Desired.Equal(setting.Absent())
+	return isDeletion(s.Judgment.Result(), s.Desired)
 }
 
 // IsEnvironmentDeletion は、この変更予定が Environment の削除かを返す。
 func (s SettingPlan) IsEnvironmentDeletion() bool {
-	return s.Unit.Key == setting.EnvironmentResource && s.IsDeletion()
+	return isEnvironmentDeletion(s.Unit, s.Judgment.Result(), s.Desired)
 }
 
 // IsPlannedChange は、この管理設定が変更予定 (不一致か比較不能の管理設定) かを返す。
-// 変更予定かどうかを読む処理ごとに条件を組み立てると定義が食い違うため、ここだけで判定する。
+// 変更予定かどうかの定義は、適用可能性を持つかとして Judgment が持つ。読む処理ごとに条件を組み立てると定義が食い違うため。
 // 照合結果のない計画は、変更不要とも変更予定とも決められないため止まる。
 func (s SettingPlan) IsPlannedChange() bool {
-	if s.Result == 0 {
+	if s.Judgment.Result() == 0 {
 		return invariant.Violated[bool]("changeplan: %q has no reconciliation result", s.Unit.Key)
 	}
-	return s.Result != Match
+	_, ok := s.Judgment.Applicability()
+	return ok
 }
 
 // generateRepositoryPlan は、一つの対象リポジトリを計画時に観測し、リポジトリの計画を生成する。
@@ -159,14 +143,25 @@ func generateRepositoryPlan(ctx context.Context, client *github.Client, target c
 	if err != nil {
 		return RepositoryPlan{}, err
 	}
-	settings := reconcile(target.DesiredState, observed)
-	for i := range settings {
-		settings[i].Applicability = judgeApplicability(settings[i], settings, observed)
-		settings[i].SideEffects, settings[i].SettingsExpectedUnaffected = sideEffects(settings[i], observed, settings)
-		settings[i].ResumedSettings = resumedSettings(settings[i], settings)
-		settings[i].ResumesDefaultSetup = resumesDefaultSetup(settings[i], settings, observed)
+	reconciled := reconcile(target.DesiredState, observed)
+	var settings []SettingPlan
+	for _, s := range reconciled {
+		settings = append(settings, planSetting(s, reconciled, observed))
 	}
 	return RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: settings}, nil
+}
+
+// planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。
+// settings は s と同じリポジトリの照合した管理設定で、observed は計画時の観測結果である。
+func planSetting(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) SettingPlan {
+	effects, unaffected := sideEffects(s, observed, settings)
+	return SettingPlan{
+		Unit: s.Unit, Observed: s.Observed, EnvironmentIdentityBasis: s.EnvironmentIdentityBasis, RulesetIdentityBasis: s.RulesetIdentityBasis, Desired: s.Desired,
+		Judgment:    judge(s, settings, observed),
+		SideEffects: effects, SettingsExpectedUnaffected: unaffected,
+		ResumedSettings: resumedSettings(s, settings), ResumesDefaultSetup: resumesDefaultSetup(s, settings, observed),
+		EnvironmentDeletionLoss: s.EnvironmentDeletionLoss,
+	}
 }
 
 // declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。

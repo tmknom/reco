@@ -24,7 +24,7 @@ func TestDesiredOf(t *testing.T) {
 			name: "a setting has only the value",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": false}`,
 		},
@@ -32,7 +32,7 @@ func TestDesiredOf(t *testing.T) {
 			name: "an existing variable has the existence and the value",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: production, Variable: region}, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue(""),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present", "value": ""}`,
 		},
@@ -40,7 +40,7 @@ func TestDesiredOf(t *testing.T) {
 			name: "an existing environment has only the existence",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present"}`,
 		},
@@ -48,7 +48,7 @@ func TestDesiredOf(t *testing.T) {
 			name: "an absent variable has only the existence",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
 		},
@@ -56,7 +56,7 @@ func TestDesiredOf(t *testing.T) {
 			name: "an absent variable of an absent environment has only the existence",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: production, Variable: region}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(),
-				Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
 		},
@@ -89,7 +89,7 @@ func TestDesiredOf_ImpliedSettings(t *testing.T) {
 			name: "the policy of a repository whose actions are disabled enables actions",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: localOnly,
-				Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": "local_only", "implied_settings": [{"key": "actions.permissions.enabled", "value": true}]}`,
 		},
@@ -97,7 +97,7 @@ func TestDesiredOf_ImpliedSettings(t *testing.T) {
 			name: "the policy of a repository whose actions are enabled does not imply a setting",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly,
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": "local_only"}`,
 		},

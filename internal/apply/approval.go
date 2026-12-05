@@ -58,7 +58,7 @@ const (
 var notApprovedReasons = []NotApprovedReason{ApprovalDeclined, ApprovalTerminalUnavailable, ApprovalInterrupted}
 
 // obtainApproval は、変更計画 p を cfg.PresentationOut に提示し、承認の対象があるときだけ cfg.Approve で承認を求めて、承認の結果と承認の対象を返す。
-// 提示の失敗と、承認の対象を導けない不具合は、承認の結果にせず error で返す。変更計画の書き込みの失敗は、承認プロンプトと通知の書き込みの失敗と同じ形の *PresentationError を包んだ error にし、承認の対象を導けない不具合と区別する。
+// 提示の失敗は、承認の結果にせず error で返す。変更計画の書き込みの失敗は、承認プロンプトと通知の書き込みの失敗と同じ形の *PresentationError を包んだ error にする。
 // 承認の手段が返す *NotApprovedError でない error は、包まずに返す。プロンプトと通知の書き込みの失敗は、承認の手段が *PresentationError で包むため。
 // 承認の対象を導けなければ (適用不能な変更予定があれば)、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めない。
 // 変更計画を書けなかったときも、導けなかった理由を失わないよう、提示の失敗とあわせて返す。
@@ -70,9 +70,6 @@ func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approva
 		err = fmt.Errorf("%w; no changes made", err)
 		if _, writeErr := io.WriteString(cfg.PresentationOut, text); writeErr != nil {
 			return approvalRecord{}, nil, errors.Join(changePlanWriteError(writeErr), err)
-		}
-		if !errors.Is(err, changeplan.ErrNotApplicable) {
-			return approvalRecord{}, nil, err
 		}
 		return notRequestedRecord(err), nil, nil
 	}

@@ -18,9 +18,7 @@ import (
 
 //trace:checks INV-003
 func TestObtainApproval_NotAsked(t *testing.T) {
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: changeplan.Match}
-	notJudged := allowAutoMergeMismatch()
-	notJudged.Applicability = changeplan.Applicability{}
+	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("no change needed is not requested without an error and shows the change plan", func(t *testing.T) {
 		var presentation bytes.Buffer
@@ -99,31 +97,6 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		}
 		if !errors.Is(got.err, changeplan.ErrNotApplicable) || !strings.HasSuffix(got.err.Error(), "; no changes made") {
 			t.Errorf("got approval error %v, want %v ending with %q", got.err, changeplan.ErrNotApplicable, "; no changes made")
-		}
-		if calls != 0 {
-			t.Errorf("approve calls = %d, want none", calls)
-		}
-	})
-
-	t.Run("planned change without an applicability judgment returns an error without an approval result", func(t *testing.T) {
-		calls := 0
-		var presentation bytes.Buffer
-		cfg := Config{PresentationOut: &presentation, Approve: countApprovals(&calls)}
-		p := newPlan(t, notJudged)
-
-		got, _, err := obtainApproval(context.Background(), cfg, p)
-
-		if err == nil || errors.Is(err, changeplan.ErrNotApplicable) || !strings.HasSuffix(err.Error(), "; no changes made") {
-			t.Errorf("obtainApproval() error = %v, want an error ending with %q not wrapping %v", err, "; no changes made", changeplan.ErrNotApplicable)
-		}
-		if _, ok := errors.AsType[*PresentationError](err); ok {
-			t.Errorf("obtainApproval() error = %v, want an error that is not a presentation failure", err)
-		}
-		if want := changeplandisplay.Text("", p); presentation.String() != want {
-			t.Errorf("got presentation %q, want %q", presentation.String(), want)
-		}
-		if got != (approvalRecord{}) {
-			t.Errorf("got approval %+v, want none", got)
 		}
 		if calls != 0 {
 			t.Errorf("approve calls = %d, want none", calls)

@@ -195,16 +195,10 @@ type RepositoryChanges struct {
 }
 
 // ChangesToApprove は、変更計画から承認の対象を導く。
-// 適用不能な変更予定があれば、利用者がすべてを直せるよう、変更計画の全体から挙げた error を返す。
-// 適用可能性の判断を欠く変更予定 (不変条件の破れ) は、適用不能より先に、ErrNotApplicable を包まない error の最初の一件で返す。
-// 判断を欠く変更予定は適用不能な変更予定として挙がらない。先に ErrNotApplicable を返すと、error が挙げていない変更予定を残したまま、
-// 利用者が直せる失敗として呼び出し側に伝わるため。
+// 適用不能な変更予定があれば、利用者がすべてを直せるよう、変更計画の全体から挙げた ErrNotApplicable を包む error を返す。ほかの error は返さない。
 // 戻り値は Repositories と同じ長さ、同じ並びで、変更不要の対象リポジトリも Changes が空の要素として含む。
 // INV-002 のため、先の対象リポジトリを更新したあとではなく、承認を求める前にすべての対象リポジトリを導き切る。
 func (p Plan) ChangesToApprove() ([]RepositoryChanges, error) {
-	if err := p.notJudgedError(); err != nil {
-		return nil, err
-	}
 	if err := p.notApplicableError(); err != nil {
 		return nil, err
 	}
@@ -213,6 +207,13 @@ func (p Plan) ChangesToApprove() ([]RepositoryChanges, error) {
 		repositories[i] = RepositoryChanges{Plan: r, Changes: r.logicalChanges()}
 	}
 	return repositories, nil
+}
+
+// HasNotApplicableChanges は、変更計画が適用不能な変更予定を持つかを返す。
+// 表示が適用不能を示す条件と、ChangesToApprove が ErrNotApplicable を返す条件を食い違わせないため、同じ notApplicableError から導く。
+// ChangesToApprove と違い論理的な設定変更を導かないため、不変条件が破れた変更計画でも止まらない。
+func (p Plan) HasNotApplicableChanges() bool {
+	return p.notApplicableError() != nil
 }
 
 // notApplicableError は、変更計画の適用不能な変更予定を、変更計画の並びで対象と設定を挙げた error を返す。なければ nil を返す。
@@ -228,18 +229,6 @@ func (p Plan) notApplicableError() error {
 		return nil
 	}
 	return fmt.Errorf("%w: %s", ErrNotApplicable, strings.Join(found, "; "))
-}
-
-// notJudgedError は、変更計画の適用可能性の判断を欠く変更予定を、変更計画の並びで最初の一件の対象と設定を挙げた error にして返す。なければ nil を返す。
-func (p Plan) notJudgedError() error {
-	for _, r := range p.Repositories {
-		for _, s := range r.Settings {
-			if s.IsPlannedChange() && !s.Applicability.IsApplicable() && !s.Applicability.IsNotApplicable() {
-				return fmt.Errorf("%s: %s cannot be applied", r.Target, s.Unit.String())
-			}
-		}
-	}
-	return nil
 }
 
 // logicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
@@ -276,7 +265,7 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 				defaultSetupBundled = true
 			}
 			continue
-		case s.Unit.Key == setting.SelectedActions && s.Result == NotComparable:
+		case s.Unit.Key == setting.SelectedActions && s.Judgment.Result() == NotComparable:
 			if !paired {
 				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key)
 			}
@@ -416,7 +405,7 @@ func declaresDisabled(ordered []SettingPlan, method setting.Key) bool {
 func (r RepositoryPlan) criteriaFollowingPolicy() (SettingPlan, bool) {
 	policy, hasPolicy := r.settingPlanOf(setting.Unit{Key: setting.AllowedActions})
 	criteria, hasCriteria := r.settingPlanOf(setting.Unit{Key: setting.SelectedActions})
-	if !hasPolicy || !hasCriteria || !policy.IsPlannedChange() || !targetsSelectedPolicy(policy) || criteria.Result != NotComparable {
+	if !hasPolicy || !hasCriteria || !policy.IsPlannedChange() || !targetsSelectedPolicy(policy) || criteria.Judgment.Result() != NotComparable {
 		return SettingPlan{}, false
 	}
 	return criteria, true
@@ -462,7 +451,7 @@ func sideEffectBases(s SettingPlan) []PreconditionBasis {
 // 計画時に Actions が無効で観測不能だった値は基準に載せない（ドメインモデルの承認と変更前提）。
 func shaPinningRequiredOperationOf(s SettingPlan) UpdateOperation {
 	var bases []PreconditionBasis
-	if s.Result == Mismatch {
+	if s.Judgment.Result() == Mismatch {
 		bases = append(bases, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
 	}
 	bases = append(bases, PreconditionBasis{Unit: setting.Unit{Key: setting.ActionsEnabled}, AnticipatedValue: AnticipateValue(setting.BoolValue(true))})

@@ -162,7 +162,7 @@ func TestPresentPlan(t *testing.T) {
 	t.Run("write failure of a plan that is not applicable returns both the write failure and the reason", func(t *testing.T) {
 		notApplicable := changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-			Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled),
+			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 		}
 		failing := cfg
 		failing.Out = failingWriter{}
@@ -172,22 +172,12 @@ func TestPresentPlan(t *testing.T) {
 		}
 	})
 
-	// 適用可能性の判断がない変更予定は、適用不能として挙がらず、導出で error になる
-	t.Run("planned change without an applicability judgment returns the error of the derivation", func(t *testing.T) {
-		unjudged := changeplan.SettingPlan{
-			Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: changeplan.Mismatch,
-		}
-		if err := presentPlan(cfg, plan(unjudged)); err == nil {
-			t.Error("presentPlan() error = nil, want an error")
-		}
-	})
-
 	// 遷移先が selected のポリシーの変更予定を伴わない、比較不能な選択方式の Actions 許可条件の変更予定は、
 	// 表示はできるが、論理的な設定変更を導くと対になるポリシーの変更予定がなく panic する
 	t.Run("planned change that cannot form a logical change panics", func(t *testing.T) {
 		criteria := changeplan.SettingPlan{
 			Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotInUse),
-			Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true}), Result: changeplan.NotComparable, Applicability: changeplan.Applicable(),
+			Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true}), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		}
 		defer func() {
 			if recover() == nil {

@@ -73,3 +73,9 @@ func mustVariableName(t *testing.T, name string) setting.VariableName {
 	}
 	return variable
 }
+
+// applicabilityOfPlan は、変更予定 s の判断が持つ適用可能性を返す。
+func applicabilityOfPlan(s changeplan.SettingPlan) changeplan.Applicability {
+	a, _ := s.Judgment.Applicability()
+	return a
+}

@@ -19,7 +19,7 @@ func TestSettingPlan_Notes(t *testing.T) {
 			Unit:     setting.Unit{Key: setting.PrivateForkPullRequestWorkflows},
 			Observed: github.Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(observed)),
 			Desired:  setting.PrivateForkPullRequestWorkflowConditionsValue(desired),
-			Result:   result,
+			Judgment: judgmentOf(result),
 		}
 	}
 	off := conditions{RunWorkflowsFromForkPullRequests: true}
@@ -66,7 +66,7 @@ func TestSettingPlan_Notes(t *testing.T) {
 				Unit:     setting.Unit{Key: setting.PrivateForkPullRequestWorkflows},
 				Observed: github.Unavailable[setting.Value](github.UnavailablePublicRepository),
 				Desired:  setting.PrivateForkPullRequestWorkflowConditionsValue(conditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}),
-				Result:   NotComparable,
+				Judgment: NotComparableJudgment(Applicable()),
 			},
 		},
 		{
@@ -85,16 +85,16 @@ func TestSettingPlan_Notes(t *testing.T) {
 		},
 		{
 			name: "default branch mismatch notes that what relies on the default branch moves",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Result: Mismatch},
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Judgment: MismatchJudgment(Applicable())},
 			want: []PlannedChangeNote{NoteDefaultBranchChanged},
 		},
 		{
 			name: "default branch match notes nothing",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Result: Match},
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Judgment: MatchJudgment()},
 		},
 		{
 			name: "setting other than the conditions notes nothing",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.CanApprovePullRequestReviews}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			plan: SettingPlan{Unit: setting.Unit{Key: setting.CanApprovePullRequestReviews}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
 		},
 	}
 	for _, tc := range cases {
@@ -119,7 +119,7 @@ func oidcPlan(observed, desired setting.OIDCSubjectCustomization, result Reconci
 		Unit:     setting.Unit{Key: setting.OIDCSubject},
 		Observed: github.Observed(setting.OIDCSubjectCustomizationValue(observed)),
 		Desired:  setting.OIDCSubjectCustomizationValue(desired),
-		Result:   result,
+		Judgment: judgmentOf(result),
 	}
 }
 

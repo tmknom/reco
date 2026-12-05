@@ -29,13 +29,13 @@ func PlannedChangeNotes() []PlannedChangeNote {
 // 実行条件の注記では、観測値は実行の許可と合わせて比べるが、期待値は、送信を true とする宣言が実行の許可を伴うことを入力検証が保証するため、送信の値だけで比べる。
 // 計画の観測値と期待値だけで決まるため、フィールドに持たず導く。
 func (s SettingPlan) Notes() []PlannedChangeNote {
-	if s.Unit.Key == setting.OIDCSubject && s.Result == Mismatch {
+	if s.Unit.Key == setting.OIDCSubject && s.Judgment.Result() == Mismatch {
 		return []PlannedChangeNote{NoteOIDCSubjectChanged}
 	}
-	if s.Unit.Key == setting.DefaultBranch && s.Result == Mismatch {
+	if s.Unit.Key == setting.DefaultBranch && s.Judgment.Result() == Mismatch {
 		return []PlannedChangeNote{NoteDefaultBranchChanged}
 	}
-	if s.Unit.Key != setting.PrivateForkPullRequestWorkflows || s.Result != Mismatch {
+	if s.Unit.Key != setting.PrivateForkPullRequestWorkflows || s.Judgment.Result() != Mismatch {
 		return nil
 	}
 	observed, _ := s.Observed.Value()

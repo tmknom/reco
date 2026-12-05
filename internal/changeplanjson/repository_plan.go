@@ -20,8 +20,8 @@ func RepositoryPlans(p changeplan.Plan) []RepositoryPlan {
 	for _, r := range p.Repositories {
 		changes := make([]plannedChange, 0, len(r.Settings))
 		for _, s := range r.Settings {
-			if s.IsPlannedChange() {
-				changes = append(changes, plannedChangeOf(s))
+			if a, ok := s.Judgment.Applicability(); ok {
+				changes = append(changes, plannedChangeOf(s, a))
 			}
 		}
 		repositories = append(repositories, RepositoryPlan{Name: r.Target.String(), Changes: changes})

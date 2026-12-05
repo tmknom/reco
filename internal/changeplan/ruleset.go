@@ -13,7 +13,7 @@ import (
 // いずれも計画時の観測を変更前提の基準にし、値の変更と削除は、計画時に観測した ID も基準にする。作成の ID の基準はゼロ値である。
 // 不一致でない計画と、観測も期待値も存在しない計画は、種類を決められないため止まる。
 func rulesetChangeOf(s SettingPlan) LogicalChange {
-	if s.Result != Mismatch {
+	if s.Judgment.Result() != Mismatch {
 		return invariant.Violated[LogicalChange]("changeplan: %s is not a mismatch to change", s.Unit.String())
 	}
 	kind, value := RulesetValueUpdate, s.Desired

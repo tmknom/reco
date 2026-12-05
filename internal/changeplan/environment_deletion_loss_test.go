@@ -96,7 +96,7 @@ func TestSettingPlan_SideEffectEnvironmentDeletionLoss(t *testing.T) {
 	}
 	plan := SettingPlan{
 		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "legacy")},
-		Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, Applicability: Applicable(),
+		Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable()),
 	}
 
 	t.Run("plan with the deletion loss returns it", func(t *testing.T) {

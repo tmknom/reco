@@ -17,10 +17,10 @@ func TestPlannedChangeOf(t *testing.T) {
 	s := changeplan.SettingPlan{
 		Unit:     setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "prod.eu")},
 		Observed: github.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(10),
-		Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 
-	got := jsonValue(t, plannedChangeOf(s))
+	got := jsonValue(t, plannedChangeOf(s, applicabilityOfPlan(s)))
 
 	want := decodeJSON(t, `{
 		"key": "environments.wait_timer", "environment": "prod.eu",
@@ -50,7 +50,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "creating an environment is a creation",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "creation",
 		},
@@ -58,7 +58,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "creating a variable is a creation",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "creation",
 		},
@@ -66,7 +66,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "changing a variable is a value change",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.VariableValue("us")), Desired: setting.VariableValue("eu"),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "value change",
 		},
@@ -74,7 +74,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "deleting a variable is a deletion",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "deletion",
 		},
@@ -82,7 +82,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "changing a setting is a value change",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.HasWiki}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "value change",
 		},
@@ -90,7 +90,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "declaring an environment whose existence is unknown is a value change that is not applicable",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 			},
 			want: "value change",
 		},
@@ -98,14 +98,14 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "declaring the absence of an environment whose existence is unknown is a deletion that is not applicable",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
-				Result: changeplan.NotComparable, Applicability: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 			},
 			want: "deletion",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			change := jsonValue(t, plannedChangeOf(tc.s)).(map[string]any)
+			change := jsonValue(t, plannedChangeOf(tc.s, applicabilityOfPlan(tc.s))).(map[string]any)
 
 			if got := derivedKind(change); got != tc.want {
 				t.Errorf("derived kind of %v = %q, want %q", change, got, tc.want)

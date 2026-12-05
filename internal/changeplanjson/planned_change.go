@@ -16,12 +16,12 @@ type plannedChange struct {
 	Notes       []note       `json:"notes"`
 }
 
-func plannedChangeOf(s changeplan.SettingPlan) plannedChange {
+func plannedChangeOf(s changeplan.SettingPlan, a changeplan.Applicability) plannedChange {
 	return plannedChange{
 		Identifier:    jsonoutput.IdentifierOf(s.Unit),
 		Current:       currentOf(s),
 		Desired:       desiredOf(s),
-		Applicability: applicabilityOf(s),
+		Applicability: applicabilityOf(s, a),
 		SideEffects:   sideEffectsOf(s),
 		Notes:         notesOf(s),
 	}

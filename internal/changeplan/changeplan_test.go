@@ -27,120 +27,8 @@ const twoRepositoriesSource = `repositories:
       delete_branch_on_merge: true
 `
 
-// TestSettingPlan_IsConfirmedCreation は、確認済みの差分の作成を、存在しないと確かめたリポジトリリソースの不一致とする定義を確かめる。
-//
-//trace:checks FR-007
-func TestSettingPlan_IsConfirmedCreation(t *testing.T) {
-	environment := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
-	ruleset := rulesetUnit(t, "protect")
-	absent := github.Observed(setting.Absent())
-	disabled := protectRuleset()
-	disabled.Enforcement = setting.RulesetEnforcementDisabled
-	cases := []struct {
-		name string
-		plan SettingPlan
-		want bool
-	}{
-		{name: "mismatch of an absent environment is a creation", plan: SettingPlan{Unit: environment, Observed: absent, Desired: setting.Present(), Result: Mismatch}, want: true},
-		{
-			name: "mismatch of an existing ruleset is a value change, not a creation",
-			plan: SettingPlan{Unit: ruleset, Observed: github.Observed(setting.RulesetValue(disabled)), Desired: setting.RulesetValue(protectRuleset()), Result: Mismatch},
-		},
-		{
-			name: "variable declared absent and observed absent is not a creation",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "REGION")}, Observed: absent, Desired: setting.Absent(), Result: Match},
-		},
-		{name: "environment whose existence cannot be determined is not a creation", plan: SettingPlan{Unit: environment, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(), Result: NotComparable}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.IsConfirmedCreation(); got != tc.want {
-				t.Errorf("IsConfirmedCreation() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-007
-func TestSettingPlan_IsEnvironmentCreation(t *testing.T) {
-	production := mustEnvironmentName(t, "production")
-	absent := github.Observed(setting.Absent())
-	cases := []struct {
-		name string
-		plan SettingPlan
-		want bool
-	}{
-		{name: "creation of an environment is an environment creation", plan: SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, Observed: absent, Desired: setting.Present(), Result: Mismatch}, want: true},
-		{
-			name: "creation of a variable in an environment is not an environment creation",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: production, Variable: mustVariableName(t, "REGION")}, Observed: absent, Desired: setting.VariableValue("eu"), Result: Mismatch},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.IsEnvironmentCreation(); got != tc.want {
-				t.Errorf("IsEnvironmentCreation() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestSettingPlan_IsDeletion は、削除を、存在しないことを宣言したリポジトリリソースの不一致とする定義を確かめる。
-//
-//trace:checks FR-007 INV-001
-func TestSettingPlan_IsDeletion(t *testing.T) {
-	ruleset := rulesetUnit(t, "protect")
-	absent := github.Observed(setting.Absent())
-	cases := []struct {
-		name string
-		plan SettingPlan
-		want bool
-	}{
-		{name: "mismatch of an existing ruleset declared absent is a deletion", plan: SettingPlan{Unit: ruleset, Observed: github.Observed(setting.RulesetValue(protectRuleset())), Desired: setting.Absent(), Result: Mismatch}, want: true},
-		{name: "creation of a ruleset is not a deletion", plan: SettingPlan{Unit: ruleset, Observed: absent, Desired: setting.RulesetValue(protectRuleset()), Result: Mismatch}},
-		{name: "absent ruleset declared absent is a match, not a deletion", plan: SettingPlan{Unit: ruleset, Observed: absent, Desired: setting.Absent(), Result: Match}},
-		{
-			name: "ruleset declared absent whose existence cannot be determined is not a deletion",
-			plan: SettingPlan{Unit: ruleset, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(), Result: NotComparable},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.IsDeletion(); got != tc.want {
-				t.Errorf("IsDeletion() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-007 INV-001
-func TestSettingPlan_IsEnvironmentDeletion(t *testing.T) {
-	environment := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
-	present, absent := github.Observed(setting.Present()), github.Observed(setting.Absent())
-	cases := []struct {
-		name string
-		plan SettingPlan
-		want bool
-	}{
-		{name: "mismatch of an existing environment declared absent is an environment deletion", plan: SettingPlan{Unit: environment, Observed: present, Desired: setting.Absent(), Result: Mismatch}, want: true},
-		{name: "creation of an environment is not an environment deletion", plan: SettingPlan{Unit: environment, Observed: absent, Desired: setting.Present(), Result: Mismatch}},
-		{name: "absent environment declared absent is a match, not an environment deletion", plan: SettingPlan{Unit: environment, Observed: absent, Desired: setting.Absent(), Result: Match}},
-		{
-			name: "deletion of a ruleset is not an environment deletion",
-			plan: SettingPlan{Unit: rulesetUnit(t, "protect"), Observed: github.Observed(setting.RulesetValue(protectRuleset())), Desired: setting.Absent(), Result: Mismatch},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.IsEnvironmentDeletion(); got != tc.want {
-				t.Errorf("IsEnvironmentDeletion() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestRepositoryPlan_Count(t *testing.T) {
-	r := RepositoryPlan{Settings: []SettingPlan{{Result: Mismatch}, {Result: Match}, {Result: Mismatch}, {Result: NotComparable}}}
+	r := RepositoryPlan{Settings: []SettingPlan{{Judgment: MismatchJudgment(Applicable())}, {Judgment: MatchJudgment()}, {Judgment: MismatchJudgment(Applicable())}, {Judgment: NotComparableJudgment(Applicable())}}}
 	if got := r.Count(Mismatch); got != 2 {
 		t.Errorf("Count(Mismatch) = %d, want 2", got)
 	}
@@ -161,7 +49,7 @@ func TestSettingPlan_IsPlannedChange(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (SettingPlan{Result: tc.result}).IsPlannedChange(); got != tc.want {
+			if got := (SettingPlan{Judgment: judgmentOf(tc.result)}).IsPlannedChange(); got != tc.want {
 				t.Errorf("IsPlannedChange() = %v, want %v", got, tc.want)
 			}
 		})
@@ -178,6 +66,27 @@ func TestSettingPlan_IsPlannedChange(t *testing.T) {
 	})
 }
 
+// TestSettingPlan_EnablesActionsByPolicy は、変更予定の判断の結果と観測結果が、判定の規則に渡ることを確かめる。
+func TestSettingPlan_EnablesActionsByPolicy(t *testing.T) {
+	unit := setting.Unit{Key: setting.AllowedActions}
+	unavailable := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
+	cases := []struct {
+		name string
+		plan SettingPlan
+		want bool
+	}{
+		{name: "not comparable policy on disabled actions enables actions", plan: SettingPlan{Unit: unit, Observed: unavailable, Judgment: NotComparableJudgment(Applicable())}, want: true},
+		{name: "matched policy does not enable actions", plan: SettingPlan{Unit: unit, Observed: unavailable, Judgment: MatchJudgment()}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.plan.EnablesActionsByPolicy(); got != tc.want {
+				t.Errorf("EnablesActionsByPolicy() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-008
 func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 	cases := []struct {
@@ -186,8 +95,8 @@ func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 		want     bool
 	}{
 		{name: "no setting has no planned change", want: false},
-		{name: "only matches have no planned change", settings: []SettingPlan{{Result: Match}, {Result: Match}}, want: false},
-		{name: "a planned change after a match is found", settings: []SettingPlan{{Result: Match}, {Result: Mismatch}}, want: true},
+		{name: "only matches have no planned change", settings: []SettingPlan{{Judgment: MatchJudgment()}, {Judgment: MatchJudgment()}}, want: false},
+		{name: "a planned change after a match is found", settings: []SettingPlan{{Judgment: MatchJudgment()}, {Judgment: MismatchJudgment(Applicable())}}, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,10 +111,10 @@ func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 	notApplicable := SettingPlan{
 		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-		Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
+		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
 	}
-	applicable := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Result: Mismatch, Applicability: Applicable()}
-	match := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Result: Match}
+	applicable := SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Judgment: MismatchJudgment(Applicable())}
+	match := SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Judgment: MatchJudgment()}
 	cases := []struct {
 		name     string
 		settings []SettingPlan
@@ -218,42 +127,6 @@ func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := (RepositoryPlan{Settings: tc.settings}).NotApplicableChanges(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("NotApplicableChanges() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestSettingPlan_EnablesActionsByPolicy(t *testing.T) {
-	cases := []struct {
-		name string
-		plan SettingPlan
-		want bool
-	}{
-		{
-			name: "allowed_actions unavailable because actions is disabled enables actions",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Result: NotComparable},
-			want: true,
-		},
-		{
-			name: "allowed_actions with an observed policy does not enable actions",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Result: Mismatch},
-			want: false,
-		},
-		{
-			name: "allowed_actions unavailable for another reason does not enable actions",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableNotInUse), Result: NotComparable},
-			want: false,
-		},
-		{
-			name: "selected_actions unavailable because actions is disabled does not enable actions",
-			plan: SettingPlan{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Result: NotComparable},
-			want: false,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.EnablesActionsByPolicy(); got != tc.want {
-				t.Errorf("EnablesActionsByPolicy() = %t, want %t", got, tc.want)
 			}
 		})
 	}
@@ -312,8 +185,8 @@ func TestGenerate(t *testing.T) {
 			Target:       mustReference(t, "owner/second"),
 			RepositoryID: 7,
 			Settings: []SettingPlan{
-				{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
-				{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
+				{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
+				{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
 			},
 		}}
 		if !reflect.DeepEqual(got.Repositories, want) {
@@ -383,7 +256,7 @@ func TestGenerate_DefaultBranch(t *testing.T) {
 	}
 	want := []SettingPlan{{
 		Unit: setting.Unit{Key: setting.DefaultBranch}, Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
-		Result: Mismatch, Applicability: NotApplicable(NotApplicableDeclaredBranchAbsent),
+		Judgment: MismatchJudgment(NotApplicable(NotApplicableDeclaredBranchAbsent)),
 	}}
 	if len(got.Repositories) != 1 {
 		t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -414,8 +287,8 @@ func TestGenerate_MergeMethods(t *testing.T) {
 	}
 	disabled := func(key setting.Key) SettingPlan {
 		return SettingPlan{
-			Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch,
-			Applicability: NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowRebaseMerge),
+			Unit: setting.Unit{Key: key}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+			Judgment: MismatchJudgment(NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowRebaseMerge)),
 		}
 	}
 	want := []SettingPlan{disabled(setting.AllowSquashMerge), disabled(setting.AllowMergeCommit)}
@@ -463,10 +336,10 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		want := []SettingPlan{
-			{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable()},
+			{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
 			{
 				Unit: setting.Unit{Key: setting.DefaultWorkflowPermissions}, Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)), Desired: setting.PermissionLevelValue(setting.PermissionRead),
-				Result: Mismatch, Applicability: Applicable(),
+				Judgment: MismatchJudgment(Applicable()),
 			},
 		}
 		if len(got.Repositories) != 1 {
@@ -518,18 +391,17 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		type planned struct {
-			unit          string
-			result        ReconciliationResult
-			applicability Applicability
+			unit     string
+			judgment Judgment
 		}
 		var plans []planned
 		for _, s := range got.Repositories[0].Settings {
-			plans = append(plans, planned{s.Unit.String(), s.Result, s.Applicability})
+			plans = append(plans, planned{s.Unit.String(), s.Judgment})
 		}
 		want := []planned{
-			{"environments.production", Mismatch, Applicable()},
-			{"environments.production.deployment_branch_policy", NotComparable, Applicable()},
-			{"environments.staging", Match, Applicability{}},
+			{"environments.production", MismatchJudgment(Applicable())},
+			{"environments.production.deployment_branch_policy", NotComparableJudgment(Applicable())},
+			{"environments.staging", MatchJudgment()},
 		}
 		if !reflect.DeepEqual(plans, want) {
 			t.Errorf("plans = %+v, want %+v", plans, want)
@@ -561,19 +433,18 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		type planned struct {
-			unit          string
-			result        ReconciliationResult
-			applicability Applicability
+			unit     string
+			judgment Judgment
 		}
 		var plans []planned
 		for _, s := range got.Repositories[0].Settings {
-			plans = append(plans, planned{s.Unit.String(), s.Result, s.Applicability})
+			plans = append(plans, planned{s.Unit.String(), s.Judgment})
 		}
 		wantPlans := []planned{
-			{"environments.production", Match, Applicability{}},
-			{"environments.production.variables.REGION", Mismatch, Applicable()},
-			{"environments.staging", Mismatch, Applicable()},
-			{"environments.staging.variables.REGION", NotComparable, Applicable()},
+			{"environments.production", MatchJudgment()},
+			{"environments.production.variables.REGION", MismatchJudgment(Applicable())},
+			{"environments.staging", MismatchJudgment(Applicable())},
+			{"environments.staging.variables.REGION", NotComparableJudgment(Applicable())},
 		}
 		if !reflect.DeepEqual(plans, wantPlans) {
 			t.Errorf("plans = %+v, want %+v", plans, wantPlans)
@@ -611,7 +482,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		settings := got.Repositories[0].Settings
-		if len(settings) != 2 || !settings[0].IsEnvironmentDeletion() || !settings[0].Applicability.IsApplicable() || settings[1].Result != Match {
+		if len(settings) != 2 || !settings[0].IsEnvironmentDeletion() || !reflect.DeepEqual(settings[0].Judgment, MismatchJudgment(Applicable())) || settings[1].Judgment.Result() != Match {
 			t.Fatalf("Settings = %+v, want an applicable deletion of legacy and a match of staging", settings)
 		}
 		wantLoss := &EnvironmentDeletionLoss{
@@ -657,8 +528,8 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		for _, s := range got.Repositories[0].Settings {
-			if s.Result != Match {
-				t.Errorf("%s result = %v, want %v", s.Unit, s.Result, Match)
+			if s.Judgment.Result() != Match {
+				t.Errorf("%s result = %v, want %v", s.Unit, s.Judgment.Result(), Match)
 			}
 		}
 	})
@@ -698,8 +569,8 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		want := []SettingPlan{
-			{Unit: variableUnit(t, "GO_VERSION"), Observed: github.Observed(setting.VariableValue("1.26")), Desired: setting.VariableValue("1.27"), Result: Mismatch, Applicability: Applicable()},
-			{Unit: variableUnit(t, "GO_ARCH"), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("amd64"), Result: Mismatch, Applicability: Applicable()},
+			{Unit: variableUnit(t, "GO_VERSION"), Observed: github.Observed(setting.VariableValue("1.26")), Desired: setting.VariableValue("1.27"), Judgment: MismatchJudgment(Applicable())},
+			{Unit: variableUnit(t, "GO_ARCH"), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("amd64"), Judgment: MismatchJudgment(Applicable())},
 		}
 		if !reflect.DeepEqual(got.Repositories[0].Settings, want) {
 			t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, want)
@@ -767,14 +638,13 @@ func TestGenerate_Rulesets(t *testing.T) {
 		return configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
 	}
 	type planned struct {
-		unit          string
-		result        ReconciliationResult
-		applicability Applicability
+		unit     string
+		judgment Judgment
 	}
 	plansOf := func(p Plan) []planned {
 		var plans []planned
 		for _, s := range p.Repositories[0].Settings {
-			plans = append(plans, planned{s.Unit.String(), s.Result, s.Applicability})
+			plans = append(plans, planned{s.Unit.String(), s.Judgment})
 		}
 		return plans
 	}
@@ -800,8 +670,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		want := []planned{
-			{"general.allow_auto_merge", Match, Applicability{}},
-			{"rulesets.protect", Mismatch, Applicable()},
+			{"general.allow_auto_merge", MatchJudgment()},
+			{"rulesets.protect", MismatchJudgment(Applicable())},
 		}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
@@ -831,7 +701,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments", "GET /repos/owner/repo/rulesets"}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		want := []planned{{"rulesets.protect", Mismatch, NotApplicableEnvironmentsAbsent([]string{"production"})}}
+		want := []planned{{"rulesets.protect", MismatchJudgment(NotApplicableEnvironmentsAbsent([]string{"production"}))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -852,9 +722,9 @@ func TestGenerate_Rulesets(t *testing.T) {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		want := []planned{
-			{"environments.staging", Mismatch, Applicable()},
-			{"environments.production", Mismatch, Applicable()},
-			{"rulesets.protect", Mismatch, Applicable()},
+			{"environments.staging", MismatchJudgment(Applicable())},
+			{"environments.production", MismatchJudgment(Applicable())},
+			{"rulesets.protect", MismatchJudgment(Applicable())},
 		}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Fatalf("plans = %+v, want %+v", got, want)
@@ -889,7 +759,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
-		want := []planned{{"rulesets.tags", Match, Applicability{}}}
+		want := []planned{{"rulesets.tags", MatchJudgment()}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -916,7 +786,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/1"}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		want := []planned{{"rulesets.legacy", Mismatch, Applicable()}}
+		want := []planned{{"rulesets.legacy", MismatchJudgment(Applicable())}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -938,13 +808,10 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Generate() error = %v", err)
 		}
-		want := []planned{{"rulesets.legacy", NotComparable, NotApplicable(NotApplicableUninterpretedParts)}}
+		wantParts := []github.UninterpretedPart{{Kind: github.UninterpretedEnforcement, Name: "enforced"}}
+		want := []planned{{"rulesets.legacy", NotComparableJudgment(NotApplicableUninterpreted(wantParts))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
-		}
-		wantParts := []github.UninterpretedPart{{Kind: github.UninterpretedEnforcement, Name: "enforced"}}
-		if parts := got.Repositories[0].Settings[0].UninterpretedParts; !reflect.DeepEqual(parts, wantParts) {
-			t.Errorf("UninterpretedParts = %+v, want %+v", parts, wantParts)
 		}
 	})
 
@@ -971,8 +838,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 			t.Fatalf("settings = %+v, want only the ruleset plan", settings)
 		}
 		s := settings[0]
-		if s.Result != Mismatch || !reflect.DeepEqual(s.Applicability, Applicable()) {
-			t.Errorf("ruleset plan = %v, %+v, want Mismatch and applicable", s.Result, s.Applicability)
+		if !reflect.DeepEqual(s.Judgment, MismatchJudgment(Applicable())) {
+			t.Errorf("ruleset plan = %+v, want Mismatch and applicable", s.Judgment)
 		}
 		if s.SideEffects != nil || s.SettingsExpectedUnaffected != nil || s.ResumedSettings != nil {
 			t.Errorf("ruleset plan has side effects %+v, expected unaffected %+v, resumed %+v, want none", s.SideEffects, s.SettingsExpectedUnaffected, s.ResumedSettings)
@@ -1008,8 +875,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		want := []planned{
-			{"general.allow_auto_merge", Mismatch, Applicable()},
-			{"rulesets.protect", NotComparable, NotApplicable(NotApplicablePrivateRepository)},
+			{"general.allow_auto_merge", MismatchJudgment(Applicable())},
+			{"rulesets.protect", NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository))},
 		}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
@@ -1053,7 +920,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"example/*"}}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)),
-			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Result: Mismatch, Applicability: Applicable(),
+			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: MismatchJudgment(Applicable()),
 			SideEffects: []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		}}
 		if len(got.Repositories) != 1 {
@@ -1078,7 +945,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		want := []SettingPlan{{
-			Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Result: Mismatch, Applicability: Applicable(),
+			Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: MismatchJudgment(Applicable()),
 			SideEffects: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
 		}}
 		if len(got.Repositories) != 1 {
@@ -1105,7 +972,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
 		}
-		if s := got.Repositories[0].Settings; len(s) != 1 || s[0].Unit.Key != setting.AllowedActions || s[0].Result != NotComparable {
+		if s := got.Repositories[0].Settings; len(s) != 1 || s[0].Unit.Key != setting.AllowedActions || s[0].Judgment.Result() != NotComparable {
 			t.Errorf("Settings = %+v, want only the not-comparable %s", s, setting.AllowedActions)
 		}
 	})
@@ -1124,7 +991,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
-			Result: NotComparable, Applicability: NotApplicable(NotApplicableActionsDisabled),
+			Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1149,10 +1016,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		want := []SettingPlan{
 			{
-				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable(),
+				Unit: setting.Unit{Key: setting.ActionsEnabled}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
 				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions}, ResumesDefaultSetup: true,
 			},
-			{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true), Result: NotComparable, Applicability: Applicable()},
+			{Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true), Judgment: NotComparableJudgment(Applicable())},
 		}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1175,7 +1042,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 			t.Fatalf("Generate() error = %v", err)
 		}
 		want := []SettingPlan{{
-			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch, Applicability: Applicable(),
+			Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1199,7 +1066,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue),
-			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Result: NotComparable, Applicability: NotApplicable(NotApplicableUnknownValue),
+			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: NotComparableJudgment(NotApplicable(NotApplicableUnknownValue)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1253,7 +1120,7 @@ func TestGenerate_ActionsAccess(t *testing.T) {
 		}
 		want := []SettingPlan{{
 			Unit: setting.Unit{Key: setting.ActionsAccessLevel}, Observed: github.Observed(setting.AccessLevelValue(setting.AccessOrganization)), Desired: setting.AccessLevelValue(setting.AccessNone),
-			Result: Mismatch, Applicability: Applicable(),
+			Judgment: MismatchJudgment(Applicable()),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1293,7 +1160,7 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 			Unit:     setting.Unit{Key: setting.ForkPullRequestApproval},
 			Observed: github.Observed(setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
 			Desired:  setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
-			Result:   Mismatch, Applicability: Applicable(),
+			Judgment: MismatchJudgment(Applicable()),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1320,7 +1187,7 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 			Unit:     setting.Unit{Key: setting.ForkPullRequestApproval},
 			Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
 			Desired:  setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
-			Result:   NotComparable, Applicability: NotApplicable(NotApplicablePrivateRepository),
+			Judgment: NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -1371,12 +1238,12 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 		want := []SettingPlan{
 			{
 				Unit: setting.Unit{Key: setting.ForkPullRequestApproval}, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
-				Desired: approval, Result: NotComparable, Applicability: NotApplicable(NotApplicablePrivateRepository),
+				Desired: approval, Judgment: NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository)),
 			},
 			{
 				Unit:     setting.Unit{Key: setting.PrivateForkPullRequestWorkflows},
 				Observed: github.Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{})),
-				Desired:  conditions, Result: Mismatch, Applicability: Applicable(),
+				Desired:  conditions, Judgment: MismatchJudgment(Applicable()),
 			},
 		}
 		if len(got.Repositories) != 1 {
@@ -1402,10 +1269,10 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		want := []SettingPlan{
-			{Unit: setting.Unit{Key: setting.ForkPullRequestApproval}, Observed: github.Observed(approval), Desired: approval, Result: Match},
+			{Unit: setting.Unit{Key: setting.ForkPullRequestApproval}, Observed: github.Observed(approval), Desired: approval, Judgment: MatchJudgment()},
 			{
 				Unit: setting.Unit{Key: setting.PrivateForkPullRequestWorkflows}, Observed: github.Unavailable[setting.Value](github.UnavailablePublicRepository),
-				Desired: conditions, Result: NotComparable, Applicability: NotApplicable(NotApplicablePublicRepository),
+				Desired: conditions, Judgment: NotComparableJudgment(NotApplicable(NotApplicablePublicRepository)),
 			},
 		}
 		if len(got.Repositories) != 1 {
@@ -1452,7 +1319,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	unit := setting.Unit{Key: setting.OIDCSubject}
 	observed := github.Observed(setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}))
 	desired := setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}})
-	wantSettings := []SettingPlan{{Unit: unit, Observed: observed, Desired: desired, Result: Mismatch, Applicability: Applicable()}}
+	wantSettings := []SettingPlan{{Unit: unit, Observed: observed, Desired: desired, Judgment: MismatchJudgment(Applicable())}}
 	if !reflect.DeepEqual(got.Repositories[0].Settings, wantSettings) {
 		t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, wantSettings)
 	}
@@ -1498,7 +1365,7 @@ func TestGenerate_RetentionDays(t *testing.T) {
 		Unit:     setting.Unit{Key: setting.RetentionDays},
 		Observed: github.Observed(setting.RetentionDaysValue(90)),
 		Desired:  setting.RetentionDaysValue(120),
-		Result:   Mismatch, Applicability: NotApplicableAboveMaximum(90),
+		Judgment: MismatchJudgment(NotApplicableAboveMaximum(90)),
 	}}
 	if len(got.Repositories) != 1 {
 		t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)

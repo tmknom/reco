@@ -18,10 +18,9 @@ type changedPair[T any] struct {
 // rulesetChangeText は、Ruleset の変更予定を表示仕様の形で返す。値は1行に収まらないため、期待値の位置に present または absent を置き、値を続く行に示す。
 // 期待値が値なら、現在が値でない (作成と比較不能) なら宣言の値の全体を、値なら値の差だけを示す。
 // 期待値が存在しないなら、削除は計画時の観測値の全体を示し、比較不能は現在の値が読めていないため値の行を示さない。
-// 解釈しなかったものは、理由が解釈しない部分であることと一つ以上あることが一致しなければ、扱えない部分を示さずに承認を求め得るため止まる。
 func rulesetChangeText(s changeplan.SettingPlan) string {
 	var b strings.Builder
-	switch s.Result {
+	switch s.Judgment.Result() {
 	case changeplan.Match:
 		return ""
 	case changeplan.Mismatch:
@@ -41,10 +40,7 @@ func rulesetChangeText(s changeplan.SettingPlan) string {
 			fmt.Fprintf(&b, "  %s: %s -> present\n%s", s.Unit.String(), repositoryStateText(s.Observed.UnavailableReason()), declaredRulesetValueLines(s.Desired.Ruleset()))
 		}
 	}
-	if s.Applicability.IsNotApplicable() {
-		fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", NotApplicableReasonText(s))
-	}
-	b.WriteString(uninterpretedPartsLines(s))
+	b.WriteString(applicabilityLines(s))
 	return b.String()
 }
 

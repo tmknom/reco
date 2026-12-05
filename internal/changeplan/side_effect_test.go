@@ -35,75 +35,75 @@ func TestSideEffects(t *testing.T) {
 		Enabled: true, AllowedActions: github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableNotReturned),
 		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
 	}}
-	// policyPlan は、observed を計画時に観測して期待値を desired とした Actions 許可ポリシーの計画を作る。
-	policyPlan := func(observed github.ObservationResult, desired setting.AllowedActionsPolicy) SettingPlan {
-		return newSettingPlan(setting.Unit{Key: setting.AllowedActions}, observed.Setting(setting.Unit{Key: setting.AllowedActions}), policyValue(desired))
+	// policyPlan は、observed を計画時に観測して期待値を desired とした、照合した Actions 許可ポリシーを作る。
+	policyPlan := func(observed github.ObservationResult, desired setting.AllowedActionsPolicy) reconciledSetting {
+		return newReconciledSetting(setting.Unit{Key: setting.AllowedActions}, observed.Setting(setting.Unit{Key: setting.AllowedActions}), policyValue(desired))
 	}
 	cases := []struct {
-		name     string
-		plan     SettingPlan
-		observed github.ObservationResult
-		want     []SideEffect
+		name       string
+		reconciled reconciledSetting
+		observed   github.ObservationResult
+		want       []SideEffect
 	}{
 		{
-			name:     "selected to all discards the observed criteria",
-			plan:     policyPlan(selected, setting.AllowedActionsAll),
-			observed: selected,
-			want:     []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			name:       "selected to all discards the observed criteria",
+			reconciled: policyPlan(selected, setting.AllowedActionsAll),
+			observed:   selected,
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		},
 		{
-			name:     "selected to local_only discards the observed criteria",
-			plan:     policyPlan(selected, setting.AllowedActionsLocalOnly),
-			observed: selected,
-			want:     []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			name:       "selected to local_only discards the observed criteria",
+			reconciled: policyPlan(selected, setting.AllowedActionsLocalOnly),
+			observed:   selected,
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		},
 		{
-			name:     "disabled to all may discard the criteria that cannot be observed",
-			plan:     policyPlan(disabled, setting.AllowedActionsAll),
-			observed: disabled,
-			want:     []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
+			name:       "disabled to all may discard the criteria that cannot be observed",
+			reconciled: policyPlan(disabled, setting.AllowedActionsAll),
+			observed:   disabled,
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
 		},
 		{
-			name:     "unknown policy to all has no side effect because the change is not applicable",
-			plan:     policyPlan(unknownPolicy, setting.AllowedActionsAll),
-			observed: unknownPolicy,
-			want:     nil,
+			name:       "unknown policy to all has no side effect because the change is not applicable",
+			reconciled: policyPlan(unknownPolicy, setting.AllowedActionsAll),
+			observed:   unknownPolicy,
+			want:       nil,
 		},
 		{
-			name:     "policy not returned to all has no side effect because the change is not applicable",
-			plan:     policyPlan(notReturnedPolicy, setting.AllowedActionsAll),
-			observed: notReturnedPolicy,
-			want:     nil,
+			name:       "policy not returned to all has no side effect because the change is not applicable",
+			reconciled: policyPlan(notReturnedPolicy, setting.AllowedActionsAll),
+			observed:   notReturnedPolicy,
+			want:       nil,
 		},
 		{
-			name:     "all to local_only has no side effect because no criteria exist",
-			plan:     policyPlan(notInUse(setting.AllowedActionsAll), setting.AllowedActionsLocalOnly),
-			observed: notInUse(setting.AllowedActionsAll),
-			want:     nil,
+			name:       "all to local_only has no side effect because no criteria exist",
+			reconciled: policyPlan(notInUse(setting.AllowedActionsAll), setting.AllowedActionsLocalOnly),
+			observed:   notInUse(setting.AllowedActionsAll),
+			want:       nil,
 		},
 		{
-			name:     "disabled to selected has no side effect because the declared criteria replace them",
-			plan:     policyPlan(disabled, setting.AllowedActionsSelected),
-			observed: disabled,
-			want:     nil,
+			name:       "disabled to selected has no side effect because the declared criteria replace them",
+			reconciled: policyPlan(disabled, setting.AllowedActionsSelected),
+			observed:   disabled,
+			want:       nil,
 		},
 		{
 			// 非公開リポジトリにして、Default setup の副作用 (TestSideEffects_ActionsEnabled) と切り分ける
-			name:     "disabling actions with selected policy has no side effect because GitHub keeps the criteria",
-			plan:     newSettingPlan(setting.Unit{Key: setting.ActionsEnabled}, selected.Setting(setting.Unit{Key: setting.ActionsEnabled}), setting.BoolValue(false)),
-			observed: selectedOnPrivateRepository,
-			want:     nil,
+			name:       "disabling actions with selected policy has no side effect because GitHub keeps the criteria",
+			reconciled: newReconciledSetting(setting.Unit{Key: setting.ActionsEnabled}, selected.Setting(setting.Unit{Key: setting.ActionsEnabled}), setting.BoolValue(false)),
+			observed:   selectedOnPrivateRepository,
+			want:       nil,
 		},
 		{
-			name:     "criteria change has no side effect",
-			plan:     newSettingPlan(setting.Unit{Key: setting.SelectedActions}, selected.Setting(setting.Unit{Key: setting.SelectedActions}), setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{})),
-			observed: selected,
-			want:     nil,
+			name:       "criteria change has no side effect",
+			reconciled: newReconciledSetting(setting.Unit{Key: setting.SelectedActions}, selected.Setting(setting.Unit{Key: setting.SelectedActions}), setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{})),
+			observed:   selected,
+			want:       nil,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled})
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -170,12 +170,12 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			plan := newSettingPlan(setting.Unit{Key: setting.DependabotAlerts}, tc.observed.Setting(setting.Unit{Key: setting.DependabotAlerts}), setting.BoolValue(tc.desired))
-			settings := []SettingPlan{plan}
+			reconciled := newReconciledSetting(setting.Unit{Key: setting.DependabotAlerts}, tc.observed.Setting(setting.Unit{Key: setting.DependabotAlerts}), setting.BoolValue(tc.desired))
+			settings := []reconciledSetting{reconciled}
 			if tc.declaresUpdates {
-				settings = append(settings, newSettingPlan(setting.Unit{Key: setting.DependabotSecurityUpdates}, tc.observed.Setting(setting.Unit{Key: setting.DependabotSecurityUpdates}), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
+				settings = append(settings, newReconciledSetting(setting.Unit{Key: setting.DependabotSecurityUpdates}, tc.observed.Setting(setting.Unit{Key: setting.DependabotSecurityUpdates}), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -241,12 +241,12 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			plan := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, tc.observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(tc.desired))
-			settings := []SettingPlan{plan}
+			reconciled := newReconciledSetting(setting.Unit{Key: setting.SecretScanningEnabled}, tc.observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(tc.desired))
+			settings := []reconciledSetting{reconciled}
 			if tc.declaresPushProtection {
-				settings = append(settings, newSettingPlan(setting.Unit{Key: setting.RepositoryPushProtection}, tc.observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection}), setting.BoolValue(false)))
+				settings = append(settings, newReconciledSetting(setting.Unit{Key: setting.RepositoryPushProtection}, tc.observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection}), setting.BoolValue(false)))
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -270,14 +270,14 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 	one := setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{octocat}))
 	preventSelfReviewDiscarded := []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Observed(setting.BoolValue(true))}}
 	preventSelfReviewUnaffected := []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: github.Observed(setting.BoolValue(false))}}
-	declaredPreventSelfReview := func(t *testing.T, environment string) SettingPlan {
-		return SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: mustEnvironmentName(t, environment)}, Desired: setting.BoolValue(false)}
+	declaredPreventSelfReview := func(t *testing.T, environment string) reconciledSetting {
+		return reconciledSetting{Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: mustEnvironmentName(t, environment)}, Desired: setting.BoolValue(false)}
 	}
 	cases := []struct {
 		name           string
 		observed       github.ObservationResult
 		desired        setting.Value
-		others         func(t *testing.T) []SettingPlan
+		others         func(t *testing.T) []reconciledSetting
 		want           []SideEffect
 		wantUnaffected []SettingExpectedUnaffected
 	}{
@@ -288,12 +288,16 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 		},
 		{
 			name: "removing every reviewer with prevent_self_review declared in the same environment is a change of a managed setting, not a side effect", observed: observation(protection(true, octocat)), desired: none,
-			others: func(t *testing.T) []SettingPlan { return []SettingPlan{declaredPreventSelfReview(t, "Production")} },
+			others: func(t *testing.T) []reconciledSetting {
+				return []reconciledSetting{declaredPreventSelfReview(t, "Production")}
+			},
 		},
 		{
 			name: "prevent_self_review declared in another environment does not stop the side effect", observed: observation(protection(true, octocat)), desired: none,
-			others: func(t *testing.T) []SettingPlan { return []SettingPlan{declaredPreventSelfReview(t, "staging")} },
-			want:   preventSelfReviewDiscarded,
+			others: func(t *testing.T) []reconciledSetting {
+				return []reconciledSetting{declaredPreventSelfReview(t, "staging")}
+			},
+			want: preventSelfReviewDiscarded,
 		},
 		{name: "keeping a reviewer has no side effect when prevent_self_review is true", observed: observation(protection(true, octocat)), desired: one},
 		{name: "emptying a protection rule without reviewers discards prevent_self_review that is true", observed: observation(protection(true)), desired: none, want: preventSelfReviewDiscarded},
@@ -302,12 +306,12 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			plan := newSettingPlan(unit, tc.observed.Setting(unit), tc.desired)
-			settings := []SettingPlan{plan}
+			reconciled := newReconciledSetting(unit, tc.observed.Setting(unit), tc.desired)
+			settings := []reconciledSetting{reconciled}
 			if tc.others != nil {
 				settings = append(settings, tc.others(t)...)
 			}
-			got, unaffected := sideEffects(plan, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -324,19 +328,19 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	variablesDeleted, secretsDeleted := SideEffect{Kind: SideEffectEnvironmentVariablesDeleted}, SideEffect{Kind: SideEffectEnvironmentSecretsDeleted}
-	deletion := func(loss *EnvironmentDeletionLoss) SettingPlan {
-		return SettingPlan{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
+	deletion := func(loss *EnvironmentDeletionLoss) reconciledSetting {
+		return reconciledSetting{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
 	}
 	cases := []struct {
-		name string
-		plan SettingPlan
-		want []SideEffect
+		name       string
+		reconciled reconciledSetting
+		want       []SideEffect
 	}{
-		{name: "deletion losing only variables deletes the variables", plan: deletion(&EnvironmentDeletionLoss{Variables: variables}), want: []SideEffect{variablesDeleted}},
-		{name: "deletion losing only secrets deletes the secrets", plan: deletion(&EnvironmentDeletionLoss{Secrets: secrets}), want: []SideEffect{secretsDeleted}},
-		{name: "deletion losing both deletes the variables and then the secrets", plan: deletion(&EnvironmentDeletionLoss{Variables: variables, Secrets: secrets}), want: []SideEffect{variablesDeleted, secretsDeleted}},
-		{name: "deletion losing neither has no side effect", plan: deletion(&EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}})},
-		{name: "deletion that is not applicable has no loss and no side effect", plan: deletion(nil)},
+		{name: "deletion losing only variables deletes the variables", reconciled: deletion(&EnvironmentDeletionLoss{Variables: variables}), want: []SideEffect{variablesDeleted}},
+		{name: "deletion losing only secrets deletes the secrets", reconciled: deletion(&EnvironmentDeletionLoss{Secrets: secrets}), want: []SideEffect{secretsDeleted}},
+		{name: "deletion losing both deletes the variables and then the secrets", reconciled: deletion(&EnvironmentDeletionLoss{Variables: variables, Secrets: secrets}), want: []SideEffect{variablesDeleted, secretsDeleted}},
+		{name: "deletion losing neither has no side effect", reconciled: deletion(&EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}})},
+		{name: "deletion that is not applicable has no loss and no side effect", reconciled: deletion(nil)},
 	}
 	// 変数と Secret を読んだ観測を渡し、副作用を観測からではなく計画の EnvironmentDeletionLoss から決めることを確かめる
 	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{
@@ -344,7 +348,7 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	}}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.reconciled, observed, []reconciledSetting{tc.reconciled})
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -356,24 +360,24 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 	observed := github.ObservationResult{SecretScanning: &github.SecretScanning{
 		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
 	}}
-	plan := newSettingPlan(setting.Unit{Key: setting.SecretScanningEnabled}, observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(false))
+	reconciled := newReconciledSetting(setting.Unit{Key: setting.SecretScanningEnabled}, observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(false))
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the unobserved dependent setting")
 		}
 	}()
-	sideEffects(plan, observed, []SettingPlan{plan})
+	sideEffects(reconciled, observed, []reconciledSetting{reconciled})
 }
 
 // TestSideEffects_PolicyUnavailableForAnotherReasonPanics は、Actions 許可ポリシーの観測が作らない理由の観測不能を、副作用の有無のどちらにも倒さずに止めることを確かめる。
 func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
-	plan := newSettingPlan(setting.Unit{Key: setting.AllowedActions}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
+	reconciled := newReconciledSetting(setting.Unit{Key: setting.AllowedActions}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the policy unavailable because the repository is public")
 		}
 	}()
-	sideEffects(plan, github.ObservationResult{}, []SettingPlan{plan})
+	sideEffects(reconciled, github.ObservationResult{}, []reconciledSetting{reconciled})
 }
 
 // TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
@@ -402,20 +406,20 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 	private := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
 		State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
 	}}
-	statePlan := func(observed github.ObservationResult, desired setting.CodeScanningDefaultSetupState) SettingPlan {
+	statePlan := func(observed github.ObservationResult, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
 		unit := setting.Unit{Key: setting.DefaultSetupState}
-		return newSettingPlan(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
+		return newReconciledSetting(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
 	}
 	cases := []struct {
-		name     string
-		plan     SettingPlan
-		observed github.ObservationResult
-		want     []SideEffect
+		name       string
+		reconciled reconciledSetting
+		observed   github.ObservationResult
+		want       []SideEffect
 	}{
 		{
-			name:     "configured to not configured discards the languages, the query suite and the threat model in this order",
-			plan:     statePlan(configured, setting.CodeScanningDefaultSetupNotConfigured),
-			observed: configured,
+			name:       "configured to not configured discards the languages, the query suite and the threat model in this order",
+			reconciled: statePlan(configured, setting.CodeScanningDefaultSetupNotConfigured),
+			observed:   configured,
 			want: []SideEffect{
 				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
 				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
@@ -423,9 +427,9 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 			},
 		},
 		{
-			name:     "unknown query suite is discarded without its value",
-			plan:     statePlan(unknownQuerySuite, setting.CodeScanningDefaultSetupNotConfigured),
-			observed: unknownQuerySuite,
+			name:       "unknown query suite is discarded without its value",
+			reconciled: statePlan(unknownQuerySuite, setting.CodeScanningDefaultSetupNotConfigured),
+			observed:   unknownQuerySuite,
 			want: []SideEffect{
 				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))},
 				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)},
@@ -433,21 +437,21 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 			},
 		},
 		{
-			name:     "not configured to configured has no side effect because nothing is stored",
-			plan:     statePlan(notConfigured, setting.CodeScanningDefaultSetupConfigured),
-			observed: notConfigured,
-			want:     nil,
+			name:       "not configured to configured has no side effect because nothing is stored",
+			reconciled: statePlan(notConfigured, setting.CodeScanningDefaultSetupConfigured),
+			observed:   notConfigured,
+			want:       nil,
 		},
 		{
-			name:     "state not comparable on a private repository has no side effect because the change is not applicable",
-			plan:     statePlan(private, setting.CodeScanningDefaultSetupNotConfigured),
-			observed: private,
-			want:     nil,
+			name:       "state not comparable on a private repository has no side effect because the change is not applicable",
+			reconciled: statePlan(private, setting.CodeScanningDefaultSetupNotConfigured),
+			observed:   private,
+			want:       nil,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, []SettingPlan{tc.plan})
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled})
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -467,42 +471,42 @@ func TestSideEffects_ActionsEnabled(t *testing.T) {
 	notConfigured := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
 	unknown := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue))
 	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
-	enabled := func(observed, desired bool) SettingPlan {
+	enabled := func(observed, desired bool) reconciledSetting {
 		unit := setting.Unit{Key: setting.ActionsEnabled}
-		return newSettingPlan(unit, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(unit, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
-	declaredState := SettingPlan{
+	declaredState := reconciledSetting{
 		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
 		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Mismatch,
 	}
 	cases := []struct {
 		name           string
-		plan           SettingPlan
+		reconciled     reconciledSetting
 		observed       github.ObservationResult
-		declared       []SettingPlan
+		declared       []reconciledSetting
 		want           []SideEffect
 		wantUnaffected []SettingExpectedUnaffected
 	}{
 		{
-			name: "disabling actions treats the configured default setup as not configured", plan: enabled(true, false), observed: configured,
+			name: "disabling actions treats the configured default setup as not configured", reconciled: enabled(true, false), observed: configured,
 			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
 		},
 		{
-			name: "disabling actions may treat the default setup of an unknown state as not configured", plan: enabled(true, false), observed: unknown,
+			name: "disabling actions may treat the default setup of an unknown state as not configured", reconciled: enabled(true, false), observed: unknown,
 			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
 		},
 		{
-			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", plan: enabled(true, false), observed: notConfigured,
+			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", reconciled: enabled(true, false), observed: notConfigured,
 			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))}},
 		},
-		{name: "disabling actions on a private repository has neither because reco does not observe the default setup", plan: enabled(true, false), observed: private},
-		{name: "disabling actions leaves the declared default setup state to the plan", plan: enabled(true, false), observed: configured, declared: []SettingPlan{declaredState}},
-		{name: "enabling actions has neither", plan: enabled(false, true), observed: configured},
-		{name: "matched disabled actions have neither because nothing is updated", plan: enabled(false, false), observed: configured},
+		{name: "disabling actions on a private repository has neither because reco does not observe the default setup", reconciled: enabled(true, false), observed: private},
+		{name: "disabling actions leaves the declared default setup state to the plan", reconciled: enabled(true, false), observed: configured, declared: []reconciledSetting{declaredState}},
+		{name: "enabling actions has neither", reconciled: enabled(false, true), observed: configured},
+		{name: "matched disabled actions have neither because nothing is updated", reconciled: enabled(false, false), observed: configured},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.plan, tc.observed, append([]SettingPlan{tc.plan}, tc.declared...))
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, append([]reconciledSetting{tc.reconciled}, tc.declared...))
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
