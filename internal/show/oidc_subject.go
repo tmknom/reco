@@ -9,8 +9,14 @@ import (
 
 // writeOIDCSubject は actions.oidc_subject を設定宣言と同じ構造で書く。
 // key は quote で一行にし、改行を含む key が YAML の構造を変えないようにする。
+// 値が返らなかったときは、設定のない空のマッピングを残さないよう、設定グループを一行のコメントにする。
 func writeOIDCSubject(b *strings.Builder, s github.OIDCSubject) {
-	c := s.Customization
+	c, ok := s.Customization.Value()
+	if !ok {
+		requireNotReturned("oidc_subject", s.Customization.UnavailableReason())
+		b.WriteString("      # oidc_subject: " + notReturnedText + "\n")
+		return
+	}
 	b.WriteString("      oidc_subject:\n")
 	fmt.Fprintf(b, "        use_default: %t\n", c.UseDefault)
 	if !c.UseDefault {

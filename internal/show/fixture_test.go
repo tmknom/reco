@@ -61,7 +61,7 @@ func observationOfAllAreas() github.ObservationResult {
 		},
 		// 保持期間と上限を違う値にし、取り違えと、上限を値の位置に書く誤りを検出する
 		Retention:                     &github.Retention{Days: 30, MaximumAllowedDays: 400},
-		OIDCSubject:                   &github.OIDCSubject{Customization: setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)}},
+		OIDCSubject:                   &github.OIDCSubject{Customization: github.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)})},
 		RepositoryVariables:           &github.Variables{},
 		Environments:                  &github.Environments{},
 		Dependabot:                    &github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},

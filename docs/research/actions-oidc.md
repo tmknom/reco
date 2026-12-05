@@ -66,7 +66,7 @@ OIDC のリファレンスのドキュメントは、リポジトリの名前で
 >
 > - `use_default` が `true` のとき：`include_claim_keys` は応答に含まれなかった。`use_immutable_subject` と `sub_claim_prefix` は含まれた
 > - `use_default` が `false` のとき：`include_claim_keys` は、保存された key が1つ以上あれば含まれ、なければ含まれなかった（4章の空の並び）。key は設定で送った順に返った
-> - `use_immutable_subject` は、確かめたどの取得にも含まれた。`sub_claim_prefix` は、`false` なら `repo:<所有者>/<リポジトリ>`、`true` なら `repo:<所有者>@<所有者の ID>/<リポジトリ>@<リポジトリの ID>` で、`use_default` と `include_claim_keys` によらなかった
+> - `use_immutable_subject` は、確かめたどの取得にも含まれた。`use_default` が `true` でも `false` でも、`use_immutable_subject` が `true` でも `false` でも、Actions が無効でも同じだった。リポジトリで一度も設定していないときに含まれるかと、権限の足りないトークンでの取得は確かめていない。`sub_claim_prefix` は、`false` なら `repo:<所有者>/<リポジトリ>`、`true` なら `repo:<所有者>@<所有者の ID>/<リポジトリ>@<リポジトリの ID>` で、`use_default` と `include_claim_keys` によらなかった
 
 | Relationship | Target | Target Type |
 |---|---|---|

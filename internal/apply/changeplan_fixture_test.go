@@ -41,9 +41,9 @@ func oidcSubjectChange() changeplan.LogicalChange {
 
 // oidcSubjectObservation は、既定の形で use_immutable_subject が immutable の subject のカスタマイズだけを読んだ観測。
 func oidcSubjectObservation(immutable bool) github.ObservationResult {
-	return github.ObservationResult{OIDCSubject: &github.OIDCSubject{Customization: setting.OIDCSubjectCustomization{
+	return github.ObservationResult{OIDCSubject: &github.OIDCSubject{Customization: github.Observed(setting.OIDCSubjectCustomization{
 		UseDefault: true, UseImmutableSubject: &immutable,
-	}}}
+	})}}
 }
 
 // privateForkPullRequestWorkflowsChange は、非公開リポジトリの Fork Pull Request ワークフローの実行条件を、

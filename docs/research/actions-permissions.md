@@ -77,7 +77,7 @@
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です（公開・非公開リポジトリで確認）。
 >
-> - Actions が有効のときの応答：`sha_pinning_required` は、必須ではないフィールドだが常に含まれていた
+> - Actions が有効のときの応答：`allowed_actions` と `sha_pinning_required` は、必須ではないフィールドだが常に含まれていた。`allowed_actions` が `all`、`local_only`、`selected` のどれでも、`sha_pinning_required` が `true` でも `false` でも含まれた（トークン所有者が Admin ロールのリポジトリで確認。権限の足りないトークンでは確かめていない）
 > - Actions が無効のときの応答：`enabled` が `false` のとき、`allowed_actions` と `selected_actions_url` は応答に含まれない。`sha_pinning_required` は保存された値によらず `false` で返る。`enabled` だけを `true` にして有効に戻すと、無効にする前の `allowed_actions` と `sha_pinning_required` が返る。`allowed_actions` を `selected`、`sha_pinning_required` を `true` にしてから確かめた
 
 | Relationship | Target | Target Type |
@@ -151,6 +151,7 @@ Selected actions の取得・更新は、どちらもリポジトリの `allowed
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です（公開・非公開リポジトリで確認）。
 >
+> - 取得の応答の項目：4.1 の取得は、3項目を必須としないが、確かめたどの応答にも3項目を含んだ。`github_owned_allowed` と `verified_allowed` の真偽、`patterns_allowed` が `[]` でも空でなくても同じだった（トークン所有者が Admin ロールのリポジトリで確認。権限の足りないトークンでは確かめていない）
 > - `patterns_allowed` の保存：非公開リポジトリでも、送った空でない配列と `[]` は保存され、4.1 の取得で同じ要素が返る。保存された値が非公開リポジトリのワークフロー実行に適用されるかは確認していない
 > - `patterns_allowed` の要素の順序：4.1 の取得が返す要素の順序は、送った順序と同じとは限らない。更新前の `patterns_allowed` が空でないときに複数の要素を送ると、送った順序と異なる順序で返った。`["actions/setup-go@*", "octo-org/*", "actions/checkout@*"]` を送ると `["actions/checkout@*", "actions/setup-go@*", "octo-org/*"]` が、`["tmknom/*", "actions/checkout@*"]` を送ると `["actions/checkout@*", "tmknom/*"]` が返り、どちらも文字列の昇順だった。更新前が `[]` のときと、`allowed_actions` を `selected` にした直後に送ったときは、送った順序のまま返った。順序が変わる条件と並べ方の規則は確認していない
 > - ほかの設定への影響：この更新は、3.1 の `allowed_actions` と `sha_pinning_required` を変えない。`sha_pinning_required` を `true` にしてから3項目を変えて確かめた

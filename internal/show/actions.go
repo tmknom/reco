@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeActionsPermissions は actions.permissions を書く。
@@ -21,24 +22,25 @@ func writeActionsPermissions(b *strings.Builder, p github.ActionsPermissions) {
 			criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed)
 		writePatternsAllowed(b, criteria.PatternsAllowed)
 	} else {
-		requireSelectedActionsOmittable(p.SelectedActions.UnavailableReason())
+		writeUnavailableSelectedActions(b, p.SelectedActions.UnavailableReason(), p.AllowedActions)
 	}
 	if required, ok := p.SHAPinningRequired.Value(); ok {
 		fmt.Fprintf(b, "        sha_pinning_required: %t\n", required)
-	} else if reason := p.SHAPinningRequired.UnavailableReason(); reason != github.UnavailableActionsDisabled {
-		// 行を省いてよいのは Actions の無効だけで (Actions の設計の観測)、ほかの理由で行を黙って省かないよう止まる
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for sha_pinning_required", int(reason))
+	} else {
+		writeUnavailableSHAPinningRequired(b, p.SHAPinningRequired.UnavailableReason())
 	}
 }
 
 // writeUnavailableAllowedActions は、観測不能の Actions 許可ポリシーを、理由 reason に応じて書く。
-// Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。知らない値なら、行をコメントにする。
+// Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。知らない値と、値が返らなかったときは、行をコメントにする。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
 func writeUnavailableAllowedActions(b *strings.Builder, reason github.UnavailableReason) {
 	switch reason {
 	case github.UnavailableActionsDisabled:
 	case github.UnavailableUnknownValue:
 		fmt.Fprintf(b, "        # allowed_actions: %s\n", unknownValueText)
+	case github.UnavailableNotReturned:
+		fmt.Fprintf(b, "        # allowed_actions: %s\n", notReturnedText)
 	default:
 		invariant.Violated[struct{}]("show: undefined unavailable reason %d for allowed_actions", int(reason))
 	}
@@ -56,13 +58,32 @@ func writePatternsAllowed(b *strings.Builder, patterns []string) {
 	}
 }
 
-// requireSelectedActionsOmittable は、観測不能の選択方式の Actions 許可条件の行を省いてよい理由 reason かを確かめる (Actions の設計の観測)。
+// writeUnavailableSelectedActions は、観測不能の選択方式の Actions 許可条件を、理由 reason と、観測したポリシー allowed に応じて書く (Actions の設計の観測)。
+// Actions の無効、selected でないポリシー、ポリシーから引き継いだ理由は、ほかの行から分かるため、行を示さない。
+// ポリシーを観測できていて値が返らなかったのは、この設定の取得の応答のため、行をコメントにする。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
-func requireSelectedActionsOmittable(reason github.UnavailableReason) {
+func writeUnavailableSelectedActions(b *strings.Builder, reason github.UnavailableReason, allowed github.SettingObservation[setting.AllowedActionsPolicy]) {
 	switch reason {
 	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailableUnknownValue:
+	case github.UnavailableNotReturned:
+		if _, policyObserved := allowed.Value(); policyObserved {
+			fmt.Fprintf(b, "        # selected_actions: %s\n", notReturnedText)
+		}
 	default:
 		invariant.Violated[struct{}]("show: undefined unavailable reason %d for selected_actions", int(reason))
+	}
+}
+
+// writeUnavailableSHAPinningRequired は、観測不能の sha_pinning_required を、理由 reason に応じて書く (Actions の設計の観測)。
+// Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。値が返らなかったときは、行をコメントにする。
+// ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
+func writeUnavailableSHAPinningRequired(b *strings.Builder, reason github.UnavailableReason) {
+	switch reason {
+	case github.UnavailableActionsDisabled:
+	case github.UnavailableNotReturned:
+		fmt.Fprintf(b, "        # sha_pinning_required: %s\n", notReturnedText)
+	default:
+		invariant.Violated[struct{}]("show: undefined unavailable reason %d for sha_pinning_required", int(reason))
 	}
 }
 

@@ -70,13 +70,13 @@ Actions の有効状態か Actions 許可ポリシーを宣言したリポジト
 
 `allowed_actions`、`default_workflow_permissions`、`access_level`、`approval_policy` は、GitHub が値を足し得る列挙として読みます（[GitHub API 通信の設計](../github-access.md) 2.1節）。公式の OpenAPI 記述が、どれも列挙として定義しているためです。reco の知らない文字列なら、その設定だけを、値が知らない値であることを理由とする観測不能にします。`allowed_actions` が知らない値のとき、`sha_pinning_required` は同じ応答の真偽値で、Actions の有効状態だけを取得条件とするため、観測値を持ちます。選択方式の Actions 許可条件は、ポリシーが `selected` かを判断できないため、取得を送らず、ポリシーと同じ理由の観測不能にします。`selected` でないときの取得は `409` で、送れば観測操作の失敗になり得るためです（ドメインモデルの現在状態・観測結果・観測失敗）。
 
-`show` は、Actions 許可ポリシーが知らない値のときも、選択方式の Actions 許可条件の行をコメントにせず、示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。この観測不能の理由はポリシーから引き継いだもので、知らない値の文言でコメントにすると、GitHub がこの設定に知らない値を返したと読めるためです。
+`show` は、Actions 許可ポリシーが知らない値のときと、値が返らなかったときも、選択方式の Actions 許可条件の行をコメントにせず、示しません（表示仕様 5.2節の、ほかの行から分かる取得条件）。この観測不能の理由はポリシーから引き継いだもので、その文言でコメントにすると、GitHub がこの設定に知らない値を返したか、この設定の値を返さなかったと読めるためです。ポリシーを `selected` と観測し、Selected actions の応答で値が返らなかったときは、行をコメントにして理由を示します。
 
-Actions が有効のときに `allowed_actions` か `sha_pinning_required` が欠けた応答、3項目のいずれかが欠けた Selected actions の応答、欠けた `access_level` の応答は、取得契約に適合しない応答です。`sha_pinning_required` と Selected actions の3項目は公式ドキュメント上は任意のフィールドですが、欠落の理由を確認できないため、既定値で補いません。
+`allowed_actions`、`sha_pinning_required`、Selected actions の3項目は、公式の仕様が省略を許すフィールドです（GitHub Actions 権限 API 仕様 3.1、4.1）。Actions が有効のときに `allowed_actions` か `sha_pinning_required` が欠けた応答は、欠けた設定だけを、Selected actions の3項目のいずれかが欠けた応答は選択方式の Actions 許可条件を、省略を許された値が返らなかったことを理由とする観測不能にします（[GitHub API 通信の設計](../github-access.md) 2.1節）。既定値では補いません。実際の応答は常にこれらを返しましたが（同 3.1、4章）、ドメインモデルの現在状態・観測結果・観測失敗のとおり、常に返る値も同じに扱います。`allowed_actions` が返らなかったときも、選択方式の Actions 許可条件は、取得条件を判断できないため取得を送らず、ポリシーと同じ理由の観測不能にします（知らない値と同じ）。欠けた `access_level` の応答は、公式の仕様が必須とするため、取得契約に適合しない応答です。
 
 欠けた `approval_policy` の応答、4項目のいずれかが欠けた実行条件の応答、`days` か `maximum_allowed_days` が欠けたか整数でない保持期間の応答と、`maximum_allowed_days` が `1` 未満の保持期間の応答も、取得契約に適合しない応答です。上限が `1` 未満なら、どの保持日数の宣言も上限を超えて適用不能になり、入力検証が受け付けない `1` 未満の値を直し方に示すことになるためです。`run_workflows_from_fork_pull_requests` が `false` のとき、GitHub はほかの3項目を `false` で返しますが（GitHub Actions 権限 API 仕様 8.2）、reco はこの関係を取得契約にせず、返った4項目をそのまま観測値とし、宣言した4項目の組とそのまま比べます。保持日数は、上限を超えていても、`1` 未満でも、観測値としてそのまま持ちます（ドメインモデルの現在状態・観測結果・観測失敗）。上限は公開範囲と、管理する Organization か Enterprise で決まります（同 9章）。
 
-`use_default` か `use_immutable_subject` が欠けたか真偽値でない応答と、`include_claim_keys` が配列でないか、文字列でない要素を含む応答は、取得契約に適合しない応答です。`use_immutable_subject` は公式ドキュメント上は任意のフィールドですが、欠落の理由を確認できないため、既定値で補いません。`include_claim_keys` の欠落は取得契約に適合し、`null` も欠落と同じに扱います。GitHub は、既定の形を使うときと、既定の形を使わず key が一つも保存されていないときに、このフィールドを返さないためです（[GitHub Actions OIDC API 仕様](../../research/actions-oidc.md) 3章）。`use_default` が `false` で `include_claim_keys` が欠けているか `null` なら、空の並びとします。`use_default` が `true` のときは、応答が `include_claim_keys` を含んでいても、並びを観測値に含めません。公式資料が、`use_default` が `true` なら `include_claim_keys` は無視されるとしており、その値は設定の状態を示さないためです（ドメインモデルの現在状態・観測結果・観測失敗）。key の形式と重複は確かめず、返った文字列をそのまま持ちます。`sub_claim_prefix` は、`use_immutable_subject` と、リポジトリと所有者の名前と ID から決まる値で（GitHub Actions OIDC API 仕様 3章）、設定ではないため読みません。
+`use_default` が欠けたか真偽値でない応答、`use_immutable_subject` が `null` か真偽値でない応答と、`include_claim_keys` が配列でないか、文字列でない要素を含む応答は、取得契約に適合しない応答です。`use_immutable_subject` が欠けた応答は、subject のカスタマイズを、省略を許された値が返らなかったことを理由とする観測不能にします（GitHub API 通信の設計 2.1節）。公式の仕様が省略を許すフィールドのためです（[GitHub Actions OIDC API 仕様](../../research/actions-oidc.md) 3章）。3項目は一つの値のため、残りの2項目だけを観測値にはしません。`include_claim_keys` の欠落は取得契約に適合し、`null` も欠落と同じに扱います。GitHub は、既定の形を使うときと、既定の形を使わず key が一つも保存されていないときに、このフィールドを返さないためです（[GitHub Actions OIDC API 仕様](../../research/actions-oidc.md) 3章）。`use_default` が `false` で `include_claim_keys` が欠けているか `null` なら、空の並びとします。`use_default` が `true` のときは、応答が `include_claim_keys` を含んでいても、並びを観測値に含めません。公式資料が、`use_default` が `true` なら `include_claim_keys` は無視されるとしており、その値は設定の状態を示さないためです（ドメインモデルの現在状態・観測結果・観測失敗）。key の形式と重複は確かめず、返った文字列をそのまま持ちます。`sub_claim_prefix` は、`use_immutable_subject` と、リポジトリと所有者の名前と ID から決まる値で（GitHub Actions OIDC API 仕様 3章）、設定ではないため読みません。
 
 Repository Variables は、`GET /repos/{owner}/{repo}/actions/variables` の一覧で読みます。一覧の要素は個別取得と全フィールドが一致するため（GitHub Actions 変数 API 仕様 4.1）、個別取得は送りません。個別取得は名前の末尾に空白をつけても `200` を返すため、存在の確認にも使えません。
 
@@ -114,7 +114,7 @@ Actions が無効のリポジトリで Actions 許可ポリシーを宣言した
 
 Actions が無効のあいだ、`sha_pinning_required` の取得は保存された値を示さず（[GitHub Actions 権限 API 仕様](../../research/actions-permissions.md) 3.1）、送った値は成功の応答が返っても保存されません（同 3.2）。有効にする宣言がなければ、更新のあとに期待状態を確かめられず、reco が Actions を有効にすれば宣言していない設定を変えることになります。適用不能の理由には、直し方として Actions を有効にする宣言（`enabled: true` か Actions 許可ポリシー）を示します。表の2行目のとおり、この宣言を足せば適用可能になるためです。
 
-値が知らない値であることを理由に比較不能になった Actions 許可ポリシー、選択方式の Actions 許可条件、`default_workflow_permissions`、`access_level`、承認ポリシーの変更予定は、適用不能です（[ドメインモデル](../domain.md) の照合結果と適用可能性）。副作用も再開する設定も添えません。ポリシーが知らない値でも、Actions の有効状態と `sha_pinning_required` の変更予定は、ポリシーを併送しないため（更新方式）、上の表のとおり判断します。
+値が知らない値であることを理由に比較不能になった Actions 許可ポリシー、選択方式の Actions 許可条件、`default_workflow_permissions`、`access_level`、承認ポリシーの変更予定は、適用不能です（[ドメインモデル](../domain.md) の照合結果と適用可能性）。省略を許された値が返らなかったことを理由に比較不能になった Actions 許可ポリシー、`sha_pinning_required`、選択方式の Actions 許可条件、subject のカスタマイズの変更予定も、適用不能です（同）。どちらの理由でも、副作用も再開する設定も添えません。ポリシーが知らない値か返らなかったときでも、Actions の有効状態と `sha_pinning_required` の変更予定は、ポリシーを併送しないため（更新方式）、上の表のとおり判断します。
 
 `access_level` の適用可能性は、公開範囲だけで決まります。非公開リポジトリの不一致（宣言できない `organization` の観測値を含む）は、Actions の有効状態によらず適用可能です。公開リポジトリのために比較不能になった `access_level` は、常に適用不能で、理由はリポジトリが公開であることです。公開リポジトリには `access_level` が適用されず、取得は値を返さず（GitHub Actions 権限 API 仕様 6章）、更新のあとに期待状態を確かめる手段がないためです。公開範囲は管理設定ではないため、`sha_pinning_required` と違い、ほかの宣言では解消しません。
 
@@ -130,7 +130,7 @@ Actions が無効のあいだ、`sha_pinning_required` の取得は保存され�
 
 保持日数を短くする変更予定は、副作用も再開する設定も持たず、変更予定の注記も添えません。保持期間の変更は新しく作られるチェック、ワークフローの実行、コミットのステータス、Artifact、Log にだけ適用され、既存のものには遡って適用されないためです（同 9章）。既存の Artifact や Log はどれも設定ではなく、その保持が変わっても未管理設定の値の消失や変化に当たりません。
 
-Actions 許可ポリシーを `selected` から `all` / `local_only` へ変える変更予定は、既存の選択方式の Actions 許可条件を失わせます。GitHub は切り替えで許可条件を残さず、`selected` に戻すと既定値（`github_owned_allowed: true`、`verified_allowed: false`、`patterns_allowed: []`）になっているためです（GitHub Actions 権限 API 仕様 4章）。遷移先が `selected` でないとき許可条件は宣言できず、未管理設定のため、この消失を変更に伴う副作用として、観測した値とともに示します。Actions が無効のリポジトリで `selected` 以外のポリシーを宣言した場合は、無効にする前のポリシーが `selected` なら失われ得ることを、可能性として添えます。遷移先が `selected` の変更で許可条件が宣言した値に置き換わることは、管理設定の変更であり、副作用ではありません。
+Actions 許可ポリシーを `selected` から `all` / `local_only` へ変える変更予定は、既存の選択方式の Actions 許可条件を失わせます。GitHub は切り替えで許可条件を残さず、`selected` に戻すと既定値（`github_owned_allowed: true`、`verified_allowed: false`、`patterns_allowed: []`）になっているためです（GitHub Actions 権限 API 仕様 4章）。遷移先が `selected` でないとき許可条件は宣言できず、未管理設定のため、この消失を変更に伴う副作用として、観測した値とともに示します。Actions が無効のリポジトリで `selected` 以外のポリシーを宣言した場合は、無効にする前のポリシーが `selected` なら失われ得ることを、可能性として添えます。ポリシーを `selected` と観測し、許可条件の値が返らなかった場合は、値を示さずに消失を副作用として示します。遷移先が `selected` の変更で許可条件が宣言した値に置き換わることは、管理設定の変更であり、副作用ではありません。
 
 Actions を無効から有効にする変更予定には、再開する設定を添えます。GitHub は無効にする前の Actions 許可ポリシー、選択方式の Actions 許可条件、`sha_pinning_required` を残しており、有効に戻すとそれらの値で Actions を実行できるようになるためです（GitHub Actions 権限 API 仕様 3.2・4章）。どの遷移にどの副作用と再開する設定を示すかは、[論理的な設定変更と更新操作](#論理的な設定変更と更新操作) の表が定めます。
 
@@ -138,7 +138,7 @@ Actions を無効から有効にする変更予定には、再開する設定を
 
 Actions を有効にする変更予定（`enabled: true` の不一致と、Actions を有効にする Actions 許可ポリシーの変更予定）には、公開リポジトリに限り、GitHub が保っていた Default setup の構成を再開する設定として添えます。Actions が無効のあいだ、Default setup の取得は未構成を返し、構成が保たれているかを reco は観測できないため、無効にする前に構成済みだった場合に再開することと、値を示せないことを示します。値が失われるわけではないため、副作用にはしません（ドメインモデルの照合結果と適用可能性）。
 
-subject のカスタマイズの不一致は、Actions の有効状態と公開範囲によらず適用可能です。取得条件を持たないため、比較不能は生じません。外部のクラウドなどの信頼の条件と一致するかは、reco が確かめられず、適用可能性の条件にしません。
+subject のカスタマイズの不一致は、Actions の有効状態と公開範囲によらず適用可能です。取得条件を持たないため、比較不能が生じるのは `use_immutable_subject` が返らなかったときだけです（観測）。外部のクラウドなどの信頼の条件と一致するかは、reco が確かめられず、適用可能性の条件にしません。
 
 subject のカスタマイズの変更予定は、副作用も再開する設定も持ちません。既定の形に変える変更で GitHub が保存されていた key を消し、あとで既定の形を使わない値に戻しても key が戻らないことは（[GitHub Actions OIDC API 仕様](../../research/actions-oidc.md) 4章）、宣言の中の値の変化で、変更予定の期待値に表れるためです。
 
@@ -241,7 +241,7 @@ Repository Variable の変更予定は、変数ごとに一つの更新操作か
 - Actions を無効にする更新と有効に戻す更新で、両者が保持された（同 3.2）
 - 無効の状態から有効化と同時にポリシーを変えても、`sha_pinning_required` が保持された（同 3.2）
 
-Actions 許可ポリシーが更新直前と更新後の両方で知らない値なら、ポリシーは観測不能で比べられません。片方が知らない値で、もう片方が観測値なら、予期しない変化とします（ドメインモデルの変更計画・論理的な設定変更・変更結果）。両方で知らない値のときの保全の根拠も、`enabled` だけを送る更新と、`enabled: true` と `sha_pinning_required` だけを送る更新が、省略した `allowed_actions` を保持した確認結果です。知らない値のポリシーで同じ保持が成り立つかは、確かめていません。
+Actions 許可ポリシーが更新直前と更新後の両方で知らない値なら、ポリシーは観測不能で比べられません。片方が知らない値で、もう片方が観測値なら、予期しない変化とします（ドメインモデルの変更計画・論理的な設定変更・変更結果）。両方で知らない値のときの保全の根拠も、`enabled` だけを送る更新と、`enabled: true` と `sha_pinning_required` だけを送る更新が、省略した `allowed_actions` を保持した確認結果です。知らない値のポリシーで同じ保持が成り立つかは、確かめていません。Actions 許可ポリシーか `sha_pinning_required` の値が更新直前か更新後に返らなければ、その設定は比べられず、同じ確認結果を保全の根拠とします。
 
 ### 選択方式の Actions 許可条件
 
@@ -275,7 +275,7 @@ Actions 許可ポリシーが更新直前と更新後の両方で知らない値
 
 正常応答は `201` で、本文（`{}`）は解釈しません（[GitHub API 通信の設計](../github-access.md) 3.1節・3.2節の、本文がリソースの表現を返さない正常応答）。受け付けない key と重複した key は `400`、型の違う値は `422` で拒否され、値は変わりません（同 4章）。どちらも更新操作の失敗です。形式に合っても受け付けない key（大文字を含む key など）の宣言は、この失敗で分かります。`use_immutable_subject: false` の宣言は、`201` を返しても `true` のまま保つリポジトリがあります。2026年7月15日より後に名前を変えたリポジトリで起き、GitHub が名前の変更に immutable subject を強制することと合います（同 2章・4章）。この場合は更新後の観測が期待値と一致せず、観測し直しのあとに変更結果が失敗になります（[変更の実行の設計](../execution.md)）。名前の変更と移転の履歴は観測できないため、宣言を受け付けない理由にも適用できない理由にもしません。
 
-この更新エンドポイントで観測する設定は subject のカスタマイズだけです。`use_immutable_subject` を省略した宣言では、更新直前と更新後の `use_immutable_subject` の観測値を、変更対象外の設定と同じく比べます（ドメインモデルの管理の単位と管理設定）。更新の約 0.6〜0.8 秒後の取得から更新後の値が返ることを確かめています（同 4章）。reco が確かめるのは GitHub 上の設定値までで、外部のクラウドなどでの認証が成功するかは確かめません。
+この更新エンドポイントで観測する設定は subject のカスタマイズだけです。`use_immutable_subject` を省略した宣言では、更新直前と更新後の `use_immutable_subject` の観測値を、変更対象外の設定と同じく比べます（ドメインモデルの管理の単位と管理設定）。どちらかの観測で値が返らなければ比べられず、省略した `use_immutable_subject` を GitHub が保持した確認結果（同 4章）を保全の根拠とします。更新の約 0.6〜0.8 秒後の取得から更新後の値が返ることを確かめています（同 4章）。reco が確かめるのは GitHub 上の設定値までで、外部のクラウドなどでの認証が成功するかは確かめません。
 
 ### Repository Variable
 
@@ -312,8 +312,7 @@ Actions 許可ポリシーが更新直前と更新後の両方で知らない値
 | 公開リポジトリで Actions の有効状態を無効と宣言し、Actions が有効で、Default setup が構成済みだった | 不一致で適用可能。Default setup が未構成として扱われることを、計画時の状態とともに副作用として示す | 宣言していない Default setup の更新は送らないので、何も添えない |
 | 公開リポジトリで、Actions が無効のまま Actions の有効状態を有効と宣言し、Default setup の取得が未構成だった | 無効にする前に構成済みだった Default setup が再開することを、再開する設定として示す。構成が保たれているかは示さない | 取得が未構成なので何も添えない。または、構成が戻ることを副作用として示す |
 | Actions の有効状態を無効と宣言し、Actions が有効で、Actions 許可ポリシーが `selected` だった | 不一致で適用可能。GitHub は選択方式の Actions 許可条件を保持するため、副作用はない | 無効にすると許可条件を取得できなくなるので、消失を副作用として示す |
-| Actions が無効のリポジトリを観測し、応答の `sha_pinning_required` が `false` だった | 観測不能。無効のあいだの応答は保存された値を示さない | 応答にあるので `false` を観測値とする |
-| Actions 許可ポリシーを `all` から `local_only` へ変えると宣言した | 副作用はない。失われる選択方式の Actions 許可条件が現在状態にない | ポリシーを変えるので、常に許可条件の消失を副作用として示す |
+| Actions が無効のリポジトリを観測し、応答の `sha_pinning_required` が `false` だった | 観測不能。無効のあいだの応答は保存された値を示さない | 応答にあるので `false` を観測値とする || Actions 許可ポリシーを `all` から `local_only` へ変えると宣言した | 副作用はない。失われる選択方式の Actions 許可条件が現在状態にない | ポリシーを変えるので、常に許可条件の消失を副作用として示す |
 | Actions 許可ポリシーを `local_only` から `selected` へ変え、`github_owned_allowed: false` を宣言した。二つの更新操作のあいだ、GitHub 所有の Actions が許可される | 副作用ではない。論理的な設定変更が完了すれば残らない中間状態である。後続の更新操作が完了せずに残った場合は、変更結果が完了しなかったことを示す | 変更前も宣言した状態も許可しない Actions を許可するので、副作用として変更予定に添える |
 | Actions が無効のリポジトリで、ワークフロー権限、保持日数、subject のカスタマイズか、公開範囲に合う `access_level`、承認ポリシー、実行条件の値が返った | 観測値。取得条件は設定ごとに異なる | Actions が無効なので観測不能とする |
 | `use_default` が `true` の応答に `include_claim_keys` がなかった | 観測値。既定の形を使い、クレームの key の並びを含まない | key が欠けているので取得契約に適合しない応答。または、空の並びを持つ値 |

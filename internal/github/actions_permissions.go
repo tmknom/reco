@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // ActionsPermissions は Actions の実行許可のうち、reco が観測する設定である。
-// Actions の有効状態は常に観測値を持ち、ほかの設定は取得条件か、Actions 許可ポリシーの知らない値により観測不能になり得る。
+// Actions の有効状態は常に観測値を持ち、ほかの設定は取得条件か、知らない値か、返らなかった値により観測不能になり得る。
 type ActionsPermissions struct {
 	Enabled            bool
 	AllowedActions     SettingObservation[setting.AllowedActionsPolicy]
@@ -39,23 +38,20 @@ func (c *Client) observeSelectedActions(ctx context.Context, reference repositor
 	if err != nil {
 		return SettingObservation[setting.SelectedActionsCriteria]{}, err
 	}
-	criteria, err := decodeSelectedActions(body)
-	if err != nil {
-		return SettingObservation[setting.SelectedActionsCriteria]{}, err
-	}
-	return Observed(criteria), nil
+	return decodeSelectedActions(body)
 }
 
-// actionsPermissionsPayload は欠落と null を検出するため、各フィールドをポインタで受ける。
+// actionsPermissionsPayload は、必須の enabled の欠落と null をポインタで検出し、
+// 公式の仕様が省略を許す2項目は欠落と null を区別するため、未解釈のまま受ける。
 type actionsPermissionsPayload struct {
-	Enabled            *bool   `json:"enabled"`
-	AllowedActions     *string `json:"allowed_actions"`
-	SHAPinningRequired *bool   `json:"sha_pinning_required"`
+	Enabled            *bool           `json:"enabled"`
+	AllowedActions     json.RawMessage `json:"allowed_actions"`
+	SHAPinningRequired json.RawMessage `json:"sha_pinning_required"`
 }
 
 // decodeActionsPermissions は Actions permissions の応答本文を、Actions の有効状態、Actions 許可ポリシー、sha_pinning_required の観測結果に変換する。
-// Actions が無効のときは、応答に値があっても設定の状態を示さないため読まない。有効のときの欠落は既定値で補わない。
-// allowed_actions は GitHub が値を足し得る列挙として読み、知らない値なら Actions 許可ポリシーだけを観測不能にする。
+// Actions が無効のときは、応答に値があっても設定の状態を示さないため読まない。
+// 有効のときの allowed_actions と sha_pinning_required は、公式の仕様が省略を許すため、欠ければその設定だけを観測不能にし、既定値で補わない。
 // sha_pinning_required は Actions の有効状態だけを取得条件とするため、ポリシーによらず観測値にする。
 func decodeActionsPermissions(data []byte) (ActionsPermissions, error) {
 	var p actionsPermissionsPayload
@@ -71,25 +67,19 @@ func decodeActionsPermissions(data []byte) (ActionsPermissions, error) {
 			SHAPinningRequired: Unavailable[bool](UnavailableActionsDisabled),
 		}, nil
 	}
-	var missing []string
-	if p.AllowedActions == nil {
-		missing = append(missing, "allowed_actions")
+	allowed, err := optionalEnumObservation("allowed_actions", p.AllowedActions, setting.ParseAllowedActionsPolicy)
+	if err != nil {
+		return ActionsPermissions{}, err
 	}
-	if p.SHAPinningRequired == nil {
-		missing = append(missing, "sha_pinning_required")
+	shaPinningRequired, err := optionalBoolObservation("sha_pinning_required", p.SHAPinningRequired)
+	if err != nil {
+		return ActionsPermissions{}, err
 	}
-	if len(missing) > 0 {
-		return ActionsPermissions{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
-	}
-	return ActionsPermissions{
-		Enabled:            true,
-		AllowedActions:     enumObservation(*p.AllowedActions, setting.ParseAllowedActionsPolicy),
-		SHAPinningRequired: Observed(*p.SHAPinningRequired),
-	}, nil
+	return ActionsPermissions{Enabled: true, AllowedActions: allowed, SHAPinningRequired: shaPinningRequired}, nil
 }
 
 // selectedActionsUnavailability は、観測した Actions 許可ポリシーから、Selected actions が観測不能になる理由を返す。
-// ポリシーが観測不能なら、取得条件が成り立つかを判断できないため、Actions が無効のときも知らない値のときも、ポリシーと同じ理由にする。
+// ポリシーが観測不能なら、取得条件が成り立つかを判断できないため、Actions が無効のときも、知らない値か返らなかったときも、ポリシーと同じ理由にする。
 // selected でないときの取得は 409 で拒まれ、送れば観測操作の失敗になり得るため、selected と確かめたときだけ送る。
 // 読み取り要求を送るかもこの戻り値で決め、表す理由と送る条件を食い違わせない。
 func selectedActionsUnavailability(allowed SettingObservation[setting.AllowedActionsPolicy]) (reason UnavailableReason, unavailable bool) {
@@ -103,44 +93,43 @@ func selectedActionsUnavailability(allowed SettingObservation[setting.AllowedAct
 	return 0, false
 }
 
-// selectedActionsPayload は欠落と null を検出するため、各フィールドと許可パターンの要素をポインタで受ける。
-// encoding/json は null の要素を string へ読むと空文字列のまま残し、欠けた値を空文字列と区別できなくなるため。
+// selectedActionsPayload は、公式の仕様が省略を許す3項目の欠落と null を区別するため、未解釈のまま受ける。
 type selectedActionsPayload struct {
-	GitHubOwnedAllowed *bool      `json:"github_owned_allowed"`
-	VerifiedAllowed    *bool      `json:"verified_allowed"`
-	PatternsAllowed    *[]*string `json:"patterns_allowed"`
+	GitHubOwnedAllowed json.RawMessage `json:"github_owned_allowed"`
+	VerifiedAllowed    json.RawMessage `json:"verified_allowed"`
+	PatternsAllowed    json.RawMessage `json:"patterns_allowed"`
 }
 
-// decodeSelectedActions は Selected actions の応答本文を選択方式の Actions 許可条件に変換する。
-// 3項目は一つでも欠ければ、既定値で補わず契約外の応答とする。許可パターンは応答本文の一部のため、文言に入れない。
-func decodeSelectedActions(data []byte) (setting.SelectedActionsCriteria, error) {
+// decodeSelectedActions は Selected actions の応答本文を選択方式の Actions 許可条件の観測結果に変換する。
+// 3項目は一つの値のため、一つでも欠ければ、残りを既定値で補わずに設定の全体を観測不能にする。null と型の違う値は契約外の応答とする。
+// 許可パターンの要素をポインタで受けるのは、encoding/json が null の要素を string へ読むと空文字列のまま残し、欠けた値を空文字列と区別できなくなるため。
+// 許可パターンは応答本文の一部のため、文言に入れない。
+func decodeSelectedActions(data []byte) (SettingObservation[setting.SelectedActionsCriteria], error) {
 	var p selectedActionsPayload
 	if err := json.Unmarshal(data, &p); err != nil {
-		return setting.SelectedActionsCriteria{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return SettingObservation[setting.SelectedActionsCriteria]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.GitHubOwnedAllowed == nil {
-		missing = append(missing, "github_owned_allowed")
+	githubOwned, githubOwnedReturned, err := optionalValue[bool]("github_owned_allowed", p.GitHubOwnedAllowed)
+	if err != nil {
+		return SettingObservation[setting.SelectedActionsCriteria]{}, err
 	}
-	if p.VerifiedAllowed == nil {
-		missing = append(missing, "verified_allowed")
+	verified, verifiedReturned, err := optionalValue[bool]("verified_allowed", p.VerifiedAllowed)
+	if err != nil {
+		return SettingObservation[setting.SelectedActionsCriteria]{}, err
 	}
-	if p.PatternsAllowed == nil {
-		missing = append(missing, "patterns_allowed")
+	elements, patternsReturned, err := optionalValue[[]*string]("patterns_allowed", p.PatternsAllowed)
+	if err != nil {
+		return SettingObservation[setting.SelectedActionsCriteria]{}, err
 	}
-	if len(missing) > 0 {
-		return setting.SelectedActionsCriteria{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
-	}
-	patterns := make([]string, len(*p.PatternsAllowed))
-	for i, pattern := range *p.PatternsAllowed {
+	patterns := make([]string, len(elements))
+	for i, pattern := range elements {
 		if pattern == nil {
-			return setting.SelectedActionsCriteria{}, fmt.Errorf("%w: unsupported value: patterns_allowed", ErrUnexpectedResponse)
+			return SettingObservation[setting.SelectedActionsCriteria]{}, fmt.Errorf("%w: unsupported value: patterns_allowed", ErrUnexpectedResponse)
 		}
 		patterns[i] = *pattern
 	}
-	return setting.SelectedActionsCriteria{
-		GitHubOwnedAllowed: *p.GitHubOwnedAllowed,
-		VerifiedAllowed:    *p.VerifiedAllowed,
-		PatternsAllowed:    patterns,
-	}, nil
+	if !githubOwnedReturned || !verifiedReturned || !patternsReturned {
+		return Unavailable[setting.SelectedActionsCriteria](UnavailableNotReturned), nil
+	}
+	return Observed(setting.SelectedActionsCriteria{GitHubOwnedAllowed: githubOwned, VerifiedAllowed: verified, PatternsAllowed: patterns}), nil
 }

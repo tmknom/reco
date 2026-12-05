@@ -81,6 +81,17 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Side effect: GitHub discards the current selected_actions (github_owned_allowed: true, verified_allowed: true, patterns_allowed: [\"example/*\"])\n",
 		},
 		{
+			// ポリシーは selected と観測しているため、Actions の無効を理由にした可能性の文で示さない
+			name: "known change shows the side effect without a value when the criteria were not returned",
+			s: changeplan.SettingPlan{
+				Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsSelected)), Desired: policy(setting.AllowedActionsAll),
+				Result: changeplan.Mismatch, Applicability: changeplan.Applicable(),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			},
+			want: "  actions.permissions.allowed_actions: selected -> all\n" +
+				"    Side effect: GitHub discards the current selected_actions (GitHub did not return the value)\n",
+		},
+		{
 			name: "not-comparable setting shows the possible loss when the observed criteria are unavailable",
 			s: changeplan.SettingPlan{
 				Unit: setting.Unit{Key: setting.AllowedActions}, Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly),
@@ -712,6 +723,17 @@ func TestSideEffectText_SecurityUpdatesUnavailableForAnotherReasonPanics(t *test
 	}()
 	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
 	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
+}
+
+// 選択方式の Actions 許可条件の副作用の観測不能は、Actions の無効か値が返らなかったことに限られ、ほかの理由をそれらの文言で黙って示さない。
+func TestSideEffectText_SelectedActionsUnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffectText() did not panic for selected actions unavailable because the value is unknown")
+		}
+	}()
+	s := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.AllowedActions}}
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)})
 }
 
 func squashMergeCommitValue(title setting.SquashMergeCommitTitle, message setting.SquashMergeCommitMessage) setting.Value {

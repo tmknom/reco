@@ -137,7 +137,10 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 	case setting.RetentionDays:
 		return Observed(setting.RetentionDaysValue(o.Retention.Days))
 	case setting.OIDCSubject:
-		customization := o.OIDCSubject.Customization
+		customization, ok := o.OIDCSubject.Customization.Value()
+		if !ok {
+			return valueObservation(o.OIDCSubject.Customization, setting.OIDCSubjectCustomizationValue)
+		}
 		if customization.UseImmutableSubject == nil {
 			// 観測値がこの項目を持たないと、同じ値の判定が項目を比べずに一致とする
 			return invariant.Violated[SettingObservation[setting.Value]]("github: observed oidc subject has no use_immutable_subject")

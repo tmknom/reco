@@ -1200,15 +1200,22 @@ func TestObservationResult_SettingOfUnknownSettingPanics(t *testing.T) {
 	_ = ObservationResult{}.Setting(setting.Unit{Key: "general.unknown"})
 }
 
-// TestObservationResult_SettingOfOIDCSubject は、観測した3項目を落とさずに値にし、immutable を持たない観測を不変条件の破れとして止めることを確かめる。
+// TestObservationResult_SettingOfOIDCSubject は、観測した3項目を落とさずに値にし、観測不能を同じ理由のまま返し、
+// immutable を持たない観測値を不変条件の破れとして止めることを確かめる。
 //
 //trace:checks FR-004 QR-002
 func TestObservationResult_SettingOfOIDCSubject(t *testing.T) {
 	unit := setting.Unit{Key: setting.OIDCSubject}
 	t.Run("observation keeps all three items", func(t *testing.T) {
 		customization := setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}
-		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: customization}}).Setting(unit)
+		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Observed(customization)}}).Setting(unit)
 		if want := Observed(setting.OIDCSubjectCustomizationValue(customization)); !reflect.DeepEqual(got, want) {
+			t.Errorf("Setting(%q) = %+v, want %+v", setting.OIDCSubject, got, want)
+		}
+	})
+	t.Run("not returned stays unavailable for the same reason", func(t *testing.T) {
+		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned)}}).Setting(unit)
+		if want := Unavailable[setting.Value](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
 			t.Errorf("Setting(%q) = %+v, want %+v", setting.OIDCSubject, got, want)
 		}
 	})
@@ -1218,6 +1225,6 @@ func TestObservationResult_SettingOfOIDCSubject(t *testing.T) {
 				t.Error("Setting() did not panic for an observation without use_immutable_subject")
 			}
 		}()
-		_ = (ObservationResult{OIDCSubject: &OIDCSubject{Customization: setting.OIDCSubjectCustomization{UseDefault: true}}}).Setting(unit)
+		_ = (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Observed(setting.OIDCSubjectCustomization{UseDefault: true})}}).Setting(unit)
 	})
 }
