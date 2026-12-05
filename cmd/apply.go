@@ -33,12 +33,10 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 			}
 			// 出力形式は、どちらの入口関数を呼ぶかと、変更計画の提示と結果を書く先だけを変え、トークンの選択、承認、変更計画の Config を変えない
 			run := func(ctx context.Context, presentation, out io.Writer, entry func(context.Context, apply.Config) error) error {
-				token, err := selectToken(ctx, env.Getenv, deps.githubCLIToken)
-				if err != nil {
-					return err
-				}
 				return entry(ctx, apply.Config{
-					Token:           token,
+					Token: func(ctx context.Context) (string, error) {
+						return selectToken(ctx, env.Getenv, deps.githubCLIToken)
+					},
 					Configuration:   config.file(env.WorkDir),
 					Selection:       repo.selection(),
 					Out:             out,

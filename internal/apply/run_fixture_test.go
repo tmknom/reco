@@ -20,7 +20,7 @@ func runApproved(t *testing.T, source string, delays *delayRecorder, observation
 	var out bytes.Buffer
 	var shown string
 	cfg := Config{
-		Token:           "test-token",
+		Token:           staticToken("test-token"),
 		Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 		Out:             &out,
 		PresentationOut: &out,
@@ -33,4 +33,8 @@ func runApproved(t *testing.T, source string, delays *delayRecorder, observation
 	}
 	err := Run(context.Background(), cfg)
 	return &out, shown, server, err
+}
+
+func staticToken(token string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return token, nil }
 }

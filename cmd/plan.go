@@ -21,12 +21,10 @@ func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			// 出力形式は、どちらの入口関数を呼ぶかだけを変え、トークンの選択と変更計画の Config を変えない
 			run := func(ctx context.Context, out io.Writer, entry func(context.Context, plan.Config) error) error {
-				token, err := selectToken(ctx, env.Getenv, deps.githubCLIToken)
-				if err != nil {
-					return err
-				}
 				return entry(ctx, plan.Config{
-					Token:         token,
+					Token: func(ctx context.Context) (string, error) {
+						return selectToken(ctx, env.Getenv, deps.githubCLIToken)
+					},
 					Configuration: config.file(env.WorkDir),
 					Selection:     repo.selection(),
 					Out:           out,

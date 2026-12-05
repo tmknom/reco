@@ -17,7 +17,8 @@ import (
 
 // Config は Run の入力。
 type Config struct {
-	Token string
+	// Token は、GitHub API へのアクセスに使うトークンを返す。外部プロセスを起動し得るため、入力の検証を終えてから一度だけ呼ぶ。
+	Token func(ctx context.Context) (string, error)
 	// Configuration は設定宣言を読み込む設定ファイル。
 	Configuration configuration.File
 	// Selection は利用者が明示したリポジトリ指定。明示しなければ nil。
@@ -39,8 +40,7 @@ type Config struct {
 
 // Run は変更計画を生成して PresentationOut に提示し、承認されたときだけ GitHub の設定を更新して、変更結果を Out に書く。
 func Run(ctx context.Context, cfg Config) error {
-	client := github.New(cfg.Token, cfg.GitHubOptions...)
-	p, err := changeplan.Generate(ctx, client, cfg.Configuration, cfg.Selection)
+	client, p, err := generate(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -52,12 +52,26 @@ func Run(ctx context.Context, cfg Config) error {
 // 承認方法の語は GitHub への最初の要求より前に導く。導けない不具合で、更新のあとに結果を示せずに止まらないため。
 func RunJSON(ctx context.Context, cfg Config) error {
 	method := approvalMethodWord(cfg.ApprovalMethod)
-	client := github.New(cfg.Token, cfg.GitHubOptions...)
-	p, err := changeplan.Generate(ctx, client, cfg.Configuration, cfg.Selection)
+	client, p, err := generate(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	return applyPlanJSON(ctx, cfg, method, client, p)
+}
+
+// generate は、変更計画と、それを実行するクライアントを作る。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
+func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan, error) {
+	targets, err := changeplan.LoadTargets(cfg.Configuration, cfg.Selection)
+	if err != nil {
+		return nil, changeplan.Plan{}, err
+	}
+	token, err := cfg.Token(ctx)
+	if err != nil {
+		return nil, changeplan.Plan{}, err
+	}
+	client := github.New(token, cfg.GitHubOptions...)
+	p, err := changeplan.Generate(ctx, client, targets)
+	return client, p, err
 }
 
 // applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、承認が成立したときだけ宣言順に実行する。

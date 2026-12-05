@@ -15,7 +15,8 @@ import (
 
 // Config は Run と RunJSON の入力。
 type Config struct {
-	Token string
+	// Token は、GitHub API へのアクセスに使うトークンを返す。外部プロセスを起動し得るため、入力の検証を終えてから一度だけ呼ぶ。
+	Token func(ctx context.Context) (string, error)
 	// Configuration は設定宣言を読み込む設定ファイル。
 	Configuration configuration.File
 	// Selection は利用者が明示したリポジトリ指定。明示しなければ nil。
@@ -44,8 +45,16 @@ func RunJSON(ctx context.Context, cfg Config) error {
 
 // generate は、変更計画を生成する。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
 func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
-	client := github.New(cfg.Token, cfg.GitHubOptions...)
-	return changeplan.Generate(ctx, client, cfg.Configuration, cfg.Selection)
+	targets, err := changeplan.LoadTargets(cfg.Configuration, cfg.Selection)
+	if err != nil {
+		return changeplan.Plan{}, err
+	}
+	token, err := cfg.Token(ctx)
+	if err != nil {
+		return changeplan.Plan{}, err
+	}
+	client := github.New(token, cfg.GitHubOptions...)
+	return changeplan.Generate(ctx, client, targets)
 }
 
 // presentPlan は、変更計画 p を Out に書く。

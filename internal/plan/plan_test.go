@@ -31,11 +31,13 @@ const configSource = `repositories:
       allow_auto_merge: true
 `
 
+var errToken = errors.New("no token")
+
 //trace:checks FR-007
 func TestRun(t *testing.T) {
 	newConfig := func(files fstest.MapFS, out *bytes.Buffer, baseURL *url.URL) Config {
 		return Config{
-			Token:         "test-token",
+			Token:         staticToken("test-token"),
 			Configuration: configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:           out,
 			GitHubOptions: []github.Option{github.WithBaseURL(baseURL)},
@@ -97,19 +99,36 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	t.Run("selection is passed to change planning", func(t *testing.T) {
+	// 選択を渡し損ねると、宣言したリポジトリの計画が作られて成功する
+	t.Run("invalid input is returned without asking for the token", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, nil))
 		var out bytes.Buffer
 		files := fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}
 		cfg := newConfig(files, &out, server.URL())
 		selection := mustReference(t, "owner/other")
 		cfg.Selection = &selection
+		cfg.Token = func(context.Context) (string, error) {
+			t.Error("Token was called, want it not to be called for invalid input")
+			return "", errToken
+		}
 
-		if err := Run(context.Background(), cfg); err == nil {
-			t.Fatal("Run() error = nil, want an error")
+		if err := Run(context.Background(), cfg); !errors.Is(err, changeplan.ErrInvalidInput) {
+			t.Errorf("Run() error = %v, want %v", err, changeplan.ErrInvalidInput)
 		}
 		if len(server.Requests()) != 0 {
 			t.Errorf("got requests %v, want none", server.RequestLines())
+		}
+	})
+
+	t.Run("token failure is returned", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, nil))
+		var out bytes.Buffer
+		files := fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}
+		cfg := newConfig(files, &out, server.URL())
+		cfg.Token = func(context.Context) (string, error) { return "", errToken }
+
+		if err := Run(context.Background(), cfg); !errors.Is(err, errToken) {
+			t.Errorf("Run() error = %v, want %v", err, errToken)
 		}
 	})
 
@@ -232,7 +251,7 @@ func TestRunJSON(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			newConfig := func(out io.Writer, server *githubtest.Server) Config {
 				return Config{
-					Token:         "test-token",
+					Token:         staticToken("test-token"),
 					Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(tc.source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 					Out:           out,
 					GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
@@ -280,7 +299,7 @@ func TestRunJSON(t *testing.T) {
 		}))
 		var out bytes.Buffer
 		cfg := Config{
-			Token:         "test-token",
+			Token:         staticToken("test-token"),
 			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:           &out,
 			GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
@@ -321,4 +340,8 @@ func enablesActionsRoutes() map[string]githubtest.Response {
 		}.JSON()),
 		"GET /repos/example/unchanged": githubtest.OK(githubtest.RepositoryBody{ID: 2, HasWiki: true}.JSON()),
 	}
+}
+
+func staticToken(token string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return token, nil }
 }

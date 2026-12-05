@@ -1,12 +1,70 @@
 package changeplan
 
 import (
+	"errors"
+	"io/fs"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/repository"
 )
+
+//trace:checks FR-001 FR-002
+func TestLoadTargets(t *testing.T) {
+	file := func(files fstest.MapFS) configuration.File {
+		return configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"}
+	}
+	declared := fstest.MapFS{"reco.yaml": {Data: []byte(twoRepositoriesSource)}}
+
+	t.Run("valid configuration returns the selected declarations", func(t *testing.T) {
+		sel := mustReference(t, "owner/second")
+		got, err := LoadTargets(file(declared), &sel)
+		if err != nil {
+			t.Fatalf("LoadTargets() error = %v", err)
+		}
+		if want := []repository.Reference{mustReference(t, "owner/second")}; !slices.Equal(referencesOf(got.repositories), want) {
+			t.Errorf("LoadTargets() = %v, want %v", referencesOf(got.repositories), want)
+		}
+	})
+
+	t.Run("missing configuration file is invalid input with the message of the load failure", func(t *testing.T) {
+		missing := file(fstest.MapFS{})
+		_, err := LoadTargets(missing, nil)
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("LoadTargets() error = %v, want %v", err, fs.ErrNotExist)
+		}
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("LoadTargets() error = %v, want %v", err, ErrInvalidInput)
+		}
+		// 文言は configuration が決めるため、読み込みの失敗の文言を変えずに返すことだけを確かめる
+		_, loadErr := missing.Load()
+		if err == nil || loadErr == nil || err.Error() != loadErr.Error() {
+			t.Errorf("LoadTargets() error = %v, want the message of the load failure %v", err, loadErr)
+		}
+	})
+
+	t.Run("invalid declaration of an unselected repository is invalid input", func(t *testing.T) {
+		const src = "repositories:\n  - name: owner/first\n    general:\n      allow_auto_merge: true\n  - name: owner/second\n    general:\n      allow_auto_merge: yes\n"
+		sel := mustReference(t, "owner/first")
+		_, err := LoadTargets(file(fstest.MapFS{"reco.yaml": {Data: []byte(src)}}), &sel)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("LoadTargets() error = %v, want %v", err, ErrInvalidInput)
+		}
+	})
+
+	t.Run("undeclared selection is invalid input naming it", func(t *testing.T) {
+		sel := mustReference(t, "owner/other")
+		_, err := LoadTargets(file(declared), &sel)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("LoadTargets() error = %v, want %v", err, ErrInvalidInput)
+		}
+		if want := "repository owner/other is not declared"; err.Error() != want {
+			t.Errorf("LoadTargets() error = %q, want %q", err.Error(), want)
+		}
+	})
+}
 
 //trace:checks FR-002
 func TestSelectTargets(t *testing.T) {
