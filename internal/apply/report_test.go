@@ -1208,6 +1208,22 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 			want: "  example/project-a: not attempted\n    Precondition: environments.production.variables.REGION changed since approval\n",
 		},
 		{
+			// 基準は承認時の観測ではなく、先行する論理的な設定変更による作成のため、承認のあとの変化とは示さない
+			name: "variable in an environment created by a preceding change and replaced since names the environment as not expected after the preceding update",
+			records: []changeRecord{
+				completedRecord(creationChange(t, "staging")),
+				{
+					change:     createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1"),
+					operations: []operationRecord{{precondition: preconditionChanged(setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "staging")})}},
+				},
+			},
+			want: "  example/project-a\n" +
+				"    environments.staging: completed\n" +
+				"    environments.staging.variables.REGION: not attempted\n" +
+				"      Precondition: environments.staging is not the environment expected after the preceding update\n" +
+				"\nNote: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n",
+		},
+		{
 			// 承認したのは作成で、削除と失われる値を示していないため、作成のあとに見つかった変数を消さずに不一致として示す
 			name: "creation with a declared absence whose variable exists afterwards names the variable that does not match",
 			records: []changeRecord{{

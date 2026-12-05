@@ -309,8 +309,8 @@ func notAttemptedReason(record changeRecord) string {
 // 先頭の更新操作の承認時に予定した値が、先行する論理的な設定変更の結果 (有効にした Actions) の場合も、
 // その変更は完了を確かめていて観測し直しの対象にしないため、原因を断定せずに関係する現在値の変化として示す。
 // ただし、後続の更新操作でも、承認時に観測した Environment そのものを基準にした変化は、先行する更新操作が変えるものではないため、承認のあとの変化として示す。
-// 先頭の更新操作が作成の変更では、後続の Environment の基準は先行する作成で、
-// その基準は値ではなく作成した Environment の存在と同一性のため、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
+// この実行が先に作成した Environment の基準 (同じ論理的な設定変更か、先行する論理的な設定変更による作成) は、
+// 値ではなく作成した Environment の存在と同一性のため、先頭の更新操作でも、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
 // 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は止まる。
 func preconditionText(record changeRecord, index int) string {
 	change := record.change
@@ -324,10 +324,10 @@ func preconditionText(record changeRecord, index int) string {
 		return "Precondition: repository ID differs from the approved repository"
 	case preconditionCurrentValueChanged:
 		switch {
+		case changed.Key == setting.EnvironmentResource && expectsEnvironmentCreatedInRun(change.Operations[index]):
+			return "Precondition: " + changed.String() + " is not the environment expected after the preceding update"
 		case index == 0:
 			return "Precondition: " + changed.String() + " changed since approval"
-		case changed.Key == setting.EnvironmentResource && change.Operations[0].CreatesEnvironment():
-			return "Precondition: " + changed.String() + " is not the environment expected after the preceding update"
 		case changed.Key == setting.EnvironmentResource:
 			return "Precondition: " + changed.String() + " changed since approval"
 		default:
@@ -338,6 +338,13 @@ func preconditionText(record changeRecord, index int) string {
 	default:
 		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String())
 	}
+}
+
+// expectsEnvironmentCreatedInRun は、operation の変更前提が、この実行が先に作成した Environment を基準にするかを返す。
+func expectsEnvironmentCreatedInRun(operation changeplan.UpdateOperation) bool {
+	return slices.ContainsFunc(operation.PreconditionBases, func(basis changeplan.PreconditionBasis) bool {
+		return basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() || basis.EnvironmentIdentityBasis.IsCreatedByPrecedingChange()
+	})
 }
 
 // observationFailureText は、変更前提か期待状態を確かめる観測操作の失敗 f の表示を、原因で分けて返す。

@@ -54,9 +54,8 @@ func preconditionChanged(unit setting.Unit) preconditionCheck {
 // 並びは changeplan が報告に優先する順に並べている。
 // 別のリポジトリの値を承認時に予定した値と比べても意味がないため、同一性を現在値より先に確かめる。
 // 存在すると予定したブランチは、その基準の現在値を確かめたあとに確かめる。デフォルトブランチが宣言したブランチに変わっていれば、観測はその存在を読まないため。
-// created は、同じ論理的な設定変更が作成した Environment の ID の基準である。
 // 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
-func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) preconditionCheck {
+func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed github.ObservationResult, created createdEnvironmentBases) preconditionCheck {
 	if len(operation.PreconditionBases) == 0 {
 		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String())
 	}
@@ -92,7 +91,7 @@ func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) 
 
 // matchesPreconditionBasis は、変更前提の基準 basis の設定が、更新直前の観測 observed で承認時に予定した値と同じかを返す。
 // Environment そのものは、存在に加えて同一性を確かめるため、一覧から一度だけ引いた観測結果で両方を比べる。
-func matchesPreconditionBasis(basis changeplan.PreconditionBasis, observed github.ObservationResult, created github.EnvironmentObservation) bool {
+func matchesPreconditionBasis(basis changeplan.PreconditionBasis, observed github.ObservationResult, created createdEnvironmentBases) bool {
 	switch basis.Unit.Key {
 	case setting.EnvironmentResource:
 		return matchesAnticipatedEnvironment(basis, observed.Environments.Lookup(basis.Unit.Environment), created)
@@ -123,22 +122,27 @@ func matchesAnticipatedValue(anticipated changeplan.AnticipatedValue, current gi
 // 存在すると予定したときは、さらに同じ実体かを確かめる。同じ名前で作り直された Environment は、承認した変更の相手ではないため、ID が違えば同じとしない。
 // 綴りは比べない。中の設定は、削除の基準でだけ、承認の前に示した削除で失われるものとして、存在と同じ観測で比べる (matchesAnticipatedEnvironmentDeletionLoss)。
 // 削除は中の設定ごと Environment を消し、承認のあとに変わった中身を示さないまま失わせるためである。ほかの基準では比べない。
-// 同じ論理的な設定変更が作成した Environment は、作成に続く最初の更新操作では ID の基準がまだなく (created がゼロ値)、存在だけで足りる。
-// 承認の時点で ID が定まらないため。それより後の更新操作では、created の ID と比べる。
+// 同じ論理的な設定変更が作成した Environment は、作成に続く最初の更新操作では ID の基準がまだなく (created.inChange がゼロ値)、存在だけで足りる。
+// 承認の時点で ID が定まらないため。それより後の更新操作では、created.inChange の ID と比べる。
 // 存在するか存在しないかのどちらでもない基準 (観測不能、ゼロ値) は承認の前に適用不能として止め、存在すると予定した基準には changeplan が同一性の基準を必ず添え、
-// 削除で失われるものを載せた基準には計画時の ID の基準を必ず添える。
+// 削除で失われるものを載せた基準には計画時の ID の基準を必ず添える。先行する論理的な設定変更が作成した Environment は、その変更が完了しなければ後続を開始しないため必ず持つ。
 // どれかが破れた形を受け付けると、確かめていない Environment を更新し得るため、更新直前の観測によらず止まる。
-func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current github.EnvironmentObservation, created github.EnvironmentObservation) bool {
+func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current github.EnvironmentObservation, created createdEnvironmentBases) bool {
 	anticipated, ok := basis.AnticipatedValue.Value()
 	if !ok {
 		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
-	_, hasID := basis.EnvironmentIdentityBasis.ID()
-	if anticipated.Equal(setting.Present()) && !hasID && !basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() {
+	identity := basis.EnvironmentIdentityBasis
+	_, hasID := identity.ID()
+	if anticipated.Equal(setting.Present()) && !hasID && !identity.IsCreatedByPrecedingOperation() && !identity.IsCreatedByPrecedingChange() {
 		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if basis.AnticipatedEnvironmentDeletionLoss != nil && !hasID {
 		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
+	}
+	createdByPrecedingChange, hasCreatedByPrecedingChange := created.byPrecedingChanges.environments.Lookup(basis.Unit.Environment).Existing()
+	if identity.IsCreatedByPrecedingChange() && !hasCreatedByPrecedingChange {
+		return invariant.Violated[bool]("apply: %s is anticipated to be created by a preceding change that created no such environment", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.SettingObservation()) {
 		return false
@@ -147,13 +151,16 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 	if !exists {
 		return true
 	}
-	if id, ok := basis.EnvironmentIdentityBasis.ID(); ok {
+	if id, ok := identity.ID(); ok {
 		if existing.ID != id {
 			return false
 		}
 		return basis.AnticipatedEnvironmentDeletionLoss == nil || matchesAnticipatedEnvironmentDeletionLoss(*basis.AnticipatedEnvironmentDeletionLoss, existing)
 	}
-	base, hasBase := created.Existing()
+	if identity.IsCreatedByPrecedingChange() {
+		return existing.ID == createdByPrecedingChange.ID
+	}
+	base, hasBase := created.inChange.Existing()
 	return !hasBase || existing.ID == base.ID
 }
 
@@ -248,7 +255,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []github.Obser
 // つまり先行する更新操作の直前の状態のままかを返す。先行する更新操作がなければ偽を返す。
 // 先行する更新操作の直前の値でも予定どおりの値でもない値は、反映の遅れでは説明できないため偽になる。
 // created は、後続の更新操作の変更前提と同じ、作成した Environment の基準である。
-func precedingUpdateNotReflected(approvedID repository.ID, preceding []changeplan.UpdateOperation, observed github.ObservationResult, created github.EnvironmentObservation) bool {
+func precedingUpdateNotReflected(approvedID repository.ID, preceding []changeplan.UpdateOperation, observed github.ObservationResult, created createdEnvironmentBases) bool {
 	if len(preceding) == 0 {
 		return false
 	}

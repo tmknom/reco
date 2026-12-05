@@ -16,6 +16,7 @@ const (
 	identityNone identityBasisForm = iota
 	identityObserved
 	identityCreatedByPrecedingOperation
+	identityCreatedByPrecedingChange
 )
 
 // ObservedEnvironmentIdentityBasis は、計画時に存在を観測した Environment の ID を基準にする。
@@ -29,6 +30,12 @@ func CreatedByPrecedingOperation() EnvironmentIdentityBasis {
 	return EnvironmentIdentityBasis{basis: identityCreatedByPrecedingOperation}
 }
 
+// CreatedByPrecedingChange は、同じ変更計画の先行する論理的な設定変更が作成する Environment を基準にする。
+// 承認の時点で ID が定まらないため、ID を持たない。比べる ID は apply が作成のあとの観測から得る。
+func CreatedByPrecedingChange() EnvironmentIdentityBasis {
+	return EnvironmentIdentityBasis{basis: identityCreatedByPrecedingChange}
+}
+
 // ID は、計画時に観測した ID を基準に持つときだけ、その ID と真を返す。
 func (i EnvironmentIdentityBasis) ID() (github.EnvironmentID, bool) {
 	return i.id, i.basis == identityObserved
@@ -37,4 +44,9 @@ func (i EnvironmentIdentityBasis) ID() (github.EnvironmentID, bool) {
 // IsCreatedByPrecedingOperation は、同じ論理的な設定変更の先行する更新操作が作成する Environment を基準にするかを返す。
 func (i EnvironmentIdentityBasis) IsCreatedByPrecedingOperation() bool {
 	return i.basis == identityCreatedByPrecedingOperation
+}
+
+// IsCreatedByPrecedingChange は、同じ変更計画の先行する論理的な設定変更が作成する Environment を基準にするかを返す。
+func (i EnvironmentIdentityBasis) IsCreatedByPrecedingChange() bool {
+	return i.basis == identityCreatedByPrecedingChange
 }
