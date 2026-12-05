@@ -341,7 +341,7 @@ func comparedUnits(change changeplan.LogicalChange) []setting.Unit {
 }
 
 // observeAfterUpdate は、更新後の観測を行い、期待状態の確認結果と、それを与えた観測を返す。
-// GitHub は正常応答のあとすぐには更新を反映しないことがあるため、期待状態と一致しないあいだと、期待値と比べる設定が観測不能のあいだは、
+// GitHub は正常応答のあとすぐには更新を反映しないことがあるため、観測し直せば確認結果が変わり得るあいだは、
 // retryDelays の時間ずつ待って、retryDelays を使い切るまで観測し直す。
 func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, scope github.ObservationScope, retryDelays []time.Duration, after func(time.Duration) <-chan time.Time) (github.ObservationResult, desiredStateConfirmation, error) {
 	for i := 0; ; i++ {
@@ -350,13 +350,29 @@ func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan
 			return github.ObservationResult{}, confirmationObservationFailed(), err
 		}
 		confirmation := confirmDesiredState(r.RepositoryID, change, observed)
-		if (confirmation.outcome != desiredStateMismatched && confirmation.outcome != desiredStateUnavailable) || i == len(retryDelays) {
+		// 一致しない観測値は、GitHub が値を変えない場合と反映の遅れを区別できないため、常に観測し直す
+		mayChange := confirmation.outcome == desiredStateMismatched ||
+			(confirmation.outcome == desiredStateUnavailable && reflectionMayResolve(confirmation.unavailable.reason))
+		if !mayChange || i == len(retryDelays) {
 			return observed, confirmation, nil
 		}
 		if err := waitFor(ctx, after, retryDelays[i]); err != nil {
 			return github.ObservationResult{}, confirmationObservationFailed(), fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err)
 		}
 	}
+}
+
+// reflectionMayResolve は、更新後の観測の観測不能の理由 reason が、GitHub の反映の遅れで解消し得るかを返す。分け方は変更の実行の設計の更新後の観測し直しに従う。
+func reflectionMayResolve(reason github.UnavailableReason) bool {
+	switch reason {
+	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured,
+		github.UnavailableExistenceUnknown:
+		return true
+	case github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
+		github.UnavailableUninterpretedParts, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+		return false
+	}
+	return invariant.UnhandledCase[bool](reason)
 }
 
 func waitFor(ctx context.Context, after func(time.Duration) <-chan time.Time, d time.Duration) error {

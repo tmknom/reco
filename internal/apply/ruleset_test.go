@@ -41,7 +41,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 	disabled, disabledRequests := readAfter(1+len(reobservationDelays), protectRulesetBody(42, "protect", setting.RulesetEnforcementDisabled))
 	uninterpretedBody := created
 	uninterpretedBody.Rules = []string{`{"type": "workflows"}`}
-	uninterpreted, uninterpretedRequests := readAfter(1+len(reobservationDelays), uninterpretedBody)
+	uninterpreted, uninterpretedRequests := readAfter(1, uninterpretedBody)
 	cases := []struct {
 		name         string
 		responses    []response
@@ -101,7 +101,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			wantResult:   failed,
 		},
 		{
-			name:         "created ruleset with uninterpreted parts in every read is unavailable by those parts",
+			name:         "created ruleset with uninterpreted parts is unavailable by those parts without reading again",
 			responses:    slices.Concat([]response{okRepository(1, false, false), okRulesets(), createdRuleset(created)}, uninterpreted),
 			wantRequests: slices.Concat([]string{getRepository, getRulesets, postRuleset}, uninterpretedRequests),
 			wantPrecond:  preconditionHolds,
