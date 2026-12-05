@@ -46,7 +46,7 @@ func TestText(t *testing.T) {
 		{
 			name: "mismatch is shown as a change with a summary",
 			settings: []changeplan.SettingPlan{
-				{Unit: setting.Unit{Key: "general.allow_auto_merge"}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit("general.allow_auto_merge"), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 			},
 			want: "Configuration: ./reco.yaml\n\nRepository: owner/repo\n  general.allow_auto_merge: false -> true\n\n" +
 				"Plan: 1 repository to update, 1 change\nRepositories checked: 1\n",
@@ -55,11 +55,11 @@ func TestText(t *testing.T) {
 			name: "repository variable creation and value update are both counted as changes",
 			settings: []changeplan.SettingPlan{
 				{
-					Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "GO_VERSION")}, Observed: github.Observed(setting.VariableValue("1.26")),
+					Unit: setting.RepositoryVariableUnit(mustVariableName(t, "GO_VERSION")), Observed: github.Observed(setting.VariableValue("1.26")),
 					Desired: setting.VariableValue("1.27"), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
 				{
-					Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "GO_ARCH")}, Observed: github.Observed(setting.Absent()),
+					Unit: setting.RepositoryVariableUnit(mustVariableName(t, "GO_ARCH")), Observed: github.Observed(setting.Absent()),
 					Desired: setting.VariableValue("amd64"), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
 			},
@@ -71,20 +71,20 @@ func TestText(t *testing.T) {
 			name: "environment variables are shown under their environment in the plan order and an environment to create with two variables counts as three changes",
 			settings: []changeplan.SettingPlan{
 				{
-					Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "REGION")}, Observed: github.Observed(setting.VariableValue("us-east-1")),
+					Unit: setting.RepositoryVariableUnit(mustVariableName(t, "REGION")), Observed: github.Observed(setting.VariableValue("us-east-1")),
 					Desired: setting.VariableValue("us-west-2"), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
 				{
-					Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, "production"), Variable: mustVariableName(t, "REGION")},
+					Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, "production"), mustVariableName(t, "REGION")),
 					Observed: github.Observed(setting.VariableValue("ap-northeast-1")), Desired: setting.VariableValue("ap-northeast-3"), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
-				{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "staging")}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.EnvironmentUnit(mustEnvironmentName(t, "staging")), Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 				{
-					Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, "staging"), Variable: mustVariableName(t, "REGION")},
+					Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, "staging"), mustVariableName(t, "REGION")),
 					Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.VariableValue("ap-northeast-1"), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 				},
 				{
-					Unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: mustEnvironmentName(t, "staging"), Variable: mustVariableName(t, "DEBUG")},
+					Unit:     setting.EnvironmentVariableUnit(mustEnvironmentName(t, "staging"), mustVariableName(t, "DEBUG")),
 					Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.VariableValue("true"), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 				},
 			},
@@ -99,13 +99,13 @@ func TestText(t *testing.T) {
 		{
 			name: "general and workflow permissions mismatches are shown in the plan order with enumerated values and counted",
 			settings: []changeplan.SettingPlan{
-				{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 				{
-					Unit:     setting.Unit{Key: setting.DefaultWorkflowPermissions},
+					Unit:     setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions),
 					Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)), Desired: setting.PermissionLevelValue(setting.PermissionRead),
 					Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
-				{Unit: setting.Unit{Key: setting.CanApprovePullRequestReviews}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit(setting.CanApprovePullRequestReviews), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 			},
 			want: "Configuration: ./reco.yaml\n\nRepository: owner/repo\n" +
 				"  general.allow_auto_merge: false -> true\n" +
@@ -116,8 +116,8 @@ func TestText(t *testing.T) {
 		{
 			name: "matched settings are not shown as changes",
 			settings: []changeplan.SettingPlan{
-				{Unit: setting.Unit{Key: "general.delete_branch_on_merge"}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()},
-				{Unit: setting.Unit{Key: "general.allow_auto_merge"}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit("general.delete_branch_on_merge"), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()},
+				{Unit: setting.RepositorySettingUnit("general.allow_auto_merge"), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 			},
 			want: "Configuration: ./reco.yaml\n\nRepository: owner/repo\n  general.allow_auto_merge: true -> false\n\n" +
 				"Plan: 1 repository to update, 1 change\nRepositories checked: 1\n",
@@ -125,20 +125,20 @@ func TestText(t *testing.T) {
 		{
 			name: "creation and mode changes of environments are shown in the plan order and each counted",
 			settings: []changeplan.SettingPlan{
-				{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.EnvironmentUnit(mustEnvironmentName(t, "production")), Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
 				{
-					Unit:     setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "production")},
+					Unit:     setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "production")),
 					Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
-					Desired:  setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches}),
+					Desired:  setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)),
 					Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 				},
-				{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "staging")}, Judgment: changeplan.MatchJudgment()},
+				{Unit: setting.EnvironmentUnit(mustEnvironmentName(t, "staging")), Judgment: changeplan.MatchJudgment()},
 				{
-					Unit: setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "staging")},
-					Observed: github.Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{
+					Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "staging")),
+					Observed: github.Observed(setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{
 						{Type: setting.DeploymentPatternBranch, Name: "main"}, {Type: setting.DeploymentPatternTag, Name: "v*"},
-					}})),
-					Desired:  setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}),
+					}))),
+					Desired:  setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)),
 					Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				},
 			},
@@ -187,8 +187,8 @@ func TestText_ActionsPermissions(t *testing.T) {
 		{
 			name: "all to selected counts the policy mismatch and the not-comparable criteria group as two changes",
 			settings: []changeplan.SettingPlan{
-				{Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Observed(policy(setting.AllowedActionsAll)), Desired: policy(setting.AllowedActionsSelected), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
-				{Unit: setting.Unit{Key: setting.SelectedActions}, Observed: notInUse, Desired: setting.SelectedActionsCriteriaValue(criteria), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Observed(policy(setting.AllowedActionsAll)), Desired: policy(setting.AllowedActionsSelected), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())},
+				{Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: notInUse, Desired: setting.SelectedActionsCriteriaValue(criteria), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable())},
 			},
 			want: header +
 				"  actions.permissions.allowed_actions: all -> selected\n" +
@@ -214,18 +214,18 @@ func TestText_ActionsPermissions(t *testing.T) {
 //trace:checks FR-007 QR-002
 func TestText_Repositories(t *testing.T) {
 	zeta, alpha := mustReference(t, "owner/zeta"), mustReference(t, "owner/alpha")
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Judgment: changeplan.MatchJudgment()}
-	mismatch := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.AllowAutoMerge}, Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Judgment: changeplan.MatchJudgment()}
+	mismatch := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: changeplan.MismatchJudgment(changeplan.Applicable())}
 	notComparable := changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 	}
 	notApplicable := changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
 		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 	}
 	workflowMismatch := changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.DefaultWorkflowPermissions}, Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)),
+		Unit: setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions), Observed: github.Observed(setting.PermissionLevelValue(setting.PermissionWrite)),
 		Desired: setting.PermissionLevelValue(setting.PermissionRead), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 	const notApplicableText = "  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true\n" +

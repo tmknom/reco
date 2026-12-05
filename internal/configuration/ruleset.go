@@ -153,7 +153,7 @@ func (d document) bypassActors(n *yaml.Node, path string, target setting.Ruleset
 			return nil, err
 		}
 		if j := slices.IndexFunc(actors, actor.SameActor); j >= 0 {
-			return nil, invalid(item, itemPath, "duplicate bypass actor %s; same as %s[%d]", bypassActorLabel(actor), path, j)
+			return nil, invalid(item, itemPath, "duplicate bypass actor %s; same as %s[%d]", actor.ActorString(), path, j)
 		}
 		actors = append(actors, actor)
 	}
@@ -213,14 +213,6 @@ func (d document) actorID(n *yaml.Node, path string, actorType setting.BypassAct
 		return 0, invalid(n, path, "must be a positive integer; got %d", id)
 	}
 	return int64(id), nil
-}
-
-// bypassActorLabel は、重複の誤りが示す主体の表記。DeployKey は actor_id を持たないため、種類だけを示す。
-func bypassActorLabel(actor setting.BypassActor) string {
-	if actor.ActorType == setting.BypassActorDeployKey {
-		return string(actor.ActorType)
-	}
-	return fmt.Sprintf("%s %d", actor.ActorType, actor.ActorID)
 }
 
 // rulesetRules は、ルールの並びを宣言の順のまま読む。空のシーケンスは「ルールなし」の期待値で、空でも nil にしない。

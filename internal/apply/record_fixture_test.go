@@ -29,7 +29,7 @@ func outsideChange(unit setting.Unit, before, after outsideObservation) unexpect
 
 // boolOutsideChange は、真偽値の変更対象外の設定 key が before から after に変わった予期しない変化。
 func boolOutsideChange(key setting.Key, before, after bool) unexpectedOutsideChange {
-	return outsideChange(setting.Unit{Key: key}, observedOutside(setting.BoolValue(before)), observedOutside(setting.BoolValue(after)))
+	return outsideChange(setting.RepositorySettingUnit(key), observedOutside(setting.BoolValue(before)), observedOutside(setting.BoolValue(after)))
 }
 
 // unknownOutside は、知らない値の観測結果。
@@ -40,7 +40,7 @@ func unknownOutside() outsideObservation {
 // environmentOutsideChange は、Environment name の変更対象外の設定 key が before から after に変わった予期しない変化。
 func environmentOutsideChange(t *testing.T, name string, key setting.Key, before, after outsideObservation) unexpectedOutsideChange {
 	t.Helper()
-	return outsideChange(setting.Unit{Key: key, Environment: mustEnvironmentName(t, name)}, before, after)
+	return outsideChange(setting.EnvironmentSettingUnit(key, mustEnvironmentName(t, name)), before, after)
 }
 
 // environmentBoolOutsideChange は、Environment name の真偽値の保護設定 key が before から after に変わった予期しない変化。
@@ -69,7 +69,7 @@ func observedReviewers(s setting.ReviewerSet) outsideObservation {
 // immutableSubjectOutsideChange は、subject のカスタマイズの省略した項目 use_immutable_subject が before から after に変わった予期しない変化。
 func immutableSubjectOutsideChange(before, after bool) unexpectedOutsideChange {
 	return unexpectedOutsideChange{
-		setting: outsideSetting{unit: setting.Unit{Key: setting.OIDCSubject}, item: useImmutableSubjectItem},
+		setting: outsideSetting{unit: setting.RepositorySettingUnit(setting.OIDCSubject), item: setting.OIDCSubjectUseImmutableSubject},
 		before:  observedOutside(setting.BoolValue(before)), after: observedOutside(setting.BoolValue(after)),
 	}
 }

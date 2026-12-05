@@ -148,7 +148,7 @@ func MergeCommitDefaultValue(d MergeCommitDefault) Value {
 // DeploymentBranchPolicyValue は、Environment のデプロイ元制限の値を作る。
 // 呼び出し側があとで書き換えても値が変わらないように、個別パターンを複製して持つ。
 func DeploymentBranchPolicyValue(policy DeploymentBranchPolicy) Value {
-	policy.Patterns = slices.Clone(policy.Patterns)
+	policy.patterns = slices.Clone(policy.patterns)
 	return Value{kind: kindDeploymentBranchPolicy, branchPolicy: policy}
 }
 
@@ -304,10 +304,10 @@ func (v Value) String() string {
 	case kindMergeCommitDefault:
 		return "title: " + string(v.mergeDefault.Title) + ", message: " + string(v.mergeDefault.Message)
 	case kindDeploymentBranchPolicy:
-		if v.branchPolicy.Mode == DeploymentBranchPolicySelected {
-			return string(v.branchPolicy.Mode) + " " + v.branchPolicy.PatternsString()
+		if v.branchPolicy.mode == DeploymentBranchPolicySelected {
+			return string(v.branchPolicy.mode) + " " + DeploymentPatternsString(v.branchPolicy.patterns)
 		}
-		return string(v.branchPolicy.Mode)
+		return string(v.branchPolicy.mode)
 	case kindReviewerSet:
 		return v.reviewerSet.String()
 	case kindDependabotSecurityUpdates:
@@ -428,21 +428,12 @@ func (v Value) MergeCommitDefault() MergeCommitDefault {
 	return v.mergeDefault
 }
 
-// WithItemsDeclaredIn は、declared が省略した設定グループの項目を v から除いた値を返す。省略した項目を変更計画に示さず、変更前提でも比べないようにするため。
-// 種別ごとに使わないフィールドはゼロ値のため、種別で分岐しない。省略しても GitHub が値を保持する項目だけを除き、ほかの種別の値はそのまま返る。
-func (v Value) WithItemsDeclaredIn(declared Value) Value {
-	if declared.customization.UseImmutableSubject == nil {
-		v.customization.UseImmutableSubject = nil
-	}
-	return v
-}
-
 // DeploymentBranchPolicy は、Environment のデプロイ元制限の値を返す。
 // 戻り値の書き換えが値に及ばないように、個別パターンは複製を返す。
 func (v Value) DeploymentBranchPolicy() DeploymentBranchPolicy {
 	v.requireKind(kindDeploymentBranchPolicy, "a deployment branch policy")
 	policy := v.branchPolicy
-	policy.Patterns = slices.Clone(policy.Patterns)
+	policy.patterns = slices.Clone(policy.patterns)
 	return policy
 }
 

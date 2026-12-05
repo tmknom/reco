@@ -17,7 +17,7 @@ func resumedSettings(s reconciledSetting, settings []reconciledSetting) []settin
 		resumed = []setting.Key{setting.SHAPinningRequired}
 	}
 	resumed = slices.DeleteFunc(resumed, func(key setting.Key) bool {
-		return slices.ContainsFunc(settings, func(other reconciledSetting) bool { return other.Unit.Key == key })
+		return slices.ContainsFunc(settings, func(other reconciledSetting) bool { return other.Unit.Key() == key })
 	})
 	if len(resumed) == 0 {
 		return nil
@@ -32,10 +32,10 @@ func resumesDefaultSetup(s reconciledSetting, settings []reconciledSetting, obse
 	if !reenablesActions(s) && !enablesActionsByPolicy(s.Unit, s.Result, s.Observed) || declares(settings, setting.DefaultSetupState) {
 		return false
 	}
-	return observesDefaultSetup(observed.Setting(setting.Unit{Key: setting.DefaultSetupState}))
+	return observesDefaultSetup(observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupState)))
 }
 
 // reenablesActions は、s が、無効の Actions を有効状態の宣言で有効にする変更予定かを返す。
 func reenablesActions(s reconciledSetting) bool {
-	return s.Unit.Key == setting.ActionsEnabled && s.Result == Mismatch && s.Desired.Bool()
+	return s.Unit.Key() == setting.ActionsEnabled && s.Result == Mismatch && s.Desired.Bool()
 }

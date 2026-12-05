@@ -374,12 +374,12 @@ func TestEnvironment_DeploymentBranchPolicy(t *testing.T) {
 		{
 			name:        "mode other than selected has the mode only",
 			environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches},
-			want:        Observed(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches}),
+			want:        Observed(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)),
 		},
 		{
 			name:        "selected with read patterns has the patterns in the read order",
 			environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns},
-			want:        Observed(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{versionTag, mainBranch}}),
+			want:        Observed(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{versionTag, mainBranch})),
 		},
 		{
 			name:        "selected with unavailable patterns is unavailable with the same reason",
@@ -414,14 +414,24 @@ func TestEnvironment_Settings(t *testing.T) {
 		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
 		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: true, WaitTimer: 30, AdminBypass: false},
 	}
-	want := []EnvironmentSetting{
-		{Key: setting.EnvironmentDeploymentBranchPolicy, Observation: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}))},
-		{Key: setting.EnvironmentReviewerSet, Observation: Observed(setting.ReviewerSetValue(reviewers))},
-		{Key: setting.EnvironmentPreventSelfReview, Observation: Observed(setting.BoolValue(true))},
-		{Key: setting.EnvironmentWaitTimer, Observation: Observed(setting.WaitTimerValue(30))},
-		{Key: setting.EnvironmentAdminBypass, Observation: Observed(setting.BoolValue(false))},
+	type read struct {
+		environment string
+		key         setting.Key
+		observation SettingObservation[setting.Value]
 	}
-	if got := environment.Settings(); !reflect.DeepEqual(got, want) {
+	want := []read{
+		{environment: "production", key: setting.EnvironmentDeploymentBranchPolicy, observation: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)))},
+		{environment: "production", key: setting.EnvironmentReviewerSet, observation: Observed(setting.ReviewerSetValue(reviewers))},
+		{environment: "production", key: setting.EnvironmentPreventSelfReview, observation: Observed(setting.BoolValue(true))},
+		{environment: "production", key: setting.EnvironmentWaitTimer, observation: Observed(setting.WaitTimerValue(30))},
+		{environment: "production", key: setting.EnvironmentAdminBypass, observation: Observed(setting.BoolValue(false))},
+	}
+	// 使う側が読む読み取りメソッドを通して比べる
+	var got []read
+	for _, s := range environment.Settings() {
+		got = append(got, read{environment: s.EnvironmentName(), key: s.Key(), observation: s.Observation()})
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Settings() = %+v, want %+v", got, want)
 	}
 }
@@ -450,7 +460,7 @@ func TestEnvironment_SettingObservation(t *testing.T) {
 	}{
 		{
 			name: "deployment_branch_policy is its deployment branch policy", environment: observed, key: setting.EnvironmentDeploymentBranchPolicy,
-			want: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches})),
+			want: Observed(setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches))),
 		},
 		{
 			name: "unavailable deployment patterns make deployment_branch_policy unavailable with the same reason", environment: unavailable, key: setting.EnvironmentDeploymentBranchPolicy,
@@ -521,7 +531,7 @@ func TestEnvironment_DeploymentPatternID(t *testing.T) {
 	})
 }
 
-// TestEnvironment_DeletedValue は、削除で失われる値の全体を、示せるときだけ値にし、示せない理由を解釈しない部分、知らない値の順で選ぶことを確かめる。
+// TestEnvironment_DeletedValue は、削除で失われる値の全体を、示せるときだけ値にし、示せないときは知らない種類の保護ルールがあればそれだけを返すことを確かめる。
 //
 //trace:checks FR-004 INV-001
 func TestEnvironment_DeletedValue(t *testing.T) {
@@ -547,58 +557,62 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 	tests := []struct {
 		name        string
 		environment Environment
-		want        SettingObservation[setting.EnvironmentDeletedValue]
+		wantValue   *setting.EnvironmentDeletedValue
+		wantRules   []UninterpretedPart
 	}{
 		{
-			name:        "an interpreted environment has all five items with the patterns and the reviewer logins",
+			name:        "an interpreted environment has all five items with the patterns and the reviewer logins without protection rules",
 			environment: protected,
-			want: Observed(setting.EnvironmentDeletedValue{
-				DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{mainBranch}},
+			wantValue: &setting.EnvironmentDeletedValue{
+				DeploymentBranchPolicy: setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{mainBranch}),
 				ReviewerSet:            reviewers,
 				PreventSelfReview:      true,
 				WaitTimer:              30,
 				AdminBypass:            true,
-			}),
+			},
 		},
 		{
 			name:        "an environment without protection rules has the default items",
 			environment: Environment{ID: 2, Name: "open", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
-			want: Observed(setting.EnvironmentDeletedValue{
-				DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll},
+			wantValue: &setting.EnvironmentDeletedValue{
+				DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 				ReviewerSet:            setting.ReviewerSetOfRule(nil),
-			}),
+			},
 		},
 		{
-			name:        "a protection rule of an unknown type is unavailable as uninterpreted parts",
+			name:        "a protection rule of an unknown type has no value and returns the protection rule",
 			environment: with(func(e *Environment) { e.UninterpretedProtectionRules = customRule }),
-			want:        Unavailable[setting.EnvironmentDeletedValue](UnavailableUninterpretedParts),
+			wantRules:   customRule,
 		},
 		{
-			name: "an unknown reviewer set is unavailable as an unknown value instead of an empty set",
+			name: "an unknown reviewer set has neither a value nor protection rules instead of an empty set",
 			environment: with(func(e *Environment) {
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
 			}),
-			want: Unavailable[setting.EnvironmentDeletedValue](UnavailableUnknownValue),
 		},
 		{
-			name:        "unknown deployment patterns are unavailable as an unknown value instead of the mode only",
+			name:        "unknown deployment patterns have neither a value nor protection rules instead of the mode only",
 			environment: with(func(e *Environment) { e.DeploymentPatterns = &unknownPatterns }),
-			want:        Unavailable[setting.EnvironmentDeletedValue](UnavailableUnknownValue),
 		},
 		{
-			name: "uninterpreted parts take precedence over an unknown value",
+			name: "a protection rule of an unknown type is returned together with an unknown value",
 			environment: with(func(e *Environment) {
 				e.UninterpretedProtectionRules = customRule
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
 				e.DeploymentPatterns = &unknownPatterns
 			}),
-			want: Unavailable[setting.EnvironmentDeletedValue](UnavailableUninterpretedParts),
+			wantRules: customRule,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.environment.DeletedValue(); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("DeletedValue() = %+v, want %+v", got, tt.want)
+			got := tt.environment.DeletedValue()
+			value, ok := got.Value()
+			if ok != (tt.wantValue != nil) || (ok && !reflect.DeepEqual(value, *tt.wantValue)) {
+				t.Errorf("DeletedValue().Value() = (%+v, %v), want %+v", value, ok, tt.wantValue)
+			}
+			if rules := got.UninterpretedProtectionRules(); !reflect.DeepEqual(rules, tt.wantRules) {
+				t.Errorf("DeletedValue().UninterpretedProtectionRules() = %+v, want %+v", rules, tt.wantRules)
 			}
 		})
 	}

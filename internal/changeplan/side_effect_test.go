@@ -37,7 +37,7 @@ func TestSideEffects(t *testing.T) {
 	}}
 	// policyPlan は、observed を計画時に観測して期待値を desired とした、照合した Actions 許可ポリシーを作る。
 	policyPlan := func(observed github.ObservationResult, desired setting.AllowedActionsPolicy) reconciledSetting {
-		return newReconciledSetting(setting.Unit{Key: setting.AllowedActions}, observed.Setting(setting.Unit{Key: setting.AllowedActions}), policyValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed.Setting(setting.RepositorySettingUnit(setting.AllowedActions)), policyValue(desired))
 	}
 	cases := []struct {
 		name       string
@@ -90,13 +90,13 @@ func TestSideEffects(t *testing.T) {
 		{
 			// 非公開リポジトリにして、Default setup の副作用 (TestSideEffects_ActionsEnabled) と切り分ける
 			name:       "disabling actions with selected policy has no side effect because GitHub keeps the criteria",
-			reconciled: newReconciledSetting(setting.Unit{Key: setting.ActionsEnabled}, selected.Setting(setting.Unit{Key: setting.ActionsEnabled}), setting.BoolValue(false)),
+			reconciled: newReconciledSetting(setting.RepositorySettingUnit(setting.ActionsEnabled), selected.Setting(setting.RepositorySettingUnit(setting.ActionsEnabled)), setting.BoolValue(false)),
 			observed:   selectedOnPrivateRepository,
 			want:       nil,
 		},
 		{
 			name:       "criteria change has no side effect",
-			reconciled: newReconciledSetting(setting.Unit{Key: setting.SelectedActions}, selected.Setting(setting.Unit{Key: setting.SelectedActions}), setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{})),
+			reconciled: newReconciledSetting(setting.RepositorySettingUnit(setting.SelectedActions), selected.Setting(setting.RepositorySettingUnit(setting.SelectedActions)), setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{})),
 			observed:   selected,
 			want:       nil,
 		},
@@ -170,10 +170,10 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.Unit{Key: setting.DependabotAlerts}, tc.observed.Setting(setting.Unit{Key: setting.DependabotAlerts}), setting.BoolValue(tc.desired))
+			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), tc.observed.Setting(setting.RepositorySettingUnit(setting.DependabotAlerts)), setting.BoolValue(tc.desired))
 			settings := []reconciledSetting{reconciled}
 			if tc.declaresUpdates {
-				settings = append(settings, newReconciledSetting(setting.Unit{Key: setting.DependabotSecurityUpdates}, tc.observed.Setting(setting.Unit{Key: setting.DependabotSecurityUpdates}), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
+				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), tc.observed.Setting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
 			}
 			got, unaffected := sideEffects(reconciled, tc.observed, settings)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
@@ -241,10 +241,10 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.Unit{Key: setting.SecretScanningEnabled}, tc.observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(tc.desired))
+			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), tc.observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)), setting.BoolValue(tc.desired))
 			settings := []reconciledSetting{reconciled}
 			if tc.declaresPushProtection {
-				settings = append(settings, newReconciledSetting(setting.Unit{Key: setting.RepositoryPushProtection}, tc.observed.Setting(setting.Unit{Key: setting.RepositoryPushProtection}), setting.BoolValue(false)))
+				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.RepositoryPushProtection), tc.observed.Setting(setting.RepositorySettingUnit(setting.RepositoryPushProtection)), setting.BoolValue(false)))
 			}
 			got, unaffected := sideEffects(reconciled, tc.observed, settings)
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
@@ -257,7 +257,7 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 //trace:checks INV-003
 func TestSideEffects_ReviewerSet(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	unit := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}
+	unit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)
 	octocat := setting.Reviewer{Type: setting.ReviewerUser, ID: 583231}
 	protection := func(preventSelfReview bool, reviewers ...setting.Reviewer) github.EnvironmentProtection {
 		return protectedByRule(setting.RequiredReviewers{Reviewers: reviewers}, preventSelfReview)
@@ -271,7 +271,7 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 	preventSelfReviewDiscarded := []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Observed(setting.BoolValue(true))}}
 	preventSelfReviewUnaffected := []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: github.Observed(setting.BoolValue(false))}}
 	declaredPreventSelfReview := func(t *testing.T, environment string) reconciledSetting {
-		return reconciledSetting{Unit: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: mustEnvironmentName(t, environment)}, Desired: setting.BoolValue(false)}
+		return reconciledSetting{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, environment)), Desired: setting.BoolValue(false)}
 	}
 	cases := []struct {
 		name           string
@@ -324,7 +324,7 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 //
 //trace:checks FR-007 INV-001
 func TestSideEffects_EnvironmentDeletion(t *testing.T) {
-	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
+	unit := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
 	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	variablesDeleted, secretsDeleted := SideEffect{Kind: SideEffectEnvironmentVariablesDeleted}, SideEffect{Kind: SideEffectEnvironmentSecretsDeleted}
@@ -360,7 +360,7 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 	observed := github.ObservationResult{SecretScanning: &github.SecretScanning{
 		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
 	}}
-	reconciled := newReconciledSetting(setting.Unit{Key: setting.SecretScanningEnabled}, observed.Setting(setting.Unit{Key: setting.SecretScanningEnabled}), setting.BoolValue(false))
+	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)), setting.BoolValue(false))
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the unobserved dependent setting")
@@ -371,7 +371,7 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 
 // TestSideEffects_PolicyUnavailableForAnotherReasonPanics は、Actions 許可ポリシーの観測が作らない理由の観測不能を、副作用の有無のどちらにも倒さずに止めることを確かめる。
 func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
-	reconciled := newReconciledSetting(setting.Unit{Key: setting.AllowedActions}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
+	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the policy unavailable because the repository is public")
@@ -407,7 +407,7 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 		State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
 	}}
 	statePlan := func(observed github.ObservationResult, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
-		unit := setting.Unit{Key: setting.DefaultSetupState}
+		unit := setting.RepositorySettingUnit(setting.DefaultSetupState)
 		return newReconciledSetting(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
 	}
 	cases := []struct {
@@ -472,11 +472,11 @@ func TestSideEffects_ActionsEnabled(t *testing.T) {
 	unknown := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue))
 	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
 	enabled := func(observed, desired bool) reconciledSetting {
-		unit := setting.Unit{Key: setting.ActionsEnabled}
+		unit := setting.RepositorySettingUnit(setting.ActionsEnabled)
 		return newReconciledSetting(unit, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	declaredState := reconciledSetting{
-		Unit: setting.Unit{Key: setting.DefaultSetupState}, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
 		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Mismatch,
 	}
 	cases := []struct {
@@ -586,8 +586,8 @@ func TestSideEffectKinds(t *testing.T) {
 // TestSettingPlan_SideEffectSetting は、副作用が及ぶ設定のうち reco が観測するものを、変更予定と同じ Environment の名前を引き継いで識別にすることを確かめる。
 func TestSettingPlan_SideEffectSetting(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	repositoryPlan := SettingPlan{Unit: setting.Unit{Key: setting.DependabotAlerts}}
-	environmentPlan := SettingPlan{Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}}
+	repositoryPlan := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DependabotAlerts)}
+	environmentPlan := SettingPlan{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)}
 	cases := []struct {
 		name   string
 		plan   SettingPlan
@@ -595,9 +595,9 @@ func TestSettingPlan_SideEffectSetting(t *testing.T) {
 		want   setting.Unit
 		wantOK bool
 	}{
-		{name: "observed setting of the repository is identified without an environment", plan: repositoryPlan, kind: SideEffectDependabotSecurityUpdatesDisabled, want: setting.Unit{Key: setting.DependabotSecurityUpdates}, wantOK: true},
-		{name: "setting in an environment is identified with the environment of the plan", plan: environmentPlan, kind: SideEffectPreventSelfReviewDiscarded, want: setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: production}, wantOK: true},
-		{name: "repository setting does not take the environment of the plan", plan: environmentPlan, kind: SideEffectSelectedActionsDiscarded, want: setting.Unit{Key: setting.SelectedActions}, wantOK: true},
+		{name: "observed setting of the repository is identified without an environment", plan: repositoryPlan, kind: SideEffectDependabotSecurityUpdatesDisabled, want: setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), wantOK: true},
+		{name: "setting in an environment is identified with the environment of the plan", plan: environmentPlan, kind: SideEffectPreventSelfReviewDiscarded, want: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production), wantOK: true},
+		{name: "repository setting does not take the environment of the plan", plan: environmentPlan, kind: SideEffectSelectedActionsDiscarded, want: setting.RepositorySettingUnit(setting.SelectedActions), wantOK: true},
 		{name: "dependency graph is not observed", plan: repositoryPlan, kind: SideEffectDependencyGraphEnabled},
 		{name: "environment variables have no setting", plan: environmentPlan, kind: SideEffectEnvironmentVariablesDeleted},
 		{name: "environment secrets have no setting", plan: environmentPlan, kind: SideEffectEnvironmentSecretsDeleted},

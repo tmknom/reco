@@ -27,10 +27,10 @@ func TestObservationJSON_Settings(t *testing.T) {
 	}
 	for _, element := range got {
 		key := setting.Key(element.Key)
-		if want := jsonoutput.IdentifierOf(setting.Unit{Key: key}); !reflect.DeepEqual(element.Identifier, want) {
+		if want := jsonoutput.IdentifierOf(setting.RepositorySettingUnit(key)); !reflect.DeepEqual(element.Identifier, want) {
 			t.Errorf("got identifier %+v for %s, want %+v", element.Identifier, key, want)
 		}
-		if want := jsonoutput.ObservationOf(key, observed.Setting(setting.Unit{Key: key})); !reflect.DeepEqual(element.Observation, want) {
+		if want := jsonoutput.ObservationOf(key, observed.Setting(setting.RepositorySettingUnit(key))); !reflect.DeepEqual(element.Observation, want) {
 			t.Errorf("got observation %+v for %s, want %+v", element.Observation, key, want)
 		}
 	}

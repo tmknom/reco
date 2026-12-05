@@ -31,12 +31,12 @@ func EntireScope() ObservationScope {
 func ScopeOf(units []setting.Unit) ObservationScope {
 	var s ObservationScope
 	for _, unit := range units {
-		s.areas = appendMissing(s.areas, unit.Key.Area())
-		if unit.Key.HasEnvironmentName() {
-			s.environments = appendMissing(s.environments, unit.Environment)
+		s.areas = appendMissing(s.areas, unit.Key().Area())
+		if unit.Key().HasEnvironmentName() {
+			s.environments = appendMissing(s.environments, unit.Environment())
 		}
-		if unit.Key == setting.RulesetResource {
-			s.rulesets = appendMissing(s.rulesets, unit.Ruleset)
+		if unit.Key() == setting.RulesetResource {
+			s.rulesets = appendMissing(s.rulesets, unit.Ruleset())
 		}
 	}
 	return s

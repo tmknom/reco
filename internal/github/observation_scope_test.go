@@ -98,7 +98,7 @@ func TestObserve_Environments(t *testing.T) {
 			c := newTestClient(t, routes.ServeHTTP)
 			var units []setting.Unit
 			for _, name := range tc.names {
-				units = append(units, setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)})
+				units = append(units, setting.EnvironmentUnit(mustEnvironmentName(t, name)))
 			}
 
 			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(units).WithAreas(tc.areas...))
@@ -147,7 +147,7 @@ func TestObserve_Rulesets(t *testing.T) {
 		{
 			name: "details are read only for the named ruleset of the same name, not for a name whose identity cannot be determined",
 			units: func(t *testing.T) []setting.Unit {
-				return []setting.Unit{{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, "release")}, {Key: setting.RulesetResource, Ruleset: mustRulesetName(t, "protect")}}
+				return []setting.Unit{setting.RulesetUnit(mustRulesetName(t, "release")), setting.RulesetUnit(mustRulesetName(t, "protect"))}
 			},
 			areas: []setting.Area{setting.AreaRulesets},
 			routes: map[string]githubtest.Response{
@@ -173,7 +173,7 @@ func TestObserve_Rulesets(t *testing.T) {
 		{
 			name: "environment names and ruleset names limit only their own kind",
 			units: func(t *testing.T) []setting.Unit {
-				return []setting.Unit{{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}, {Key: setting.RulesetResource, Ruleset: mustRulesetName(t, "protect")}}
+				return []setting.Unit{setting.EnvironmentUnit(mustEnvironmentName(t, "production")), setting.RulesetUnit(mustRulesetName(t, "protect"))}
 			},
 			areas: []setting.Area{setting.AreaEnvironments, setting.AreaRulesets},
 			routes: map[string]githubtest.Response{
@@ -225,16 +225,16 @@ func TestScopeOf(t *testing.T) {
 		wantEnvironment bool
 		wantRuleset     bool
 	}{
-		{name: "a repository setting adds its area and names no resource", unit: setting.Unit{Key: setting.AllowAutoMerge}, wantArea: setting.AreaGeneral},
-		{name: "a repository variable adds its area and names no resource", unit: setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "REGION")}, wantArea: setting.AreaRepositoryVariables},
-		{name: "an environment adds the environments area and its name", unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, wantArea: setting.AreaEnvironments, wantEnvironment: true},
-		{name: "a setting in an environment adds the environments area and the environment name", unit: setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: environment}, wantArea: setting.AreaEnvironments, wantEnvironment: true},
+		{name: "a repository setting adds its area and names no resource", unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), wantArea: setting.AreaGeneral},
+		{name: "a repository variable adds its area and names no resource", unit: setting.RepositoryVariableUnit(mustVariableName(t, "REGION")), wantArea: setting.AreaRepositoryVariables},
+		{name: "an environment adds the environments area and its name", unit: setting.EnvironmentUnit(environment), wantArea: setting.AreaEnvironments, wantEnvironment: true},
+		{name: "a setting in an environment adds the environments area and the environment name", unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, environment), wantArea: setting.AreaEnvironments, wantEnvironment: true},
 		{
 			name:     "an environment variable adds the environment variables area and the environment name",
-			unit:     setting.Unit{Key: setting.EnvironmentVariable, Environment: environment, Variable: mustVariableName(t, "REGION")},
+			unit:     setting.EnvironmentVariableUnit(environment, mustVariableName(t, "REGION")),
 			wantArea: setting.AreaEnvironmentVariables, wantEnvironment: true,
 		},
-		{name: "a ruleset adds the rulesets area and its name as a ruleset only", unit: setting.Unit{Key: setting.RulesetResource, Ruleset: ruleset}, wantArea: setting.AreaRulesets, wantRuleset: true},
+		{name: "a ruleset adds the rulesets area and its name as a ruleset only", unit: setting.RulesetUnit(ruleset), wantArea: setting.AreaRulesets, wantRuleset: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -296,7 +296,7 @@ func TestObservationScope_WithEnvironmentDeletionLosses(t *testing.T) {
 func TestObservationScope_WithoutResourceReadsOf(t *testing.T) {
 	legacy := mustEnvironmentName(t, "legacy")
 	staging := mustEnvironmentName(t, "staging")
-	units := []setting.Unit{{Key: setting.EnvironmentResource, Environment: legacy}, {Key: setting.EnvironmentResource, Environment: staging}}
+	units := []setting.Unit{setting.EnvironmentUnit(legacy), setting.EnvironmentUnit(staging)}
 	s := ScopeOf(units).WithEnvironmentDeletionLosses(legacy).WithoutResourceReadsOf(mustEnvironmentName(t, "LEGACY"))
 	if !s.includesArea(setting.AreaEnvironments) {
 		t.Error("includesArea(AreaEnvironments) = false, want true")
@@ -328,7 +328,7 @@ func TestObservationScope_WithoutResourceReadsOfAllResources(t *testing.T) {
 //
 //trace:checks FR-004
 func TestObservationScope_DoesNotShareSlices(t *testing.T) {
-	base := ScopeOf([]setting.Unit{{Key: setting.AllowAutoMerge}, {Key: setting.ActionsEnabled}, {Key: setting.RetentionDays}})
+	base := ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge), setting.RepositorySettingUnit(setting.ActionsEnabled), setting.RepositorySettingUnit(setting.RetentionDays)})
 	withRulesets := base.WithAreas(setting.AreaRulesets)
 	withDependabot := base.WithAreas(setting.AreaDependabot)
 	if base.includesArea(setting.AreaRulesets) || base.includesArea(setting.AreaDependabot) {
@@ -343,7 +343,7 @@ func TestObservationScope_DoesNotShareSlices(t *testing.T) {
 
 	legacy := mustEnvironmentName(t, "legacy")
 	staging := mustEnvironmentName(t, "staging")
-	named := ScopeOf([]setting.Unit{{Key: setting.EnvironmentResource, Environment: legacy}, {Key: setting.EnvironmentResource, Environment: staging}})
+	named := ScopeOf([]setting.Unit{setting.EnvironmentUnit(legacy), setting.EnvironmentUnit(staging)})
 	_ = named.WithoutResourceReadsOf(legacy)
 	if !named.includesEnvironment("legacy") {
 		t.Error("WithoutResourceReadsOf() changed the original scope")
@@ -522,7 +522,7 @@ func TestObserve_EnvironmentDeletionLosses(t *testing.T) {
 			c := newTestClient(t, routes.ServeHTTP)
 			var units []setting.Unit
 			for _, name := range tc.environments {
-				units = append(units, setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, name)})
+				units = append(units, setting.EnvironmentUnit(mustEnvironmentName(t, name)))
 			}
 			var readForDeletionLoss []setting.EnvironmentName
 			for _, name := range tc.readForDeletionLoss {

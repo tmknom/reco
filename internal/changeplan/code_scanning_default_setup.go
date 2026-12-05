@@ -16,7 +16,7 @@ func defaultSetupChange(settings []SettingPlan) LogicalChange {
 	var bases []PreconditionBasis
 	var sideEffects []setting.Unit
 	for _, s := range settings {
-		if s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup || !s.IsPlannedChange() {
+		if s.Unit.Key().Area() != setting.AreaCodeScanningDefaultSetup || !s.IsPlannedChange() {
 			continue
 		}
 		desired = append(desired, configuration.ManagedSetting{Unit: s.Unit, Desired: s.Desired})

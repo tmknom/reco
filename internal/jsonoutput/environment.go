@@ -22,10 +22,11 @@ type reviewer struct {
 }
 
 func encodeDeploymentBranchPolicy(p setting.DeploymentBranchPolicy) deploymentBranchPolicy {
-	policy := deploymentBranchPolicy{Mode: string(p.Mode)}
-	if p.Mode == setting.DeploymentBranchPolicySelected {
-		policy.Patterns = make([]deploymentPattern, len(p.Patterns))
-		for i, pattern := range p.Patterns {
+	policy := deploymentBranchPolicy{Mode: string(p.Mode())}
+	if p.Mode() == setting.DeploymentBranchPolicySelected {
+		patterns := p.Patterns()
+		policy.Patterns = make([]deploymentPattern, len(patterns))
+		for i, pattern := range patterns {
 			policy.Patterns[i] = deploymentPattern{Type: string(pattern.Type), Name: pattern.Name}
 		}
 	}

@@ -120,27 +120,6 @@ func TestRulesets_Lookup(t *testing.T) {
 }
 
 //trace:checks FR-004 QR-002
-func TestRulesetsUnavailability(t *testing.T) {
-	cases := []struct {
-		name            string
-		private         bool
-		wantReason      UnavailableReason
-		wantUnavailable bool
-	}{
-		{name: "private repository is unavailable as private", private: true, wantReason: UnavailablePrivateRepository, wantUnavailable: true},
-		{name: "public repository is available", private: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := rulesetsUnavailability(tc.private)
-			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("rulesetsUnavailability(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
 func TestCheckRulesetDetail(t *testing.T) {
 	summary := rulesetSummary{id: 7, name: "Protect"}
 	value := setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive}

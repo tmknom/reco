@@ -59,7 +59,7 @@ func TestApplyPlan(t *testing.T) {
 		}
 	}
 
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("no change in any repository does not ask for approval or send a request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -446,7 +446,7 @@ func TestApplyPlanJSON(t *testing.T) {
 		}
 		return got
 	}
-	match := changeplan.SettingPlan{Unit: setting.Unit{Key: setting.DeleteBranchOnMerge}, Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("presentation failure writes nothing to Out and sends no request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -1844,7 +1844,7 @@ func actionsPermissionsConfigSource(policy string) string {
 // allowAutoMergeMismatch は、allowAutoMergeChange を導く適用可能な変更予定。
 func allowAutoMergeMismatch() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.AllowAutoMerge},
+		Unit:     setting.RepositorySettingUnit(setting.AllowAutoMerge),
 		Observed: github.Observed(setting.BoolValue(false)),
 		Desired:  setting.BoolValue(true),
 		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
@@ -1854,7 +1854,7 @@ func allowAutoMergeMismatch() changeplan.SettingPlan {
 // deleteBranchOnMergeMismatch は、deleteBranchOnMergeChange を導く適用可能な変更予定。
 func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.DeleteBranchOnMerge},
+		Unit:     setting.RepositorySettingUnit(setting.DeleteBranchOnMerge),
 		Observed: github.Observed(setting.BoolValue(false)),
 		Desired:  setting.BoolValue(true),
 		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
@@ -1865,8 +1865,8 @@ func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
 // 失われる値も変更前提の基準に並ぶ。
 func selectedToAllChange() changeplan.LogicalChange {
 	return singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), []changeplan.PreconditionBasis{
-		{Unit: setting.Unit{Key: setting.AllowedActions}, AnticipatedValue: changeplan.AnticipateValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))},
-		{Unit: setting.Unit{Key: setting.SelectedActions}, AnticipatedValue: changeplan.AnticipateValue(setting.SelectedActionsCriteriaValue(lostCriteria))},
+		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))},
+		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateValue(setting.SelectedActionsCriteriaValue(lostCriteria))},
 	})
 }
 
@@ -1874,7 +1874,7 @@ func selectedToAllChange() changeplan.LogicalChange {
 // 比較不能で適用可能な変更予定。選択方式の Actions 許可条件が失われる可能性を副作用として伴う。
 func enableActionsNotComparable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.AllowedActions}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
 	}
@@ -1885,7 +1885,7 @@ func enableActionsNotComparable() changeplan.SettingPlan {
 func enableSelectedChange() changeplan.LogicalChange {
 	change := toSelectedChange()
 	change.Operations[0].PreconditionBases = []changeplan.PreconditionBasis{
-		{Unit: setting.Unit{Key: setting.AllowedActions}, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
+		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableActionsDisabled))},
 	}
 	return change
 }
@@ -1893,7 +1893,7 @@ func enableSelectedChange() changeplan.LogicalChange {
 // toSelectedChange は、Actions 許可ポリシーを local_only から selected にし、選択方式の Actions 許可条件を declaredCriteria にする、
 // 二つの更新操作からなる論理的な設定変更。2つ目の基準は、1つ目による予定どおりの変化を反映したポリシーだけである。
 func toSelectedChange() changeplan.LogicalChange {
-	policy, criteria := setting.Unit{Key: setting.AllowedActions}, setting.Unit{Key: setting.SelectedActions}
+	policy, criteria := setting.RepositorySettingUnit(setting.AllowedActions), setting.RepositorySettingUnit(setting.SelectedActions)
 	selected, declared := setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected), setting.SelectedActionsCriteriaValue(declaredCriteria)
 	return changeplan.LogicalChange{
 		DesiredState: []configuration.ManagedSetting{{Unit: policy, Desired: selected}, {Unit: criteria, Desired: declared}},
@@ -1916,11 +1916,11 @@ func reviewerSetMismatch(t *testing.T, name string) []changeplan.SettingPlan {
 	environment := mustEnvironmentName(t, name)
 	return []changeplan.SettingPlan{
 		{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Present()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: github.Observed(setting.Present()), Desired: setting.Present(),
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7), Judgment: changeplan.MatchJudgment(),
 		},
 		{
-			Unit:     setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment},
+			Unit:     setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment),
 			Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
 			Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}})), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
@@ -1933,11 +1933,11 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 	environment := mustEnvironmentName(t, name)
 	return []changeplan.SettingPlan{
 		{
-			Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: environment}, Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		{
-			Unit: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: environment}, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
 			Desired: setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	}
@@ -1946,7 +1946,7 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 // shaPinningRequiredNotApplicable は、Actions が無効で観測不能だった sha_pinning_required の、理由つきの適用不能な変更予定。
 func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
-		Unit: setting.Unit{Key: setting.SHAPinningRequired}, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
 		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 	}
 }

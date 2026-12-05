@@ -124,8 +124,8 @@ func (c LogicalChange) Units() []setting.Unit {
 // Units の管理の単位に、その期待値が含む状態の設定を足したもの。
 func (c LogicalChange) SettingsToChange() []setting.Unit {
 	units := c.Units()
-	if slices.Contains(units, setting.Unit{Key: setting.AllowedActions}) {
-		units = append(units, setting.Unit{Key: setting.ActionsEnabled})
+	if slices.Contains(units, setting.RepositorySettingUnit(setting.AllowedActions)) {
+		units = append(units, setting.RepositorySettingUnit(setting.ActionsEnabled))
 	}
 	return units
 }
@@ -142,7 +142,7 @@ func (o UpdateOperation) ReflectsAfterProcessing() bool {
 	switch o.Kind {
 	case DefaultSetupUpdate:
 		return slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
-			return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key)
+			return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key())
 		})
 	case SettingUpdate, MergeMethodsUpdate,
 		EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
@@ -176,7 +176,7 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
 	switch o.Kind {
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
-		return github.UpdateEndpointOf(o.Unit.Key), true
+		return github.UpdateEndpointOf(o.Unit.Key()), true
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
 		DeploymentPatternAddition, DeploymentPatternRemoval, ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate,
 		RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
@@ -242,8 +242,8 @@ func (p Plan) notApplicableError() error {
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
 func (r RepositoryPlan) logicalChanges() []LogicalChange {
-	_, hasEnabled := r.settingPlanOf(setting.Unit{Key: setting.ActionsEnabled})
-	if _, hasPolicy := r.settingPlanOf(setting.Unit{Key: setting.AllowedActions}); hasEnabled && hasPolicy {
+	_, hasEnabled := r.settingPlanOf(setting.RepositorySettingUnit(setting.ActionsEnabled))
+	if _, hasPolicy := r.settingPlanOf(setting.RepositorySettingUnit(setting.AllowedActions)); hasEnabled && hasPolicy {
 		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions)
 	}
 	criteria, paired := r.criteriaFollowingPolicy()
@@ -253,49 +253,49 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 		switch {
 		case !s.IsPlannedChange():
 			continue
-		case slices.Contains(setting.MergeMethods(), s.Unit.Key):
+		case slices.Contains(setting.MergeMethods(), s.Unit.Key()):
 			if !mergeMethodsBundled {
 				changes = append(changes, mergeMethodsChange(r.Settings))
 				mergeMethodsBundled = true
 			}
 			continue
-		case s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup:
+		case s.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup:
 			if !defaultSetupBundled {
 				changes = append(changes, defaultSetupChange(r.Settings))
 				defaultSetupBundled = true
 			}
 			continue
-		case s.Unit.Key == setting.SelectedActions && s.Judgment.Result() == NotComparable:
+		case s.Unit.Key() == setting.SelectedActions && s.Judgment.Result() == NotComparable:
 			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key)
+				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key())
 			}
 			continue
-		case s.Unit.Key.Area() == setting.AreaEnvironments:
+		case s.Unit.Key().Area() == setting.AreaEnvironments:
 			if change, ok := r.environmentChangeOf(s); ok {
 				changes = append(changes, change)
 			}
 			continue
-		case s.Unit.Key == setting.EnvironmentVariable:
+		case s.Unit.Key() == setting.EnvironmentVariable:
 			// Environment の作成とまとめず、変数ごとに一つの論理的な設定変更にする (Environments の設計の論理的な設定変更と更新操作)
 			if operation, ok := r.environmentVariableOperationOf(s); ok {
 				changes = append(changes, LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}})
 			}
 			continue
-		case s.Unit.Key == setting.RulesetResource:
+		case s.Unit.Key() == setting.RulesetResource:
 			changes = append(changes, rulesetChangeOf(s))
 			continue
 		}
 		operation := operationOf(s)
 		switch {
-		case s.Unit.Key == setting.SHAPinningRequired:
+		case s.Unit.Key() == setting.SHAPinningRequired:
 			operation = shaPinningRequiredOperationOf(s)
-		case s.Unit.Key == setting.RepositoryVariable:
+		case s.Unit.Key() == setting.RepositoryVariable:
 			operation = variableOperationOf(s, AnticipateUnchanged(s.Observed))
-		case s.Unit.Key == setting.RepositoryPushProtection && s.Desired.Bool():
+		case s.Unit.Key() == setting.RepositoryPushProtection && s.Desired.Bool():
 			// GitHub は Secret scanning が無効のあいだ、有効にする更新に成功を応答して値を変えないため、更新直前に有効と確かめる。
 			// 計画時に無効だった場合は、先行する Secret scanning の変更が有効にすることが予定どおりの変化である
 			operation.PreconditionBases = append(operation.PreconditionBases, PreconditionBasis{
-				Unit: setting.Unit{Key: setting.SecretScanningEnabled}, AnticipatedValue: AnticipateValue(setting.BoolValue(true)),
+				Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled), AnticipatedValue: AnticipateValue(setting.BoolValue(true)),
 			})
 		}
 		change := LogicalChange{
@@ -303,7 +303,7 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 		}
 		if targetsSelectedPolicy(s) {
 			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key, setting.SelectedActions)
+				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key(), setting.SelectedActions)
 			}
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
 			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映したポリシーである
@@ -343,8 +343,8 @@ func checkBeforeApproval(change LogicalChange) {
 func (r RepositoryPlan) executionOrder() []SettingPlan {
 	ordered := r.Settings
 	for _, d := range setting.Dependencies() {
-		prerequisite := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == d.Prerequisite })
-		dependent := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == d.Dependent })
+		prerequisite := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == d.Prerequisite })
+		dependent := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == d.Dependent })
 		if prerequisite < 0 || dependent < prerequisite || ordered[prerequisite].Desired.Bool() {
 			continue
 		}
@@ -358,14 +358,14 @@ func (r RepositoryPlan) executionOrder() []SettingPlan {
 // Actions を先に無効にすると、Default setup の取得が未構成を返し、未構成にする変更の変更前提が成り立たなくなるため (Security の設計の論理的な設定変更と更新操作)。
 // Actions を無効と宣言して一致したときも移すが、Actions の変更予定がないため実行順は変わらない。
 func moveDefaultSetupBeforeDisablingActions(ordered []SettingPlan) []SettingPlan {
-	actions := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key == setting.ActionsEnabled })
+	actions := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == setting.ActionsEnabled })
 	if actions < 0 || ordered[actions].Desired.Bool() {
 		return ordered
 	}
 	// 計画の並びは設定の領域の並びで、Default setup の計画は Actions の有効状態の計画より後ろにある
 	var defaultSetup, rest []SettingPlan
 	for _, s := range ordered[actions:] {
-		if s.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup {
+		if s.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup {
 			defaultSetup = append(defaultSetup, s)
 		} else {
 			rest = append(rest, s)
@@ -380,13 +380,13 @@ func moveDefaultSetupBeforeDisablingActions(ordered []SettingPlan) []SettingPlan
 func moveMergeMessagesBeforeDisabling(ordered []SettingPlan) []SettingPlan {
 	var moved, rest []SettingPlan
 	for _, s := range ordered {
-		if method, ok := s.Unit.Key.CorrespondingMergeMethod(); ok && declaresDisabled(ordered, method) {
+		if method, ok := s.Unit.Key().CorrespondingMergeMethod(); ok && declaresDisabled(ordered, method) {
 			moved = append(moved, s)
 			continue
 		}
 		rest = append(rest, s)
 	}
-	firstMergeMethod := slices.IndexFunc(rest, func(s SettingPlan) bool { return slices.Contains(setting.MergeMethods(), s.Unit.Key) })
+	firstMergeMethod := slices.IndexFunc(rest, func(s SettingPlan) bool { return slices.Contains(setting.MergeMethods(), s.Unit.Key()) })
 	if firstMergeMethod < 0 {
 		return ordered
 	}
@@ -396,15 +396,15 @@ func moveMergeMessagesBeforeDisabling(ordered []SettingPlan) []SettingPlan {
 // declaresDisabled は、計画 ordered が、マージ方式 method を無効と宣言しているかを返す。
 func declaresDisabled(ordered []SettingPlan, method setting.Key) bool {
 	return slices.ContainsFunc(ordered, func(s SettingPlan) bool {
-		return s.Unit.Key == method && !s.Desired.Bool()
+		return s.Unit.Key() == method && !s.Desired.Bool()
 	})
 }
 
 // criteriaFollowingPolicy は、遷移先が selected のポリシーの変更予定に続けて更新する、選択方式の Actions 許可条件の比較不能な変更予定を返す。
 // 二つが対で計画にあるときだけ真を返す。
 func (r RepositoryPlan) criteriaFollowingPolicy() (SettingPlan, bool) {
-	policy, hasPolicy := r.settingPlanOf(setting.Unit{Key: setting.AllowedActions})
-	criteria, hasCriteria := r.settingPlanOf(setting.Unit{Key: setting.SelectedActions})
+	policy, hasPolicy := r.settingPlanOf(setting.RepositorySettingUnit(setting.AllowedActions))
+	criteria, hasCriteria := r.settingPlanOf(setting.RepositorySettingUnit(setting.SelectedActions))
 	if !hasPolicy || !hasCriteria || !policy.IsPlannedChange() || !targetsSelectedPolicy(policy) || criteria.Judgment.Result() != NotComparable {
 		return SettingPlan{}, false
 	}
@@ -425,7 +425,7 @@ func (r RepositoryPlan) settingPlanOf(unit setting.Unit) (SettingPlan, bool) {
 // 基準は、s の計画時の観測結果と、sideEffectBases の基準である。デフォルトブランチの基準は、宣言したブランチの存在も予定する。
 func operationOf(s SettingPlan) UpdateOperation {
 	basis := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}
-	if s.Unit.Key == setting.DefaultBranch {
+	if s.Unit.Key() == setting.DefaultBranch {
 		basis.AnticipatedExistingBranch = s.Desired.DefaultBranch()
 	}
 	bases := append([]PreconditionBasis{basis}, sideEffectBases(s)...)
@@ -454,7 +454,7 @@ func shaPinningRequiredOperationOf(s SettingPlan) UpdateOperation {
 	if s.Judgment.Result() == Mismatch {
 		bases = append(bases, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
 	}
-	bases = append(bases, PreconditionBasis{Unit: setting.Unit{Key: setting.ActionsEnabled}, AnticipatedValue: AnticipateValue(setting.BoolValue(true))})
+	bases = append(bases, PreconditionBasis{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), AnticipatedValue: AnticipateValue(setting.BoolValue(true))})
 	return UpdateOperation{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}
 }
 
@@ -472,13 +472,13 @@ func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
 // relatedUnit は、変更予定 s が影響する設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
 func relatedUnit(s SettingPlan, key setting.Key) setting.Unit {
 	if key.HasEnvironmentName() {
-		return setting.Unit{Key: key, Environment: s.Unit.Environment}
+		return setting.EnvironmentSettingUnit(key, s.Unit.Environment())
 	}
-	return setting.Unit{Key: key}
+	return setting.RepositorySettingUnit(key)
 }
 
 func targetsSelectedPolicy(s SettingPlan) bool {
-	return s.Unit.Key == setting.AllowedActions && s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected
+	return s.Unit.Key() == setting.AllowedActions && s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected
 }
 
 // checkUpdateEndpoint は、operation の更新要求の宛先を承認の前に決められるかを確かめ、決められなければ止まる。どれも、承認のあと先行する変更を送ってから止まらないようにするため。
@@ -489,21 +489,21 @@ func targetsSelectedPolicy(s SettingPlan) bool {
 func checkUpdateEndpoint(operation UpdateOperation) {
 	switch operation.Kind {
 	case SettingUpdate:
-		if slices.Contains(setting.MergeMethods(), operation.Unit.Key) {
+		if slices.Contains(setting.MergeMethods(), operation.Unit.Key()) {
 			invariant.Violated[struct{}]("changeplan: %s is a merge method updated on its own", operation.Unit.String())
 		}
-		if operation.Unit.Key.Area() == setting.AreaCodeScanningDefaultSetup {
+		if operation.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup {
 			invariant.Violated[struct{}]("changeplan: %s is a default setup setting updated on its own", operation.Unit.String())
 		}
 	case MergeMethodsUpdate:
 		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-			return !slices.Contains(setting.MergeMethods(), s.Unit.Key)
+			return !slices.Contains(setting.MergeMethods(), s.Unit.Key())
 		}) {
 			invariant.Violated[struct{}]("changeplan: merge methods update of %s does not send only merge methods", operation.Unit.String())
 		}
 	case DefaultSetupUpdate:
 		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-			return s.Unit.Key.Area() != setting.AreaCodeScanningDefaultSetup
+			return s.Unit.Key().Area() != setting.AreaCodeScanningDefaultSetup
 		}) {
 			invariant.Violated[struct{}]("changeplan: default setup update of %s does not send only default setup settings", operation.Unit.String())
 		}

@@ -2,6 +2,7 @@ package setting
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tmknom/reco/internal/invariant"
@@ -103,6 +104,14 @@ type BypassActor struct {
 // SameActor は、a と other が同じ主体か (actor_type と actor_id が同じか) を返す。方式は比べない。
 func (a BypassActor) SameActor(other BypassActor) bool {
 	return a.ActorType == other.ActorType && a.ActorID == other.ActorID
+}
+
+// ActorString は、主体を「種類 ID」の表記で返す。DeployKey は ID を持たないため、0 を ID として示さず種類だけを返す。
+func (a BypassActor) ActorString() string {
+	if a.ActorType == BypassActorDeployKey {
+		return string(a.ActorType)
+	}
+	return string(a.ActorType) + " " + strconv.FormatInt(a.ActorID, 10)
 }
 
 // BypassActorType は、Bypass の主体の種類。値は GitHub REST API の文字列で、表示にもそのまま使う。

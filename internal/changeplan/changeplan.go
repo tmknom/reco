@@ -131,7 +131,7 @@ func (s SettingPlan) IsEnvironmentDeletion() bool {
 // 照合結果のない計画は、変更不要とも変更予定とも決められないため止まる。
 func (s SettingPlan) IsPlannedChange() bool {
 	if s.Judgment.Result() == 0 {
-		return invariant.Violated[bool]("changeplan: %q has no reconciliation result", s.Unit.Key)
+		return invariant.Violated[bool]("changeplan: %q has no reconciliation result", s.Unit.Key())
 	}
 	_, ok := s.Judgment.Applicability()
 	return ok
@@ -167,5 +167,5 @@ func planSetting(s reconciledSetting, settings []reconciledSetting, observed git
 // declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。
 // 判定を呼び出し元ごとに組み立てて食い違わせないため、判定をここだけに置く。
 func declaresEnvironmentAbsent(unit setting.Unit, desired setting.Value) bool {
-	return unit.Key == setting.EnvironmentResource && desired.Equal(setting.Absent())
+	return unit.Key() == setting.EnvironmentResource && desired.Equal(setting.Absent())
 }

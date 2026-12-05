@@ -339,7 +339,7 @@ func TestDocumentDeclaration(t *testing.T) {
 					Reference: mustReference(t, "owner/second"),
 					DesiredState: DesiredState{Environments: []EnvironmentDeclaration{{
 						Name:                   mustEnvironmentName(t, "staging"),
-						DeploymentBranchPolicy: &setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches},
+						DeploymentBranchPolicy: new(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)),
 					}}},
 				},
 			}},

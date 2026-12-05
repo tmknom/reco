@@ -77,7 +77,7 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "name with deployment_branch_policy is read into both fields",
 			src:  base,
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), DeploymentBranchPolicy: &setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), DeploymentBranchPolicy: new(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))},
 		},
 		{
 			name: "name alone is read, leaving deployment_branch_policy omitted",
@@ -226,10 +226,10 @@ func TestDocumentDeploymentBranchPolicy(t *testing.T) {
 		want       setting.DeploymentBranchPolicy
 		wantReason string
 	}{
-		{name: "all is read without patterns", src: "mode: all\n", want: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll}},
-		{name: "protected_branches is read without patterns", src: "mode: protected_branches\n", want: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyProtectedBranches}},
-		{name: "selected with patterns is read into mode and patterns", src: base, want: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{main}}},
-		{name: "selected with empty patterns is read as an empty set", src: "mode: selected\npatterns: []\n", want: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{}}},
+		{name: "all is read without patterns", src: "mode: all\n", want: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)},
+		{name: "protected_branches is read without patterns", src: "mode: protected_branches\n", want: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)},
+		{name: "selected with patterns is read into mode and patterns", src: base, want: setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{main})},
+		{name: "selected with empty patterns is read as an empty set", src: "mode: selected\npatterns: []\n", want: setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{})},
 		{name: "selected without patterns is rejected at the policy", src: "mode: selected\n", wantReason: `P (line 1, column 1): mode "selected" requires patterns`},
 		{name: "selected with null patterns is rejected", src: "mode: selected\npatterns:\n", wantReason: "P.patterns (line 2, column 10): must not be null or empty"},
 		{name: "all with patterns is rejected at patterns", src: "mode: all\npatterns:\n  - type: branch\n    name: main\n", wantReason: `P.patterns (line 3, column 3): patterns is allowed only when mode is "selected"; got mode "all"`},

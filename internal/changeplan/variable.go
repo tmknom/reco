@@ -12,13 +12,13 @@ import (
 // 存在しない変数への削除も、照合が一致にして変更予定を作らないため止まる。
 func variableOperationOf(s SettingPlan, anticipated AnticipatedValue) UpdateOperation {
 	var creation, valueUpdate, deletion UpdateOperationKind
-	switch s.Unit.Key {
+	switch s.Unit.Key() {
 	case setting.RepositoryVariable:
 		creation, valueUpdate, deletion = RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion
 	case setting.EnvironmentVariable:
 		creation, valueUpdate, deletion = EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion
 	default:
-		return invariant.Violated[UpdateOperation]("changeplan: %s is not a variable", s.Unit.Key)
+		return invariant.Violated[UpdateOperation]("changeplan: %s is not a variable", s.Unit.Key())
 	}
 	value, _ := anticipated.Value()
 	bases := []PreconditionBasis{{Unit: s.Unit, AnticipatedValue: anticipated}}

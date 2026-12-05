@@ -19,14 +19,8 @@ type unexpectedOutsideChange struct {
 type outsideSetting struct {
 	unit setting.Unit
 	// item は、unit の設定グループの省略した項目だけを比べたときの、その項目。値の全体か方式を比べたときは空。
-	item optionalItem
+	item setting.OptionalItem
 }
-
-// optionalItem は、設定グループの省略できる項目のキー。
-type optionalItem string
-
-// useImmutableSubjectItem は、subject のカスタマイズの省略できる項目。
-const useImmutableSubjectItem optionalItem = "use_immutable_subject"
 
 // outsideObservation は、予期しない変化とした設定の、一つの観測の時点の観測結果。観測値か、知らない値のどちらか。
 // ほかの理由の観測不能を含む組は変化にならず記録に現れないため、理由を持つ観測結果の型 (github.SettingObservation) を使わない。
@@ -65,12 +59,12 @@ func unexpectedOutsideChanges(change changeplan.LogicalChange, before []github.O
 			if !slices.Contains(compared, endpoint) {
 				compared = append(compared, endpoint)
 				changes = append(changes, outsideChangesAt(endpoint, change.ExcludedFromOutsideSettings(), b, after)...)
-				changes = append(changes, oidcSubjectOmittedItemChanges(operation, b, after)...)
+				changes = append(changes, omittedItemChanges(operation, b, after)...)
 			}
 			continue
 		case changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
 			changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate, changeplan.AdminBypassUpdate:
-			changes = append(changes, environmentPutOutsideChanges(operation.Unit.Environment, change.ExcludedFromOutsideSettings(), b, after)...)
+			changes = append(changes, environmentPutOutsideChanges(operation.Unit.Environment(), change.ExcludedFromOutsideSettings(), b, after)...)
 			continue
 		case changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval,
 			changeplan.RepositoryVariableCreation, changeplan.RepositoryVariableValueUpdate, changeplan.RepositoryVariableDeletion,
@@ -90,7 +84,7 @@ func unexpectedOutsideChanges(change changeplan.LogicalChange, before []github.O
 func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, before, after github.ObservationResult) []unexpectedOutsideChange {
 	var changes []unexpectedOutsideChange
 	for _, key := range endpoint.ObservedSettings() {
-		unit := setting.Unit{Key: key}
+		unit := setting.RepositorySettingUnit(key)
 		if slices.ContainsFunc(excluded, unit.Same) {
 			continue
 		}
@@ -101,28 +95,32 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 	return changes
 }
 
-// oidcSubjectOmittedItemChanges は、更新操作の値が省略した subject のカスタマイズの項目 (use_immutable_subject) について、更新直前と更新後の観測値の差を返す。
+// omittedItemChanges は、更新操作の値が省略した設定グループの項目について、更新直前と更新後の観測値の差を返す。
 // 省略した項目は更新要求で送らず GitHub が保持する値に任せるため、期待状態の確認は比べない。そのため、更新操作の影響を受けていない保証をここで与える。
-// 値が項目を宣言しているときは、期待状態の確認が比べるため返さない。
+// 値が宣言した項目は、期待状態の確認が比べるため返さない。
 // どちらかの観測で値が返らなければ比べず、省略した項目を GitHub が保持した確認結果を保全の根拠にする (Actions の設計の更新方式)。
-func oidcSubjectOmittedItemChanges(operation changeplan.UpdateOperation, before, after github.ObservationResult) []unexpectedOutsideChange {
-	if operation.Unit.Key != setting.OIDCSubject || operation.Value.OIDCSubjectCustomization().UseImmutableSubject != nil {
+func omittedItemChanges(operation changeplan.UpdateOperation, before, after github.ObservationResult) []unexpectedOutsideChange {
+	omitted := operation.Value.OmittedItems()
+	if len(omitted) == 0 {
 		return nil
 	}
-	beforeCustomization, beforeOK := before.OIDCSubject.Customization.Value()
-	afterCustomization, afterOK := after.OIDCSubject.Customization.Value()
+	beforeValue, beforeOK := before.Setting(operation.Unit).Value()
+	afterValue, afterOK := after.Setting(operation.Unit).Value()
 	if !beforeOK || !afterOK {
 		return nil
 	}
-	b := *beforeCustomization.UseImmutableSubject
-	a := *afterCustomization.UseImmutableSubject
-	if b == a {
-		return nil
+	var changes []unexpectedOutsideChange
+	for _, item := range omitted {
+		b, a := beforeValue.Item(item), afterValue.Item(item)
+		if b.Equal(a) {
+			continue
+		}
+		changes = append(changes, unexpectedOutsideChange{
+			setting: outsideSetting{unit: operation.Unit, item: item},
+			before:  observedOutside(b), after: observedOutside(a),
+		})
 	}
-	return []unexpectedOutsideChange{{
-		setting: outsideSetting{unit: setting.Unit{Key: setting.OIDCSubject}, item: useImmutableSubjectItem},
-		before:  observedOutside(setting.BoolValue(b)), after: observedOutside(setting.BoolValue(a)),
-	}}
+	return changes
 }
 
 // environmentPutOutsideChanges は、宣言の名前 name の Environment のデプロイ元制限の方式と保護設定のうち、変更対象外の設定から除く excluded に含まれないものについて、
@@ -137,7 +135,7 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 		return nil
 	}
 	var changes []unexpectedOutsideChange
-	policy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: name}
+	policy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, name)
 	if !slices.ContainsFunc(excluded, policy.Same) && b.DeploymentBranchPolicyMode != a.DeploymentBranchPolicyMode {
 		changes = append(changes, unexpectedOutsideChange{
 			setting: outsideSetting{unit: policy},
@@ -152,7 +150,7 @@ func environmentPutOutsideChanges(name setting.EnvironmentName, excluded []setti
 // 担当者の集合は、管理設定の照合と同じ判定で比べる。片方でも観測不能なときの比べ方は observationChange に従う。
 func environmentProtectionChanges(name setting.EnvironmentName, excluded []setting.Unit, before, after github.EnvironmentProtection) []unexpectedOutsideChange {
 	unit := func(key setting.Key) setting.Unit {
-		return setting.Unit{Key: key, Environment: name}
+		return setting.EnvironmentSettingUnit(key, name)
 	}
 	compared := func(key setting.Key) bool {
 		return !slices.ContainsFunc(excluded, unit(key).Same)

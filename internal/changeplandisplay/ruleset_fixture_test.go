@@ -12,7 +12,7 @@ func rulesetUnit(t *testing.T, name string) setting.Unit {
 	if err != nil {
 		t.Fatalf("ParseRulesetName(%q) error = %v", name, err)
 	}
-	return setting.Unit{Key: setting.RulesetResource, Ruleset: ruleset}
+	return setting.RulesetUnit(ruleset)
 }
 
 // refName は、include と exclude を持つ対象の条件を作る。宣言の値は必ず ref_name を持つ。

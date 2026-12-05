@@ -51,10 +51,10 @@ func TestIsEnvironmentCreation(t *testing.T) {
 		unit setting.Unit
 		want bool
 	}{
-		{name: "creation of an environment is an environment creation", unit: setting.Unit{Key: setting.EnvironmentResource, Environment: production}, want: true},
+		{name: "creation of an environment is an environment creation", unit: setting.EnvironmentUnit(production), want: true},
 		{
 			name: "creation of a variable in an environment is not an environment creation",
-			unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: production, Variable: mustVariableName(t, "REGION")},
+			unit: setting.EnvironmentVariableUnit(production, mustVariableName(t, "REGION")),
 		},
 	}
 	for _, tc := range cases {
@@ -92,7 +92,7 @@ func TestIsDeletion(t *testing.T) {
 
 //trace:checks FR-007 INV-001
 func TestIsEnvironmentDeletion(t *testing.T) {
-	environment := setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")}
+	environment := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
 	cases := []struct {
 		name    string
 		unit    setting.Unit
@@ -124,28 +124,28 @@ func TestEnablesActionsByPolicy(t *testing.T) {
 	}{
 		{
 			name:     "allowed_actions unavailable because actions is disabled enables actions",
-			unit:     setting.Unit{Key: setting.AllowedActions},
+			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   NotComparable,
 			observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 			want:     true,
 		},
 		{
 			name:     "allowed_actions with an observed policy does not enable actions",
-			unit:     setting.Unit{Key: setting.AllowedActions},
+			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   Mismatch,
 			observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
 			want:     false,
 		},
 		{
 			name:     "allowed_actions unavailable for another reason does not enable actions",
-			unit:     setting.Unit{Key: setting.AllowedActions},
+			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   NotComparable,
 			observed: github.Unavailable[setting.Value](github.UnavailableNotInUse),
 			want:     false,
 		},
 		{
 			name:     "selected_actions unavailable because actions is disabled does not enable actions",
-			unit:     setting.Unit{Key: setting.SelectedActions},
+			unit:     setting.RepositorySettingUnit(setting.SelectedActions),
 			result:   NotComparable,
 			observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
 			want:     false,

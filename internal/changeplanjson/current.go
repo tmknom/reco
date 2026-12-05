@@ -23,7 +23,7 @@ type environmentDeletedValue struct {
 }
 
 func currentOf(s changeplan.SettingPlan) current {
-	c := current{Observation: jsonoutput.ObservationOf(s.Unit.Key, s.Observed)}
+	c := current{Observation: jsonoutput.ObservationOf(s.Unit.Key(), s.Observed)}
 	if s.EnvironmentDeletionLoss != nil {
 		c.Settings = environmentDeletedValueOf(s.EnvironmentDeletionLoss.DeletedValue)
 	}

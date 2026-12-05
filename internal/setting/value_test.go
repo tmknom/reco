@@ -408,10 +408,10 @@ func TestValue_SelectedActionsCriteriaIsolatesPatterns(t *testing.T) {
 //trace:checks FR-005
 func TestDeploymentBranchPolicyValue_Equal(t *testing.T) {
 	selected := func(patterns ...DeploymentPattern) Value {
-		return DeploymentBranchPolicyValue(DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: patterns})
+		return DeploymentBranchPolicyValue(SelectedDeploymentBranchPolicy(patterns))
 	}
 	mode := func(m DeploymentBranchPolicyMode) Value {
-		return DeploymentBranchPolicyValue(DeploymentBranchPolicy{Mode: m})
+		return DeploymentBranchPolicyValue(DeploymentBranchPolicyOf(m))
 	}
 	main := DeploymentPattern{Type: DeploymentPatternBranch, Name: "main"}
 	tagMain := DeploymentPattern{Type: DeploymentPatternTag, Name: "main"}
@@ -444,10 +444,10 @@ func TestDeploymentBranchPolicyValue_String(t *testing.T) {
 		policy DeploymentBranchPolicy
 		want   string
 	}{
-		{policy: DeploymentBranchPolicy{Mode: DeploymentBranchPolicyAll}, want: "all"},
-		{policy: DeploymentBranchPolicy{Mode: DeploymentBranchPolicyProtectedBranches}, want: "protected_branches"},
+		{policy: DeploymentBranchPolicyOf(DeploymentBranchPolicyAll), want: "all"},
+		{policy: DeploymentBranchPolicyOf(DeploymentBranchPolicyProtectedBranches), want: "protected_branches"},
 		{
-			policy: DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}, {Type: DeploymentPatternTag, Name: "v*"}}},
+			policy: SelectedDeploymentBranchPolicy([]DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}, {Type: DeploymentPatternTag, Name: "v*"}}),
 			want:   `selected [branch "main", tag "v*"]`,
 		},
 	}
@@ -462,7 +462,7 @@ func TestDeploymentBranchPolicyValue_String(t *testing.T) {
 
 func TestDeploymentBranchPolicyValue_KeepsPatternsFromLaterChanges(t *testing.T) {
 	patterns := []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}
-	v := DeploymentBranchPolicyValue(DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: patterns})
+	v := DeploymentBranchPolicyValue(SelectedDeploymentBranchPolicy(patterns))
 	patterns[0].Name = "changed"
 	if got := v.String(); got != `selected [branch "main"]` {
 		t.Errorf("String() = %q, want the patterns at construction", got)
@@ -470,16 +470,16 @@ func TestDeploymentBranchPolicyValue_KeepsPatternsFromLaterChanges(t *testing.T)
 }
 
 func TestValue_DeploymentBranchPolicy(t *testing.T) {
-	want := DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}, {Type: DeploymentPatternTag, Name: "v*"}}}
+	want := SelectedDeploymentBranchPolicy([]DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}, {Type: DeploymentPatternTag, Name: "v*"}})
 	if got := DeploymentBranchPolicyValue(want).DeploymentBranchPolicy(); !reflect.DeepEqual(got, want) {
 		t.Errorf("DeploymentBranchPolicy() = %+v, want %+v", got, want)
 	}
 }
 
 func TestValue_DeploymentBranchPolicyIsolatesPatterns(t *testing.T) {
-	v := DeploymentBranchPolicyValue(DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}})
-	v.DeploymentBranchPolicy().Patterns[0].Name = "changed"
-	if got := v.DeploymentBranchPolicy().Patterns[0].Name; got != "main" {
+	v := DeploymentBranchPolicyValue(SelectedDeploymentBranchPolicy([]DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}))
+	v.DeploymentBranchPolicy().Patterns()[0].Name = "changed"
+	if got := v.DeploymentBranchPolicy().Patterns()[0].Name; got != "main" {
 		t.Errorf("Patterns[0].Name = %q, want %q", got, "main")
 	}
 }
@@ -568,43 +568,6 @@ func TestValue_OIDCSubjectCustomizationIsolatesItems(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestValue_WithItemsDeclaredIn(t *testing.T) {
-	observed := OIDCSubjectCustomizationValue(newOIDCSubjectCustomization())
-	omitted := newOIDCSubjectCustomization()
-	omitted.UseImmutableSubject = nil
-
-	t.Run("observed value drops the item the desired value omits", func(t *testing.T) {
-		got := observed.WithItemsDeclaredIn(OIDCSubjectCustomizationValue(OIDCSubjectCustomization{UseDefault: true}))
-		if got.OIDCSubjectCustomization().UseImmutableSubject != nil {
-			t.Errorf("UseImmutableSubject = %v, want nil", *got.OIDCSubjectCustomization().UseImmutableSubject)
-		}
-		if want := OIDCSubjectCustomizationValue(omitted); got.String() != want.String() {
-			t.Errorf("WithItemsDeclaredIn() = %s, want %s", got.String(), want.String())
-		}
-	})
-
-	t.Run("observed value keeps the item the desired value declares", func(t *testing.T) {
-		got := observed.WithItemsDeclaredIn(OIDCSubjectCustomizationValue(newOIDCSubjectCustomization()))
-		if got.String() != observed.String() {
-			t.Errorf("WithItemsDeclaredIn() = %s, want %s", got.String(), observed.String())
-		}
-	})
-
-	t.Run("dropping the item leaves the original value unchanged", func(t *testing.T) {
-		_ = observed.WithItemsDeclaredIn(OIDCSubjectCustomizationValue(omitted))
-		if got := observed.OIDCSubjectCustomization(); !reflect.DeepEqual(got, newOIDCSubjectCustomization()) {
-			t.Errorf("OIDCSubjectCustomization() = %+v, want the value before dropping", got)
-		}
-	})
-
-	t.Run("values of other kinds are returned unchanged", func(t *testing.T) {
-		got := BoolValue(true).WithItemsDeclaredIn(BoolValue(false))
-		if !got.Equal(BoolValue(true)) {
-			t.Errorf("WithItemsDeclaredIn() = %s, want true", got.String())
-		}
-	})
 }
 
 func TestValue_ReviewerSet(t *testing.T) {

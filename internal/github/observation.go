@@ -77,7 +77,7 @@ type General struct {
 // unit が Environment の中の設定か変数なら、その Environment を観測の範囲に含めた観測に限り、含めなかった Environment の値は補わずに止まる。
 // unit が Ruleset なら、その名前を観測の範囲に含めた観測に限り、値を読まなかった Ruleset の値は補わずに止まる。
 func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting.Value] {
-	switch unit.Key {
+	switch unit.Key() {
 	case setting.DeleteBranchOnMerge:
 		return Observed(setting.BoolValue(o.General.DeleteBranchOnMerge))
 	case setting.AllowAutoMerge:
@@ -165,25 +165,25 @@ func (o ObservationResult) Setting(unit setting.Unit) SettingObservation[setting
 	case setting.DefaultSetupThreatModel:
 		return valueObservation(o.CodeScanningDefaultSetup.ThreatModel, setting.CodeScanningThreatModelValue)
 	case setting.RepositoryVariable:
-		return o.RepositoryVariables.Lookup(unit.Variable)
+		return o.RepositoryVariables.Lookup(unit.Variable())
 	case setting.EnvironmentDeploymentBranchPolicy:
-		return o.Environments.Lookup(unit.Environment).DeploymentBranchPolicy()
+		return o.Environments.Lookup(unit.Environment()).DeploymentBranchPolicy()
 	case setting.EnvironmentReviewerSet:
-		return o.Environments.Lookup(unit.Environment).ReviewerSet()
+		return o.Environments.Lookup(unit.Environment()).ReviewerSet()
 	case setting.EnvironmentPreventSelfReview:
-		return o.Environments.Lookup(unit.Environment).PreventSelfReview()
+		return o.Environments.Lookup(unit.Environment()).PreventSelfReview()
 	case setting.EnvironmentWaitTimer:
-		return o.Environments.Lookup(unit.Environment).WaitTimer()
+		return o.Environments.Lookup(unit.Environment()).WaitTimer()
 	case setting.EnvironmentAdminBypass:
-		return o.Environments.Lookup(unit.Environment).AdminBypass()
+		return o.Environments.Lookup(unit.Environment()).AdminBypass()
 	case setting.EnvironmentVariable:
-		return o.Environments.Lookup(unit.Environment).Variable(unit.Variable)
+		return o.Environments.Lookup(unit.Environment()).Variable(unit.Variable())
 	case setting.EnvironmentResource:
-		return o.Environments.Lookup(unit.Environment).SettingObservation()
+		return o.Environments.Lookup(unit.Environment()).SettingObservation()
 	case setting.RulesetResource:
-		return o.Rulesets.Lookup(unit.Ruleset).SettingObservation()
+		return o.Rulesets.Lookup(unit.Ruleset()).SettingObservation()
 	}
-	return invariant.UnhandledCase[SettingObservation[setting.Value]](unit.Key)
+	return invariant.UnhandledCase[SettingObservation[setting.Value]](unit.Key())
 }
 
 // Observe は、reference のリポジトリを観測の範囲 scope で観測する。General は範囲によらず常に読み取る。

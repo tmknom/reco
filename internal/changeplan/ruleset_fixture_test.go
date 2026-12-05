@@ -17,7 +17,7 @@ func mustRulesetName(t *testing.T, name string) setting.RulesetName {
 
 func rulesetUnit(t *testing.T, name string) setting.Unit {
 	t.Helper()
-	return setting.Unit{Key: setting.RulesetResource, Ruleset: mustRulesetName(t, name)}
+	return setting.RulesetUnit(mustRulesetName(t, name))
 }
 
 // protectRuleset は、全体を解釈できた Ruleset の値として、既定のブランチの削除を制限し、Repository の admin に常に迂回を許す値を返す。

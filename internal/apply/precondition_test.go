@@ -45,7 +45,7 @@ func TestMatchesAnticipatedValue(t *testing.T) {
 //trace:checks FR-010
 func TestPreconditionOf(t *testing.T) {
 	t.Run("current value change carries the changed setting", func(t *testing.T) {
-		unit := setting.Unit{Key: setting.AllowAutoMerge}
+		unit := setting.RepositorySettingUnit(setting.AllowAutoMerge)
 		if got := preconditionChanged(unit); got.outcome != preconditionCurrentValueChanged || got.changedSetting != unit {
 			t.Errorf("preconditionChanged() = %v, %v, want %v, %v", got.outcome, got.changedSetting, preconditionCurrentValueChanged, unit)
 		}
@@ -105,8 +105,8 @@ func TestCheckPrecondition(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := checkPrecondition(1, operation, tc.observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
+			if got := checkPrecondition(1, operation, tc.observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key(), tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -139,8 +139,8 @@ func TestCheckPrecondition(t *testing.T) {
 	for _, tc := range branchCases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkPrecondition(1, defaultBranchChange("main", "develop").Operations[0], tc.observed, createdEnvironmentBases{})
-			if got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
+			if got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key(), tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -195,8 +195,8 @@ func TestCheckPrecondition(t *testing.T) {
 	for _, tc := range actionsCases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := github.ObservationResult{RepositoryID: 1, ActionsPermissions: tc.observed}
-			if got := checkPrecondition(1, tc.change.Operations[tc.index], observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != (setting.Unit{Key: tc.wantChanged}) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key, tc.want, tc.wantChanged)
+			if got := checkPrecondition(1, tc.change.Operations[tc.index], observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) {
+				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key(), tc.want, tc.wantChanged)
 			}
 		})
 	}
@@ -207,7 +207,7 @@ func TestCheckPrecondition(t *testing.T) {
 				t.Error("checkPrecondition() did not panic")
 			}
 		}()
-		empty := changeplan.UpdateOperation{Kind: changeplan.SettingUpdate, Unit: setting.Unit{Key: setting.AllowAutoMerge}, Value: setting.BoolValue(true)}
+		empty := changeplan.UpdateOperation{Kind: changeplan.SettingUpdate, Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Value: setting.BoolValue(true)}
 		checkPrecondition(1, empty, github.ObservationResult{RepositoryID: 1}, createdEnvironmentBases{})
 	})
 }
@@ -307,7 +307,7 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	name := mustEnvironmentName(t, "production")
-	unit := setting.Unit{Key: setting.EnvironmentResource, Environment: name}
+	unit := setting.EnvironmentUnit(name)
 	lookup := func(existing ...github.Environment) github.EnvironmentObservation {
 		return github.Environments{Existing: existing}.Lookup(name)
 	}
@@ -591,8 +591,8 @@ func TestMatchesPreconditionBasis_EnvironmentDeletion(t *testing.T) {
 func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 	staging := observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll)
 	name := mustEnvironmentName(t, "staging")
-	reviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: name}
-	preventSelfReview := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: name}
+	reviewers := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, name)
+	preventSelfReview := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, name)
 	cases := []struct {
 		name              string
 		approved, current github.Environment
@@ -644,7 +644,7 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 	name := mustRulesetName(t, "protect")
-	unit := setting.Unit{Key: setting.RulesetResource, Ruleset: name}
+	unit := setting.RulesetUnit(name)
 	// pullRequestRule は、許すマージ方式が methods の pull_request のルールを作る
 	pullRequestRule := func(methods ...setting.AllowedMergeMethod) setting.RulesetRule {
 		return setting.PullRequestRule(setting.PullRequestParameters{RequiredApprovingReviewCount: 1, AllowedMergeMethods: methods, RequireExtraApprovalForUnattributedChanges: true})
@@ -745,9 +745,9 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	staging := mustEnvironmentName(t, "staging")
 	existence := func(name setting.EnvironmentName) setting.Unit {
-		return setting.Unit{Key: setting.EnvironmentResource, Environment: name}
+		return setting.EnvironmentUnit(name)
 	}
-	stagingPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}
+	stagingPolicy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
 	approvedStaging := observedEnvironment(7, "Staging", setting.DeploymentBranchPolicyAll)
 	selected := func(id github.EnvironmentID, patterns ...string) github.Environment {
 		e := observedEnvironment(id, "Staging", setting.DeploymentBranchPolicySelected)
@@ -896,14 +896,14 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			change:      reviewersChange(t, "staging", withReviewers(approvedStaging, false, 1), reviewerSet(2)),
 			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1, 3))},
 			want:        preconditionCurrentValueChanged,
-			wantChanged: setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging},
+			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging),
 		},
 		{
 			name:        "can_admins_bypass update with the value changed since approval is a change of can_admins_bypass",
 			change:      protectionItemChange(t, "staging", withAdminBypass(approvedStaging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)),
 			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withAdminBypass(approvedStaging, false))},
 			want:        preconditionCurrentValueChanged,
-			wantChanged: setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: staging},
+			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, staging),
 		},
 		{
 			name:     "pattern addition after a creation reads only that the preceding update created the environment",
@@ -927,7 +927,7 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 //
 //trace:checks INV-001 INV-004 FR-010
 func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
-	goVersion := setting.Unit{Key: setting.RepositoryVariable, Variable: mustVariableName(t, "GO_VERSION")}
+	goVersion := setting.RepositoryVariableUnit(mustVariableName(t, "GO_VERSION"))
 	cases := []struct {
 		name        string
 		change      changeplan.LogicalChange
@@ -1001,8 +1001,8 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 //trace:checks INV-001 INV-004 FR-010
 func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	existence := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
-	region := setting.Unit{Key: setting.EnvironmentVariable, Environment: production, Variable: mustVariableName(t, "REGION")}
+	existence := setting.EnvironmentUnit(production)
+	region := setting.EnvironmentVariableUnit(production, mustVariableName(t, "REGION"))
 	planned := github.Variable{Name: "REGION", Value: "ap-northeast-1"}
 	approved := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), planned)
 	valueChange := environmentVariableValueChange(t, "production", approved, "REGION", "ap-northeast-1", "ap-northeast-3")

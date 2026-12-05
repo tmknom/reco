@@ -153,11 +153,11 @@ func TestStatusBeforeExecution(t *testing.T) {
 //trace:checks FR-013
 func TestLogicalChangeJSONOf(t *testing.T) {
 	single := allowAutoMergeChange()
-	allowAutoMerge := []jsonoutput.Identifier{jsonoutput.IdentifierOf(setting.Unit{Key: setting.AllowAutoMerge})}
+	allowAutoMerge := []jsonoutput.Identifier{jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
 	errForbidden := fmt.Errorf("update owner/repo: %w", github.ErrForbidden)
 	rejected := changeRecord{change: single, operations: []operationRecord{started(github.UpdateRejected)}, updateFailure: executionFailure{err: errForbidden}}
 	mismatched := completedRecord(single)
-	mismatched.confirmation = confirmationMismatched([]setting.Unit{{Key: setting.AllowAutoMerge}})
+	mismatched.confirmation = confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})
 	target := mustReference(t, "owner/repo")
 
 	cases := []struct {
@@ -188,7 +188,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 			record: repositoryRecord{target: target, changes: []changeRecord{completedRecord(toSelectedChange())}},
 			want: logicalChangeJSON{
 				Settings: []jsonoutput.Identifier{
-					jsonoutput.IdentifierOf(setting.Unit{Key: setting.AllowedActions}), jsonoutput.IdentifierOf(setting.Unit{Key: setting.SelectedActions}),
+					jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowedActions)), jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.SelectedActions)),
 				},
 				Result: "completed",
 			},

@@ -17,9 +17,9 @@ import (
 func TestCurrentOf(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	region := mustVariableName(t, "REGION")
-	environment := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
+	environment := setting.EnvironmentUnit(production)
 	deletedValue := setting.EnvironmentDeletedValue{
-		DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll},
+		DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 		ReviewerSet:            setting.ReviewerSetOf(nil),
 		PreventSelfReview:      false,
 		WaitTimer:              0,
@@ -33,7 +33,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "a variable to create is absent",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
+				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
@@ -41,7 +41,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "a variable to delete is present with the value it loses",
 			s: changeplan.SettingPlan{
-				Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: region}, Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
+				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present", "value": "us"}`,
@@ -90,7 +90,7 @@ func TestCurrentOf(t *testing.T) {
 // Environment の中の設定を足して、失われる値に足し忘れたら失敗させる。
 func TestCurrentOf_SettingsHaveEveryEnvironmentSetting(t *testing.T) {
 	s := environmentDeletion(t, setting.EnvironmentDeletedValue{
-		DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicyAll},
+		DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 		ReviewerSet:            setting.ReviewerSetOf(nil),
 	})
 
@@ -114,9 +114,9 @@ func TestCurrentOf_SettingsAreInTheDeclarationShape(t *testing.T) {
 	user := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
 	team := setting.Reviewer{Type: setting.ReviewerTeam, ID: 2}
 	s := environmentDeletion(t, setting.EnvironmentDeletedValue{
-		DeploymentBranchPolicy: setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{
+		DeploymentBranchPolicy: setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{
 			{Type: setting.DeploymentPatternBranch, Name: "main"}, {Type: setting.DeploymentPatternTag, Name: "v*"},
-		}},
+		}),
 		ReviewerSet:       setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user, team}, Logins: map[setting.Reviewer]string{user: "octocat"}}),
 		PreventSelfReview: true,
 		WaitTimer:         30,
@@ -144,7 +144,7 @@ func TestCurrentOf_SettingsAreInTheDeclarationShape(t *testing.T) {
 func environmentDeletion(t *testing.T, deletedValue setting.EnvironmentDeletedValue) changeplan.SettingPlan {
 	t.Helper()
 	return changeplan.SettingPlan{
-		Unit:     setting.Unit{Key: setting.EnvironmentResource, Environment: mustEnvironmentName(t, "production")},
+		Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
 		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
 		Judgment:                changeplan.MismatchJudgment(changeplan.Applicable()),
 		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue},
@@ -157,5 +157,5 @@ func rulesetUnit(t *testing.T, name string) setting.Unit {
 	if err != nil {
 		t.Fatalf("ParseRulesetName(%q) error = %v", name, err)
 	}
-	return setting.Unit{Key: setting.RulesetResource, Ruleset: ruleset}
+	return setting.RulesetUnit(ruleset)
 }

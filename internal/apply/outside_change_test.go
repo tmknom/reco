@@ -217,7 +217,7 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			name: "push protection shown as a side effect of disabling secret scanning is not compared",
 			change: func() changeplan.LogicalChange {
 				change := singleUpdate(setting.SecretScanningEnabled, setting.BoolValue(false), basesOf(setting.SecretScanningEnabled, setting.BoolValue(true)))
-				change.SideEffectSettings = []setting.Unit{{Key: setting.RepositoryPushProtection}}
+				change.SideEffectSettings = []setting.Unit{setting.RepositorySettingUnit(setting.RepositoryPushProtection)}
 				return change
 			}(),
 			before: []github.ObservationResult{{General: observedGeneral(github.General{}), SecretScanning: publicSecretScanning(true, true)}},
@@ -330,10 +330,10 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 	})
 }
 
-// TestOIDCSubjectOmittedItemChanges は、更新操作の値が省略した項目を、更新直前と更新後の観測値で比べる規則を確かめる。
+// TestOmittedItemChanges は、更新操作の値が省略した項目を、更新直前と更新後の観測値で比べる規則を確かめる。
 //
 //trace:checks INV-001 FR-012
-func TestOIDCSubjectOmittedItemChanges(t *testing.T) {
+func TestOmittedItemChanges(t *testing.T) {
 	observed := oidcSubjectObservation
 	omitting := oidcSubjectChange().Operations[0]
 	declaring := omitting
@@ -383,9 +383,9 @@ func TestOIDCSubjectOmittedItemChanges(t *testing.T) {
 			want:      nil,
 		},
 		{
-			// OIDCSubject を読まない観測で Key を確かめずに読むと、nil の参照で止まる
+			// 省略できる項目を持たない種別の値でも観測を読むと、保持期間を読まない観測の nil の参照で止まる
 			name:      "update of another setting returns nothing",
-			operation: allowAutoMergeChange().Operations[0],
+			operation: retentionDaysChange().Operations[0],
 			before:    github.ObservationResult{},
 			after:     github.ObservationResult{},
 			want:      nil,
@@ -393,8 +393,8 @@ func TestOIDCSubjectOmittedItemChanges(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := oidcSubjectOmittedItemChanges(tc.operation, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("oidcSubjectOmittedItemChanges() = %v, want %v", got, tc.want)
+			if got := omittedItemChanges(tc.operation, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("omittedItemChanges() = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -451,7 +451,7 @@ func TestOutsideChangesAt(t *testing.T) {
 				SecretScanning: publicSecretScanning(true, true),
 			},
 			want: []unexpectedOutsideChange{outsideChange(
-				setting.Unit{Key: setting.PullRequestCreation},
+				setting.RepositorySettingUnit(setting.PullRequestCreation),
 				observedOutside(setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyAll)),
 				observedOutside(setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly)),
 			)},
@@ -470,7 +470,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			endpoint: github.RepositoryEndpoint,
 			before:   github.ObservationResult{General: observedGeneral(github.General{Description: "a", Homepage: ""}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{Description: "b", Homepage: "x"}), SecretScanning: publicSecretScanning(true, true)},
-			want:     []unexpectedOutsideChange{outsideChange(setting.Unit{Key: setting.Homepage}, observedOutside(setting.FreeFormValue("")), observedOutside(setting.FreeFormValue("x")))},
+			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.Homepage), observedOutside(setting.FreeFormValue("")), observedOutside(setting.FreeFormValue("x")))},
 		},
 		{
 			name:     "general change reports a different default_branch",
@@ -478,7 +478,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			endpoint: github.RepositoryEndpoint,
 			before:   github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "main"}), SecretScanning: publicSecretScanning(true, true)},
 			after:    github.ObservationResult{General: observedGeneral(github.General{DefaultBranch: "release/v1"}), SecretScanning: publicSecretScanning(true, true)},
-			want:     []unexpectedOutsideChange{outsideChange(setting.Unit{Key: setting.DefaultBranch}, observedOutside(setting.DefaultBranchValue("main")), observedOutside(setting.DefaultBranchValue("release/v1")))},
+			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.DefaultBranch), observedOutside(setting.DefaultBranchValue("main")), observedOutside(setting.DefaultBranchValue("release/v1")))},
 		},
 		{
 			name:     "default_branch change does not report its own setting",
@@ -549,7 +549,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			before:   github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true}},
 			after:    github.ObservationResult{WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false}},
 			want: []unexpectedOutsideChange{outsideChange(
-				setting.Unit{Key: setting.DefaultWorkflowPermissions},
+				setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions),
 				observedOutside(setting.PermissionLevelValue(setting.PermissionRead)),
 				observedOutside(setting.PermissionLevelValue(setting.PermissionWrite)),
 			)},
@@ -646,7 +646,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			endpoint: github.ActionsPermissionsEndpoint,
 			before:   github.ObservationResult{ActionsPermissions: actionsWithUnknownPolicy(false)},
 			after:    github.ObservationResult{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
-			want:     []unexpectedOutsideChange{outsideChange(setting.Unit{Key: setting.AllowedActions}, unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)))},
+			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.AllowedActions), unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)))},
 		},
 		{
 			name:     "selected_actions change does not compare allowed_actions or sha_pinning_required",
@@ -709,8 +709,8 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		return observedWith(setting.DeploymentBranchPolicyAll, protection, others...)
 	}
 	base := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(1, 2)), PreventSelfReview: true, AdminBypass: true}
-	stagingReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}
-	stagingPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: staging}
+	stagingReviewers := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging)
+	stagingPolicy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
 	// changedReviewers は、base の担当者と can_admins_bypass を変えた保護設定
 	changedReviewers := github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(reviewerRule(3)), PreventSelfReview: true, AdminBypass: false}
 	cases := []struct {
@@ -728,7 +728,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		},
 		{
 			name:     "reviewers of another environment does not exclude the item",
-			excluded: []setting.Unit{{Key: setting.EnvironmentReviewerSet, Environment: mustEnvironmentName(t, "production")}},
+			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "production"))},
 			before:   observed(base),
 			after:    observed(changedReviewers),
 			want: []unexpectedOutsideChange{
@@ -766,7 +766,7 @@ func TestEnvironmentPutOutsideChanges(t *testing.T) {
 		{
 			// 管理の単位は Environment の名前を大文字小文字を区別せずに比べる (setting.Unit.Same)
 			name:     "mode excluded under a name differing only in case is not compared",
-			excluded: []setting.Unit{{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: mustEnvironmentName(t, "STAGING")}},
+			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "STAGING"))},
 			before:   observed(base),
 			after:    observedWith(setting.DeploymentBranchPolicyProtectedBranches, base),
 			want:     nil,
@@ -852,7 +852,7 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 	}{
 		{
 			name:     "excluded items are not compared while the other items are",
-			excluded: []setting.Unit{{Key: setting.EnvironmentWaitTimer, Environment: staging}, {Key: setting.EnvironmentPreventSelfReview, Environment: staging}},
+			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, staging), setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, staging)},
 			before:   base,
 			after:    github.EnvironmentProtection{WaitTimer: 5, ReviewerSet: github.Observed(reviewerRule(1, 2)), AdminBypass: false},
 			want:     []unexpectedOutsideChange{environmentBoolOutsideChange(t, "staging", setting.EnvironmentAdminBypass, true, false)},
@@ -860,14 +860,14 @@ func TestEnvironmentProtectionChanges(t *testing.T) {
 		{
 			// can_admins_bypass を変える更新は、自分の変更を予期しない変化として報告しない
 			name:     "excluded can_admins_bypass is not compared",
-			excluded: []setting.Unit{{Key: setting.EnvironmentAdminBypass, Environment: staging}},
+			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, staging)},
 			before:   base,
 			after:    with(func(p *github.EnvironmentProtection) { p.AdminBypass = false }),
 		},
 		{
 			// 管理の単位は Environment の名前を大文字小文字を区別せずに比べる (setting.Unit.Same)
 			name:     "item excluded under a name differing only in case is not compared",
-			excluded: []setting.Unit{{Key: setting.EnvironmentWaitTimer, Environment: mustEnvironmentName(t, "STAGING")}},
+			excluded: []setting.Unit{setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "STAGING"))},
 			before:   base,
 			after:    with(func(p *github.EnvironmentProtection) { p.WaitTimer = 10 }),
 		},

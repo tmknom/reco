@@ -47,17 +47,17 @@ func verifyUpdate(operation changeplan.UpdateOperation, observed github.Observat
 
 // destination は、Environment を宛先にする更新操作の宛先を、更新直前の観測から引く。
 func (u verifiedUpdate) destination() github.EnvironmentDestination {
-	return u.observed.Environments.Destination(u.operation.Unit.Environment)
+	return u.observed.Environments.Destination(u.operation.Unit.Environment())
 }
 
 // patternID は、個別パターンを取り除く更新操作の宛先の ID を、更新直前の観測から引く。
 // 取り方はドメインモデルの一覧の全体を宣言する設定との違いに従う。
 // 変更前提が成立した観測は、基準のデプロイ元制限が取り除く要素を含むため必ずその要素を持ち、なければ止まる。宛先を決め直して別の要素へ送らないため。
 func (u verifiedUpdate) patternID() github.DeploymentPatternID {
-	existing, _ := u.observed.Environments.Lookup(u.operation.Unit.Environment).Existing()
+	existing, _ := u.observed.Environments.Lookup(u.operation.Unit.Environment()).Existing()
 	id, ok := existing.DeploymentPatternID(u.operation.Pattern)
 	if !ok {
-		return invariant.Violated[github.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment.String())
+		return invariant.Violated[github.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment().String())
 	}
 	return id
 }
@@ -201,17 +201,17 @@ func sendUpdate(ctx context.Context, client *github.Client, target repository.Re
 	operation := update.operation
 	switch operation.Kind {
 	case changeplan.SettingUpdate:
-		return client.UpdateSetting(ctx, target, operation.Unit.Key, operation.Value)
+		return client.UpdateSetting(ctx, target, operation.Unit.Key(), operation.Value)
 	case changeplan.MergeMethodsUpdate:
 		allowed := make(map[setting.Key]bool, len(operation.Settings))
 		for _, s := range operation.Settings {
-			allowed[s.Unit.Key] = s.Desired.Bool()
+			allowed[s.Unit.Key()] = s.Desired.Bool()
 		}
 		return client.UpdateMergeMethods(ctx, target, allowed)
 	case changeplan.DefaultSetupUpdate:
 		values := make(map[setting.Key]setting.Value, len(operation.Settings))
 		for _, s := range operation.Settings {
-			values[s.Unit.Key] = s.Desired
+			values[s.Unit.Key()] = s.Desired
 		}
 		return client.UpdateCodeScanningDefaultSetup(ctx, target, values)
 	case changeplan.EnvironmentCreation:
@@ -233,23 +233,23 @@ func sendUpdate(ctx context.Context, client *github.Client, target repository.Re
 	case changeplan.AdminBypassUpdate:
 		return client.UpdateEnvironmentAdminBypass(ctx, target, update.destination(), operation.Value.Bool())
 	case changeplan.RepositoryVariableCreation:
-		return client.CreateRepositoryVariable(ctx, target, operation.Unit.Variable, operation.Value.VariableValue())
+		return client.CreateRepositoryVariable(ctx, target, operation.Unit.Variable(), operation.Value.VariableValue())
 	case changeplan.RepositoryVariableValueUpdate:
-		return client.UpdateRepositoryVariableValue(ctx, target, operation.Unit.Variable, operation.Value.VariableValue())
+		return client.UpdateRepositoryVariableValue(ctx, target, operation.Unit.Variable(), operation.Value.VariableValue())
 	case changeplan.RepositoryVariableDeletion:
-		return client.DeleteRepositoryVariable(ctx, target, operation.Unit.Variable)
+		return client.DeleteRepositoryVariable(ctx, target, operation.Unit.Variable())
 	case changeplan.EnvironmentVariableCreation:
-		return client.CreateEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable, operation.Value.VariableValue())
+		return client.CreateEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable(), operation.Value.VariableValue())
 	case changeplan.EnvironmentVariableValueUpdate:
-		return client.UpdateEnvironmentVariableValue(ctx, target, update.destination(), operation.Unit.Variable, operation.Value.VariableValue())
+		return client.UpdateEnvironmentVariableValue(ctx, target, update.destination(), operation.Unit.Variable(), operation.Value.VariableValue())
 	case changeplan.EnvironmentVariableDeletion:
-		return client.DeleteEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable)
+		return client.DeleteEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable())
 	case changeplan.RulesetCreation:
-		return client.CreateRuleset(ctx, target, operation.Unit.Ruleset, operation.Value.Ruleset())
+		return client.CreateRuleset(ctx, target, operation.Unit.Ruleset(), operation.Value.Ruleset())
 	case changeplan.RulesetValueUpdate:
-		return client.UpdateRulesetValue(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset, operation.Value.Ruleset())
+		return client.UpdateRulesetValue(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset(), operation.Value.Ruleset())
 	case changeplan.RulesetDeletion:
-		return client.DeleteRuleset(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset)
+		return client.DeleteRuleset(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset())
 	case changeplan.EnvironmentDeletion:
 		return client.DeleteEnvironment(ctx, target, update.destination())
 	}
@@ -325,7 +325,7 @@ func environmentDeletionDestinations(change changeplan.LogicalChange) []setting.
 	var names []setting.EnvironmentName
 	for _, operation := range change.Operations {
 		if operation.Kind == changeplan.EnvironmentDeletion {
-			names = append(names, operation.Unit.Environment)
+			names = append(names, operation.Unit.Environment())
 		}
 	}
 	return names

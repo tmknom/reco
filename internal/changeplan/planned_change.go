@@ -21,7 +21,7 @@ func isConfirmedCreation(result ReconciliationResult, observed github.SettingObs
 // isEnvironmentCreation は、管理の単位 unit の変更予定が Environment の作成かを返す。
 // Environment はリポジトリに属するため、その作成は常に確認済みの差分である。
 func isEnvironmentCreation(unit setting.Unit, result ReconciliationResult, observed github.SettingObservation[setting.Value]) bool {
-	return unit.Key == setting.EnvironmentResource && isConfirmedCreation(result, observed)
+	return unit.Key() == setting.EnvironmentResource && isConfirmedCreation(result, observed)
 }
 
 // isDeletion は、照合結果 result と期待値 desired の変更予定が、削除 (存在しないことを宣言し、存在を観測したリポジトリリソースの不一致) かを返す。
@@ -33,11 +33,11 @@ func isDeletion(result ReconciliationResult, desired setting.Value) bool {
 
 // isEnvironmentDeletion は、管理の単位 unit の変更予定が Environment の削除かを返す。
 func isEnvironmentDeletion(unit setting.Unit, result ReconciliationResult, desired setting.Value) bool {
-	return unit.Key == setting.EnvironmentResource && isDeletion(result, desired)
+	return unit.Key() == setting.EnvironmentResource && isDeletion(result, desired)
 }
 
 // enablesActionsByPolicy は、管理の単位 unit の変更予定が、Actions 許可ポリシーの変更として GitHub Actions を有効にするかを返す。
 // Actions 許可ポリシーの期待値は Actions が有効であることを含むため、Actions が無効で観測不能だったポリシーの変更予定が当たる。
 func enablesActionsByPolicy(unit setting.Unit, result ReconciliationResult, observed github.SettingObservation[setting.Value]) bool {
-	return unit.Key == setting.AllowedActions && result == NotComparable && observed.UnavailableReason() == github.UnavailableActionsDisabled
+	return unit.Key() == setting.AllowedActions && result == NotComparable && observed.UnavailableReason() == github.UnavailableActionsDisabled
 }

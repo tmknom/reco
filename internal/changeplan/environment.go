@@ -27,10 +27,10 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 	if s.IsEnvironmentDeletion() {
 		return environmentDeletionOf(s), true
 	}
-	if s.Unit.Key == setting.EnvironmentResource {
+	if s.Unit.Key() == setting.EnvironmentResource {
 		return r.creationOf(s), true
 	}
-	if p, isProtectionItem := protectionItemOf(s.Unit.Key); isProtectionItem {
+	if p, isProtectionItem := protectionItemOf(s.Unit.Key()); isProtectionItem {
 		return r.protectionItemChangeOf(s, p)
 	}
 	environment, createdBySamePlan := r.environmentBasisOf(s)
@@ -67,7 +67,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	change := LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}}
 	existence := []PreconditionBasis{s.existenceBasis()}
 	// 方式の単位は作成の綴りで作り、期待状態と更新操作が作成と同じ綴りの名前を示すようにする
-	policyUnit := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: s.Unit.Environment}
+	policyUnit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, s.Unit.Environment())
 	policy, ok := r.settingPlanOf(policyUnit)
 	if ok && !isOfAbsentEnvironment(policy) {
 		return invariant.Violated[LogicalChange]("changeplan: creation of %s is paired with %s that is not of an absent environment", s.Unit.String(), policy.Unit.String())
@@ -76,13 +76,13 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: policyUnit, Desired: policy.Desired})
 	}
 	for _, p := range protectionItems() {
-		unit := setting.Unit{Key: p.key, Environment: s.Unit.Environment}
+		unit := setting.EnvironmentSettingUnit(p.key, s.Unit.Environment())
 		if plan, declared := r.settingPlanOf(unit); declared && isOfAbsentEnvironment(plan) && plan.Desired.Equal(p.created) {
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: unit, Desired: plan.Desired})
 		}
 	}
 	for _, variable := range r.Settings {
-		if isDeclaredAbsentInAbsentEnvironment(variable) && variable.Unit.Environment.EqualFold(s.Unit.Environment) {
+		if isDeclaredAbsentInAbsentEnvironment(variable) && variable.Unit.Environment().EqualFold(s.Unit.Environment()) {
 			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: variable.Unit, Desired: variable.Desired})
 		}
 	}
@@ -91,12 +91,12 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 		return change
 	}
 	desired := policy.Desired.DeploymentBranchPolicy()
-	change.Operations = []UpdateOperation{{Kind: EnvironmentCreationWithMode, Unit: s.Unit, Mode: desired.Mode, PreconditionBases: existence}}
-	if desired.Mode != setting.DeploymentBranchPolicySelected {
+	change.Operations = []UpdateOperation{{Kind: EnvironmentCreationWithMode, Unit: s.Unit, Mode: desired.Mode(), PreconditionBases: existence}}
+	if desired.Mode() != setting.DeploymentBranchPolicySelected {
 		return change
 	}
 	created := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingOperation()}
-	change.Operations = append(change.Operations, deploymentPatternOperations(policyUnit, created, emptySelected(), nil, desired.Patterns)...)
+	change.Operations = append(change.Operations, deploymentPatternOperations(policyUnit, created, emptySelected(), nil, desired.Patterns())...)
 	return change
 }
 
@@ -112,11 +112,11 @@ func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem) 
 		}
 		return protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
-	if s.Unit.Key == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
+	if s.Unit.Key() == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
 		return LogicalChange{}, false
 	}
 	change := protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
-	if s.Unit.Key == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
+	if s.Unit.Key() == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
 		return r.withPreventSelfReviewOfRemoval(change, s), true
 	}
 	return change, true
@@ -134,7 +134,7 @@ func protectionItemChange(p protectionItem, s SettingPlan, bases ...Precondition
 // 重なるとき、担当者をすべて外す更新が自己承認の禁止を偽にし、期待値 (宣言できるのは偽だけ) に届く。
 // 担当者がいないことを宣言して一致したまま自己承認の禁止だけが違う形は、観測から生じず、送れば GitHub が拒むため止まる。
 func (r RepositoryPlan) removesEveryReviewer(s SettingPlan) bool {
-	reviewers, declared := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: s.Unit.Environment})
+	reviewers, declared := r.settingPlanOf(setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, s.Unit.Environment()))
 	if !declared || !reviewers.Desired.ReviewerSet().HasNoReviewers() {
 		return false
 	}
@@ -150,7 +150,7 @@ func (r RepositoryPlan) withPreventSelfReviewOfRemoval(change LogicalChange, s S
 	operation := &change.Operations[0]
 	operation.PreconditionBases = append(operation.PreconditionBases, sideEffectBases(s)...)
 	change.SideEffectSettings = sideEffectSettingsOf(s)
-	declared, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: s.Unit.Environment})
+	declared, ok := r.settingPlanOf(setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, s.Unit.Environment()))
 	if !ok {
 		return change
 	}
@@ -166,7 +166,7 @@ func (r RepositoryPlan) withPreventSelfReviewOfRemoval(change LogicalChange, s S
 // 対にならない形 (存在の計画のない設定、存在が一致なのに不一致でない設定、作成なのに存在しないことを理由にした比較不能でない設定) は、
 // reconcile と judge が作らないため止まる。
 func (r RepositoryPlan) environmentBasisOf(s SettingPlan) (basis PreconditionBasis, createdBySamePlan bool) {
-	existence, ok := r.settingPlanOf(setting.Unit{Key: setting.EnvironmentResource, Environment: s.Unit.Environment})
+	existence, ok := r.settingPlanOf(setting.EnvironmentUnit(s.Unit.Environment()))
 	switch {
 	case ok && existence.Judgment.Result() == Match && s.Judgment.Result() == Mismatch:
 		return existence.existenceBasis(), false
@@ -228,35 +228,34 @@ func (r RepositoryPlan) environmentVariableOperationOf(s SettingPlan) (UpdateOpe
 
 // deploymentBranchPolicyOperations は、存在する Environment のデプロイ元制限の不一致 s を実現する更新操作を、実行順に返す。
 // environment は、その Environment の存在と ID の基準である。
-// 方式が selected でない期待値は、個別パターンを持っていても加える更新操作を並べない。宣言していない要素を送らないため。
 func deploymentBranchPolicyOperations(s SettingPlan, environment PreconditionBasis) []UpdateOperation {
 	observed, _ := s.Observed.Value()
 	before, after := observed.DeploymentBranchPolicy(), s.Desired.DeploymentBranchPolicy()
-	if before.Mode == setting.DeploymentBranchPolicySelected && after.Mode == setting.DeploymentBranchPolicySelected {
+	if before.Mode() == setting.DeploymentBranchPolicySelected && after.Mode() == setting.DeploymentBranchPolicySelected {
 		return deploymentPatternOperations(s.Unit, environment, before, before.PatternsNotIn(after), after.PatternsNotIn(before))
 	}
 	operations := []UpdateOperation{{
-		Kind: DeploymentBranchPolicyModeUpdate, Unit: s.Unit, Mode: after.Mode,
+		Kind: DeploymentBranchPolicyModeUpdate, Unit: s.Unit, Mode: after.Mode(),
 		PreconditionBases: []PreconditionBasis{environment, {Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}},
 	}}
-	if after.Mode != setting.DeploymentBranchPolicySelected {
+	if after.Mode() != setting.DeploymentBranchPolicySelected {
 		return operations
 	}
-	return append(operations, deploymentPatternOperations(s.Unit, environment, emptySelected(), nil, after.Patterns)...)
+	return append(operations, deploymentPatternOperations(s.Unit, environment, emptySelected(), nil, after.Patterns())...)
 }
 
 // emptySelected は、方式の PUT か作成のあとに予定する、方式 selected で個別パターンが空の値を返す。
 func emptySelected() setting.DeploymentBranchPolicy {
-	return setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: []setting.DeploymentPattern{}}
+	return setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{})
 }
 
 // deploymentPatternOperations は、個別パターンを取り除く更新操作、加える更新操作の順に並べる。
 // from は最初の更新操作の基準のデプロイ元制限で、各更新操作の基準は、直前までの更新操作を反映した値にする。
 func deploymentPatternOperations(unit setting.Unit, environment PreconditionBasis, from setting.DeploymentBranchPolicy, remove, add []setting.DeploymentPattern) []UpdateOperation {
-	patterns := slices.Clone(from.Patterns)
+	patterns := slices.Clone(from.Patterns())
 	var operations []UpdateOperation
 	next := func(kind UpdateOperationKind, pattern setting.DeploymentPattern) {
-		base := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicy{Mode: setting.DeploymentBranchPolicySelected, Patterns: patterns})
+		base := setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy(patterns))
 		operations = append(operations, UpdateOperation{
 			Kind: kind, Unit: unit, Pattern: pattern,
 			PreconditionBases: []PreconditionBasis{environment, {Unit: unit, AnticipatedValue: AnticipateValue(base)}},
@@ -291,5 +290,5 @@ func isOfAbsentEnvironment(s SettingPlan) bool {
 
 // isDeclaredAbsentInAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、存在しないことを宣言した変数の計画かを返す。
 func isDeclaredAbsentInAbsentEnvironment(s SettingPlan) bool {
-	return s.Unit.Key == setting.EnvironmentVariable && isOfAbsentEnvironment(s) && s.Desired.Equal(setting.Absent())
+	return s.Unit.Key() == setting.EnvironmentVariable && isOfAbsentEnvironment(s) && s.Desired.Equal(setting.Absent())
 }

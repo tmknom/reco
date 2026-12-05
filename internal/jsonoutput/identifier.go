@@ -5,7 +5,7 @@
 package jsonoutput
 
 import (
-	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -18,34 +18,20 @@ type Identifier struct {
 	Ruleset     *string `json:"ruleset,omitempty"`
 }
 
-// ResourceNames は、識別のうち名前で区別する要素の名前。Key の形が持たない名前は空にする。
-type ResourceNames struct {
-	Environment string
-	Variable    string
-	Ruleset     string
-}
-
 // IdentifierOf は、管理の単位 unit の識別を、宣言の綴りの名前で返す。
 func IdentifierOf(unit setting.Unit) Identifier {
-	return IdentifierWithNames(unit.Key, ResourceNames{
-		Environment: unit.Environment.String(),
-		Variable:    unit.Variable.String(),
-		Ruleset:     unit.Ruleset.String(),
-	})
+	return Identifier{
+		Key:         string(unit.Key()),
+		Environment: optionalName(unit.Environment().String()),
+		Variable:    optionalName(unit.Variable().String()),
+		Ruleset:     optionalName(unit.Ruleset().String()),
+	}
 }
 
-// IdentifierWithNames は、key と、GitHub が返した綴りの名前 names の識別を返す。
-// key の形と名前の有無が食い違う識別は、どの設定か決まらないため、止まる。
-func IdentifierWithNames(key setting.Key, names ResourceNames) Identifier {
-	if (names.Environment != "") != key.HasEnvironmentName() || (names.Variable != "") != key.HasVariableName() || (names.Ruleset != "") != key.HasRulesetName() {
-		return invariant.Violated[Identifier]("jsonoutput: key %q has mismatched names (environment %q, variable %q, ruleset %q)", key, names.Environment, names.Variable, names.Ruleset)
-	}
-	return Identifier{
-		Key:         string(key),
-		Environment: optionalName(names.Environment),
-		Variable:    optionalName(names.Variable),
-		Ruleset:     optionalName(names.Ruleset),
-	}
+// EnvironmentSettingIdentifier は、Environment の中の設定の観測結果 s の識別を、GitHub が返した綴りの Environment の名前で返す。
+func EnvironmentSettingIdentifier(s github.EnvironmentSetting) Identifier {
+	name := s.EnvironmentName()
+	return Identifier{Key: string(s.Key()), Environment: &name}
 }
 
 // optionalName は、空の名前を、フィールドを出さない nil にする。

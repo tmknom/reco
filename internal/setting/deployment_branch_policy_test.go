@@ -5,6 +5,29 @@ import (
 	"testing"
 )
 
+func TestDeploymentBranchPolicyConstructors(t *testing.T) {
+	patterns := []DeploymentPattern{{Type: DeploymentPatternTag, Name: "v*"}, {Type: DeploymentPatternBranch, Name: "main"}}
+	cases := []struct {
+		name         string
+		policy       DeploymentBranchPolicy
+		wantMode     DeploymentBranchPolicyMode
+		wantPatterns []DeploymentPattern
+	}{
+		{name: "mode only has no patterns", policy: DeploymentBranchPolicyOf(DeploymentBranchPolicyProtectedBranches), wantMode: DeploymentBranchPolicyProtectedBranches},
+		{name: "selected keeps the given order of patterns", policy: SelectedDeploymentBranchPolicy(patterns), wantMode: DeploymentBranchPolicySelected, wantPatterns: patterns},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.policy.Mode(); got != tc.wantMode {
+				t.Errorf("Mode() = %q, want %q", got, tc.wantMode)
+			}
+			if got := tc.policy.Patterns(); !slices.Equal(got, tc.wantPatterns) {
+				t.Errorf("Patterns() = %v, want %v", got, tc.wantPatterns)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004
 func TestParseDeploymentPatternType(t *testing.T) {
 	cases := []struct {
@@ -54,7 +77,7 @@ func TestParseDeploymentBranchPolicyMode(t *testing.T) {
 }
 
 //trace:checks FR-004
-func TestDeploymentBranchPolicy_PatternsString(t *testing.T) {
+func TestDeploymentPatternsString(t *testing.T) {
 	cases := []struct {
 		name     string
 		patterns []DeploymentPattern
@@ -74,9 +97,8 @@ func TestDeploymentBranchPolicy_PatternsString(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: tc.patterns}
-			if got := p.PatternsString(); got != tc.want {
-				t.Errorf("PatternsString() = %s, want %s", got, tc.want)
+			if got := DeploymentPatternsString(tc.patterns); got != tc.want {
+				t.Errorf("DeploymentPatternsString() = %s, want %s", got, tc.want)
 			}
 		})
 	}
@@ -89,7 +111,7 @@ func TestDeploymentBranchPolicy_PatternsNotIn(t *testing.T) {
 	}
 	tag := func(name string) DeploymentPattern { return DeploymentPattern{Type: DeploymentPatternTag, Name: name} }
 	selected := func(patterns ...DeploymentPattern) DeploymentBranchPolicy {
-		return DeploymentBranchPolicy{Mode: DeploymentBranchPolicySelected, Patterns: patterns}
+		return SelectedDeploymentBranchPolicy(patterns)
 	}
 	cases := []struct {
 		name  string
@@ -118,7 +140,7 @@ func TestDeploymentBranchPolicy_PatternsNotIn(t *testing.T) {
 		{
 			name:  "other without selected has no patterns, so all patterns of p are returned",
 			p:     selected(branch("main")),
-			other: DeploymentBranchPolicy{Mode: DeploymentBranchPolicyAll},
+			other: DeploymentBranchPolicyOf(DeploymentBranchPolicyAll),
 			want:  []DeploymentPattern{branch("main")},
 		},
 		{

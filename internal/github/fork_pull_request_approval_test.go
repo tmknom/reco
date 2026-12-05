@@ -12,27 +12,6 @@ import (
 )
 
 //trace:checks FR-004 QR-002
-func TestForkPullRequestApprovalUnavailability(t *testing.T) {
-	cases := []struct {
-		name            string
-		private         bool
-		wantReason      UnavailableReason
-		wantUnavailable bool
-	}{
-		{name: "private repository is unavailable as private", private: true, wantReason: UnavailablePrivateRepository, wantUnavailable: true},
-		{name: "public repository is available", private: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := forkPullRequestApprovalUnavailability(tc.private)
-			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("forkPullRequestApprovalUnavailability(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
 func TestDecodeForkPullRequestApproval(t *testing.T) {
 	// 受け付ける値の規則は setting.ParseForkPullRequestApprovalPolicy が持つため、ここでは読み取りの経路を1つの値で確かめる
 	successes := []struct {

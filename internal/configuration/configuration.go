@@ -192,44 +192,44 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 	var managed []ManagedSetting
 	for _, key := range setting.RepositorySettingUnits() {
 		if desired, ok := d.value(key); ok {
-			managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: key}, Desired: desired})
+			managed = append(managed, ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: desired})
 		}
 	}
 	for _, v := range d.RepositoryVariables {
-		managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.RepositoryVariable, Variable: v.Name}, Desired: v.Desired})
+		managed = append(managed, ManagedSetting{Unit: setting.RepositoryVariableUnit(v.Name), Desired: v.Desired})
 	}
 	for _, e := range d.Environments {
 		if e.DeclaredAbsent {
-			managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: e.Name}, Desired: setting.Absent()})
+			managed = append(managed, ManagedSetting{Unit: setting.EnvironmentUnit(e.Name), Desired: setting.Absent()})
 			continue
 		}
-		managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.EnvironmentResource, Environment: e.Name}, Desired: setting.Present()})
+		managed = append(managed, ManagedSetting{Unit: setting.EnvironmentUnit(e.Name), Desired: setting.Present()})
 		if e.DeploymentBranchPolicy != nil {
-			unit := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: e.Name}
+			unit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.DeploymentBranchPolicyValue(*e.DeploymentBranchPolicy)})
 		}
 		if e.ReviewerSet != nil {
-			unit := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: e.Name}
+			unit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.ReviewerSetValue(*e.ReviewerSet)})
 		}
 		if e.PreventSelfReview != nil {
-			unit := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: e.Name}
+			unit := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.BoolValue(*e.PreventSelfReview)})
 		}
 		if e.WaitTimer != nil {
-			unit := setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: e.Name}
+			unit := setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.WaitTimerValue(*e.WaitTimer)})
 		}
 		if e.AdminBypass != nil {
-			unit := setting.Unit{Key: setting.EnvironmentAdminBypass, Environment: e.Name}
+			unit := setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.BoolValue(*e.AdminBypass)})
 		}
 		for _, v := range e.Variables {
-			managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.EnvironmentVariable, Environment: e.Name, Variable: v.Name}, Desired: v.Desired})
+			managed = append(managed, ManagedSetting{Unit: setting.EnvironmentVariableUnit(e.Name, v.Name), Desired: v.Desired})
 		}
 	}
 	for _, r := range d.Rulesets {
-		managed = append(managed, ManagedSetting{Unit: setting.Unit{Key: setting.RulesetResource, Ruleset: r.Name}, Desired: r.Desired})
+		managed = append(managed, ManagedSetting{Unit: setting.RulesetUnit(r.Name), Desired: r.Desired})
 	}
 	return managed
 }
