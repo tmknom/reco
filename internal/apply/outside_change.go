@@ -104,12 +104,18 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 // oidcSubjectOmittedItemChanges は、更新操作の値が省略した subject のカスタマイズの項目 (use_immutable_subject) について、更新直前と更新後の観測値の差を返す。
 // 省略した項目は更新要求で送らず GitHub が保持する値に任せるため、期待状態の確認は比べない。そのため、更新操作の影響を受けていない保証をここで与える。
 // 値が項目を宣言しているときは、期待状態の確認が比べるため返さない。
+// どちらかの観測で値が返らなければ比べず、省略した項目を GitHub が保持した確認結果を保全の根拠にする (Actions の設計の更新方式)。
 func oidcSubjectOmittedItemChanges(operation changeplan.UpdateOperation, before, after github.ObservationResult) []unexpectedOutsideChange {
 	if operation.Unit.Key != setting.OIDCSubject || operation.Value.OIDCSubjectCustomization().UseImmutableSubject != nil {
 		return nil
 	}
-	b := *before.OIDCSubject.Customization.UseImmutableSubject
-	a := *after.OIDCSubject.Customization.UseImmutableSubject
+	beforeCustomization, beforeOK := before.OIDCSubject.Customization.Value()
+	afterCustomization, afterOK := after.OIDCSubject.Customization.Value()
+	if !beforeOK || !afterOK {
+		return nil
+	}
+	b := *beforeCustomization.UseImmutableSubject
+	a := *afterCustomization.UseImmutableSubject
 	if b == a {
 		return nil
 	}

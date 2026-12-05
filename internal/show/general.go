@@ -5,12 +5,8 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
-	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
-
-// notReturnedText は、公式の仕様が省略を許す値を GitHub が返さなかった設定の、値の位置に示す文言。
-const notReturnedText = "unavailable (GitHub did not return the value)"
 
 // writeGeneral は general を書く。
 func writeGeneral(b *strings.Builder, g github.General) {
@@ -90,12 +86,4 @@ func writePullRequestCreationPolicy(b *strings.Builder, o github.SettingObservat
 	}
 	requireUnknownValue("pull_request_creation_policy", o.UnavailableReason())
 	b.WriteString("      # pull_request_creation_policy: " + unknownValueText + "\n")
-}
-
-// requireNotReturned は、観測不能の理由が、省略を許された値が返らなかったことであると確かめる。
-// 観測は値の欠落だけをその設定の観測不能にするため、ほかの理由をこの文言で黙って示さないよう止まる。
-func requireNotReturned(key string, reason github.UnavailableReason) {
-	if reason != github.UnavailableNotReturned {
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for %s", int(reason), key)
-	}
 }

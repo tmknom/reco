@@ -117,7 +117,7 @@ Plan cannot be applied.
 | `the default setup is not configured` | 同じ `code_scanning_default_setup` に `state: configured` を書き足すか、セミコロンの後ろに示されたキー（`languages`、`query_suite`、`threat_model`）を消す |
 | `required_deployment_environments has environments that would not exist on GitHub at the update` | コロンの後ろに示された名前の Environment を、同じリポジトリの `environments` に書き足すか、`required_deployment_environments` から外す。その名前を `environments` に `state: absent` で書いていれば、`apply` が先に消すためここに出るので、消すのをやめるか、`required_deployment_environments` から外す。GitHub はこのルールの名前を大文字と小文字まで比べるため、GitHub 上の Environment と綴りが違う名前もここに出る |
 | `the branch "<名前>" does not exist on GitHub` | そのブランチを作って push してから実行し直すか、`default_branch` を存在するブランチの名前に直す。名前は大文字と小文字まで比べるため、綴りの違う名前もここに出る |
-| `GitHub did not return the value` | 設定ファイルから、セミコロンの後ろに示されたキー（`web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`）を消す |
+| `GitHub did not return the value` | 設定ファイルから、セミコロンの後ろに示されたキー（`web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject`）を消す |
 
 設定ファイルを直したら、`plan` で `Plan cannot be applied.` が消えたことを確かめ、`apply` を実行し直します。
 
@@ -167,7 +167,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 | `Desired state: not confirmed (ruleset existence unknown)` | 宣言した名前と同じかどうかを判定できない名前の Ruleset が現れ、作成したか内容を置き換えた Ruleset があるか、削除した Ruleset がないかを確かめられなかった |
 | `Desired state: not confirmed (the ruleset contains parts that reco does not interpret)` | 作成したか内容を置き換えた Ruleset が、reco の解釈しない部分を含んでいたため、設定ファイルのとおりか確かめられなかった。`plan` が、解釈しなかったものを示す |
 | `Desired state: not confirmed (GitHub returned a value that reco does not know)` | 設定を変えたあと、GitHub がその設定に reco のまだ知らない値を返したため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
-| `Desired state: not confirmed (GitHub did not return the value)` | `web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy` のどれかを変えたあと、GitHub がその値を返さなかったため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
+| `Desired state: not confirmed (GitHub did not return the value)` | `web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject` のどれかを変えたあと、GitHub がその値を返さなかったため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
 | `Desired state: not confirmed (repository ID changed)` | 読み直したリポジトリが、承認したときとは別のリポジトリだった。同じ名前のリポジトリが、削除して作り直すなどして入れ替わった可能性がある |
 | `Desired state: not in effect (<理由>)` | 書いた設定が GitHub で効いていなかった。括弧の中は効いていない理由（`GitHub Actions is disabled` など） |
 | `Desired state: not in effect (the ruleset contains parts that reco does not interpret)` | Ruleset を削除したあと、消したはずの名前の Ruleset が、reco の解釈しない部分を含んで存在していた。削除は効いていない。削除の前後に、ほかの誰かが同じ名前の Ruleset を変えたか作った可能性がある。`plan` が、解釈しなかったものを示す |

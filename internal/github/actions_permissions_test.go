@@ -57,6 +57,24 @@ func TestDecodeActionsPermissions(t *testing.T) {
 				SHAPinningRequired: Observed(true),
 			},
 		},
+		{
+			name: "enabled without allowed_actions makes only the policy unavailable as not returned",
+			body: `{"enabled": true, "sha_pinning_required": false}`,
+			want: ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     Unavailable[setting.AllowedActionsPolicy](UnavailableNotReturned),
+				SHAPinningRequired: Observed(false),
+			},
+		},
+		{
+			name: "enabled without sha_pinning_required makes only sha pinning unavailable as not returned",
+			body: `{"enabled": true, "allowed_actions": "all"}`,
+			want: ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: Unavailable[bool](UnavailableNotReturned),
+			},
+		},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,19 +104,9 @@ func TestDecodeActionsPermissions(t *testing.T) {
 			errContains: []string{"enabled"},
 		},
 		{
-			name:        "enabled without allowed_actions is unexpected response",
-			body:        `{"enabled": true, "sha_pinning_required": false}`,
-			errContains: []string{"allowed_actions"},
-		},
-		{
-			name:        "enabled without sha_pinning_required is unexpected response",
-			body:        `{"enabled": true, "allowed_actions": "all"}`,
+			name:        "enabled with a null sha_pinning_required is unexpected response",
+			body:        `{"enabled": true, "allowed_actions": "all", "sha_pinning_required": null}`,
 			errContains: []string{"sha_pinning_required"},
-		},
-		{
-			name:        "enabled with both missing names both fields",
-			body:        `{"enabled": true}`,
-			errContains: []string{"allowed_actions", "sha_pinning_required"},
 		},
 		{
 			name:        "enabled with a non-string allowed_actions is unexpected response",
@@ -159,20 +167,36 @@ func TestSelectedActionsUnavailability(t *testing.T) {
 
 //trace:checks FR-004 QR-002
 func TestDecodeSelectedActions(t *testing.T) {
+	notReturned := Unavailable[setting.SelectedActionsCriteria](UnavailableNotReturned)
 	successes := []struct {
 		name string
 		body string
-		want setting.SelectedActionsCriteria
+		want SettingObservation[setting.SelectedActionsCriteria]
 	}{
 		{
 			name: "three fields are read keeping the pattern order",
 			body: selectedActionsBody,
-			want: setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}},
+			want: Observed(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}}),
 		},
 		{
 			name: "empty patterns are an observed empty set",
 			body: `{"github_owned_allowed": false, "verified_allowed": true, "patterns_allowed": []}`,
-			want: setting.SelectedActionsCriteria{GitHubOwnedAllowed: false, VerifiedAllowed: true, PatternsAllowed: []string{}},
+			want: Observed(setting.SelectedActionsCriteria{GitHubOwnedAllowed: false, VerifiedAllowed: true, PatternsAllowed: []string{}}),
+		},
+		{
+			name: "missing github_owned_allowed makes the criteria unavailable as not returned",
+			body: `{"verified_allowed": false, "patterns_allowed": []}`,
+			want: notReturned,
+		},
+		{
+			name: "missing verified_allowed makes the criteria unavailable as not returned",
+			body: `{"github_owned_allowed": true, "patterns_allowed": []}`,
+			want: notReturned,
+		},
+		{
+			name: "missing patterns_allowed makes the criteria unavailable as not returned",
+			body: `{"github_owned_allowed": true, "verified_allowed": false}`,
+			want: notReturned,
 		},
 	}
 	for _, tc := range successes {
@@ -194,19 +218,14 @@ func TestDecodeSelectedActions(t *testing.T) {
 		errNotContains string
 	}{
 		{
-			name:        "missing github_owned_allowed is unexpected response",
-			body:        `{"verified_allowed": false, "patterns_allowed": []}`,
+			name:        "null github_owned_allowed is unexpected response",
+			body:        `{"github_owned_allowed": null, "verified_allowed": false, "patterns_allowed": []}`,
 			errContains: "github_owned_allowed",
 		},
 		{
-			name:        "missing verified_allowed is unexpected response",
-			body:        `{"github_owned_allowed": true, "patterns_allowed": []}`,
+			name:        "null verified_allowed is unexpected response",
+			body:        `{"github_owned_allowed": true, "verified_allowed": null, "patterns_allowed": []}`,
 			errContains: "verified_allowed",
-		},
-		{
-			name:        "missing patterns_allowed is unexpected response",
-			body:        `{"github_owned_allowed": true, "verified_allowed": false}`,
-			errContains: "patterns_allowed",
 		},
 		{
 			name:        "null patterns_allowed is unexpected response",
@@ -218,6 +237,12 @@ func TestDecodeSelectedActions(t *testing.T) {
 			body:           `{"github_owned_allowed": true, "verified_allowed": false, "patterns_allowed": ["secret/*", null]}`,
 			errContains:    "patterns_allowed",
 			errNotContains: "secret/*",
+		},
+		{
+			// 取得契約に適合しない部分を含む応答は、省略を許された値の欠落があっても観測不能にしない (GitHub API 通信の設計の取得契約)
+			name:        "null pattern is unexpected response even with a missing field",
+			body:        `{"verified_allowed": false, "patterns_allowed": ["a/*", null]}`,
+			errContains: "patterns_allowed",
 		},
 		{
 			name: "number pattern is unexpected response",
@@ -236,6 +261,73 @@ func TestDecodeSelectedActions(t *testing.T) {
 			}
 			if tc.errNotContains != "" && strings.Contains(err.Error(), tc.errNotContains) {
 				t.Errorf("decodeSelectedActions() error = %q, must not contain %q", err, tc.errNotContains)
+			}
+		})
+	}
+}
+
+// TestObserveActionsPermissionsNotReturned は、省略を許された値が返らなかった観測が、その設定だけを観測不能にし、
+// 後続の設定の領域の観測を続けることを確かめる。ポリシーが返らなければ、Selected actions の取得を送らずポリシーと同じ理由にする。
+//
+//trace:checks FR-004 QR-002
+func TestObserveActionsPermissionsNotReturned(t *testing.T) {
+	cases := []struct {
+		name      string
+		actions   string
+		selected  string
+		want      ActionsPermissions
+		wantPaths []string
+	}{
+		{
+			name:     "selected actions without patterns_allowed is unavailable only for the criteria",
+			actions:  `{"enabled": true, "allowed_actions": "selected", "sha_pinning_required": false}`,
+			selected: `{"github_owned_allowed": true, "verified_allowed": false}`,
+			want: ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     Observed(setting.AllowedActionsSelected),
+				SHAPinningRequired: Observed(false),
+				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotReturned),
+			},
+			wantPaths: []string{repositoryPath, actionsPermissionsPath, selectedActionsPath, workflowPermissionsPath},
+		},
+		{
+			name:    "policy not returned skips selected actions with the reason of the policy",
+			actions: `{"enabled": true, "sha_pinning_required": true}`,
+			want: ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     Unavailable[setting.AllowedActionsPolicy](UnavailableNotReturned),
+				SHAPinningRequired: Observed(true),
+				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotReturned),
+			},
+			wantPaths: []string{repositoryPath, actionsPermissionsPath, workflowPermissionsPath},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				switch r.URL.Path {
+				case repositoryPath:
+					_, _ = w.Write([]byte(repositoryBody))
+				case actionsPermissionsPath:
+					_, _ = w.Write([]byte(tc.actions))
+				case selectedActionsPath:
+					_, _ = w.Write([]byte(tc.selected))
+				default:
+					_, _ = w.Write([]byte(workflowPermissionsBody))
+				}
+			})
+			areas := []setting.Area{setting.AreaActionsPermissions, setting.AreaWorkflowPermissions}
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(areas...))
+			if err != nil {
+				t.Fatalf("Observe() error = %v", err)
+			}
+			if observed.ActionsPermissions == nil || !reflect.DeepEqual(*observed.ActionsPermissions, tc.want) {
+				t.Errorf("Observe().ActionsPermissions = %+v, want %+v", observed.ActionsPermissions, tc.want)
+			}
+			if !slices.Equal(paths, tc.wantPaths) {
+				t.Errorf("got request paths %v, want %v", paths, tc.wantPaths)
 			}
 		})
 	}
@@ -300,9 +392,9 @@ func TestObserveActionsPermissionsFailure(t *testing.T) {
 			wantPaths: []string{repositoryPath, actionsPermissionsPath, selectedActionsPath},
 		},
 		{
-			name:      "selected actions without verified_allowed is unexpected response",
+			name:      "selected actions with a null verified_allowed is unexpected response",
 			actions:   write(actionsPermissionsBody("selected")),
-			selected:  write(`{"github_owned_allowed": true, "patterns_allowed": []}`),
+			selected:  write(`{"github_owned_allowed": true, "verified_allowed": null, "patterns_allowed": []}`),
 			want:      ErrUnexpectedResponse,
 			wantFetch: "fetch selected actions owner/repo",
 			wantPaths: []string{repositoryPath, actionsPermissionsPath, selectedActionsPath},

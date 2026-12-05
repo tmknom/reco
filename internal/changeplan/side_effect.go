@@ -144,13 +144,23 @@ func sideEffects(s SettingPlan, observed github.ObservationResult, settings []Se
 
 // selectedActionsSideEffects は、Actions 許可ポリシーの変更予定 s が選択方式の Actions 許可条件を失わせるときの副作用を返す。
 // 現在のポリシーを Actions が無効のために観測できないときも、無効にする前が selected だった可能性があるため副作用にする。
-// 知らない値のために観測できないポリシーの変更予定は適用不能で更新しないため、副作用を添えない。
+// 知らない値か、値が返らなかったために観測できないポリシーの変更予定は適用不能で更新しないため、副作用を添えない。
 func selectedActionsSideEffects(s SettingPlan, observed github.ObservationResult) []SideEffect {
-	if s.Observed.HasUnknownValue() || s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected {
+	if s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected {
 		return nil
 	}
-	if current, ok := s.Observed.Value(); ok && current.AllowedActionsPolicy() != setting.AllowedActionsSelected {
-		return nil
+	if current, ok := s.Observed.Value(); ok {
+		if current.AllowedActionsPolicy() != setting.AllowedActionsSelected {
+			return nil
+		}
+	} else {
+		switch reason := s.Observed.UnavailableReason(); reason {
+		case github.UnavailableActionsDisabled:
+		case github.UnavailableUnknownValue, github.UnavailableNotReturned:
+			return nil
+		default:
+			return invariant.Violated[[]SideEffect]("changeplan: %s is unavailable for an unexpected reason %d", s.Unit.Key, int(reason))
+		}
 	}
 	return []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observed.Setting(setting.Unit{Key: setting.SelectedActions})}}
 }

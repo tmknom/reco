@@ -31,6 +31,10 @@ func TestSideEffects(t *testing.T) {
 		Enabled: true, AllowedActions: github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableUnknownValue),
 		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableUnknownValue),
 	}}
+	notReturnedPolicy := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
+		Enabled: true, AllowedActions: github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableNotReturned),
+		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+	}}
 	// policyPlan は、observed を計画時に観測して期待値を desired とした Actions 許可ポリシーの計画を作る。
 	policyPlan := func(observed github.ObservationResult, desired setting.AllowedActionsPolicy) SettingPlan {
 		return newSettingPlan(setting.Unit{Key: setting.AllowedActions}, observed.Setting(setting.Unit{Key: setting.AllowedActions}), policyValue(desired))
@@ -63,6 +67,12 @@ func TestSideEffects(t *testing.T) {
 			name:     "unknown policy to all has no side effect because the change is not applicable",
 			plan:     policyPlan(unknownPolicy, setting.AllowedActionsAll),
 			observed: unknownPolicy,
+			want:     nil,
+		},
+		{
+			name:     "policy not returned to all has no side effect because the change is not applicable",
+			plan:     policyPlan(notReturnedPolicy, setting.AllowedActionsAll),
+			observed: notReturnedPolicy,
 			want:     nil,
 		},
 		{
@@ -353,6 +363,17 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 		}
 	}()
 	sideEffects(plan, observed, []SettingPlan{plan})
+}
+
+// TestSideEffects_PolicyUnavailableForAnotherReasonPanics は、Actions 許可ポリシーの観測が作らない理由の観測不能を、副作用の有無のどちらにも倒さずに止めることを確かめる。
+func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
+	plan := newSettingPlan(setting.Unit{Key: setting.AllowedActions}, github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffects() did not panic for the policy unavailable because the repository is public")
+		}
+	}()
+	sideEffects(plan, github.ObservationResult{}, []SettingPlan{plan})
 }
 
 // TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、

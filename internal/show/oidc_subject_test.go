@@ -46,10 +46,26 @@ func TestWriteOIDCSubject(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeOIDCSubject(&b, github.OIDCSubject{Customization: tc.customization})
+			writeOIDCSubject(&b, github.OIDCSubject{Customization: github.Observed(tc.customization)})
 			if b.String() != tc.want {
 				t.Errorf("writeOIDCSubject() wrote %q, want %q", b.String(), tc.want)
 			}
 		})
 	}
+
+	t.Run("not returned shows the setting group as one comment line", func(t *testing.T) {
+		var b strings.Builder
+		writeOIDCSubject(&b, github.OIDCSubject{Customization: github.Unavailable[setting.OIDCSubjectCustomization](github.UnavailableNotReturned)})
+		if want := "      # oidc_subject: unavailable (GitHub did not return the value)\n"; b.String() != want {
+			t.Errorf("writeOIDCSubject() wrote %q, want %q", b.String(), want)
+		}
+	})
+	t.Run("unavailable for a reason other than a value not returned panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("did not panic")
+			}
+		}()
+		writeOIDCSubject(&strings.Builder{}, github.OIDCSubject{Customization: github.Unavailable[setting.OIDCSubjectCustomization](github.UnavailableUnknownValue)})
+	})
 }

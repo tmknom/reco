@@ -8,6 +8,62 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// TestWriteActionsPermissions_NotReturned は、値が返らなかった設定の行をコメントにし、ポリシーから理由を引き継いだ選択方式の Actions 許可条件の行は示さないことを確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestWriteActionsPermissions_NotReturned(t *testing.T) {
+	cases := []struct {
+		name        string
+		permissions github.ActionsPermissions
+		want        string
+	}{
+		{
+			name: "allowed_actions not returned is a comment and selected_actions with the inherited reason is omitted",
+			permissions: github.ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableNotReturned),
+				SHAPinningRequired: github.Observed(true),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+			},
+			want: "      permissions:\n        enabled: true\n" +
+				"        # allowed_actions: unavailable (GitHub did not return the value)\n" +
+				"        sha_pinning_required: true\n",
+		},
+		{
+			name: "selected_actions not returned under the selected policy is a comment",
+			permissions: github.ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     github.Observed(setting.AllowedActionsSelected),
+				SHAPinningRequired: github.Observed(false),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+			},
+			want: "      permissions:\n        enabled: true\n        allowed_actions: selected\n" +
+				"        # selected_actions: unavailable (GitHub did not return the value)\n" +
+				"        sha_pinning_required: false\n",
+		},
+		{
+			name: "sha_pinning_required not returned is a comment",
+			permissions: github.ActionsPermissions{
+				Enabled:            true,
+				AllowedActions:     github.Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: github.Unavailable[bool](github.UnavailableNotReturned),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
+			},
+			want: "      permissions:\n        enabled: true\n        allowed_actions: all\n" +
+				"        # sha_pinning_required: unavailable (GitHub did not return the value)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeActionsPermissions(&b, tc.permissions)
+			if b.String() != tc.want {
+				t.Errorf("writeActionsPermissions() wrote %q, want %q", b.String(), tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestWriteForkPullRequestApproval(t *testing.T) {
 	cases := []struct {
@@ -84,7 +140,7 @@ func TestWriteActionsSettings_UndefinedReasonPanics(t *testing.T) {
 		name  string
 		write func(b *strings.Builder)
 	}{
-		{name: "allowed_actions unavailable for a reason other than disabled actions or an unknown value panics", write: func(b *strings.Builder) {
+		{name: "allowed_actions unavailable for a reason other than disabled actions, an unknown value, or a value not returned panics", write: func(b *strings.Builder) {
 			writeActionsPermissions(b, github.ActionsPermissions{
 				Enabled:            true,
 				AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailablePublicRepository),
@@ -92,19 +148,19 @@ func TestWriteActionsSettings_UndefinedReasonPanics(t *testing.T) {
 				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailablePublicRepository),
 			})
 		}},
-		{name: "selected_actions unavailable for a reason other than disabled actions, a policy other than selected, or an unknown policy panics", write: func(b *strings.Builder) {
+		{name: "selected_actions unavailable for a reason other than disabled actions, a policy other than selected, an unknown policy, or a value not returned panics", write: func(b *strings.Builder) {
 			writeActionsPermissions(b, github.ActionsPermissions{
 				Enabled:            true,
 				AllowedActions:     github.Observed(setting.AllowedActionsSelected),
 				SHAPinningRequired: github.Observed(false),
-				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailablePublicRepository),
 			})
 		}},
-		{name: "sha_pinning_required unavailable for a reason other than disabled actions panics", write: func(b *strings.Builder) {
+		{name: "sha_pinning_required unavailable for a reason other than disabled actions or a value not returned panics", write: func(b *strings.Builder) {
 			writeActionsPermissions(b, github.ActionsPermissions{
 				Enabled:            true,
 				AllowedActions:     github.Observed(setting.AllowedActionsAll),
-				SHAPinningRequired: github.Unavailable[bool](github.UnavailableNotReturned),
+				SHAPinningRequired: github.Unavailable[bool](github.UnavailablePublicRepository),
 				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
 			})
 		}},

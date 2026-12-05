@@ -54,27 +54,37 @@ func TestDecodeOIDCSubject(t *testing.T) {
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := decodeOIDCSubject([]byte(tc.body))
+			observed, err := decodeOIDCSubject([]byte(tc.body))
 			if err != nil {
 				t.Fatalf("decodeOIDCSubject() error = %v", err)
 			}
-			if got.UseDefault != tc.want.UseDefault || *got.UseImmutableSubject != *tc.want.UseImmutableSubject || !slices.Equal(got.IncludeClaimKeys, tc.want.IncludeClaimKeys) {
-				t.Errorf("decodeOIDCSubject() = %+v, want %+v", got, tc.want)
+			got, ok := observed.Value()
+			if !ok || got.UseDefault != tc.want.UseDefault || *got.UseImmutableSubject != *tc.want.UseImmutableSubject || !slices.Equal(got.IncludeClaimKeys, tc.want.IncludeClaimKeys) {
+				t.Errorf("decodeOIDCSubject() = %+v, want observed %+v", observed, tc.want)
 			}
 		})
 	}
+
+	t.Run("missing use_immutable_subject makes the customization unavailable as not returned", func(t *testing.T) {
+		got, err := decodeOIDCSubject([]byte(`{"use_default": false, "include_claim_keys": ["repo"]}`))
+		if err != nil {
+			t.Fatalf("decodeOIDCSubject() error = %v", err)
+		}
+		if want := Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
+			t.Errorf("decodeOIDCSubject() = %+v, want %+v", got, want)
+		}
+	})
 
 	failures := []struct {
 		name        string
 		body        string
 		errContains string
 	}{
-		{name: "missing use_default is unexpected response", body: `{"use_immutable_subject": false}`, errContains: "missing fields: use_default"},
 		{name: "null use_immutable_subject is unexpected response", body: `{"use_default": true, "use_immutable_subject": null}`, errContains: "missing fields: use_immutable_subject"},
-		{name: "every missing field is named", body: `{}`, errContains: "missing fields: use_default, use_immutable_subject"},
+		{name: "missing use_default is unexpected response even without use_immutable_subject", body: `{}`, errContains: "missing fields: use_default"},
 		{name: "non-string claim key is unexpected response", body: `{"use_default": false, "include_claim_keys": ["repo", 1], "use_immutable_subject": false}`},
-		{name: "null claim key is unexpected response", body: `{"use_default": false, "include_claim_keys": ["repo", null], "use_immutable_subject": false}`, errContains: "include_claim_keys"},
-	}
+		// 取得契約に適合しない部分を含む応答は、省略を許された値の欠落があっても観測不能にしない (GitHub API 通信の設計の取得契約)
+		{name: "null claim key is unexpected response even without use_immutable_subject", body: `{"use_default": false, "include_claim_keys": ["repo", null]}`, errContains: "include_claim_keys"}}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeOIDCSubject([]byte(tc.body))
@@ -109,7 +119,7 @@ func TestObserveOIDCSubject(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			want := &OIDCSubject{Customization: setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}}
+			want := &OIDCSubject{Customization: Observed(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)})}
 			if !reflect.DeepEqual(observed.OIDCSubject, want) {
 				t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
 			}
@@ -145,6 +155,32 @@ func TestObserveOIDCSubject(t *testing.T) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
+	}
+}
+
+// TestObserveOIDCSubjectNotReturned は、use_immutable_subject が返らなかった観測が、subject のカスタマイズだけを観測不能にし、
+// 後続の設定の領域の観測を続けることを確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestObserveOIDCSubjectNotReturned(t *testing.T) {
+	s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+		"GET " + repositoryPath:          githubtest.OK(repositoryBody),
+		"GET " + oidcSubjectPath:         githubtest.OK(`{"use_default": true}`),
+		"GET " + repositoryVariablesPath: githubtest.OK(githubtest.VariablesBody{}.JSON()),
+	}))
+	c := New(testToken, WithBaseURL(s.URL()))
+
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject, setting.AreaRepositoryVariables))
+	if err != nil {
+		t.Fatalf("Observe() error = %v", err)
+	}
+	want := &OIDCSubject{Customization: Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned)}
+	if !reflect.DeepEqual(observed.OIDCSubject, want) {
+		t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
+	}
+	wantLines := []string{"GET " + repositoryPath, "GET " + oidcSubjectPath, "GET " + repositoryVariablesPath}
+	if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
+		t.Errorf("requests = %q, want %q", got, wantLines)
 	}
 }
 

@@ -338,6 +338,7 @@ func TestOIDCSubjectOmittedItemChanges(t *testing.T) {
 	omitting := oidcSubjectChange().Operations[0]
 	declaring := omitting
 	declaring.Value = setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})
+	notReturned := github.ObservationResult{OIDCSubject: &github.OIDCSubject{Customization: github.Unavailable[setting.OIDCSubjectCustomization](github.UnavailableNotReturned)}}
 	cases := []struct {
 		name      string
 		operation changeplan.UpdateOperation
@@ -363,6 +364,21 @@ func TestOIDCSubjectOmittedItemChanges(t *testing.T) {
 			name:      "declared item changed returns nothing",
 			operation: declaring,
 			before:    observed(false),
+			after:     observed(true),
+			want:      nil,
+		},
+		{
+			// 値が返らなかった観測とは比べられず、省略した項目を GitHub が保持した確認結果を保全の根拠にする (Actions の設計の更新方式)
+			name:      "omitted item not returned after the update returns nothing",
+			operation: omitting,
+			before:    observed(false),
+			after:     notReturned,
+			want:      nil,
+		},
+		{
+			name:      "omitted item not returned before the update returns nothing",
+			operation: omitting,
+			before:    notReturned,
 			after:     observed(true),
 			want:      nil,
 		},

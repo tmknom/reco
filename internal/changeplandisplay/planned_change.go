@@ -239,7 +239,7 @@ func resumedSettingsText(keys []setting.Key) string {
 }
 
 // sideEffectText は、副作用を Side effect: の行の文で返す。
-// 失われる値を観測できなかったときは、値を推測せずに失われる可能性だけを示す。
+// 失われるかが分からないときは可能性だけを示し、失われることは確かで値を観測できなかったときは、値を推測せずに失われることを示す。
 // Dependency graph は reco が観測しない設定のため、現在値を示さない。
 // 変数と Secret の副作用は、一覧を持たない副作用の種類のため、s の失われるものから読む。
 func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) string {
@@ -248,7 +248,15 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if lost, ok := effect.Observed.Value(); ok {
 			return "GitHub discards the current selected_actions (" + lost.String() + ")"
 		}
-		return `GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (` + unreadWhileDisabled + `)`
+		switch reason := effect.Observed.UnavailableReason(); reason {
+		case github.UnavailableActionsDisabled:
+			return `GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (` + unreadWhileDisabled + `)`
+		case github.UnavailableNotReturned:
+			// ポリシーは selected と観測しており、許可条件の値だけが返らなかった
+			return "GitHub discards the current selected_actions (GitHub did not return the value)"
+		default:
+			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %d", int(reason))
+		}
 	case changeplan.SideEffectPreventSelfReviewDiscarded:
 		// 計画時に真と観測した値だけを副作用にするため、観測値は必ずある
 		current, _ := effect.Observed.Value()

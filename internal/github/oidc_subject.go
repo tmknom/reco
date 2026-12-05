@@ -6,16 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // OIDCSubject は OIDC トークンの subject クレームのうち、reco が観測する設定である。
-// subject のカスタマイズは取得条件を持たないため、SettingObservation にしない。
+// subject のカスタマイズは取得条件を持たないが、公式の仕様が省略を許す use_immutable_subject が返らなければ観測不能になる。
 type OIDCSubject struct {
-	Customization setting.OIDCSubjectCustomization
+	Customization SettingObservation[setting.OIDCSubjectCustomization]
 }
 
 // observeOIDCSubject は subject のカスタマイズを、公開範囲によらず読み取る。
@@ -31,40 +30,42 @@ func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Re
 	return OIDCSubject{Customization: customization}, nil
 }
 
-// oidcSubjectPayload は二つの真偽値の欠落と null を検出するため、それらをポインタで受ける。
+// oidcSubjectPayload は、必須の use_default の欠落と null をポインタで検出し、
+// 公式の仕様が省略を許す use_immutable_subject は欠落と null を区別するため、未解釈のまま受ける。
 // key の要素もポインタで受けるのは、string で受けると null の要素が空文字列としてデコードされるためである。
 // key の並びの欠落と null は、どちらも nil として同じに扱う。
 type oidcSubjectPayload struct {
-	UseDefault          *bool     `json:"use_default"`
-	IncludeClaimKeys    []*string `json:"include_claim_keys"`
-	UseImmutableSubject *bool     `json:"use_immutable_subject"`
+	UseDefault          *bool           `json:"use_default"`
+	IncludeClaimKeys    []*string       `json:"include_claim_keys"`
+	UseImmutableSubject json.RawMessage `json:"use_immutable_subject"`
 }
 
-// decodeOIDCSubject は subject のカスタマイズの応答本文を観測値に変換する。
+// decodeOIDCSubject は subject のカスタマイズの応答本文を観測結果に変換する。
 // key の要素は、観測値に含めない use_default が真の応答でも確かめ、未知の形を観測値にしない。
-func decodeOIDCSubject(data []byte) (setting.OIDCSubjectCustomization, error) {
+// 3項目は一つの値のため、use_immutable_subject が返らなければ、残りの2項目だけを観測値にせず、設定の全体を観測不能にする。
+func decodeOIDCSubject(data []byte) (SettingObservation[setting.OIDCSubjectCustomization], error) {
 	var p oidcSubjectPayload
 	if err := json.Unmarshal(data, &p); err != nil {
-		return setting.OIDCSubjectCustomization{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
 	if p.UseDefault == nil {
-		missing = append(missing, "use_default")
+		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: missing fields: use_default", ErrUnexpectedResponse)
 	}
-	if p.UseImmutableSubject == nil {
-		missing = append(missing, "use_immutable_subject")
-	}
-	if len(missing) > 0 {
-		return setting.OIDCSubjectCustomization{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	immutable, returned, err := optionalValue[bool]("use_immutable_subject", p.UseImmutableSubject)
+	if err != nil {
+		return SettingObservation[setting.OIDCSubjectCustomization]{}, err
 	}
 	if slices.Contains(p.IncludeClaimKeys, nil) {
-		return setting.OIDCSubjectCustomization{}, fmt.Errorf("%w: include_claim_keys has a null element", ErrUnexpectedResponse)
+		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: include_claim_keys has a null element", ErrUnexpectedResponse)
 	}
-	customization := setting.OIDCSubjectCustomization{UseDefault: *p.UseDefault, UseImmutableSubject: p.UseImmutableSubject}
+	if !returned {
+		return Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned), nil
+	}
+	customization := setting.OIDCSubjectCustomization{UseDefault: *p.UseDefault, UseImmutableSubject: &immutable}
 	if !customization.UseDefault {
 		for _, key := range p.IncludeClaimKeys {
 			customization.IncludeClaimKeys = append(customization.IncludeClaimKeys, *key)
 		}
 	}
-	return customization, nil
+	return Observed(customization), nil
 }
