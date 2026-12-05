@@ -416,7 +416,7 @@ func TestRepositoryPlan_LogicalChangesOfRulesets(t *testing.T) {
 }
 
 // TestRepositoryPlan_LogicalChangesOfEnvironmentVariables は、Environment Variable の変更予定を、変数ごとに一つの更新操作からなる論理的な設定変更にし、
-// 計画時に存在した Environment では Environment、変数の順に、作成する Environment では変数が存在しないことだけを基準に載せることを確かめる。
+// 計画時に存在した Environment では Environment、変数の順に、作成する Environment では先行する論理的な設定変更が作成した Environment、変数が存在しないことの順に基準に載せることを確かめる。
 //
 //trace:checks INV-001 INV-004 INV-005 FR-010 FR-011
 func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
@@ -429,6 +429,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 	stagingEnvironment := PreconditionBasis{Unit: stagingExistence.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7)}
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
 	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
+	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	dev := mustEnvironmentName(t, "dev")
 	devUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: dev}
 	variablePlan := func(unit setting.Unit, observed github.SettingObservation[setting.Value], result ReconciliationResult) SettingPlan {
@@ -453,7 +454,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 				stagingEnvironment, PreconditionBasis{Unit: environmentVariableUnit(staging, region), AnticipatedValue: AnticipateValue(setting.VariableValue("us"))})},
 		},
 		{
-			name: "variables of an environment to create follow its creation one change each and are based only on their absence",
+			name: "variables of an environment to create follow its creation one change each and are based on the created environment and then their absence",
 			settings: []SettingPlan{
 				productionCreation,
 				variablePlan(environmentVariableUnit(production, region), github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), NotComparable),
@@ -464,8 +465,8 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
 					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 				},
-				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
-				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, debug), PreconditionBasis{Unit: environmentVariableUnit(production, debug), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
+				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
+				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, debug), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, debug), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
 			},
 		},
 		{
@@ -495,7 +496,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(production, debug), Desired: setting.Absent()}},
 					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 				},
-				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
+				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
 				{
 					DesiredState: []configuration.ManagedSetting{{Unit: devUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(dev, region), Desired: setting.Absent()}},
 					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: devUnit, PreconditionBases: []PreconditionBasis{{Unit: devUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
@@ -575,6 +576,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 	productionUnit := setting.Unit{Key: setting.EnvironmentResource, Environment: production}
 	productionCreation := SettingPlan{Unit: productionUnit, Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch, Applicability: Applicable()}
 	creationBasis := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}
+	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	stagingReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}
 	productionReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: production}
 	productionPolicy := setting.Unit{Key: setting.EnvironmentDeploymentBranchPolicy, Environment: production}
@@ -669,7 +671,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			want: []LogicalChange{reviewersChange(stagingReviewers, user2, stagingEnvironment, PreconditionBasis{Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)})},
 		},
 		{
-			name: "reviewers of an environment to create follow its creation as another change based only on no reviewers",
+			name: "reviewers of an environment to create follow its creation as another change based on the created environment and then no reviewers",
 			settings: []SettingPlan{
 				productionCreation,
 				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Result: NotComparable, Applicability: Applicable()},
@@ -679,7 +681,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
 					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{creationBasis}}},
 				},
-				reviewersChange(productionReviewers, user1, PreconditionBasis{Unit: productionReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
+				reviewersChange(productionReviewers, user1, createdProduction, PreconditionBasis{Unit: productionReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
 			},
 		},
 		{
@@ -793,6 +795,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 		DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
 		Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 	}
+	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	stagingReviewers := setting.Unit{Key: setting.EnvironmentReviewerSet, Environment: staging}
 	stagingPrevent := setting.Unit{Key: setting.EnvironmentPreventSelfReview, Environment: staging}
 	stagingWait := setting.Unit{Key: setting.EnvironmentWaitTimer, Environment: staging}
@@ -884,18 +887,18 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			}},
 		},
 		{
-			name: "can_admins_bypass false of an environment to create follows its creation as another change based only on the value of a created environment",
+			name: "can_admins_bypass false of an environment to create follows its creation as another change based on the created environment and then the value of a created environment",
 			settings: []SettingPlan{
 				productionCreation,
 				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(false), Result: NotComparable, Applicability: Applicable()},
 			},
 			want: []LogicalChange{
 				creation,
-				change(AdminBypassUpdate, productionBypass, setting.BoolValue(false), PreconditionBasis{Unit: productionBypass, AnticipatedValue: AnticipateValue(setting.BoolValue(true))}),
+				change(AdminBypassUpdate, productionBypass, setting.BoolValue(false), createdProduction, PreconditionBasis{Unit: productionBypass, AnticipatedValue: AnticipateValue(setting.BoolValue(true))}),
 			},
 		},
 		{
-			name: "reviewers, prevent_self_review true, and wait_timer of an environment to create follow its creation as other changes based only on the values of a created environment",
+			name: "reviewers, prevent_self_review true, and wait_timer of an environment to create follow its creation as other changes based on the created environment and then the values of a created environment",
 			settings: []SettingPlan{
 				productionCreation,
 				{Unit: productionReviewers, Observed: absentEnvironment, Desired: user1, Result: NotComparable, Applicability: Applicable()},
@@ -904,9 +907,9 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 			},
 			want: []LogicalChange{
 				creation,
-				change(ReviewerSetUpdate, productionReviewers, user1, PreconditionBasis{Unit: productionReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
-				change(PreventSelfReviewUpdate, productionPrevent, prevented, PreconditionBasis{Unit: productionPrevent, AnticipatedValue: AnticipateValue(allowed)}),
-				change(WaitTimerUpdate, productionWait, setting.WaitTimerValue(30), PreconditionBasis{Unit: productionWait, AnticipatedValue: AnticipateValue(setting.WaitTimerValue(0))}),
+				change(ReviewerSetUpdate, productionReviewers, user1, createdProduction, PreconditionBasis{Unit: productionReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
+				change(PreventSelfReviewUpdate, productionPrevent, prevented, createdProduction, PreconditionBasis{Unit: productionPrevent, AnticipatedValue: AnticipateValue(allowed)}),
+				change(WaitTimerUpdate, productionWait, setting.WaitTimerValue(30), createdProduction, PreconditionBasis{Unit: productionWait, AnticipatedValue: AnticipateValue(setting.WaitTimerValue(0))}),
 			},
 		},
 	}

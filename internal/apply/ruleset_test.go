@@ -128,7 +128,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetCreationChange(t, "protect"), elapsedAtOnce, &updateInterval{})
+			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetCreationChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -221,7 +221,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetValueUpdateChange(t, "protect"), elapsedAtOnce, &updateInterval{})
+			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetValueUpdateChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -339,7 +339,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetDeletionChange(t, "protect"), elapsedAtOnce, &updateInterval{})
+			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetDeletionChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)

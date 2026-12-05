@@ -123,8 +123,7 @@ func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem, 
 	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s) && s.Desired.Equal(p.created):
 		return LogicalChange{}, false
 	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
-		// 作成直後の値を観測できたことで、作成した Environment の存在もあわせて確かめる
-		return protectionItemChange(p, s, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
+		return protectionItemChange(p, s, existence.createdBasis(), PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
 	return invariant.Violated[LogicalChange]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
@@ -202,7 +201,7 @@ func createdValueOf(key setting.Key) setting.Value {
 
 // environmentVariableOperationOf は、Environment Variable の変更予定 s の更新操作を、同じ名前の Environment の存在の計画と組んで返す。
 // 基準は Environments の設計の論理的な設定変更と更新操作に従い、計画時に存在した Environment では Environment (ID を含む)、変数の順、
-// 同じ変更計画が作成する Environment では変数が存在しないことだけである。
+// 同じ変更計画が作成する Environment では、先行する論理的な設定変更が作成した Environment、変数が存在しないことの順である。
 // 作成する Environment の中で存在しないことを宣言した変数は、更新操作を持たずに作成の期待状態に加わるため (creationOf)、偽を返す。
 // 対にならない形 (存在の計画のない変数、存在が一致なのに比較不能な変数、作成なのに不一致の変数) は、
 // reconcile と judgeApplicability が作らないため止まる。
@@ -216,7 +215,9 @@ func (r RepositoryPlan) environmentVariableOperationOf(s SettingPlan) (UpdateOpe
 	case ok && existence.IsEnvironmentCreation() && isDeclaredAbsentInAbsentEnvironment(s):
 		return UpdateOperation{}, false
 	case ok && existence.IsEnvironmentCreation() && isOfAbsentEnvironment(s):
-		return variableOperationOf(s, AnticipateValue(setting.Absent())), true
+		operation := variableOperationOf(s, AnticipateValue(setting.Absent()))
+		operation.PreconditionBases = append([]PreconditionBasis{existence.createdBasis()}, operation.PreconditionBases...)
+		return operation, true
 	}
 	return invariant.Violated[UpdateOperation]("changeplan: %s has no environment plan to pair with", s.Unit.String()), false
 }
@@ -271,6 +272,12 @@ func deploymentPatternOperations(unit setting.Unit, environment PreconditionBasi
 // existenceBasis は、Environment の存在の計画 s を、計画時の存在の観測結果と ID を承認時に予定した値にした基準にして返す。
 func (s SettingPlan) existenceBasis() PreconditionBasis {
 	return PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), EnvironmentIdentityBasis: s.EnvironmentIdentityBasis}
+}
+
+// createdBasis は、Environment の作成の計画 s について、後続の論理的な設定変更が、先行する論理的な設定変更 (s の作成) が作成した Environment を予定する基準を返す。
+// 作り直された Environment も中の設定は作成直後の値で、変数を持たないため、中の設定や変数の基準だけでは作成のあとの作り直しを見分けられない。
+func (s SettingPlan) createdBasis() PreconditionBasis {
+	return PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 }
 
 // isOfAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、方式か変数の計画かを返す。
