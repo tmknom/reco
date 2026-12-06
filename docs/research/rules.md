@@ -103,7 +103,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 | `rules` | 7章のルールの配列 | 任意 |
 | `node_id`、`_links`、`created_at`、`updated_at` | 文字列ほか | 任意 |
 
-ドキュメントは、機密の漏洩を防ぐため、`bypass_actors` は要求した利用者が Ruleset への書き込みのアクセスを持つ場合に限り返すと記載しています。`current_user_can_bypass` は、要求した利用者がその Ruleset を Bypass できる種類を表し、リポジトリ単位のエンドポイントでだけ返ります。`enforcement` の `evaluate` は GitHub Enterprise でだけ利用できると記載されています。
+ドキュメントは、機密の漏洩を防ぐため、`bypass_actors` は要求した利用者が Ruleset への書き込みのアクセスを持つ場合に限り返すと記載しています。`current_user_can_bypass` は、要求した利用者がその Ruleset を Bypass できる種類を表し、リポジトリ単位のエンドポイントでだけ返ります。`enforcement` の `evaluate` は GitHub Enterprise でだけ利用できると記載されています。OpenAPI 記述は、応答の中の項目について、Bypass の要素では `actor_type` だけを、ルールの要素では `type` だけを必須とし（`parameters` を必須としない）、`ref_name` の `include` と `exclude` も必須としません。
 
 > [!NOTE]
 > 次は、reco の開発者が実際の動作で確認した事項です（公開リポジトリで確認）。
@@ -113,6 +113,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - 上位の Ruleset：Organization が所有する Ruleset を、それが適用されるリポジトリのこのエンドポイントで取得すると、`includes_parents` を指定しなければ `200`、`includes_parents=false` では `404` を返した
 > - `conditions` の形：`conditions` を送らずに作った Ruleset の取得は、`conditions` に `{}` を返した（5章）
 > - フィールドの欠落：所有者のトークンでの取得は、`target`、`conditions`、`rules` を含んだ。作成の直後と、`rules` を置き換える更新の直後に3回ずつ続けて読んだ取得でも、`id`、`name`、`target`、`enforcement`、`conditions`、`rules`、`bypass_actors` のどれも欠けなかった
+> - 中の項目の欠落：`RepositoryRole`、`User`、`Integration`、`DeployKey` の Bypass と、`pull_request`、`required_status_checks`、`required_deployments`、`code_scanning` のルールを持つ Ruleset の、作成の応答と取得は、Bypass のどの要素も `actor_id`、`actor_type`、`bypass_mode` を含み（`DeployKey` は `actor_id: null`）、`ref_name` は `include` と `exclude` を、4つのルールは `parameters` を含んだ。既存の2つの Ruleset の取得も同じだった
 
 | Relationship | Target | Target Type |
 |---|---|---|
