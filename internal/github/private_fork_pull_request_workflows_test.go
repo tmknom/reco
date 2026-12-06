@@ -57,7 +57,7 @@ func TestDecodePrivateForkPullRequestWorkflows(t *testing.T) {
 		{
 			name:        "null send_secrets_and_variables is unexpected response",
 			body:        `{"run_workflows_from_fork_pull_requests": false, "send_write_tokens_to_workflows": false, "send_secrets_and_variables": null, "require_approval_for_fork_pr_workflows": false}`,
-			errContains: "missing fields: send_secrets_and_variables",
+			errContains: "unsupported value: send_secrets_and_variables",
 		},
 		{
 			name:        "missing require_approval_for_fork_pr_workflows is unexpected response",

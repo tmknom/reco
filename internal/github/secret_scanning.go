@@ -32,14 +32,14 @@ func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (Se
 		}, nil
 	}
 	if securityAndAnalysis == nil {
-		return SecretScanning{}, fmt.Errorf("%w: missing fields: security_and_analysis", ErrUnexpectedResponse)
+		return SecretScanning{}, missingOrNullError([]string{"security_and_analysis"}, nil)
 	}
 	var p *securityAndAnalysisPayload
 	if err := json.Unmarshal(securityAndAnalysis, &p); err != nil {
 		return SecretScanning{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
 	if p == nil {
-		return SecretScanning{}, fmt.Errorf("%w: missing fields: security_and_analysis", ErrUnexpectedResponse)
+		return SecretScanning{}, missingOrNullError(nil, []string{"security_and_analysis"})
 	}
 	enabled, err := securityStatusObservation("security_and_analysis.secret_scanning", p.SecretScanning)
 	if err != nil {

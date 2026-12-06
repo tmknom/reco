@@ -139,17 +139,17 @@ func TestDecodeEnvironment(t *testing.T) {
 		contains []string
 	}{
 		{name: "missing id is unexpected response", body: environmentJSON(map[string]string{"id": ""}), contains: []string{"missing fields", "id"}},
-		{name: "null id is unexpected response", body: environmentJSON(map[string]string{"id": "null"}), contains: []string{"missing fields", "id"}},
+		{name: "null id is unexpected response", body: environmentJSON(map[string]string{"id": "null"}), contains: []string{"unsupported value: id"}},
 		{name: "missing name is unexpected response", body: environmentJSON(map[string]string{"name": ""}), contains: []string{"missing fields", "name"}},
-		{name: "null name is unexpected response", body: environmentJSON(map[string]string{"name": "null"}), contains: []string{"missing fields", "name"}},
+		{name: "null name is unexpected response", body: environmentJSON(map[string]string{"name": "null"}), contains: []string{"unsupported value: name"}},
 		{name: "missing can_admins_bypass is unexpected response", body: environmentJSON(map[string]string{"can_admins_bypass": ""}), contains: []string{"missing fields", "can_admins_bypass"}},
-		{name: "null can_admins_bypass is unexpected response", body: environmentJSON(map[string]string{"can_admins_bypass": "null"}), contains: []string{"missing fields", "can_admins_bypass"}},
+		{name: "null can_admins_bypass is unexpected response", body: environmentJSON(map[string]string{"can_admins_bypass": "null"}), contains: []string{"unsupported value: can_admins_bypass"}},
 		// null は省略ではないため、欠落と違い観測不能にしない
-		{name: "null protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": "null"}), contains: []string{"missing fields", "protection_rules"}},
+		{name: "null protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": "null"}), contains: []string{"unsupported value: protection_rules"}},
 		{name: "non-array protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": "{}"}), contains: []string{"protection_rules"}},
 		{name: "non-object deployment_branch_policy is unexpected response", body: environmentJSON(map[string]string{"deployment_branch_policy": `"all"`}), contains: []string{"deployment_branch_policy"}},
 		{name: "empty object names every required missing field", body: `{}`, contains: []string{"id", "name", "can_admins_bypass"}},
-		{name: "null element is unexpected response", body: `null`, contains: []string{"missing fields"}},
+		{name: "null element names every required field as an unsupported value", body: `null`, contains: []string{"unsupported value: id, name, can_admins_bypass"}},
 		{name: "empty name is unexpected response", body: environmentJSON(map[string]string{"name": `""`}), contains: []string{"unsupported value", "name"}},
 		{name: "string id is unexpected response", body: environmentJSON(map[string]string{"id": `"1"`})},
 		{name: "unsupported policy is unexpected response", body: environmentJSON(map[string]string{"deployment_branch_policy": `{"protected_branches": true, "custom_branch_policies": true}`}), contains: []string{"unsupported value", "deployment_branch_policy"}},
@@ -203,9 +203,9 @@ func TestDecodeDeploymentBranchPolicyMode(t *testing.T) {
 		{name: "both true is unexpected response", body: `{"protected_branches": true, "custom_branch_policies": true}`, contains: []string{"unsupported value", "deployment_branch_policy"}},
 		{name: "both false is unexpected response", body: `{"protected_branches": false, "custom_branch_policies": false}`, contains: []string{"unsupported value", "deployment_branch_policy"}},
 		{name: "missing protected_branches is unexpected response", body: `{"custom_branch_policies": true}`, contains: []string{"missing fields", "protected_branches"}},
-		{name: "null protected_branches is unexpected response", body: `{"protected_branches": null, "custom_branch_policies": true}`, contains: []string{"missing fields", "protected_branches"}},
+		{name: "null protected_branches is unexpected response", body: `{"protected_branches": null, "custom_branch_policies": true}`, contains: []string{"unsupported value: deployment_branch_policy.protected_branches"}},
 		{name: "missing custom_branch_policies is unexpected response", body: `{"protected_branches": true}`, contains: []string{"missing fields", "custom_branch_policies"}},
-		{name: "null custom_branch_policies is unexpected response", body: `{"protected_branches": true, "custom_branch_policies": null}`, contains: []string{"missing fields", "custom_branch_policies"}},
+		{name: "null custom_branch_policies is unexpected response", body: `{"protected_branches": true, "custom_branch_policies": null}`, contains: []string{"unsupported value: deployment_branch_policy.custom_branch_policies"}},
 		{name: "empty object is unexpected response", body: `{}`, contains: []string{"protected_branches", "custom_branch_policies"}},
 		{name: "number is unexpected response", body: `1`},
 		{name: "string is unexpected response", body: `"all"`},
@@ -450,7 +450,7 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 	})
 
 	// failures の body は、保護ルールを1つ置く。reviewersRule を基準に、条件を1つだけ変える。
-	// notContains は、欠けていない項目が missing fields に挙がらないことを確かめる。
+	// notContains は、値を持つ項目がエラーに挙がらないことを確かめる。
 	failures := []struct {
 		name        string
 		body        string
@@ -458,11 +458,11 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		notContains []string
 	}{
 		// null と型の違う値は省略ではないため、欠落と違い観測不能にしない
-		{name: "wait_timer rule with null wait_timer is unexpected response", body: `{"type": "wait_timer", "wait_timer": null}`, contains: []string{"missing fields", "protection_rules.wait_timer"}},
+		{name: "wait_timer rule with null wait_timer is unexpected response", body: `{"type": "wait_timer", "wait_timer": null}`, contains: []string{"unsupported value: protection_rules.wait_timer"}},
 		{name: "wait_timer rule with a string wait_timer is unexpected response", body: `{"type": "wait_timer", "wait_timer": "30"}`, contains: []string{"protection_rules.wait_timer"}},
-		{name: "required_reviewers rule with null reviewers names only reviewers", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": null}`, contains: []string{"missing fields", "protection_rules.reviewers"}, notContains: []string{"prevent_self_review"}},
+		{name: "required_reviewers rule with null reviewers names only reviewers", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": null}`, contains: []string{"unsupported value: protection_rules.reviewers"}, notContains: []string{"prevent_self_review"}},
 		{name: "required_reviewers rule with non-array reviewers is unexpected response", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": {}}`, contains: []string{"protection_rules.reviewers"}},
-		{name: "required_reviewers rule with null prevent_self_review names only prevent_self_review", body: `{"type": "required_reviewers", "prevent_self_review": null, "reviewers": []}`, contains: []string{"missing fields", "protection_rules.prevent_self_review"}, notContains: []string{"protection_rules.reviewers"}},
+		{name: "required_reviewers rule with null prevent_self_review names only prevent_self_review", body: `{"type": "required_reviewers", "prevent_self_review": null, "reviewers": []}`, contains: []string{"unsupported value: protection_rules.prevent_self_review"}, notContains: []string{"protection_rules.reviewers"}},
 		{name: "required_reviewers rule with a string prevent_self_review is unexpected response", body: `{"type": "required_reviewers", "prevent_self_review": "true", "reviewers": []}`, contains: []string{"protection_rules.prevent_self_review"}},
 		// 全要素を取得契約と照らしてから観測不能にするため、観測不能にする要素のあとの契約外の要素も失敗にする
 		{
@@ -481,15 +481,15 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 			contains:    []string{"unsupported value", "protection_rules.reviewers"},
 			notContains: []string{"reviewers.type"},
 		},
-		{name: "reviewer with null type names only type", body: requiredReviewers(`{"type": null, "reviewer": {"id": 1}}`), contains: []string{"missing fields", "protection_rules.reviewers.type"}, notContains: []string{"reviewer.id"}},
+		{name: "reviewer with null type names only type", body: requiredReviewers(`{"type": null, "reviewer": {"id": 1}}`), contains: []string{"unsupported value: protection_rules.reviewers.type"}, notContains: []string{"reviewer.id"}},
 		{name: "reviewer with a numeric type is unexpected response", body: requiredReviewers(`{"type": 1, "reviewer": {"id": 1}}`), contains: []string{"protection_rules.reviewers.type"}},
-		{name: "reviewer with null reviewer names only reviewer", body: requiredReviewers(`{"type": "User", "reviewer": null}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer"}, notContains: []string{"reviewers.type"}},
+		{name: "reviewer with null reviewer names only reviewer", body: requiredReviewers(`{"type": "User", "reviewer": null}`), contains: []string{"unsupported value: protection_rules.reviewers.reviewer"}, notContains: []string{"reviewers.type"}},
 		{name: "reviewer without reviewer id names only reviewer id", body: requiredReviewers(`{"type": "User", "reviewer": {"login": "a"}}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
-		{name: "reviewer with null reviewer id names only reviewer id", body: requiredReviewers(`{"type": "User", "reviewer": {"id": null}}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
+		{name: "reviewer with null reviewer id names only reviewer id", body: requiredReviewers(`{"type": "User", "reviewer": {"id": null}}`), contains: []string{"unsupported value: protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
 		{name: "null reviewer element is an unsupported value", body: requiredReviewers(`null`), contains: []string{"unsupported value", "protection_rules.reviewers"}, notContains: []string{"missing fields"}},
 		{name: "rule without type is unexpected response", body: `{"wait_timer": 30}`, contains: []string{"missing fields", "protection_rules.type"}},
-		{name: "rule with null type is unexpected response", body: `{"type": null, "wait_timer": 30}`, contains: []string{"missing fields", "protection_rules.type"}},
-		{name: "null rule is unexpected response", body: `null`, contains: []string{"missing fields", "protection_rules.type"}},
+		{name: "rule with null type is unexpected response", body: `{"type": null, "wait_timer": 30}`, contains: []string{"unsupported value: protection_rules.type"}},
+		{name: "null rule is unexpected response", body: `null`, contains: []string{"unsupported value: protection_rules.type"}},
 		{name: "non-object rule is unexpected response", body: `1`},
 	}
 	for _, tc := range failures {
@@ -586,13 +586,13 @@ func TestDecodeDeploymentPattern(t *testing.T) {
 		body     string
 		contains []string
 	}{
-		{name: "null id is unexpected response", body: `{"id": null, "name": "a", "type": "branch"}`, contains: []string{"missing fields", "id"}},
+		{name: "null id is unexpected response", body: `{"id": null, "name": "a", "type": "branch"}`, contains: []string{"unsupported value: id"}},
 		{name: "string id is unexpected response", body: `{"id": "1", "name": "a", "type": "branch"}`, contains: []string{"id"}},
-		{name: "null name is unexpected response", body: `{"id": 1, "name": null, "type": "branch"}`, contains: []string{"missing fields", "name"}},
+		{name: "null name is unexpected response", body: `{"id": 1, "name": null, "type": "branch"}`, contains: []string{"unsupported value: name"}},
 		{name: "numeric name is unexpected response", body: `{"id": 1, "name": 1, "type": "branch"}`, contains: []string{"name"}},
-		{name: "null type is unexpected response", body: `{"id": 1, "name": "a", "type": null}`, contains: []string{"missing fields", "type"}},
-		{name: "null type without id is unexpected response", body: `{"name": "a", "type": null}`, contains: []string{"missing fields", "type"}},
-		{name: "null id with an unknown type is unexpected response", body: `{"id": null, "name": "a", "type": "commit"}`, contains: []string{"missing fields", "id"}},
+		{name: "null type is unexpected response", body: `{"id": 1, "name": "a", "type": null}`, contains: []string{"unsupported value: type"}},
+		{name: "null type without id is unexpected response", body: `{"name": "a", "type": null}`, contains: []string{"unsupported value: type"}},
+		{name: "null id with an unknown type is unexpected response", body: `{"id": null, "name": "a", "type": "commit"}`, contains: []string{"unsupported value: id"}},
 		{name: "null element is unexpected response", body: `null`, contains: []string{"unsupported value"}},
 		{name: "non-JSON element is unexpected response", body: `<html>`},
 	}
@@ -685,12 +685,12 @@ func TestDecodeDeploymentPatterns(t *testing.T) {
 			// 全要素を取得契約と照らしてから観測不能にする
 			name:     "a pattern with null id after a pattern of an unknown type is unexpected response",
 			items:    toItems(`{"id": 3, "name": "abc", "type": "commit"}`, `{"id": null, "name": "main", "type": "branch"}`),
-			contains: "missing fields: id",
+			contains: "unsupported value: id",
 		},
 		{
 			name:     "a pattern with null name after a pattern without a field is unexpected response",
 			items:    toItems(`{"id": 3, "type": "tag"}`, `{"id": 1, "name": null, "type": "branch"}`),
-			contains: "missing fields: name",
+			contains: "unsupported value: name",
 		},
 		{
 			name:     "two patterns of the same type and name are unexpected response",

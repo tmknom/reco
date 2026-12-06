@@ -2,11 +2,9 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -73,19 +71,12 @@ type automatedSecurityFixesPayload struct {
 // decodeAutomatedSecurityFixes は Dependabot security updates の応答本文を観測結果に変換する。
 // 無効で一時停止中という組を知らない値の観測不能にする理由は、Security の設計の観測が定める。
 func decodeAutomatedSecurityFixes(data []byte) (SettingObservation[setting.DependabotSecurityUpdatesState], error) {
-	var p automatedSecurityFixesPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[automatedSecurityFixesPayload](data)
+	if err != nil {
 		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.Enabled == nil {
-		missing = append(missing, "enabled")
-	}
-	if p.Paused == nil {
-		missing = append(missing, "paused")
-	}
-	if len(missing) > 0 {
-		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "", required("enabled", p.Enabled), required("paused", p.Paused)); err != nil {
+		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
 	}
 	switch {
 	case *p.Enabled && *p.Paused:

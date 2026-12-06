@@ -2,7 +2,6 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -40,12 +39,12 @@ type actionsAccessPayload struct {
 // decodeActionsAccess はリポジトリ外のワークフローからのアクセスの応答本文を access_level の観測結果に変換する。
 // access_level は GitHub が値を足し得る列挙として読み、知らない値なら観測不能にする。
 func decodeActionsAccess(data []byte) (SettingObservation[setting.AccessLevel], error) {
-	var p actionsAccessPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[actionsAccessPayload](data)
+	if err != nil {
 		return SettingObservation[setting.AccessLevel]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if p.AccessLevel == nil {
-		return SettingObservation[setting.AccessLevel]{}, fmt.Errorf("%w: missing fields: access_level", ErrUnexpectedResponse)
+	if err := requireFields(fields, "", required("access_level", p.AccessLevel)); err != nil {
+		return SettingObservation[setting.AccessLevel]{}, err
 	}
 	return enumObservation(*p.AccessLevel, setting.ParseAccessLevel), nil
 }

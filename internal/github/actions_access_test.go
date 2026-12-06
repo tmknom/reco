@@ -41,7 +41,8 @@ func TestDecodeActionsAccess(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "missing access_level is unexpected response", body: `{}`, errContains: "access_level"},
+		{name: "missing access_level is unexpected response", body: `{}`, errContains: "missing fields: access_level"},
+		{name: "null access_level is unexpected response", body: `{"access_level": null}`, errContains: "unsupported value: access_level"},
 		{name: "non-string access_level is unexpected response", body: `{"access_level": 1}`, errContains: "access_level"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
 	}

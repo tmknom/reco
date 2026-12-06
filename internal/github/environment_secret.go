@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 )
@@ -63,19 +62,12 @@ type environmentSecretPayload struct {
 // decodeEnvironmentSecret は Environment Secret の一覧の要素を観測値に変換する。値のフィールドは GitHub が返さないため求めない。
 // updated_at の欠落と空文字列を受け付けない。承認のあとに登録し直されたことを、変わらない値と比べて見落とすため。
 func decodeEnvironmentSecret(data json.RawMessage) (EnvironmentSecret, error) {
-	var p environmentSecretPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[environmentSecretPayload](data)
+	if err != nil {
 		return EnvironmentSecret{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.Name == nil {
-		missing = append(missing, "name")
-	}
-	if p.UpdatedAt == nil {
-		missing = append(missing, "updated_at")
-	}
-	if len(missing) > 0 {
-		return EnvironmentSecret{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "", required("name", p.Name), required("updated_at", p.UpdatedAt)); err != nil {
+		return EnvironmentSecret{}, err
 	}
 	if *p.Name == "" {
 		return EnvironmentSecret{}, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)

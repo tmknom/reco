@@ -899,13 +899,13 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 	}{
 		{name: "non-JSON body", body: []byte(`<html>`)},
 		{name: "array body", body: []byte(`[]`)},
-		{name: "null body names every missing field", body: []byte(`null`), errContains: "missing fields: id, name, enforcement, bypass_actors"},
+		{name: "null body names every required field as an unsupported value", body: []byte(`null`), errContains: "unsupported value: id, name, enforcement, bypass_actors"},
 		{name: "missing id", body: rulesetDetail(t, func(b map[string]any) { delete(b, "id") }), errContains: "missing fields: id"},
 		{name: "string id", body: rulesetDetail(t, func(b map[string]any) { b["id"] = "42" }), errContains: "id"},
 		{name: "fractional id", body: rulesetDetail(t, func(b map[string]any) { b["id"] = 4.2 }), errContains: "id"},
-		{name: "null name", body: rulesetDetail(t, func(b map[string]any) { b["name"] = nil }), errContains: "missing fields: name"},
+		{name: "null name", body: rulesetDetail(t, func(b map[string]any) { b["name"] = nil }), errContains: "unsupported value: name"},
 		{name: "non-string name", body: rulesetDetail(t, func(b map[string]any) { b["name"] = 1 }), errContains: "name"},
-		{name: "null target", body: rulesetDetail(t, func(b map[string]any) { b["target"] = nil }), errContains: "missing fields: target"},
+		{name: "null target", body: rulesetDetail(t, func(b map[string]any) { b["target"] = nil }), errContains: "unsupported value: target"},
 		{name: "non-string target", body: rulesetDetail(t, func(b map[string]any) { b["target"] = 1 }), errContains: "target"},
 		{name: "missing enforcement", body: rulesetDetail(t, func(b map[string]any) { delete(b, "enforcement") }), errContains: "missing fields: enforcement"},
 		{
@@ -915,48 +915,48 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 				b["enforcement"] = "enforced"
 				b["rules"] = nil
 			}),
-			errContains: "missing fields: rules",
+			errContains: "unsupported value: rules",
 		},
 		{name: "non-string enforcement", body: rulesetDetail(t, func(b map[string]any) { b["enforcement"] = true }), errContains: "enforcement"},
-		{name: "null conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = nil }), errContains: "missing fields: conditions"},
+		{name: "null conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = nil }), errContains: "unsupported value: conditions"},
 		{name: "array conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = []any{} }), errContains: "conditions"},
 		{name: "null ref_name", body: rulesetDetail(t, func(b map[string]any) { b["conditions"].(map[string]any)["ref_name"] = nil }), errContains: "unsupported value: conditions.ref_name"},
 		{name: "array ref_name", body: rulesetDetail(t, func(b map[string]any) { b["conditions"].(map[string]any)["ref_name"] = []any{} }), errContains: "conditions.ref_name"},
-		{name: "null include", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = nil }), errContains: "missing fields: conditions.ref_name.include"},
-		{name: "null exclude", body: rulesetDetail(t, func(b map[string]any) { refName(b)["exclude"] = nil }), errContains: "missing fields: conditions.ref_name.exclude"},
+		{name: "null include", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = nil }), errContains: "unsupported value: conditions.ref_name.include"},
+		{name: "null exclude", body: rulesetDetail(t, func(b map[string]any) { refName(b)["exclude"] = nil }), errContains: "unsupported value: conditions.ref_name.exclude"},
 		{name: "string include", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = "main" }), errContains: "conditions.ref_name.include"},
 		{name: "non-string include pattern", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = []any{1} }), errContains: "conditions.ref_name.include"},
 		{name: "null exclude pattern", body: rulesetDetail(t, func(b map[string]any) { refName(b)["exclude"] = []any{nil} }), errContains: "conditions.ref_name.exclude"},
-		{name: "null bypass actors", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = nil }), errContains: "missing fields: bypass_actors"},
+		{name: "null bypass actors", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = nil }), errContains: "unsupported value: bypass_actors"},
 		{name: "object bypass actors", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = map[string]any{} }), errContains: "bypass_actors"},
 		{name: "null bypass actor", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = []any{nil} }), errContains: "unsupported value: bypass_actors"},
 		{name: "string bypass actor", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = []any{"User"} }), errContains: "bypass_actors"},
 		{name: "missing actor type", body: rulesetDetail(t, func(b map[string]any) { delete(bypassActor(b, 0), "actor_type") }), errContains: "missing fields: bypass_actors.actor_type"},
 		{name: "non-string actor type", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_type"] = 1 }), errContains: "bypass_actors.actor_type"},
-		{name: "null bypass mode", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = nil }), errContains: "missing fields: bypass_actors.bypass_mode"},
+		{name: "null bypass mode", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = nil }), errContains: "unsupported value: bypass_actors.bypass_mode"},
 		{name: "non-string bypass mode", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = 1 }), errContains: "bypass_actors.bypass_mode"},
-		{name: "null actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_id"] = nil }), errContains: "missing fields: bypass_actors.actor_id"},
+		{name: "null actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_id"] = nil }), errContains: "unsupported value: bypass_actors.actor_id"},
 		{name: "string actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_id"] = "5" }), errContains: "bypass_actors.actor_id"},
 		{name: "integer actor id of a deploy key", body: rulesetDetail(t, func(b map[string]any) {
 			b["bypass_actors"] = []any{map[string]any{"actor_type": "DeployKey", "actor_id": 7, "bypass_mode": "always"}}
 		}), errContains: "unsupported value: bypass_actors.actor_id"},
-		{name: "null rules", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = nil }), errContains: "missing fields: rules"},
+		{name: "null rules", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = nil }), errContains: "unsupported value: rules"},
 		{name: "object rules", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = map[string]any{} }), errContains: "rules"},
 		{name: "null rule", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = []any{nil} }), errContains: "unsupported value: rules"},
 		{name: "missing rule type", body: rulesetDetail(t, func(b map[string]any) { delete(rulesetRule(b, 0), "type") }), errContains: "missing fields: rules.type"},
 		{name: "non-string rule type", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 0)["type"] = 1 }), errContains: "rules.type"},
-		{name: "null pull request parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 1)["parameters"] = nil }), errContains: "missing fields: rules.parameters"},
+		{name: "null pull request parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 1)["parameters"] = nil }), errContains: "unsupported value: rules.parameters"},
 		{name: "array pull request parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 1)["parameters"] = []any{} }), errContains: "rules.parameters"},
 		{name: "missing required approving review count", body: rulesetDetail(t, requiredParameter("required_approving_review_count")), errContains: "missing fields: rules.parameters.required_approving_review_count"},
 		{name: "missing dismiss stale reviews on push", body: rulesetDetail(t, requiredParameter("dismiss_stale_reviews_on_push")), errContains: "missing fields: rules.parameters.dismiss_stale_reviews_on_push"},
 		{name: "missing require code owner review", body: rulesetDetail(t, requiredParameter("require_code_owner_review")), errContains: "missing fields: rules.parameters.require_code_owner_review"},
 		{name: "missing require last push approval", body: rulesetDetail(t, requiredParameter("require_last_push_approval")), errContains: "missing fields: rules.parameters.require_last_push_approval"},
 		{name: "missing required review thread resolution", body: rulesetDetail(t, requiredParameter("required_review_thread_resolution")), errContains: "missing fields: rules.parameters.required_review_thread_resolution"},
-		{name: "null required approving review count", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["required_approving_review_count"] = nil }), errContains: "missing fields: rules.parameters.required_approving_review_count"},
+		{name: "null required approving review count", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["required_approving_review_count"] = nil }), errContains: "unsupported value: rules.parameters.required_approving_review_count"},
 		{name: "fractional required approving review count", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["required_approving_review_count"] = 1.5 }), errContains: "rules.parameters.required_approving_review_count"},
 		{name: "string dismiss stale reviews on push", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["dismiss_stale_reviews_on_push"] = "true" }), errContains: "rules.parameters.dismiss_stale_reviews_on_push"},
 		{name: "missing status checks", body: rulesetDetail(t, func(b map[string]any) { delete(statusChecksParameters(b), "required_status_checks") }), errContains: "missing fields: rules.parameters.required_status_checks"},
-		{name: "null status checks", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = nil }), errContains: "missing fields: rules.parameters.required_status_checks"},
+		{name: "null status checks", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = nil }), errContains: "unsupported value: rules.parameters.required_status_checks"},
 		{name: "object status checks", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = map[string]any{} }), errContains: "rules.parameters.required_status_checks"},
 		{name: "null status check", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = []any{nil} }), errContains: "unsupported value: rules.parameters.required_status_checks"},
 		{name: "missing context", body: rulesetDetail(t, func(b map[string]any) { delete(statusCheck(b, 0), "context") }), errContains: "missing fields: rules.parameters.required_status_checks.context"},
@@ -966,7 +966,7 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "missing deployment environments", body: rulesetDetail(t, func(b map[string]any) { appendRequiredDeploymentsRule(b, map[string]any{}) }), errContains: "missing fields: rules.parameters.required_deployment_environments"},
 		{name: "null deployment environments", body: rulesetDetail(t, func(b map[string]any) {
 			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": nil})
-		}), errContains: "missing fields: rules.parameters.required_deployment_environments"},
+		}), errContains: "unsupported value: rules.parameters.required_deployment_environments"},
 		{name: "null deployment environment", body: rulesetDetail(t, func(b map[string]any) {
 			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{"staging", nil}})
 		}), errContains: "unsupported value: rules.parameters.required_deployment_environments"},
@@ -978,7 +978,7 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		}), errContains: "missing fields: rules.parameters.code_scanning_tools"},
 		{name: "null code scanning tools", body: rulesetDetail(t, func(b map[string]any) {
 			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": map[string]any{"code_scanning_tools": nil}})
-		}), errContains: "missing fields: rules.parameters.code_scanning_tools"},
+		}), errContains: "unsupported value: rules.parameters.code_scanning_tools"},
 		{name: "null code scanning tool", body: rulesetDetail(t, func(b map[string]any) { appendCodeScanningRule(b, codeScanningToolItem("CodeQL"), nil) }), errContains: "unsupported value: rules.parameters.code_scanning_tools"},
 		{name: "missing tool", body: rulesetDetail(t, func(b map[string]any) {
 			appendCodeScanningRule(b, map[string]any{"alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"})
@@ -991,11 +991,11 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		}), errContains: "missing fields: rules.parameters.code_scanning_tools.alerts_threshold"},
 		{name: "null security alerts threshold", body: rulesetDetail(t, func(b map[string]any) {
 			appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": nil})
-		}), errContains: "missing fields: rules.parameters.code_scanning_tools.security_alerts_threshold"},
+		}), errContains: "unsupported value: rules.parameters.code_scanning_tools.security_alerts_threshold"},
 		{name: "contract violation wins over an uninterpreted part in the same response", body: rulesetDetail(t, func(b map[string]any) {
 			b["target"] = "push"
 			rulesetRule(b, 1)["parameters"] = nil
-		}), errContains: "missing fields: rules.parameters"},
+		}), errContains: "unsupported value: rules.parameters"},
 		{name: "contract violation after an uninterpreted element wins", body: rulesetDetail(t, func(b map[string]any) {
 			b["bypass_actors"] = []any{
 				map[string]any{"actor_type": "OrganizationAdmin"},
@@ -1052,13 +1052,13 @@ func TestDecodeRulesetSummaries(t *testing.T) {
 		errContains string
 	}{
 		{name: "missing id", items: []string{`{"name": "a"}`}, errContains: "missing fields: id"},
-		{name: "null id", items: []string{`{"id": null, "name": "a"}`}, errContains: "missing fields: id"},
+		{name: "null id", items: []string{`{"id": null, "name": "a"}`}, errContains: "unsupported value: id"},
 		{name: "string id", items: []string{`{"id": "1", "name": "a"}`}},
 		{name: "missing name", items: []string{`{"id": 1}`}, errContains: "missing fields: name"},
-		{name: "null name", items: []string{`{"id": 1, "name": null}`}, errContains: "missing fields: name"},
+		{name: "null name", items: []string{`{"id": 1, "name": null}`}, errContains: "unsupported value: name"},
 		{name: "non-string name", items: []string{`{"id": 1, "name": 1}`}},
 		{name: "empty name", items: []string{`{"id": 1, "name": ""}`}, errContains: "unsupported value: name"},
-		{name: "null element", items: []string{`null`}, errContains: "missing fields: id, name"},
+		{name: "null element", items: []string{`null`}, errContains: "unsupported value: id, name"},
 		{name: "names that differ only in ASCII case", items: []string{`{"id": 1, "name": "Protect"}`, `{"id": 2, "name": "protect"}`}, errContains: "duplicate ruleset name"},
 		{name: "names that differ only in non-ASCII case", items: []string{`{"id": 1, "name": "ÄB"}`, `{"id": 2, "name": "äb"}`}, errContains: "duplicate ruleset name"},
 		{name: "contract violation in the second element", items: []string{`{"id": 1, "name": "a"}`, `{"id": 2}`}, errContains: "missing fields: name"},

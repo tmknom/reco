@@ -44,12 +44,12 @@ type oidcSubjectPayload struct {
 // key の要素は、観測値に含めない use_default が真の応答でも確かめ、未知の形を観測値にしない。
 // 3項目は一つの値のため、use_immutable_subject が返らなければ、残りの2項目だけを観測値にせず、設定の全体を観測不能にする。
 func decodeOIDCSubject(data []byte) (SettingObservation[setting.OIDCSubjectCustomization], error) {
-	var p oidcSubjectPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[oidcSubjectPayload](data)
+	if err != nil {
 		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if p.UseDefault == nil {
-		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: missing fields: use_default", ErrUnexpectedResponse)
+	if err := requireFields(fields, "", required("use_default", p.UseDefault)); err != nil {
+		return SettingObservation[setting.OIDCSubjectCustomization]{}, err
 	}
 	immutable, returned, err := optionalValue[bool]("use_immutable_subject", p.UseImmutableSubject)
 	if err != nil {

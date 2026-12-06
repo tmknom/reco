@@ -2,7 +2,6 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -105,14 +104,14 @@ func (c *Client) updateTopics(ctx context.Context, reference repository.Referenc
 // decodeTopicsUpdateResponse は、Topics の更新要求の 200 の本文が更新の契約に適合するかを確かめる。
 // 要素を *string で受けるのは、null の要素を空文字列の名前と読まないためである。
 func decodeTopicsUpdateResponse(data []byte) error {
-	var body struct {
+	body, fields, err := decodePayload[struct {
 		Names *[]*string `json:"names"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
+	}](data)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if body.Names == nil {
-		return fmt.Errorf("%w: missing fields: names", ErrUnexpectedResponse)
+	if err := requireFields(fields, "", required("names", body.Names)); err != nil {
+		return err
 	}
 	if slices.Contains(*body.Names, nil) {
 		return fmt.Errorf("%w: null element in names", ErrUnexpectedResponse)

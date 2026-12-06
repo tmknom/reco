@@ -2,10 +2,8 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -34,19 +32,15 @@ type workflowPermissionsPayload struct {
 // decodeWorkflowPermissions は Workflow permissions の応答本文を観測結果に変換する。
 // default_workflow_permissions は GitHub が値を足し得る列挙として読み、知らない値ならその設定だけを観測不能にする。
 func decodeWorkflowPermissions(data []byte) (WorkflowPermissions, error) {
-	var p workflowPermissionsPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[workflowPermissionsPayload](data)
+	if err != nil {
 		return WorkflowPermissions{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.DefaultWorkflowPermissions == nil {
-		missing = append(missing, "default_workflow_permissions")
-	}
-	if p.CanApprovePullRequestReviews == nil {
-		missing = append(missing, "can_approve_pull_request_reviews")
-	}
-	if len(missing) > 0 {
-		return WorkflowPermissions{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "",
+		required("default_workflow_permissions", p.DefaultWorkflowPermissions),
+		required("can_approve_pull_request_reviews", p.CanApprovePullRequestReviews),
+	); err != nil {
+		return WorkflowPermissions{}, err
 	}
 	return WorkflowPermissions{
 		DefaultWorkflowPermissions:   enumObservation(*p.DefaultWorkflowPermissions, setting.ParsePermissionLevel),

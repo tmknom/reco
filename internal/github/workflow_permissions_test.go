@@ -56,7 +56,7 @@ func TestDecodeWorkflowPermissions(t *testing.T) {
 		{
 			name:        "missing default_workflow_permissions is unexpected response",
 			body:        `{"can_approve_pull_request_reviews": true}`,
-			errContains: []string{"default_workflow_permissions"},
+			errContains: []string{"missing fields: default_workflow_permissions"},
 		},
 		{
 			name:        "missing can_approve_pull_request_reviews is unexpected response",
@@ -66,7 +66,7 @@ func TestDecodeWorkflowPermissions(t *testing.T) {
 		{
 			name:        "null default_workflow_permissions is unexpected response",
 			body:        `{"default_workflow_permissions": null, "can_approve_pull_request_reviews": true}`,
-			errContains: []string{"default_workflow_permissions"},
+			errContains: []string{"unsupported value: default_workflow_permissions"},
 		},
 		{
 			name:        "empty object names both missing fields",

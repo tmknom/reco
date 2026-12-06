@@ -108,32 +108,32 @@ func TestDecodeSecretScanning(t *testing.T) {
 		errContains         string
 	}{
 		{name: "public without security_and_analysis is unexpected response", errContains: "missing fields: security_and_analysis"},
-		{name: "public null security_and_analysis is unexpected response", securityAndAnalysis: json.RawMessage(`null`), errContains: "missing fields: security_and_analysis"},
+		{name: "public null security_and_analysis is unexpected response", securityAndAnalysis: json.RawMessage(`null`), errContains: "unsupported value: security_and_analysis"},
 		{
 			name:                "public null secret scanning item is unexpected response",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": null, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning",
+			errContains:         "unsupported value: security_and_analysis.secret_scanning",
 		},
 		{
 			name:                "public null secret scanning status is unexpected response",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": null}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning.status",
+			errContains:         "unsupported value: security_and_analysis.secret_scanning.status",
 		},
 		{
 			name:                "public null push protection item is unexpected response",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": null}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection",
+			errContains:         "unsupported value: security_and_analysis.secret_scanning_push_protection",
 		},
 		{
 			name:                "public null push protection status is unexpected response",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": null}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection.status",
+			errContains:         "unsupported value: security_and_analysis.secret_scanning_push_protection.status",
 		},
 		{
 			// 知らない値でも、もう一方の項目が取得契約に適合しなければ観測を続けない
 			name:                "public unknown secret scanning status with a null push protection status is unexpected response",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": null}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection.status",
+			errContains:         "unsupported value: security_and_analysis.secret_scanning_push_protection.status",
 		},
 		{
 			name:                "public non-object secret scanning item is unexpected response",

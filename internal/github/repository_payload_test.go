@@ -139,6 +139,11 @@ func TestDecodeRepository(t *testing.T) {
 		// description と homepage は null を許すが、公式の仕様で必須のため、欠落を未設定と読まない
 		{name: "missing description is unexpected response", body: without("description"), errContains: "missing fields: description"},
 		{name: "missing homepage is unexpected response", body: without("homepage"), errContains: "missing fields: homepage"},
+		{
+			name:        "missing has_wiki and description are named together",
+			body:        `{` + strings.Replace(strings.Replace(accepted, `"has_wiki": true, `, "", 1), `"description": "d", `, "", 1) + `}`,
+			errContains: "missing fields: has_wiki, description",
+		},
 		{name: "non-string description is unexpected response", body: `{` + strings.Replace(accepted, `"description": "d"`, `"description": 1`, 1) + `}`, errContains: "description"},
 		{name: "non-string homepage is unexpected response", body: `{` + strings.Replace(accepted, `"homepage": "h"`, `"homepage": 1`, 1) + `}`, errContains: "homepage"},
 		{name: "null is_template is unexpected response", body: withNull("is_template"), errContains: "is_template"},
@@ -149,7 +154,7 @@ func TestDecodeRepository(t *testing.T) {
 			errContains: "pull_request_creation_policy",
 		},
 		{name: "topics with a null element is unexpected response", body: `{` + strings.Replace(accepted, `"topics": ["a"]`, `"topics": ["a", null]`, 1) + `}`, errContains: "topics"},
-		{name: "null allow_auto_merge is unexpected response", body: withNull("allow_auto_merge"), errContains: "allow_auto_merge"},
+		{name: "null allow_auto_merge is unexpected response", body: withNull("allow_auto_merge"), errContains: "unsupported value: allow_auto_merge"},
 		// 省略を許されるのは欠落だけで、null は省略ではない
 		{name: "null web_commit_signoff_required is unexpected response", body: withNull("web_commit_signoff_required"), errContains: "web_commit_signoff_required"},
 		{
@@ -161,9 +166,9 @@ func TestDecodeRepository(t *testing.T) {
 		{name: "missing private is unexpected response", body: without("private"), errContains: "private"},
 		// default_branch と archived は公式の仕様で必須のため、欠落を観測不能にも既定値にもしない。どちらも description と違い null も許さない
 		{name: "missing default_branch is unexpected response", body: without("default_branch"), errContains: "missing fields: default_branch"},
-		{name: "null default_branch is unexpected response", body: `{` + strings.Replace(accepted, `"default_branch": "main"`, `"default_branch": null`, 1) + `}`, errContains: "missing fields: default_branch"},
+		{name: "null default_branch is unexpected response", body: `{` + strings.Replace(accepted, `"default_branch": "main"`, `"default_branch": null`, 1) + `}`, errContains: "unsupported value: default_branch"},
 		{name: "missing archived is unexpected response", body: without("archived"), errContains: "missing fields: archived"},
-		{name: "null archived is unexpected response", body: withNull("archived"), errContains: "missing fields: archived"},
+		{name: "null archived is unexpected response", body: withNull("archived"), errContains: "unsupported value: archived"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
 		{name: "non-boolean permissions.admin is unexpected response", body: `{` + accepted + `, "permissions": {"admin": "yes"}}`},
 	}

@@ -2,10 +2,8 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 )
@@ -36,19 +34,12 @@ type retentionPayload struct {
 // 上限を超える日数も、上限があとから下がった状態としてあり得るため、範囲を確かめずにそのまま持つ。
 // 1 未満の上限は取得契約に適合しない応答とする (Actions の設計の観測)。
 func decodeRetention(data []byte) (Retention, error) {
-	var p retentionPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[retentionPayload](data)
+	if err != nil {
 		return Retention{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.Days == nil {
-		missing = append(missing, "days")
-	}
-	if p.MaximumAllowedDays == nil {
-		missing = append(missing, "maximum_allowed_days")
-	}
-	if len(missing) > 0 {
-		return Retention{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "", required("days", p.Days), required("maximum_allowed_days", p.MaximumAllowedDays)); err != nil {
+		return Retention{}, err
 	}
 	if *p.MaximumAllowedDays < 1 {
 		return Retention{}, fmt.Errorf("%w: unsupported value: maximum_allowed_days", ErrUnexpectedResponse)

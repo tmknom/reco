@@ -80,7 +80,8 @@ func TestDecodeOIDCSubject(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "null use_immutable_subject is unexpected response", body: `{"use_default": true, "use_immutable_subject": null}`, errContains: "missing fields: use_immutable_subject"},
+		{name: "null use_immutable_subject is unexpected response", body: `{"use_default": true, "use_immutable_subject": null}`, errContains: "unsupported value: use_immutable_subject"},
+		{name: "null use_default is unexpected response", body: `{"use_default": null, "use_immutable_subject": false}`, errContains: "unsupported value: use_default"},
 		{name: "missing use_default is unexpected response even without use_immutable_subject", body: `{}`, errContains: "missing fields: use_default"},
 		{name: "non-string claim key is unexpected response", body: `{"use_default": false, "include_claim_keys": ["repo", 1], "use_immutable_subject": false}`},
 		// 取得契約に適合しない部分を含む応答は、省略を許された値の欠落があっても観測不能にしない (GitHub API 通信の設計の取得契約)

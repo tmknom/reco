@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
 const (
@@ -85,22 +84,13 @@ func decodeListPage(data []byte, itemsField string) (total int, items []json.Raw
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return 0, nil, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	rawTotal := fields["total_count"]
-	if isAbsent(rawTotal) {
-		missing = append(missing, "total_count")
+	if err := requireKeys(fields, "", "total_count", itemsField); err != nil {
+		return 0, nil, err
 	}
-	rawItems := fields[itemsField]
-	if isAbsent(rawItems) {
-		missing = append(missing, itemsField)
-	}
-	if len(missing) > 0 {
-		return 0, nil, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
-	}
-	if err := json.Unmarshal(rawTotal, &total); err != nil {
+	if err := json.Unmarshal(fields["total_count"], &total); err != nil {
 		return 0, nil, fmt.Errorf("%w: total_count: %w", ErrUnexpectedResponse, err)
 	}
-	if err := json.Unmarshal(rawItems, &items); err != nil {
+	if err := json.Unmarshal(fields[itemsField], &items); err != nil {
 		return 0, nil, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, itemsField, err)
 	}
 	return total, items, nil
@@ -139,11 +129,6 @@ func decodeArrayPage(data []byte) ([]json.RawMessage, error) {
 		return nil, fmt.Errorf("%w: the list is not an array", ErrUnexpectedResponse)
 	}
 	return *items, nil
-}
-
-// isAbsent は、キーの欠落か null の値かを返す。欠落した値は nil、null の値は "null" の RawMessage になる。
-func isAbsent(raw json.RawMessage) bool {
-	return raw == nil || string(raw) == "null"
 }
 
 // listPageURL は u の写しに、1ページの件数 perPage と page 番号の検索条件を付けて返す。u は書き換えない。
