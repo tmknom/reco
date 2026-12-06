@@ -3,7 +3,6 @@ package github
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -58,70 +57,33 @@ type repositoryAttributes struct {
 // decodeRepository はリポジトリの応答本文を、観測結果と、観測結果に変換しない値に変換する。
 // 欠落の理由を応答から確認できないため、欠けた値を既定値で補わず、契約外の応答として返す。
 func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, error) {
-	var p repositoryPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[repositoryPayload](data)
+	if err != nil {
 		return ObservationResult{}, repositoryAttributes{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.ID == nil {
-		missing = append(missing, "id")
-	}
-	if p.AllowAutoMerge == nil {
-		missing = append(missing, "allow_auto_merge")
-	}
-	if p.DeleteBranchOnMerge == nil {
-		missing = append(missing, "delete_branch_on_merge")
-	}
-	if p.AllowSquashMerge == nil {
-		missing = append(missing, "allow_squash_merge")
-	}
-	if p.AllowMergeCommit == nil {
-		missing = append(missing, "allow_merge_commit")
-	}
-	if p.AllowRebaseMerge == nil {
-		missing = append(missing, "allow_rebase_merge")
-	}
-	if p.AllowUpdateBranch == nil {
-		missing = append(missing, "allow_update_branch")
-	}
-	if p.SquashMergeCommitTitle == nil {
-		missing = append(missing, "squash_merge_commit_title")
-	}
-	if p.SquashMergeCommitMessage == nil {
-		missing = append(missing, "squash_merge_commit_message")
-	}
-	if p.MergeCommitTitle == nil {
-		missing = append(missing, "merge_commit_title")
-	}
-	if p.MergeCommitMessage == nil {
-		missing = append(missing, "merge_commit_message")
-	}
-	if p.HasIssues == nil {
-		missing = append(missing, "has_issues")
-	}
-	if p.HasProjects == nil {
-		missing = append(missing, "has_projects")
-	}
-	if p.HasWiki == nil {
-		missing = append(missing, "has_wiki")
-	}
-	if p.Description == nil {
-		missing = append(missing, "description")
-	}
-	if p.Homepage == nil {
-		missing = append(missing, "homepage")
-	}
-	if p.DefaultBranch == nil {
-		missing = append(missing, "default_branch")
-	}
-	if p.Archived == nil {
-		missing = append(missing, "archived")
-	}
-	if p.Private == nil {
-		missing = append(missing, "private")
-	}
-	if len(missing) > 0 {
-		return ObservationResult{}, repositoryAttributes{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "",
+		required("id", p.ID),
+		required("allow_auto_merge", p.AllowAutoMerge),
+		required("delete_branch_on_merge", p.DeleteBranchOnMerge),
+		required("allow_squash_merge", p.AllowSquashMerge),
+		required("allow_merge_commit", p.AllowMergeCommit),
+		required("allow_rebase_merge", p.AllowRebaseMerge),
+		required("allow_update_branch", p.AllowUpdateBranch),
+		required("squash_merge_commit_title", p.SquashMergeCommitTitle),
+		required("squash_merge_commit_message", p.SquashMergeCommitMessage),
+		required("merge_commit_title", p.MergeCommitTitle),
+		required("merge_commit_message", p.MergeCommitMessage),
+		required("has_issues", p.HasIssues),
+		required("has_projects", p.HasProjects),
+		required("has_wiki", p.HasWiki),
+		// description と homepage は null を許すため、欠落だけを読めなかったとする
+		requiredField{key: "description", read: p.Description != nil},
+		requiredField{key: "homepage", read: p.Homepage != nil},
+		required("default_branch", p.DefaultBranch),
+		required("archived", p.Archived),
+		required("private", p.Private),
+	); err != nil {
+		return ObservationResult{}, repositoryAttributes{}, err
 	}
 	general, err := decodeGeneral(p)
 	if err != nil {

@@ -80,8 +80,9 @@ func TestDecodeAutomatedSecurityFixes(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "missing enabled is unexpected response", body: `{"paused": false}`, errContains: "enabled"},
-		{name: "missing paused is unexpected response", body: `{"enabled": true}`, errContains: "paused"},
+		{name: "missing enabled is unexpected response", body: `{"paused": false}`, errContains: "missing fields: enabled"},
+		{name: "missing paused is unexpected response", body: `{"enabled": true}`, errContains: "missing fields: paused"},
+		{name: "null paused is unexpected response", body: `{"enabled": true, "paused": null}`, errContains: "unsupported value: paused"},
 		{name: "non-JSON body is unexpected response", body: `<html>`},
 	}
 	for _, tc := range failures {

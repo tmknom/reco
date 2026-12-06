@@ -169,21 +169,21 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "null state is unexpected response", body: `{"state": null}`, errContains: "missing fields: state"},
+		{name: "null state is unexpected response", body: `{"state": null}`, errContains: "unsupported value: state"},
 		{
 			name:        "null languages on a configured setup is unexpected response",
 			body:        `{"state": "configured", "languages": null, "query_suite": "default", "threat_model": "remote"}`,
-			errContains: "missing fields: languages",
+			errContains: "unsupported value: languages",
 		},
 		{
 			name:        "null query suite on a configured setup is unexpected response",
 			body:        `{"state": "configured", "languages": [], "query_suite": null, "threat_model": "remote"}`,
-			errContains: "missing fields: query_suite",
+			errContains: "unsupported value: query_suite",
 		},
 		{
 			name:        "null threat model on a configured setup is unexpected response",
 			body:        `{"state": "configured", "languages": [], "query_suite": "default", "threat_model": null}`,
-			errContains: "missing fields: threat_model",
+			errContains: "unsupported value: threat_model",
 		},
 		{name: "non-string languages without state is unexpected response", body: `{"languages": 1}`},
 		{name: "non-string threat model with an unknown state is unexpected response", body: `{"state": "configuring", "threat_model": 1}`},

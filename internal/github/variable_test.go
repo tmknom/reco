@@ -59,8 +59,8 @@ func TestDecodeVariable(t *testing.T) {
 		errContains string
 	}{
 		{name: "missing name is unexpected response", data: `{"value": "` + marker + `"}`, errContains: "missing fields: name"},
-		{name: "null value is unexpected response instead of the empty value", data: `{"name": "` + marker + `", "value": null}`, errContains: "missing fields: value"},
-		{name: "null element names both", data: `null`, errContains: "missing fields: name, value"},
+		{name: "null value is unexpected response instead of the empty value", data: `{"name": "` + marker + `", "value": null}`, errContains: "unsupported value: value"},
+		{name: "null element names both as unsupported values", data: `null`, errContains: "unsupported value: name, value"},
 		{name: "empty name is unexpected response", data: `{"name": "", "value": "` + marker + `"}`, errContains: "unsupported value: name"},
 		{name: "numeric value is unexpected response", data: `{"name": "` + marker + `", "value": 1.27}`},
 	}

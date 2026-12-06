@@ -96,12 +96,18 @@ func TestDecodeActionsPermissions(t *testing.T) {
 		{
 			name:        "missing enabled is unexpected response",
 			body:        `{"allowed_actions": "all", "sha_pinning_required": false}`,
-			errContains: []string{"enabled"},
+			errContains: []string{"missing fields: enabled"},
 		},
 		{
 			name:        "null enabled is unexpected response",
 			body:        `{"enabled": null, "allowed_actions": "all", "sha_pinning_required": false}`,
-			errContains: []string{"enabled"},
+			errContains: []string{"unsupported value: enabled"},
+		},
+		{
+			// encoding/json は大文字と小文字だけが違うキーも enabled に読み、後の null が勝つ
+			name:        "null enabled under a key differing only in case is unexpected response",
+			body:        `{"enabled": true, "Enabled": null, "allowed_actions": "all", "sha_pinning_required": false}`,
+			errContains: []string{"unsupported value: enabled"},
 		},
 		{
 			name:        "enabled with a null sha_pinning_required is unexpected response",

@@ -92,11 +92,11 @@ func TestDecodeListPage(t *testing.T) {
 		errContains []string
 	}{
 		{name: "missing total_count is unexpected response", body: `{"things": []}`, errContains: []string{"missing fields", "total_count"}},
-		{name: "null total_count is unexpected response", body: `{"total_count": null, "things": []}`, errContains: []string{"missing fields", "total_count"}},
+		{name: "null total_count is unexpected response", body: `{"total_count": null, "things": []}`, errContains: []string{"unsupported value: total_count"}},
 		{name: "string total_count is unexpected response", body: `{"total_count": "1", "things": []}`},
 		{name: "fractional total_count is unexpected response", body: `{"total_count": 1.5, "things": []}`},
 		{name: "missing items array is unexpected response", body: `{"total_count": 0}`, errContains: []string{"missing fields", "things"}},
-		{name: "null items array is unexpected response", body: `{"total_count": 0, "things": null}`, errContains: []string{"missing fields", "things"}},
+		{name: "null items array is unexpected response", body: `{"total_count": 0, "things": null}`, errContains: []string{"unsupported value: things"}},
 		{name: "object items is unexpected response", body: `{"total_count": 0, "things": {}}`},
 		{name: "array under a different name only is unexpected response", body: `{"total_count": 0, "other": []}`, errContains: []string{"things"}},
 		{name: "empty object names both missing fields", body: `{}`, errContains: []string{"total_count", "things"}},

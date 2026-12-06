@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -37,22 +36,12 @@ type environmentPayload struct {
 // 必須の項目が一つでも欠ければ、既定値で補わず契約外の応答とする。
 // deployment_branch_policy と protection_rules の欠落は、そのフィールドから読む設定だけを、値が返らなかったことを理由とする観測不能にする。
 func decodeEnvironment(data json.RawMessage) (Environment, error) {
-	var p environmentPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[environmentPayload](data)
+	if err != nil {
 		return Environment{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.ID == nil {
-		missing = append(missing, "id")
-	}
-	if p.Name == nil {
-		missing = append(missing, "name")
-	}
-	if p.CanAdminsBypass == nil {
-		missing = append(missing, "can_admins_bypass")
-	}
-	if len(missing) > 0 {
-		return Environment{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "", required("id", p.ID), required("name", p.Name), required("can_admins_bypass", p.CanAdminsBypass)); err != nil {
+		return Environment{}, err
 	}
 	if *p.Name == "" {
 		return Environment{}, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)
@@ -99,19 +88,14 @@ func decodeReturnedDeploymentBranchPolicyMode(raw json.RawMessage) (setting.Depl
 	if string(raw) == "null" {
 		return setting.DeploymentBranchPolicyAll, nil
 	}
-	var p deploymentBranchPolicyPayload
-	if err := json.Unmarshal(raw, &p); err != nil {
+	p, fields, err := decodePayload[deploymentBranchPolicyPayload](raw)
+	if err != nil {
 		return "", fmt.Errorf("%w: deployment_branch_policy: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.ProtectedBranches == nil {
-		missing = append(missing, "deployment_branch_policy.protected_branches")
-	}
-	if p.CustomBranchPolicies == nil {
-		missing = append(missing, "deployment_branch_policy.custom_branch_policies")
-	}
-	if len(missing) > 0 {
-		return "", fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "deployment_branch_policy.",
+		required("protected_branches", p.ProtectedBranches), required("custom_branch_policies", p.CustomBranchPolicies),
+	); err != nil {
+		return "", err
 	}
 	switch {
 	case *p.ProtectedBranches && !*p.CustomBranchPolicies:
@@ -138,10 +122,10 @@ type reviewerPayload struct {
 	Reviewer json.RawMessage `json:"reviewer"`
 }
 
-// reviewerAccountPayload は、種類が利用者かチームの担当者の reviewer。id は公式のスキーマが必須とするため、欠落と null を検出するようポインタで受ける。
+// reviewerAccountPayload は、種類が利用者かチームの担当者の reviewer。id は公式のスキーマが必須とするため、欠落と null を区別するよう json.RawMessage で受ける。
 type reviewerAccountPayload struct {
-	ID    *int64  `json:"id"`
-	Login *string `json:"login"`
+	ID    json.RawMessage `json:"id"`
+	Login *string         `json:"login"`
 }
 
 // decodeEnvironmentProtection は保護ルールの一覧 raw を、保護設定と、解釈しなかった保護ルールに変換する。
@@ -177,12 +161,12 @@ func decodeEnvironmentProtection(raw json.RawMessage, canAdminsBypass bool) (Env
 	var uninterpreted []UninterpretedPart
 	var hasWaitTimer, hasRequiredReviewers bool
 	for _, raw := range rules {
-		var rule protectionRulePayload
-		if err := json.Unmarshal(raw, &rule); err != nil {
+		rule, fields, err := decodePayload[protectionRulePayload](raw)
+		if err != nil {
 			return EnvironmentProtection{}, nil, fmt.Errorf("%w: protection_rules: %w", ErrUnexpectedResponse, err)
 		}
-		if rule.Type == nil {
-			return EnvironmentProtection{}, nil, fmt.Errorf("%w: missing fields: protection_rules.type", ErrUnexpectedResponse)
+		if err := requireFields(fields, "protection_rules.", required("type", rule.Type)); err != nil {
+			return EnvironmentProtection{}, nil, err
 		}
 		switch *rule.Type {
 		case "wait_timer":
@@ -266,10 +250,11 @@ func decodeRequiredReviewers(rule protectionRulePayload) (SettingObservation[set
 			unread.markNotReturned()
 			continue
 		}
-		if account.ID == nil {
-			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, fmt.Errorf("%w: missing fields: protection_rules.reviewers.reviewer.id", ErrUnexpectedResponse)
+		id, err := decodeRequired[int64](account.ID, "protection_rules.reviewers.reviewer.id")
+		if err != nil {
+			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
 		}
-		reviewers[i] = setting.Reviewer{Type: reviewerType, ID: *account.ID}
+		reviewers[i] = setting.Reviewer{Type: reviewerType, ID: id}
 		// login は表示にだけ使うため、欠落や形の不一致は失敗にせず持たない
 		if reviewerType == setting.ReviewerUser && account.Login != nil && isLogin(*account.Login) {
 			if logins == nil {

@@ -48,11 +48,11 @@ func TestDecodeEnvironmentSecret(t *testing.T) {
 		errContains string
 	}{
 		{name: "missing name is unexpected response", data: `{"updated_at": "2026-01-02T03:04:05Z"}`, errContains: "missing fields: name"},
-		{name: "null name is unexpected response", data: `{"name": null, "updated_at": "2026-01-02T03:04:05Z"}`, errContains: "missing fields: name"},
+		{name: "null name is unexpected response", data: `{"name": null, "updated_at": "2026-01-02T03:04:05Z"}`, errContains: "unsupported value: name"},
 		{name: "empty name is unexpected response", data: `{"name": "", "updated_at": "2026-01-02T03:04:05Z"}`, errContains: "unsupported value: name"},
 		{name: "missing updated_at is unexpected response", data: `{"name": "TOKEN", "created_at": "2026-01-01T00:00:00Z"}`, errContains: "missing fields: updated_at"},
 		{name: "empty updated_at is unexpected response", data: `{"name": "TOKEN", "updated_at": ""}`, errContains: "unsupported value: updated_at"},
-		{name: "null element names both", data: `null`, errContains: "missing fields: name, updated_at"},
+		{name: "null element names both as unsupported values", data: `null`, errContains: "unsupported value: name, updated_at"},
 		{name: "numeric name is unexpected response", data: `{"name": 1, "updated_at": "2026-01-02T03:04:05Z"}`},
 	}
 	for _, tc := range failures {

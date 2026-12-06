@@ -738,6 +738,26 @@ func TestUpdateTopicsOutcome(t *testing.T) {
 	}
 }
 
+//trace:checks FR-013
+func TestDecodeTopicsUpdateResponse(t *testing.T) {
+	cases := []struct {
+		name        string
+		body        string
+		errContains string
+	}{
+		{name: "missing names is reported as missing fields", body: `{}`, errContains: "missing fields: names"},
+		{name: "null names is reported as an unsupported value", body: `{"names": null}`, errContains: "unsupported value: names"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := decodeTopicsUpdateResponse([]byte(tc.body))
+			if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), tc.errContains) {
+				t.Errorf("decodeTopicsUpdateResponse(%s) error = %v, want it to contain %q", tc.body, err, tc.errContains)
+			}
+		})
+	}
+}
+
 // TestUpdateRepositoryBool は、送信する要求と本文が、指定したフィールドの項目だけであることを確かめる。
 // 設定ごとのフィールド名の選び方は TestClientUpdateSetting が確かめる。
 //

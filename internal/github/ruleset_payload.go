@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
@@ -23,7 +22,7 @@ type rulesetSummaryPayload struct {
 	Name *string `json:"name"`
 }
 
-// rulesetRequiredFields は、詳細の応答のうち欠落を取得契約に適合しない応答とするトップレベルのフィールドを、欠落を報告する順に並べる。
+// rulesetRequiredFields は、詳細の応答のうち欠落と null を取得契約に適合しない応答とするトップレベルのフィールドを、報告する順に並べる。
 // target、conditions、rules は、公式の仕様が省略を許すため、ここに含めない。
 var rulesetRequiredFields = []string{"id", "name", "enforcement", "bypass_actors"}
 
@@ -34,19 +33,12 @@ func decodeRulesetSummaries(items []json.RawMessage) ([]rulesetSummary, error) {
 	summaries := make([]rulesetSummary, len(items))
 	seen := make(map[string]struct{}, len(items))
 	for i, item := range items {
-		var p rulesetSummaryPayload
-		if err := json.Unmarshal(item, &p); err != nil {
+		p, fields, err := decodePayload[rulesetSummaryPayload](item)
+		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 		}
-		var missing []string
-		if p.ID == nil {
-			missing = append(missing, "id")
-		}
-		if p.Name == nil {
-			missing = append(missing, "name")
-		}
-		if len(missing) > 0 {
-			return nil, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+		if err := requireFields(fields, "", required("id", p.ID), required("name", p.Name)); err != nil {
+			return nil, err
 		}
 		if *p.Name == "" {
 			return nil, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)
@@ -69,14 +61,8 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return Ruleset{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	for _, name := range rulesetRequiredFields {
-		if isAbsent(fields[name]) {
-			missing = append(missing, name)
-		}
-	}
-	if len(missing) > 0 {
-		return Ruleset{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireKeys(fields, "", rulesetRequiredFields...); err != nil {
+		return Ruleset{}, err
 	}
 	id, err := decodeRequired[int64](fields["id"], "id")
 	if err != nil {
@@ -638,18 +624,6 @@ func decodeObject(raw json.RawMessage, path string) (map[string]json.RawMessage,
 		return nil, fmt.Errorf("%w: unsupported value: %s", ErrUnexpectedResponse, path)
 	}
 	return fields, nil
-}
-
-// decodeRequired は、取得契約が求める項目 raw を T として読む。欠落と null は、既定値で補わず契約外の応答とする。
-func decodeRequired[T any](raw json.RawMessage, path string) (T, error) {
-	var v T
-	if isAbsent(raw) {
-		return v, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, path)
-	}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return v, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, path, err)
-	}
-	return v, nil
 }
 
 // decodeIfReturned は、公式の仕様が省略を許すが、返れば取得契約が型を求める項目 raw を T として読む。

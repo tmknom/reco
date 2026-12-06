@@ -37,7 +37,7 @@ func TestDecodeRetention(t *testing.T) {
 		errContains string
 	}{
 		{name: "missing days is unexpected response", body: `{"maximum_allowed_days": 400}`, errContains: "missing fields: days"},
-		{name: "null maximum_allowed_days is unexpected response", body: `{"days": 90, "maximum_allowed_days": null}`, errContains: "missing fields: maximum_allowed_days"},
+		{name: "null maximum_allowed_days is unexpected response", body: `{"days": 90, "maximum_allowed_days": null}`, errContains: "unsupported value: maximum_allowed_days"},
 		{name: "every missing field is named", body: `{}`, errContains: "missing fields: days, maximum_allowed_days"},
 		{name: "fractional days is unexpected response", body: `{"days": 30.5, "maximum_allowed_days": 400}`},
 		{name: "maximum_allowed_days of 0 is unexpected response", body: `{"days": 30, "maximum_allowed_days": 0}`, errContains: "maximum_allowed_days"},

@@ -45,7 +45,7 @@ func TestDecodeForkPullRequestApproval(t *testing.T) {
 		errContains string
 	}{
 		{name: "missing approval_policy is unexpected response", body: `{}`, errContains: "missing fields: approval_policy"},
-		{name: "null approval_policy is unexpected response", body: `{"approval_policy": null}`, errContains: "missing fields: approval_policy"},
+		{name: "null approval_policy is unexpected response", body: `{"approval_policy": null}`, errContains: "unsupported value: approval_policy"},
 		{name: "non-string approval_policy is unexpected response", body: `{"approval_policy": 1}`},
 	}
 	for _, tc := range failures {

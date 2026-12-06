@@ -2,7 +2,6 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -40,12 +39,12 @@ type forkPullRequestApprovalPayload struct {
 // decodeForkPullRequestApproval は承認ポリシーの応答本文を観測結果に変換する。
 // approval_policy は GitHub が値を足し得る列挙として読み、知らない値なら観測不能にする。
 func decodeForkPullRequestApproval(data []byte) (SettingObservation[setting.ForkPullRequestApprovalPolicy], error) {
-	var p forkPullRequestApprovalPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[forkPullRequestApprovalPayload](data)
+	if err != nil {
 		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if p.ApprovalPolicy == nil {
-		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, fmt.Errorf("%w: missing fields: approval_policy", ErrUnexpectedResponse)
+	if err := requireFields(fields, "", required("approval_policy", p.ApprovalPolicy)); err != nil {
+		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, err
 	}
 	return enumObservation(*p.ApprovalPolicy, setting.ParseForkPullRequestApprovalPolicy), nil
 }

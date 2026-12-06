@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -117,19 +116,12 @@ type variablePayload struct {
 // decodeVariable は変数の一覧の要素を観測値に変換する。
 // 値の欠落を空文字列で補わない。空文字列の値と、値が読めないことを取り違えないため。応答の値は文言に入れない。
 func decodeVariable(data json.RawMessage) (Variable, error) {
-	var p variablePayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[variablePayload](data)
+	if err != nil {
 		return Variable{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	var missing []string
-	if p.Name == nil {
-		missing = append(missing, "name")
-	}
-	if p.Value == nil {
-		missing = append(missing, "value")
-	}
-	if len(missing) > 0 {
-		return Variable{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	if err := requireFields(fields, "", required("name", p.Name), required("value", p.Value)); err != nil {
+		return Variable{}, err
 	}
 	if *p.Name == "" {
 		return Variable{}, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)

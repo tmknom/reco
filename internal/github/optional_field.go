@@ -40,7 +40,7 @@ func optionalValue[T any](field string, raw json.RawMessage) (value T, returned 
 		return value, false, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, field, err)
 	}
 	if p == nil {
-		return value, false, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, field)
+		return value, false, missingOrNullError(nil, []string{field})
 	}
 	return *p, true, nil
 }

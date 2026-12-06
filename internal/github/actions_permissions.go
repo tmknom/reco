@@ -54,12 +54,12 @@ type actionsPermissionsPayload struct {
 // 有効のときの allowed_actions と sha_pinning_required は、公式の仕様が省略を許すため、欠ければその設定だけを観測不能にし、既定値で補わない。
 // sha_pinning_required は Actions の有効状態だけを取得条件とするため、ポリシーによらず観測値にする。
 func decodeActionsPermissions(data []byte) (ActionsPermissions, error) {
-	var p actionsPermissionsPayload
-	if err := json.Unmarshal(data, &p); err != nil {
+	p, fields, err := decodePayload[actionsPermissionsPayload](data)
+	if err != nil {
 		return ActionsPermissions{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if p.Enabled == nil {
-		return ActionsPermissions{}, fmt.Errorf("%w: missing fields: enabled", ErrUnexpectedResponse)
+	if err := requireFields(fields, "", required("enabled", p.Enabled)); err != nil {
+		return ActionsPermissions{}, err
 	}
 	if !*p.Enabled {
 		return ActionsPermissions{
