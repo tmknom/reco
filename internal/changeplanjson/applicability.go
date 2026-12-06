@@ -59,6 +59,8 @@ func notApplicableReasonWord(reason changeplan.NotApplicableReason) string {
 		return "deployment_environments_absent"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return "declared_branch_absent"
+	case changeplan.NotApplicableDefaultSetupResumable:
+		return "default_setup_resumable"
 	}
 	return invariant.UnhandledCase[string](reason)
 }

@@ -115,6 +115,7 @@ Plan cannot be applied.
 | `GitHub returned a value of secret_scanning that reco does not know` | `secret_scanning_push_protection` を消す。Secret scanning が有効かを reco が確かめられないためである。今の値は GitHub の設定画面で確かめられる |
 | `GitHub returned enabled: false with paused: true for dependabot_security_updates` | GitHub の設定画面で Dependabot security updates の状態を確かめて直すか、設定ファイルから `dependabot_security_updates` を消す。GitHub が無効で一時停止中という組を返し、reco はその意味を知らないため、`true` と `false` のどちらを書いても適用しない |
 | `the default setup is not configured` | 同じ `code_scanning_default_setup` に `state: configured` を書き足すか、セミコロンの後ろに示されたキー（`languages`、`query_suite`、`threat_model`）を消す |
+| `enabling GitHub Actions may resume the default setup` | この実行では `code_scanning_default_setup` を消して Actions を有効にし、そのあと `state: not-configured` を書き戻してもう一度実行する |
 | `required_deployment_environments has environments that would not exist on GitHub at the update` | コロンの後ろに示された名前の Environment を、同じリポジトリの `environments` に書き足すか、`required_deployment_environments` から外す。その名前を `environments` に `state: absent` で書いていれば、`apply` が先に消すためここに出るので、消すのをやめるか、`required_deployment_environments` から外す。GitHub はこのルールの名前を大文字と小文字まで比べるため、GitHub 上の Environment と綴りが違う名前もここに出る |
 | `the branch "<名前>" does not exist on GitHub` | そのブランチを作って push してから実行し直すか、`default_branch` を存在するブランチの名前に直す。名前は大文字と小文字まで比べるため、綴りの違う名前もここに出る |
 | `GitHub did not return the value` | 設定ファイルから、セミコロンの後ろに示されたキー（`web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject`）を消す |

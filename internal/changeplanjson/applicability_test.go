@@ -92,6 +92,7 @@ func TestNotApplicableReasonWord(t *testing.T) {
 		{reason: changeplan.NotApplicableNotReturned, want: "not_returned"},
 		{reason: changeplan.NotApplicableSecretScanningUnknown, want: "secret_scanning_unknown"},
 		{reason: changeplan.NotApplicableDefaultSetupNotConfigured, want: "default_setup_not_configured"},
+		{reason: changeplan.NotApplicableDefaultSetupResumable, want: "default_setup_resumable"},
 		{reason: changeplan.NotApplicableDeploymentEnvironmentsAbsent, want: "deployment_environments_absent"},
 		{reason: changeplan.NotApplicableDeclaredBranchAbsent, want: "declared_branch_absent"},
 	}

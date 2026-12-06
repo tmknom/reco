@@ -677,6 +677,91 @@ func TestExpectsActionsEnabled(t *testing.T) {
 	}
 }
 
+// TestJudgeApplicability_EnablingActionsWithDefaultSetupState は、公開リポジトリで Actions を有効にする変更予定を、
+// 同じリポジトリが Default setup の未構成を宣言するときだけ適用不能にすることを確かめる (Actions の設計の適用可能性と副作用)。
+//
+//trace:checks FR-006 INV-001
+func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
+	actionsDisabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
+	reenabling := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
+	enablingPolicy := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: actionsDisabled, Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected), Result: NotComparable,
+	}
+	selectedActions := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: actionsDisabled, Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true}), Result: NotComparable,
+	}
+	policyMismatch := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
+		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: Mismatch,
+	}
+	notConfiguredValue := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)
+	declaredState := func(desired setting.CodeScanningDefaultSetupState) reconciledSetting {
+		result := Mismatch
+		if desired == setting.CodeScanningDefaultSetupNotConfigured {
+			result = Match
+		}
+		return reconciledSetting{
+			Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(notConfiguredValue), Desired: setting.CodeScanningDefaultSetupStateValue(desired), Result: result,
+		}
+	}
+	privateState := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository), Desired: notConfiguredValue, Result: NotComparable,
+	}
+	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
+		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
+	}
+	public := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
+	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	cases := []struct {
+		name string
+		in   reconciledSetting
+		// others は、in と同じリポジトリの計画に並ぶ、in 以外の照合した管理設定。
+		others   []reconciledSetting
+		observed github.ObservationResult
+		want     Applicability
+	}{
+		{
+			name: "reenabling actions with state not-configured on a public repository is not applicable", in: reenabling,
+			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
+			want: NotApplicable(NotApplicableDefaultSetupResumable),
+		},
+		{
+			name: "policy enabling actions with state not-configured on a public repository is not applicable", in: enablingPolicy,
+			others: []reconciledSetting{selectedActions, declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
+			want: NotApplicable(NotApplicableDefaultSetupResumable),
+		},
+		{
+			name: "selected_actions under the enabling policy stays applicable because the policy enables actions", in: selectedActions,
+			others: []reconciledSetting{enablingPolicy, declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
+			want: Applicable(),
+		},
+		{
+			name: "reenabling actions with state configured is applicable", in: reenabling,
+			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupConfigured)}, observed: public,
+			want: Applicable(),
+		},
+		{name: "reenabling actions without the state declared is applicable", in: reenabling, observed: public, want: Applicable()},
+		{
+			name: "reenabling actions with state not-configured on a private repository is applicable", in: reenabling,
+			others: []reconciledSetting{privateState}, observed: private,
+			want: Applicable(),
+		},
+		{
+			name: "policy change on enabled actions with state not-configured is applicable", in: policyMismatch,
+			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
+			want: Applicable(),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := judge(tc.in, append([]reconciledSetting{tc.in}, tc.others...), tc.observed).Applicability()
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_MergeMethods(t *testing.T) {
 	disableSquash := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowSquashMerge), github.Observed(setting.BoolValue(true)), setting.BoolValue(false))
