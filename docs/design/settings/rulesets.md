@@ -91,18 +91,18 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 - `id`（整数）と `name`（文字列）
 - `target` があれば文字列
 - `enforcement`（文字列）
-- `conditions` があればオブジェクト。`ref_name` があれば、オブジェクトで、`include` と `exclude` がどちらも文字列の配列
-- `bypass_actors`（配列）。要素はオブジェクトで、`actor_type` が文字列。`actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれかなら、`bypass_mode` が文字列で、`DeployKey` 以外は `actor_id` が整数、`DeployKey` は `actor_id` が欠けるか `null`。ほかの `actor_type` の要素は、ほかの項目の形が主体の種類ごとに違い得るため、契約に含めない（下の解釈しない部分）
-- `rules` があれば配列。要素はオブジェクトで、`type` が文字列。`type` が `pull_request` なら、`parameters` がオブジェクトで、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）がそろう。`type` が `required_status_checks` なら、`parameters` がオブジェクトで、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean。`type` が `required_deployments` なら、`parameters` がオブジェクトで、`required_deployment_environments` が文字列の配列（`null` の要素を含まない）。`type` が `code_scanning` なら、`parameters` がオブジェクトで、`code_scanning_tools` が配列、その要素がオブジェクトで、`tool`、`alerts_threshold`、`security_alerts_threshold` がどれも文字列
+- `conditions` があればオブジェクト。`ref_name` があれば、オブジェクトで、`include` と `exclude` はあればどちらも文字列の配列
+- `bypass_actors`（配列）。要素はオブジェクトで、`actor_type` が文字列。`actor_type` が `RepositoryRole`、`User`、`Integration`、`DeployKey` のどれかなら、`bypass_mode` があれば文字列で、`DeployKey` 以外は `actor_id` があれば整数、`DeployKey` は `actor_id` が欠けるか `null`。ほかの `actor_type` の要素は、ほかの項目の形が主体の種類ごとに違い得るため、契約に含めない（下の解釈しない部分）
+- `rules` があれば配列。要素はオブジェクトで、`type` が文字列。`type` が `pull_request`、`required_status_checks`、`required_deployments`、`code_scanning` なら、`parameters` があればオブジェクトで、型ごとに次がそろう。`pull_request` は、`required_approving_review_count`（整数）、`dismiss_stale_reviews_on_push`、`require_code_owner_review`、`require_last_push_approval`、`required_review_thread_resolution`（boolean）。`required_status_checks` は、`required_status_checks` が配列、その要素がオブジェクトで `context` が文字列、`strict_required_status_checks_policy` が boolean。`required_deployments` は、`required_deployment_environments` が文字列の配列（`null` の要素を含まない）。`code_scanning` は、`code_scanning_tools` が配列、その要素がオブジェクトで、`tool`、`alerts_threshold`、`security_alerts_threshold` がどれも文字列
 
 各項目の扱いの理由は次のとおりです。
 
 - **`bypass_actors` の欠落と `null`**：GitHub は、Ruleset への書き込みのアクセスを持たない利用者には `bypass_actors` を返さない（GitHub Rules API 仕様 3.2）。権限の不足による欠落のため、空集合と読まず、観測操作の失敗とする（ドメインモデルの現在状態・観測結果・観測失敗）
-- **`target`、`conditions`、`rules` の欠落**：公式の OpenAPI 記述は3項目を必須とせず、実際の応答では常に返った（GitHub Rules API 仕様 3.2）。欠落は取得契約に適合しない応答にせず、下の解釈しない部分とする（ドメインモデルの現在状態・観測結果・観測失敗）。観測操作の失敗にすると、Ruleset を宣言していないリポジトリの `show` と、その Ruleset を宣言していない `plan` まで止まる
-- **`target` と `rules` の `null`**：省略ではないため、取得契約に適合しない応答とする。作成で `rules` を省いても `[]` で返った（GitHub Rules API 仕様 4.1）
+- **省略を許された項目の欠落**：`target`、`conditions`、`rules` と、Bypass の `bypass_mode` と `DeployKey` 以外の `actor_id`、`ref_name` の `include` と `exclude`、`pull_request`、`required_status_checks`、`required_deployments`、`code_scanning` の `parameters` は、公式の OpenAPI 記述が必須とせず、実際の応答では常に返った（GitHub Rules API 仕様 3.2）。欠落は取得契約に適合しない応答にせず、下の解釈しない部分とする（ドメインモデルの現在状態・観測結果・観測失敗）。観測操作の失敗にすると、Ruleset を宣言していないリポジトリの `show` と、その Ruleset を宣言していない `plan` まで止まる。欠けた値は補わない。`bypass_mode` を GitHub の既定値（`always`）で、`parameters` を作成で省いたときの既定値（GitHub Rules API 仕様 7章）で補うと、Bypass の方式やルールのパラメータを推測で示すことになるためである
+- **`target`、`rules` と、上の中の項目の `null`**：省略ではないため、取得契約に適合しない応答とする。作成で `rules` を省いても `[]` で返った（GitHub Rules API 仕様 4.1）
 - **`conditions` の `null`**：公式のスキーマは `null` を取り得るとするが、`conditions` を送らずに作った Ruleset は `{}` を返した（GitHub Rules API 仕様 5章）。`null` を `{}` と同じと読む根拠がない
-- **`bypass_mode`、`DeployKey` の `actor_id`**：`bypass_mode` は、欠けたときに GitHub の既定値（`always`）で補うと、Bypass の方式を推測で示すことになる。`DeployKey` の `actor_id` は、公式資料が `null` とし、整数を送っても `null` で保存された（GitHub Rules API 仕様 6章）
-- **`pull_request` の GitHub の API で必須の5項目と、`required_status_checks`、`required_deployments`、`code_scanning` の必須の項目**：値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
+- **`DeployKey` の `actor_id`**：公式資料が `null` とし、整数を送っても `null` で保存された（GitHub Rules API 仕様 6章）
+- **`parameters` の中の、`pull_request` の GitHub の API で必須の5項目と、`required_status_checks`、`required_deployments`、`code_scanning` の必須の項目**：公式の OpenAPI 記述が必須とする、値に含める項目で、欠けると値を作れない。`allowed_merge_methods`、`require_extra_approval_for_unattributed_changes`、`do_not_enforce_on_create` の欠落は、下の解釈しない部分とする
 
 `id`、`name`、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` のほかのトップレベルのフィールド（`source_type`、`source`、`current_user_can_bypass`、`node_id`、`_links`、`created_at`、`updated_at`、reco の知らないフィールド）は読まず、値にも、解釈しない部分にもしません。Ruleset の値を変える更新で送らないフィールドで、省いても既存の値が残るためです（ドメインモデルの現在状態・観測結果・観測失敗、GitHub Rules API 仕様 4.2）。
 
@@ -112,7 +112,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 
 | 解釈しなかったもの | 当たる形 |
 |---|---|
-| 返らなかったフィールド | `target`、`conditions`、`rules` のどれかがない。名前はそのフィールドの名前 |
+| 返らなかったフィールド | `target`、`conditions`、`rules`、Bypass の `actor_id`（`DeployKey` 以外）と `bypass_mode`、`ref_name` の `include` と `exclude`、`pull_request`・`required_status_checks`・`required_deployments`・`code_scanning` の `parameters` のどれかがない。名前はそのフィールドの経路（`target`、`bypass_actors.bypass_mode`、`conditions.ref_name.include`、`rules.parameters` など） |
 | `target` | `branch`、`tag` 以外の値。Push の Ruleset は、対象の条件とルールの意味が違うため |
 | `enforcement` | `disabled`、`active`、`evaluate` 以外の値。GitHub が値を足し得る列挙で（公式の OpenAPI 記述は3値）、足された値の意味を reco は知らないため |
 | 対象の条件のキー | `conditions` の `ref_name` 以外のキー、`ref_name` の `include`・`exclude` 以外のキー |
@@ -125,7 +125,7 @@ Rulesets は、`GET /repos/{owner}/{repo}` の応答の `private` が偽のと�
 
 `update` は、公式資料が `parameters` に `update_allows_fetch_and_merge` を持つとしていますが、reco はパラメータのない型として扱い、`parameters` を持つ `update` を解釈しない部分とします。Fork でない公開リポジトリでは、REST API の取得も GraphQL API も送った値を返さないため（GitHub Rules API 仕様 7.6）、宣言にこの値を持たせても、更新後の観測で確かめられません。Fork のリポジトリでの扱いは確かめていません。そこで GitHub がこの値を返すなら、その値を持つ Ruleset は解釈しない部分を含んで適用不能になり、reco が作成か置き換えをした Ruleset は、更新後の観測が解釈しない部分を含むため確認失敗として報告されます。どちらでも、reco は値を推して読まず、成功とも報告しません。
 
-解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に（返らなかったフィールドはそのフィールドの位置に）、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（`bypass_mode`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`、`code_scanning` の2つのしきい値）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が解釈しない値でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
+解釈しなかったものは、`target`、`enforcement`、`conditions`、`bypass_actors`、`rules` の順に（返らなかったフィールドはそのフィールドの位置に）、配列は応答の順に並べ、同じものは最初の一つだけを持ちます。一つの要素の中では、値を確かめる項目（返らなかった `actor_id`、`bypass_mode`、`include`・`exclude`、`pull_request` の `allowed_merge_methods`・`require_extra_approval_for_unattributed_changes`・`required_reviewers`、`required_status_checks` の `do_not_enforce_on_create` と `integration_id`、`code_scanning` の2つのしきい値）を先に、reco が読まないキーを名前の順にあとに並べ、ルールの要素のキーを `parameters` の中と返らなかった `parameters` より先に並べます。JSON のオブジェクトのキーの並びは意味を持たず、応答の並びに合わせる根拠がないためです。`target` が解釈しない値でも、ほかの部分も同じように確かめます。利用者が、その Ruleset のどこを reco が解釈しないかを一度に知るためです。
 
 `enforcement` の `evaluate`、`conditions: {}`（`ref_name` がない）、`2`・`4`・`5` 以外の `RepositoryRole` の `actor_id`、`include` の重複、同じ主体の Bypass と同じ型のルールの重複は、解釈する値として受け取ったまま読みます。宣言では書けない値ですが、どれも Ruleset の値として意味が定まるためです（ドメインモデルの概念が属する文脈）。
 

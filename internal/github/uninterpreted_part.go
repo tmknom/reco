@@ -12,7 +12,7 @@ type UninterpretedPart struct {
 	Kind UninterpretedKind
 	// Rule は、Kind が UninterpretedRuleKey か UninterpretedRuleParameter のときだけ、そのルール型を持つ。
 	Rule setting.RulesetRuleType
-	// Name は GitHub が返した値かキーの名前のまま持つ。任意の文字を含み得る。
+	// Name は、GitHub が返した値かキーの名前をそのまま持ち、任意の文字を含み得る。Kind が UninterpretedFieldNotReturned のときだけ、返らなかったフィールドの経路を持つ。
 	Name string
 }
 

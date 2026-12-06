@@ -405,6 +405,80 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			},
 		},
 		{
+			name:   "missing actor_id of a repository role is a field not returned",
+			change: func(b map[string]any) { delete(bypassActor(b, 0), "actor_id") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"}},
+		},
+		{
+			name:   "missing bypass_mode is a field not returned",
+			change: func(b map[string]any) { delete(bypassActor(b, 0), "bypass_mode") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"}},
+		},
+		{
+			name:   "missing include is a field not returned",
+			change: func(b map[string]any) { delete(refName(b), "include") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"}},
+		},
+		{
+			name:   "missing exclude is a field not returned",
+			change: func(b map[string]any) { delete(refName(b), "exclude") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"}},
+		},
+		{
+			name:   "missing parameters of pull_request is a field not returned",
+			change: func(b map[string]any) { delete(rulesetRule(b, 1), "parameters") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+		},
+		{
+			name:   "missing parameters of required_status_checks is a field not returned",
+			change: func(b map[string]any) { delete(rulesetRule(b, 3), "parameters") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+		},
+		{
+			name: "missing parameters of required_deployments is a field not returned",
+			change: func(b map[string]any) {
+				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments"})
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+		},
+		{
+			name: "missing parameters of code_scanning is a field not returned",
+			change: func(b map[string]any) {
+				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning"})
+			},
+			want: []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+		},
+		{
+			name: "missing fields in an element are placed before its unread keys",
+			change: func(b map[string]any) {
+				delete(refName(b), "include")
+				delete(refName(b), "exclude")
+				refName(b)["match"] = "exact"
+				delete(bypassActor(b, 0), "actor_id")
+				delete(bypassActor(b, 0), "bypass_mode")
+				bypassActor(b, 0)["actor_name"] = "maintain"
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"},
+				{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"},
+				{Kind: UninterpretedConditionsKey, Name: "ref_name.match"},
+				{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"},
+				{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"},
+				{Kind: UninterpretedBypassActorKey, Name: "actor_name"},
+			},
+		},
+		{
+			name: "missing parameters are placed after the unread keys of the rule",
+			change: func(b map[string]any) {
+				delete(rulesetRule(b, 1), "parameters")
+				rulesetRule(b, 1)["x"] = 1
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedRuleKey, Rule: pullRequest, Name: "x"},
+				{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"},
+			},
+		},
+		{
 			name:   "target other than branch and tag is uninterpreted",
 			change: func(b map[string]any) { b["target"] = "push" },
 			want:   []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}},
@@ -848,7 +922,7 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "array conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = []any{} }), errContains: "conditions"},
 		{name: "null ref_name", body: rulesetDetail(t, func(b map[string]any) { b["conditions"].(map[string]any)["ref_name"] = nil }), errContains: "unsupported value: conditions.ref_name"},
 		{name: "array ref_name", body: rulesetDetail(t, func(b map[string]any) { b["conditions"].(map[string]any)["ref_name"] = []any{} }), errContains: "conditions.ref_name"},
-		{name: "missing include", body: rulesetDetail(t, func(b map[string]any) { delete(refName(b), "include") }), errContains: "missing fields: conditions.ref_name.include"},
+		{name: "null include", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = nil }), errContains: "missing fields: conditions.ref_name.include"},
 		{name: "null exclude", body: rulesetDetail(t, func(b map[string]any) { refName(b)["exclude"] = nil }), errContains: "missing fields: conditions.ref_name.exclude"},
 		{name: "string include", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = "main" }), errContains: "conditions.ref_name.include"},
 		{name: "non-string include pattern", body: rulesetDetail(t, func(b map[string]any) { refName(b)["include"] = []any{1} }), errContains: "conditions.ref_name.include"},
@@ -859,9 +933,8 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "string bypass actor", body: rulesetDetail(t, func(b map[string]any) { b["bypass_actors"] = []any{"User"} }), errContains: "bypass_actors"},
 		{name: "missing actor type", body: rulesetDetail(t, func(b map[string]any) { delete(bypassActor(b, 0), "actor_type") }), errContains: "missing fields: bypass_actors.actor_type"},
 		{name: "non-string actor type", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_type"] = 1 }), errContains: "bypass_actors.actor_type"},
-		{name: "missing bypass mode", body: rulesetDetail(t, func(b map[string]any) { delete(bypassActor(b, 0), "bypass_mode") }), errContains: "missing fields: bypass_actors.bypass_mode"},
+		{name: "null bypass mode", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = nil }), errContains: "missing fields: bypass_actors.bypass_mode"},
 		{name: "non-string bypass mode", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = 1 }), errContains: "bypass_actors.bypass_mode"},
-		{name: "missing actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { delete(bypassActor(b, 0), "actor_id") }), errContains: "missing fields: bypass_actors.actor_id"},
 		{name: "null actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_id"] = nil }), errContains: "missing fields: bypass_actors.actor_id"},
 		{name: "string actor id of a repository role", body: rulesetDetail(t, func(b map[string]any) { bypassActor(b, 0)["actor_id"] = "5" }), errContains: "bypass_actors.actor_id"},
 		{name: "integer actor id of a deploy key", body: rulesetDetail(t, func(b map[string]any) {
@@ -872,7 +945,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "null rule", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = []any{nil} }), errContains: "unsupported value: rules"},
 		{name: "missing rule type", body: rulesetDetail(t, func(b map[string]any) { delete(rulesetRule(b, 0), "type") }), errContains: "missing fields: rules.type"},
 		{name: "non-string rule type", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 0)["type"] = 1 }), errContains: "rules.type"},
-		{name: "missing pull request parameters", body: rulesetDetail(t, func(b map[string]any) { delete(rulesetRule(b, 1), "parameters") }), errContains: "missing fields: rules.parameters"},
 		{name: "null pull request parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 1)["parameters"] = nil }), errContains: "missing fields: rules.parameters"},
 		{name: "array pull request parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 1)["parameters"] = []any{} }), errContains: "rules.parameters"},
 		{name: "missing required approving review count", body: rulesetDetail(t, requiredParameter("required_approving_review_count")), errContains: "missing fields: rules.parameters.required_approving_review_count"},
@@ -883,8 +955,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "null required approving review count", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["required_approving_review_count"] = nil }), errContains: "missing fields: rules.parameters.required_approving_review_count"},
 		{name: "fractional required approving review count", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["required_approving_review_count"] = 1.5 }), errContains: "rules.parameters.required_approving_review_count"},
 		{name: "string dismiss stale reviews on push", body: rulesetDetail(t, func(b map[string]any) { pullRequestParameters(b)["dismiss_stale_reviews_on_push"] = "true" }), errContains: "rules.parameters.dismiss_stale_reviews_on_push"},
-		{name: "missing status checks parameters", body: rulesetDetail(t, func(b map[string]any) { delete(rulesetRule(b, 3), "parameters") }), errContains: "missing fields: rules.parameters"},
-		{name: "array status checks parameters", body: rulesetDetail(t, func(b map[string]any) { rulesetRule(b, 3)["parameters"] = []any{} }), errContains: "rules.parameters"},
 		{name: "missing status checks", body: rulesetDetail(t, func(b map[string]any) { delete(statusChecksParameters(b), "required_status_checks") }), errContains: "missing fields: rules.parameters.required_status_checks"},
 		{name: "null status checks", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = nil }), errContains: "missing fields: rules.parameters.required_status_checks"},
 		{name: "object status checks", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["required_status_checks"] = map[string]any{} }), errContains: "rules.parameters.required_status_checks"},
@@ -893,12 +963,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "non-string context", body: rulesetDetail(t, func(b map[string]any) { statusCheck(b, 0)["context"] = 1 }), errContains: "rules.parameters.required_status_checks.context"},
 		{name: "missing strict policy", body: rulesetDetail(t, func(b map[string]any) { delete(statusChecksParameters(b), "strict_required_status_checks_policy") }), errContains: "missing fields: rules.parameters.strict_required_status_checks_policy"},
 		{name: "string strict policy", body: rulesetDetail(t, func(b map[string]any) { statusChecksParameters(b)["strict_required_status_checks_policy"] = "true" }), errContains: "rules.parameters.strict_required_status_checks_policy"},
-		{name: "missing deployment parameters", body: rulesetDetail(t, func(b map[string]any) {
-			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments"})
-		}), errContains: "missing fields: rules.parameters"},
-		{name: "array deployment parameters", body: rulesetDetail(t, func(b map[string]any) {
-			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments", "parameters": []any{}})
-		}), errContains: "rules.parameters"},
 		{name: "missing deployment environments", body: rulesetDetail(t, func(b map[string]any) { appendRequiredDeploymentsRule(b, map[string]any{}) }), errContains: "missing fields: rules.parameters.required_deployment_environments"},
 		{name: "null deployment environments", body: rulesetDetail(t, func(b map[string]any) {
 			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": nil})
@@ -909,12 +973,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "non-string deployment environment", body: rulesetDetail(t, func(b map[string]any) {
 			appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{1}})
 		}), errContains: "rules.parameters.required_deployment_environments"},
-		{name: "missing code scanning parameters", body: rulesetDetail(t, func(b map[string]any) {
-			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning"})
-		}), errContains: "missing fields: rules.parameters"},
-		{name: "array code scanning parameters", body: rulesetDetail(t, func(b map[string]any) {
-			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": []any{}})
-		}), errContains: "rules.parameters"},
 		{name: "missing code scanning tools", body: rulesetDetail(t, func(b map[string]any) {
 			b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning", "parameters": map[string]any{}})
 		}), errContains: "missing fields: rules.parameters.code_scanning_tools"},
@@ -936,7 +994,7 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		}), errContains: "missing fields: rules.parameters.code_scanning_tools.security_alerts_threshold"},
 		{name: "contract violation wins over an uninterpreted part in the same response", body: rulesetDetail(t, func(b map[string]any) {
 			b["target"] = "push"
-			delete(rulesetRule(b, 1), "parameters")
+			rulesetRule(b, 1)["parameters"] = nil
 		}), errContains: "missing fields: rules.parameters"},
 		{name: "contract violation after an uninterpreted element wins", body: rulesetDetail(t, func(b map[string]any) {
 			b["bypass_actors"] = []any{
@@ -1038,7 +1096,7 @@ func TestDecodeBypassActorIDUnknownTypePanics(t *testing.T) {
 			t.Error("decodeBypassActorID() did not panic for an unknown actor type")
 		}
 	}()
-	_, _ = decodeBypassActorID(setting.BypassActorType("OrganizationAdmin"), nil)
+	_, _, _ = decodeBypassActorID(setting.BypassActorType("OrganizationAdmin"), nil)
 }
 
 func TestDecodeHandledRulesetRuleUnknownTypePanics(t *testing.T) {
