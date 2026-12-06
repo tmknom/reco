@@ -225,6 +225,7 @@
             "unknown_value",
             "not_returned",
             "default_setup_not_configured",
+            "default_setup_resumable",
             "deployment_environments_absent",
             "declared_branch_absent"
           ]

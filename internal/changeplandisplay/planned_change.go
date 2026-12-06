@@ -180,6 +180,9 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
+	case changeplan.NotApplicableDefaultSetupResumable:
+		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove " +
+			removalKeyName(setting.DefaultSetupState) + " to enable GitHub Actions in this run, then declare it again and run again"
 	}
 	return invariant.UnhandledCase[string](a.Reason())
 }

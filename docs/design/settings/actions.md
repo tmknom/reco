@@ -138,6 +138,10 @@ Actions を無効から有効にする変更予定には、再開する設定を
 
 Actions を有効にする変更予定（`enabled: true` の不一致と、Actions を有効にする Actions 許可ポリシーの変更予定）には、公開リポジトリに限り、GitHub が保っていた Default setup の構成を再開する設定として添えます。Actions が無効のあいだ、Default setup の取得は未構成を返し、構成が保たれているかを reco は観測できないため、無効にする前に構成済みだった場合に再開することと、値を示せないことを示します。値が失われるわけではないため、副作用にはしません（ドメインモデルの照合結果と適用可能性）。
 
+公開リポジトリで、Actions を有効にする変更予定と同じ対象リポジトリに `code_scanning_default_setup.state: not-configured` を宣言したときは、Actions を有効にする変更予定を適用不能にします。Actions が無効のあいだ、Default setup の状態は未構成の観測値と一致しますが、Actions を有効にした時点で GitHub が残していた構成が戻り得るため（GitHub Code scanning API 仕様 1.1）、計画時の一致は宣言した未構成を確かめたことになりません。[ドメインモデル](../domain.md) の照合結果と適用可能性が定める、宣言した変更が効力を戻し得る値が管理設定の期待値と違い得る場合に当たります。Actions がすでに有効なら同じ宣言は成り立ち、判断に計画時の観測（Actions が無効であること）が要るため、入力検証では拒否しません（ドメインモデルの照合結果と適用可能性）。直し方は、この実行では `code_scanning_default_setup` の宣言を外して Actions を有効にし、そのあと宣言を戻して実行することです。
+
+`state: configured` との同時の宣言は、適用可能のままです。Actions を有効にした時点で構成が戻ると、構成する変更の変更前提（未構成のまま）が成り立たずに未実行で止まり、次の実行で一致します。変更前提を緩めて完了にすると、承認のあとに外部主体が変えた状態も見逃しやすくなるため、緩めません。非公開リポジトリでは、状態の宣言そのものがリポジトリの公開範囲で適用不能になるため（Security の設計の適用可能性と副作用）、Actions の変更予定を適用不能にしません。
+
 subject のカスタマイズの不一致は、Actions の有効状態と公開範囲によらず適用可能です。取得条件を持たないため、比較不能が生じるのは `use_immutable_subject` が返らなかったときだけです（観測）。外部のクラウドなどの信頼の条件と一致するかは、reco が確かめられず、適用可能性の条件にしません。
 
 subject のカスタマイズの変更予定は、副作用も再開する設定も持ちません。既定の形に変える変更で GitHub が保存されていた key を消し、あとで既定の形を使わない値に戻しても key が戻らないことは（[GitHub Actions OIDC API 仕様](../../research/actions-oidc.md) 4章）、宣言の中の値の変化で、変更予定の期待値に表れるためです。
@@ -169,8 +173,8 @@ Repository Variable の変更予定は、どれも適用可能で、副作用も
 | `all` / `local_only` | `selected` | (1) Actions 許可ポリシー、(2) 選択方式の Actions 許可条件 | なし |
 | `selected` | `selected`（3項目だけが異なる） | (1) 選択方式の Actions 許可条件 | なし |
 | `selected` | `all` / `local_only` | (1) Actions 許可ポリシー | 既存の選択方式の Actions 許可条件が失われる（副作用） |
-| 無効 | `all` / `local_only` | (1) Actions の有効化と Actions 許可ポリシー | 無効にする前のポリシーが `selected` なら、選択方式の Actions 許可条件が失われ得る（副作用）。`sha_pinning_required` を宣言していなければ、無効にする前の値で再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する |
-| 無効 | `selected` | (1) Actions の有効化と Actions 許可ポリシー、(2) 選択方式の Actions 許可条件 | `sha_pinning_required` を宣言していなければ、無効にする前の値で再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する |
+| 無効 | `all` / `local_only` | (1) Actions の有効化と Actions 許可ポリシー | 無効にする前のポリシーが `selected` なら、選択方式の Actions 許可条件が失われ得る（副作用）。`sha_pinning_required` を宣言していなければ、無効にする前の値で再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する。公開リポジトリで `state: not-configured` を宣言していれば適用不能 |
+| 無効 | `selected` | (1) Actions の有効化と Actions 許可ポリシー、(2) 選択方式の Actions 許可条件 | `sha_pinning_required` を宣言していなければ、無効にする前の値で再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する。公開リポジトリで `state: not-configured` を宣言していれば適用不能 |
 
 `selected` への遷移では、(1) と (2) をこの順に行う一つの論理的な設定変更にまとめます。期待状態は、Actions 許可ポリシーが `selected` で、選択方式の Actions 許可条件が宣言した値であることです。(2) の変更前提には、Actions 許可ポリシーが `selected` であること（(1) による予定どおりの変化）を含め、(1) のあとに GitHub が戻す3項目は (2) がすべて上書きするため含めません。(2) の直前の観測は設定の領域の単位で選択方式の Actions 許可条件も読み、その読み取りの失敗は観測操作の失敗として (2) を開始しません。
 
@@ -186,7 +190,7 @@ Actions 許可ポリシーを宣言せずに Actions の有効状態を宣言し
 
 | 遷移元 | 宣言 | 更新後に取得できない値 | 変更計画に示すこと |
 |---|---|---|---|
-| 無効 | `enabled: true` | なし | 無効にする前の Actions 許可ポリシー、選択方式の Actions 許可条件、`sha_pinning_required` のうち、宣言していないものが再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する |
+| 無効 | `enabled: true` | なし | 無効にする前の Actions 許可ポリシー、選択方式の Actions 許可条件、`sha_pinning_required` のうち、宣言していないものが再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する。公開リポジトリで `state: not-configured` を宣言していれば適用不能 |
 | 有効 | `enabled: false` | Actions 許可ポリシー、`sha_pinning_required`、選択方式の Actions 許可条件 | 公開リポジトリで Default setup の状態を宣言せず、計画時に構成済みか知らない値なら、Default setup が未構成として扱われる（副作用）。Actions の3設定は、GitHub が保持するため（GitHub Actions 権限 API 仕様 3.2・4章）、消失はない |
 
 ### `sha_pinning_required`
@@ -311,8 +315,11 @@ Actions 許可ポリシーが更新直前と更新後の両方で知らない値
 | Actions が無効のリポジトリで、Actions の有効状態を有効、`sha_pinning_required` を `true` と宣言した | 再開する設定は Actions 許可ポリシーと選択方式の Actions 許可条件。`sha_pinning_required` は同じ変更計画が宣言した値に変えるため挙げない | 残っていた値で再開するので、`sha_pinning_required` も挙げる |
 | 公開リポジトリで Actions の有効状態を無効と宣言し、Actions が有効で、Default setup が構成済みだった | 不一致で適用可能。Default setup が未構成として扱われることを、計画時の状態とともに副作用として示す | 宣言していない Default setup の更新は送らないので、何も添えない |
 | 公開リポジトリで、Actions が無効のまま Actions の有効状態を有効と宣言し、Default setup の取得が未構成だった | 無効にする前に構成済みだった Default setup が再開することを、再開する設定として示す。構成が保たれているかは示さない | 取得が未構成なので何も添えない。または、構成が戻ることを副作用として示す |
+| 公開リポジトリで、Actions が無効のまま Actions の有効状態を有効と宣言し、同じ設定宣言で `code_scanning_default_setup.state: not-configured` を宣言した | Default setup の状態は一致。Actions の有効状態の変更予定は不一致で適用不能。Actions を有効にすると GitHub が残していた構成が戻り得て、宣言した未構成を確かめられない | 状態が一致なので適用可能。または、入力検証で拒否する |
+| 上と同じリポジトリで、Actions の有効状態を有効、`state: configured` と宣言した | どちらも適用可能。Actions を有効にした時点で構成が戻れば、構成する変更は変更前提が成り立たず未実行で、次の実行で一致する | 構成が戻ることを見込んで変更前提を緩め、完了にする |
 | Actions の有効状態を無効と宣言し、Actions が有効で、Actions 許可ポリシーが `selected` だった | 不一致で適用可能。GitHub は選択方式の Actions 許可条件を保持するため、副作用はない | 無効にすると許可条件を取得できなくなるので、消失を副作用として示す |
-| Actions が無効のリポジトリを観測し、応答の `sha_pinning_required` が `false` だった | 観測不能。無効のあいだの応答は保存された値を示さない | 応答にあるので `false` を観測値とする || Actions 許可ポリシーを `all` から `local_only` へ変えると宣言した | 副作用はない。失われる選択方式の Actions 許可条件が現在状態にない | ポリシーを変えるので、常に許可条件の消失を副作用として示す |
+| Actions が無効のリポジトリを観測し、応答の `sha_pinning_required` が `false` だった | 観測不能。無効のあいだの応答は保存された値を示さない | 応答にあるので `false` を観測値とする |
+| Actions 許可ポリシーを `all` から `local_only` へ変えると宣言した | 副作用はない。失われる選択方式の Actions 許可条件が現在状態にない | ポリシーを変えるので、常に許可条件の消失を副作用として示す |
 | Actions 許可ポリシーを `local_only` から `selected` へ変え、`github_owned_allowed: false` を宣言した。二つの更新操作のあいだ、GitHub 所有の Actions が許可される | 副作用ではない。論理的な設定変更が完了すれば残らない中間状態である。後続の更新操作が完了せずに残った場合は、変更結果が完了しなかったことを示す | 変更前も宣言した状態も許可しない Actions を許可するので、副作用として変更予定に添える |
 | Actions が無効のリポジトリで、ワークフロー権限、保持日数、subject のカスタマイズか、公開範囲に合う `access_level`、承認ポリシー、実行条件の値が返った | 観測値。取得条件は設定ごとに異なる | Actions が無効なので観測不能とする |
 | `use_default` が `true` の応答に `include_claim_keys` がなかった | 観測値。既定の形を使い、クレームの key の並びを含まない | key が欠けているので取得契約に適合しない応答。または、空の並びを持つ値 |

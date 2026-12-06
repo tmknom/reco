@@ -661,6 +661,7 @@ CodeQL の Default setup の設定で気をつけることは次のとおりで�
 - GitHub Actions が無効のリポジトリでは構成できない（`apply` が `failed` になる）。Actions を有効にしてから構成する。`actions.permissions.enabled: false` と一緒に `state: configured` や `languages`、`query_suite`、`threat_model` を書くと、設定ファイルの誤りになる。`state: not-configured` は一緒に書ける
 - 構成済みのまま Actions を無効にすると、GitHub は構成を残したまま Default setup を未構成として扱う。`show` と `plan` も未構成と示す。公開リポジトリでは、Actions を無効にする `plan` が、Default setup が未構成として扱われるようになることを `Side effect:` で示す
 - Actions を有効に戻すと、GitHub は無効にする前の構成を戻す。Actions が無効のあいだは構成が残っているかを reco は読めないため、公開リポジトリでは、Actions を有効にする `plan` が、無効にする前に構成済みだった Default setup が再開することを `Resumed settings:` で示す
+- 公開リポジトリで Actions を有効にする実行に `state: not-configured` を書くと、Actions を有効にする変更が `Applicability: not applicable` になる。Actions を有効にすると構成が戻り得て、書いた未構成を確かめられないため。その実行では `code_scanning_default_setup` を消して Actions を有効にし、そのあと書き戻してもう一度実行する。`state: configured` なら一緒に書けるが、構成が戻ると Default setup の変更が `not attempted` になり、次の実行で一致する
 - Default setup を構成すると、GitHub は Advanced setup（自分で用意したワークフローなど）からアップロードされる CodeQL の解析結果を処理しなくなる。reco は Advanced setup の有無を確かめず、`plan` にも示さない。Advanced setup で CodeQL を使っているリポジトリでは、構成する前に GitHub の設定画面で確かめる
 - Admin ロールを持つアカウントのトークンなら変えられる（[Authentication](authentication.md)）
 

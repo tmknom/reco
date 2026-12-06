@@ -29,13 +29,8 @@ func resumedSettings(s reconciledSetting, settings []reconciledSetting) []settin
 // Actions が無効のあいだ、Default setup の取得は構成が保たれていても未構成を返すため、状態の観測値は読まず、残っていれば再開することだけを示す
 // (Actions の設計の適用可能性と副作用)。非公開リポジトリでは Default setup を観測しないため、状態を宣言したリポジトリでは管理設定のため、偽を返す。
 func resumesDefaultSetup(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
-	if !reenablesActions(s) && !enablesActionsByPolicy(s.Unit, s.Result, s.Observed) || declares(settings, setting.DefaultSetupState) {
+	if !enablesActions(s) || declares(settings, setting.DefaultSetupState) {
 		return false
 	}
 	return observesDefaultSetup(observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupState)))
-}
-
-// reenablesActions は、s が、無効の Actions を有効状態の宣言で有効にする変更予定かを返す。
-func reenablesActions(s reconciledSetting) bool {
-	return s.Unit.Key() == setting.ActionsEnabled && s.Result == Mismatch && s.Desired.Bool()
 }

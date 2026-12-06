@@ -427,6 +427,16 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove threat_model (or code_scanning_default_setup if no other key remains))\n",
 		},
 		{
+			name: "enabling actions with the default setup declared not configured shows how to enable actions first",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupResumable)),
+			},
+			want: "  actions.permissions.enabled: false -> true\n" +
+				"    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; " +
+				"remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)\n",
+		},
+		{
 			name: "default setup languages of a private repository name the mapping to remove",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),

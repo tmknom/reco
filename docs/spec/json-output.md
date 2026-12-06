@@ -453,6 +453,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `unknown_value` | 今の値が reco の知らない値である |
 | `not_returned` | GitHub が今の値を返さなかった |
 | `default_setup_not_configured` | CodeQL の Default setup が構成されておらず、期待値が構成済みを含まない |
+| `default_setup_resumable` | Actions を有効にする変更で、GitHub が残していた CodeQL の Default setup の構成が戻り得て、期待値の未構成を確かめられない |
 | `deployment_environments_absent` | Ruleset が、更新の時点に存在しない見込みの Environment を指す |
 | `declared_branch_absent` | デフォルトブランチとして宣言したブランチが存在しない |
 

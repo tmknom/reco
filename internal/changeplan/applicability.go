@@ -63,6 +63,9 @@ const (
 	NotApplicableDeploymentEnvironmentsAbsent
 	// NotApplicableDeclaredBranchAbsent は、デフォルトブランチとして宣言したブランチが存在しないこと。
 	NotApplicableDeclaredBranchAbsent
+	// NotApplicableDefaultSetupResumable は、Actions を有効にする変更予定で、同じ公開リポジトリの期待状態が CodeQL Default setup の未構成を含み、
+	// Actions を有効にすると GitHub が残していた構成が戻り得るため、宣言した未構成を確かめられないこと。
+	NotApplicableDefaultSetupResumable
 )
 
 // NotApplicableReasons は、すべての適用不能の理由を宣言の並びで返す。
@@ -72,7 +75,7 @@ func NotApplicableReasons() []NotApplicableReason {
 		NotApplicablePrivateRepository, NotApplicableSecretScanningDisabled, NotApplicableNoMergeMethodEnabled, NotApplicableUninterpretedParts,
 		NotApplicableAboveMaximumAllowed, NotApplicableNoReviewers, NotApplicableMergeMethodDisabled, NotApplicableUnknownValue,
 		NotApplicableNotReturned, NotApplicableSecretScanningUnknown, NotApplicableDefaultSetupNotConfigured,
-		NotApplicableDeploymentEnvironmentsAbsent, NotApplicableDeclaredBranchAbsent,
+		NotApplicableDeploymentEnvironmentsAbsent, NotApplicableDeclaredBranchAbsent, NotApplicableDefaultSetupResumable,
 	}
 }
 
@@ -202,6 +205,9 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 	if s.Unit.Key() == setting.DefaultBranch && !observed.NamedBranchExists(s.Desired.DefaultBranch()) {
 		return NotApplicable(NotApplicableDeclaredBranchAbsent)
 	}
+	if resumesDefaultSetupAgainstNotConfigured(s, settings, observed) {
+		return NotApplicable(NotApplicableDefaultSetupResumable)
+	}
 	return Applicable()
 }
 
@@ -241,6 +247,9 @@ func notComparableApplicability(s reconciledSetting, settings []reconciledSettin
 		}
 	case github.UnavailableActionsDisabled:
 		if key == setting.AllowedActions || key == setting.SelectedActions {
+			if resumesDefaultSetupAgainstNotConfigured(s, settings, observed) {
+				return NotApplicable(NotApplicableDefaultSetupResumable)
+			}
 			return Applicable()
 		}
 		if key == setting.SHAPinningRequired {
@@ -304,6 +313,19 @@ func expectsDefaultSetupConfigured(settings []reconciledSetting) bool {
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
 		return s.Unit.Key() == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupConfigured
 	})
+}
+
+// resumesDefaultSetupAgainstNotConfigured は、s が Actions を有効にする変更予定で、照合した管理設定 settings の期待状態が CodeQL Default setup の未構成を含み、
+// 計画時の観測結果 observed からそのリポジトリの Default setup を観測する (公開リポジトリである) かを返す (Actions の設計の適用可能性と副作用)。
+// 非公開リポジトリでは、状態の宣言そのものが公開範囲で適用不能になるため、偽を返す。
+func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
+	if !enablesActions(s) {
+		return false
+	}
+	declaresNotConfigured := slices.ContainsFunc(settings, func(s reconciledSetting) bool {
+		return s.Unit.Key() == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupNotConfigured
+	})
+	return declaresNotConfigured && observesDefaultSetup(observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupState)))
 }
 
 // preventSelfReviewReachable は、自己承認の禁止の変更予定 s の期待値に、更新時点で到達できる見込みかを返す。
