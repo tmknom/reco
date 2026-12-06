@@ -987,8 +987,8 @@ func TestObservationResult_SettingOfEnvironmentDeploymentBranchPolicy(t *testing
 	selected := setting.SelectedDeploymentBranchPolicy(patterns)
 	readPatterns := Observed(DeploymentPatterns{Existing: patterns})
 	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
-		{ID: 2, Name: "Production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
+		{ID: 1, Name: "staging", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
+		{ID: 2, Name: "Production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
 	}}}
 	cases := []struct {
 		name string
@@ -1056,9 +1056,9 @@ func TestObservationResult_SettingOfEnvironmentReviewerSet(t *testing.T) {
 //trace:checks FR-004
 func TestObservationResult_SettingOfPreventSelfReviewWaitTimerAndAdminBypass(t *testing.T) {
 	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", Protection: EnvironmentProtection{WaitTimer: 5, ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}},
+		{ID: 1, Name: "staging", Protection: EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false), AdminBypass: true}},
 		{ID: 2, Name: "Production", Protection: EnvironmentProtection{
-			WaitTimer: 30, ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: true, AdminBypass: false,
+			WaitTimer: Observed(30), ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: Observed(true), AdminBypass: false,
 		}},
 	}}}
 	cases := []struct {

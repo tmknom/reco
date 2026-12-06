@@ -53,11 +53,11 @@ func securityUpdatesText(v setting.DependabotSecurityUpdatesState) string {
 	return invariant.UnhandledCase[string](v)
 }
 
-// secretScanningSettingLine は、非公開に加えて GitHub が知らない値を返したときも観測不能になる真偽値の設定 key の行を返す。
-// 知らない値のときはその行だけを YAML のコメントにし、ほかの理由は publicRepositorySettingLine が扱う。
+// secretScanningSettingLine は、非公開に加えて、GitHub が知らない値を返したときと値を返さなかったときも観測不能になる真偽値の設定 key の行を返す。
+// 非公開以外の理由ではその行だけを YAML のコメントにし、値と非公開は publicRepositorySettingLine が扱う。
 func secretScanningSettingLine(key string, o github.SettingObservation[bool]) string {
-	if o.HasUnknownValue() {
-		return "      # " + key + ": " + unknownValueText + "\n"
+	if _, ok := o.Value(); !ok && o.UnavailableReason() != github.UnavailablePrivateRepository {
+		return "      # " + key + ": " + unknownOrNotReturnedText(key, o.UnavailableReason()) + "\n"
 	}
 	return publicRepositorySettingLine(key, o)
 }

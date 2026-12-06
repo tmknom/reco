@@ -195,6 +195,9 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 	unknownPushProtection := github.ObservationResult{SecretScanning: &github.SecretScanning{
 		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableUnknownValue),
 	}}
+	pushProtectionNotReturned := github.ObservationResult{SecretScanning: &github.SecretScanning{
+		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableNotReturned),
+	}}
 	cases := []struct {
 		name     string
 		observed github.ObservationResult
@@ -228,6 +231,11 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 			name:                   "disabling secret scanning leaves declared push protection of an unknown value to the plan",
 			observed:               unknownPushProtection,
 			declaresPushProtection: true,
+		},
+		{
+			name:     "disabling secret scanning may disable the undeclared push protection not returned",
+			observed: pushProtectionNotReturned,
+			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
 		},
 		{
 			name:     "enabling secret scanning has neither",
@@ -266,6 +274,10 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 		return github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{{Name: "production", Protection: protection}}}}
 	}
 	absent := github.ObservationResult{Environments: &github.Environments{}}
+	preventSelfReviewNotReturned := github.EnvironmentProtection{
+		WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}})),
+		PreventSelfReview: github.Unavailable[bool](github.UnavailableNotReturned),
+	}
 	none := setting.ReviewerSetValue(setting.ReviewerSetOf(nil))
 	one := setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{octocat}))
 	preventSelfReviewDiscarded := []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Observed(setting.BoolValue(true))}}
@@ -299,6 +311,11 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 			},
 			want: preventSelfReviewDiscarded,
 		},
+		{
+			// 値を観測できないことは、失われないことを意味しない
+			name: "removing every reviewer may discard prevent_self_review that was not returned", observed: observation(preventSelfReviewNotReturned), desired: none,
+			want: []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+		},
 		{name: "keeping a reviewer has no side effect when prevent_self_review is true", observed: observation(protection(true, octocat)), desired: one},
 		{name: "emptying a protection rule without reviewers discards prevent_self_review that is true", observed: observation(protection(true)), desired: none, want: preventSelfReviewDiscarded},
 		{name: "environment without a protection rule matches no reviewers and has no side effect", observed: observation(unprotected()), desired: none},
@@ -317,6 +334,19 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("prevent_self_review unavailable for a reason other than not returned panics", func(t *testing.T) {
+		unknown := preventSelfReviewNotReturned
+		unknown.PreventSelfReview = github.Unavailable[bool](github.UnavailableUnknownValue)
+		observed := observation(unknown)
+		reconciled := newReconciledSetting(unit, observed.Setting(unit), none)
+		defer func() {
+			if recover() == nil {
+				t.Error("sideEffects() did not panic")
+			}
+		}()
+		_, _ = sideEffects(reconciled, observed, []reconciledSetting{reconciled})
+	})
 }
 
 // TestSideEffects_EnvironmentDeletion は、Environment の削除の変更予定に、一緒に消える変数と Secret の副作用を、
@@ -470,6 +500,7 @@ func TestSideEffects_ActionsEnabled(t *testing.T) {
 	configured := observedState(github.Observed(setting.CodeScanningDefaultSetupConfigured))
 	notConfigured := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
 	unknown := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue))
+	notReturned := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableNotReturned))
 	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
 	enabled := func(observed, desired bool) reconciledSetting {
 		unit := setting.RepositorySettingUnit(setting.ActionsEnabled)
@@ -494,6 +525,10 @@ func TestSideEffects_ActionsEnabled(t *testing.T) {
 		{
 			name: "disabling actions may treat the default setup of an unknown state as not configured", reconciled: enabled(true, false), observed: unknown,
 			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+		},
+		{
+			name: "disabling actions may treat the default setup whose state was not returned as not configured", reconciled: enabled(true, false), observed: notReturned,
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
 		},
 		{
 			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", reconciled: enabled(true, false), observed: notConfigured,

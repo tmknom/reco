@@ -79,7 +79,7 @@ func reconcileEnvironment(managed configuration.ManagedSetting, lookup github.En
 	}
 	reconciled.EnvironmentIdentityBasis = ObservedEnvironmentIdentityBasis(environment.ID)
 	if declaresEnvironmentAbsent(managed.Unit, managed.Desired) {
-		reconciled.EnvironmentDeletionLoss, reconciled.UninterpretedParts = environmentDeletionLossOf(managed.Unit, environment)
+		reconciled.EnvironmentDeletionLoss, reconciled.DeletedValueUnavailableReason, reconciled.UninterpretedParts = environmentDeletionLossOf(managed.Unit, environment)
 	}
 	return reconciled
 }

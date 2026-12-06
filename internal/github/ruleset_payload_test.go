@@ -373,6 +373,38 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 		want   []UninterpretedPart
 	}{
 		{
+			name:   "missing target is a field not returned",
+			change: func(b map[string]any) { delete(b, "target") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "target"}},
+		},
+		{
+			name:   "missing conditions is a field not returned",
+			change: func(b map[string]any) { delete(b, "conditions") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions"}},
+		},
+		{
+			name:   "missing rules is a field not returned",
+			change: func(b map[string]any) { delete(b, "rules") },
+			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules"}},
+		},
+		{
+			name: "a missing field is placed at its own position among the other uninterpreted parts",
+			change: func(b map[string]any) {
+				delete(b, "target")
+				b["enforcement"] = "enforced"
+				delete(b, "conditions")
+				b["bypass_actors"] = []any{map[string]any{"actor_type": "OrganizationAdmin"}}
+				delete(b, "rules")
+			},
+			want: []UninterpretedPart{
+				{Kind: UninterpretedFieldNotReturned, Name: "target"},
+				{Kind: UninterpretedEnforcement, Name: "enforced"},
+				{Kind: UninterpretedFieldNotReturned, Name: "conditions"},
+				{Kind: UninterpretedBypassActorType, Name: "OrganizationAdmin"},
+				{Kind: UninterpretedFieldNotReturned, Name: "rules"},
+			},
+		},
+		{
 			name:   "target other than branch and tag is uninterpreted",
 			change: func(b map[string]any) { b["target"] = "push" },
 			want:   []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}},
@@ -793,13 +825,13 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 	}{
 		{name: "non-JSON body", body: []byte(`<html>`)},
 		{name: "array body", body: []byte(`[]`)},
-		{name: "null body names every missing field", body: []byte(`null`), errContains: "missing fields: id, name, target, enforcement, conditions, bypass_actors, rules"},
+		{name: "null body names every missing field", body: []byte(`null`), errContains: "missing fields: id, name, enforcement, bypass_actors"},
 		{name: "missing id", body: rulesetDetail(t, func(b map[string]any) { delete(b, "id") }), errContains: "missing fields: id"},
 		{name: "string id", body: rulesetDetail(t, func(b map[string]any) { b["id"] = "42" }), errContains: "id"},
 		{name: "fractional id", body: rulesetDetail(t, func(b map[string]any) { b["id"] = 4.2 }), errContains: "id"},
 		{name: "null name", body: rulesetDetail(t, func(b map[string]any) { b["name"] = nil }), errContains: "missing fields: name"},
 		{name: "non-string name", body: rulesetDetail(t, func(b map[string]any) { b["name"] = 1 }), errContains: "name"},
-		{name: "missing target", body: rulesetDetail(t, func(b map[string]any) { delete(b, "target") }), errContains: "missing fields: target"},
+		{name: "null target", body: rulesetDetail(t, func(b map[string]any) { b["target"] = nil }), errContains: "missing fields: target"},
 		{name: "non-string target", body: rulesetDetail(t, func(b map[string]any) { b["target"] = 1 }), errContains: "target"},
 		{name: "missing enforcement", body: rulesetDetail(t, func(b map[string]any) { delete(b, "enforcement") }), errContains: "missing fields: enforcement"},
 		{
@@ -812,7 +844,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 			errContains: "missing fields: rules",
 		},
 		{name: "non-string enforcement", body: rulesetDetail(t, func(b map[string]any) { b["enforcement"] = true }), errContains: "enforcement"},
-		{name: "missing conditions", body: rulesetDetail(t, func(b map[string]any) { delete(b, "conditions") }), errContains: "missing fields: conditions"},
 		{name: "null conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = nil }), errContains: "missing fields: conditions"},
 		{name: "array conditions", body: rulesetDetail(t, func(b map[string]any) { b["conditions"] = []any{} }), errContains: "conditions"},
 		{name: "null ref_name", body: rulesetDetail(t, func(b map[string]any) { b["conditions"].(map[string]any)["ref_name"] = nil }), errContains: "unsupported value: conditions.ref_name"},
@@ -836,7 +867,6 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 		{name: "integer actor id of a deploy key", body: rulesetDetail(t, func(b map[string]any) {
 			b["bypass_actors"] = []any{map[string]any{"actor_type": "DeployKey", "actor_id": 7, "bypass_mode": "always"}}
 		}), errContains: "unsupported value: bypass_actors.actor_id"},
-		{name: "missing rules", body: rulesetDetail(t, func(b map[string]any) { delete(b, "rules") }), errContains: "missing fields: rules"},
 		{name: "null rules", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = nil }), errContains: "missing fields: rules"},
 		{name: "object rules", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = map[string]any{} }), errContains: "rules"},
 		{name: "null rule", body: rulesetDetail(t, func(b map[string]any) { b["rules"] = []any{nil} }), errContains: "unsupported value: rules"},

@@ -51,8 +51,10 @@ func TestEnvironmentSettingIdentifier(t *testing.T) {
 	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
 	observed := github.Environment{
 		Name:                       "Prod.v2",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
-		Protection:                 github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOf(nil))},
+		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: github.EnvironmentProtection{
+			WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: github.Observed(false),
+		},
 	}
 	// 変数と Ruleset の名前のフィールドを出さないことまで確かめるため、出力の全体を比べる
 	got := EnvironmentSettingIdentifier(observed.Settings()[0])
@@ -71,8 +73,10 @@ func TestEnvironmentSettingIdentifier_NameWithSpecialCharacters(t *testing.T) {
 	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
 	observed := github.Environment{
 		Name:                       name,
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
-		Protection:                 github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOf(nil))},
+		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: github.EnvironmentProtection{
+			WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: github.Observed(false),
+		},
 	}
 	s := observed.Settings()[0]
 	data, err := json.Marshal(EnvironmentSettingIdentifier(s))

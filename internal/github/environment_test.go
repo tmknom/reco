@@ -115,24 +115,24 @@ func TestObserveEnvironments(t *testing.T) {
 		})
 		noPatterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{}, IDs: map[setting.DeploymentPattern]DeploymentPatternID{}})
 		want := &Environments{Existing: []Environment{
-			{ID: 1, Name: "open", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
+			{ID: 1, Name: "open", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
 			{
 				ID:                         2,
 				Name:                       "main-only",
-				DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 				DeploymentPatterns:         &mainOnlyPatterns,
 				Protection: EnvironmentProtection{
-					WaitTimer:         15,
+					WaitTimer:         Observed(15),
 					ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 7}}})),
-					PreventSelfReview: true,
+					PreventSelfReview: Observed(true),
 					AdminBypass:       true,
 				},
 			},
-			{ID: 3, Name: "guarded", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches, Protection: unprotectedEnvironment()},
+			{ID: 3, Name: "guarded", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches), Protection: unprotectedEnvironment()},
 			{
 				ID:                         4,
 				Name:                       "Prod/Eu 100%",
-				DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 				DeploymentPatterns:         &noPatterns,
 				Protection:                 unprotectedEnvironment(),
 			},
@@ -176,8 +176,33 @@ func TestObserveEnvironments(t *testing.T) {
 		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
 		readPatterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}, IDs: map[setting.DeploymentPattern]DeploymentPatternID{mainBranch: 20}})
 		want := &Environments{Existing: []Environment{
-			{ID: 1, Name: "a", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment()},
-			{ID: 2, Name: "b", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
+			{ID: 1, Name: "a", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment()},
+			{ID: 2, Name: "b", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
+		}}
+		if !reflect.DeepEqual(observed.Environments, want) {
+			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
+		}
+	})
+
+	t.Run("an environment whose deployment_branch_policy is not returned sends no deployment patterns request", func(t *testing.T) {
+		// 方式が分からないと個別パターンの要求を送るかを決められないため、送らない。要求を送ればルートの未登録で失敗する
+		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
+			repositoryPath: githubtest.OK(repositoryBody),
+			environmentsPath: githubtest.OK(
+				`{"total_count": 1, "environments": [{"id": 1, "name": "unknown-mode", "can_admins_bypass": false, "protection_rules": []}]}`),
+		}}
+		c := newTestClient(t, routes.ServeHTTP)
+
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
+		if err != nil {
+			t.Fatalf("Observe() error = %v", err)
+		}
+		wantRequests := []string{repositoryPath + "?", environmentsPath + firstPage}
+		if got := routes.Requests(); !reflect.DeepEqual(got, wantRequests) {
+			t.Errorf("requests = %q, want %q", got, wantRequests)
+		}
+		want := &Environments{Existing: []Environment{
+			{ID: 1, Name: "unknown-mode", DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned), Protection: unprotectedEnvironment()},
 		}}
 		if !reflect.DeepEqual(observed.Environments, want) {
 			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
@@ -239,7 +264,7 @@ func TestObserveEnvironmentsFailure(t *testing.T) {
 		{
 			// 個別パターンの規則は TestDecodeDeploymentPatterns が確かめるため、ここでは失敗に Environment の名前を添えることだけを確かめる
 			name:         "invalid pattern is unexpected response",
-			routes:       map[string]githubtest.Response{environmentsPath: list("a"), policiesPath("a"): githubtest.OK(`{"total_count": 1, "branch_policies": [{"name": "x", "type": "branch"}]}`)},
+			routes:       map[string]githubtest.Response{environmentsPath: list("a"), policiesPath("a"): githubtest.OK(`{"total_count": 1, "branch_policies": [{"id": null, "name": "x", "type": "branch"}]}`)},
 			want:         ErrUnexpectedResponse,
 			wantContains: `deployment branch policies of environment "a"`,
 			wantRequests: []string{repositoryPath + "?", environmentsPath + firstPage, policiesPath("a") + firstPage},
@@ -373,18 +398,24 @@ func TestEnvironment_DeploymentBranchPolicy(t *testing.T) {
 	}{
 		{
 			name:        "mode other than selected has the mode only",
-			environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches},
+			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
 			want:        Observed(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)),
 		},
 		{
 			name:        "selected with read patterns has the patterns in the read order",
-			environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns},
+			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns},
 			want:        Observed(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{versionTag, mainBranch})),
 		},
 		{
 			name:        "selected with unavailable patterns is unavailable with the same reason",
-			environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns},
+			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns},
 			want:        Unavailable[setting.DeploymentBranchPolicy](UnavailableUnknownValue),
+		},
+		{
+			// 方式が返らなければ個別パターンは読まないため、nil でも止まらない
+			name:        "not returned mode is not returned without reading patterns",
+			environment: Environment{Name: "unknown-mode", DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned)},
+			want:        Unavailable[setting.DeploymentBranchPolicy](UnavailableNotReturned),
 		},
 	}
 	for _, tt := range tests {
@@ -401,7 +432,7 @@ func TestEnvironment_DeploymentBranchPolicy(t *testing.T) {
 				t.Error("DeploymentBranchPolicy() did not panic")
 			}
 		}()
-		Environment{Name: "unread", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected}.DeploymentBranchPolicy()
+		Environment{Name: "unread", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.DeploymentBranchPolicy()
 	})
 }
 
@@ -411,8 +442,8 @@ func TestEnvironment_Settings(t *testing.T) {
 	// 真偽値の二つの設定は違う値にし、キーと観測結果の組を取り違えたら一致しないようにする
 	environment := Environment{
 		Name:                       "production",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
-		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: true, WaitTimer: 30, AdminBypass: false},
+		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll),
+		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: Observed(true), WaitTimer: Observed(30), AdminBypass: false},
 	}
 	type read struct {
 		environment string
@@ -442,15 +473,20 @@ func TestEnvironment_SettingObservation(t *testing.T) {
 	// 真偽値の二つの設定は違う値にし、取り違えたら一致しないようにする
 	observed := Environment{
 		Name:                       "production",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches,
-		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: true, WaitTimer: 30, AdminBypass: false},
+		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches),
+		Protection:                 EnvironmentProtection{ReviewerSet: Observed(reviewers), PreventSelfReview: Observed(true), WaitTimer: Observed(30), AdminBypass: false},
 	}
 	unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
 	unavailable := Environment{
 		Name:                       "staging",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 		DeploymentPatterns:         &unknownPatterns,
-		Protection:                 EnvironmentProtection{ReviewerSet: Unavailable[setting.ReviewerSet](UnavailableNotReturned), AdminBypass: true},
+		Protection: EnvironmentProtection{
+			ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
+			PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+			WaitTimer:         Unavailable[int](UnavailableNotReturned),
+			AdminBypass:       true,
+		},
 	}
 	cases := []struct {
 		name        string
@@ -472,7 +508,15 @@ func TestEnvironment_SettingObservation(t *testing.T) {
 			want: Unavailable[setting.Value](UnavailableNotReturned),
 		},
 		{name: "prevent_self_review is its prevent_self_review", environment: observed, key: setting.EnvironmentPreventSelfReview, want: Observed(setting.BoolValue(true))},
+		{
+			name: "not returned prevent_self_review is unavailable with the same reason", environment: unavailable, key: setting.EnvironmentPreventSelfReview,
+			want: Unavailable[setting.Value](UnavailableNotReturned),
+		},
 		{name: "wait_timer is its wait timer in minutes", environment: observed, key: setting.EnvironmentWaitTimer, want: Observed(setting.WaitTimerValue(30))},
+		{
+			name: "not returned wait_timer is unavailable with the same reason", environment: unavailable, key: setting.EnvironmentWaitTimer,
+			want: Unavailable[setting.Value](UnavailableNotReturned),
+		},
 		{name: "can_admins_bypass is its admin bypass", environment: observed, key: setting.EnvironmentAdminBypass, want: Observed(setting.BoolValue(false))},
 		{name: "can_admins_bypass of another environment is its own admin bypass", environment: unavailable, key: setting.EnvironmentAdminBypass, want: Observed(setting.BoolValue(true))},
 	}
@@ -496,9 +540,9 @@ func TestEnvironment_DeploymentPatternID(t *testing.T) {
 	mainBranch := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}
 	mainTag := setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "main"}
 	readPatterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}, IDs: map[setting.DeploymentPattern]DeploymentPatternID{mainBranch: 10}})
-	read := Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &readPatterns}
+	read := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns}
 	unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
-	unknown := Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns}
+	unknown := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns}
 
 	tests := []struct {
 		name        string
@@ -509,8 +553,10 @@ func TestEnvironment_DeploymentPatternID(t *testing.T) {
 	}{
 		{name: "read pattern has its ID", environment: read, pattern: mainBranch, wantID: 10, wantOK: true},
 		{name: "pattern not in the read patterns has no ID", environment: read, pattern: mainTag},
-		{name: "mode other than selected has no ID", environment: Environment{DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll}, pattern: mainBranch},
+		{name: "mode other than selected has no ID", environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll)}, pattern: mainBranch},
 		{name: "unavailable patterns have no ID", environment: unknown, pattern: mainBranch},
+		// 方式が返らなければ個別パターンは読んでいないため、止まらずに ID を持たない
+		{name: "not returned mode has no ID", environment: Environment{DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned)}, pattern: mainBranch},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -527,7 +573,7 @@ func TestEnvironment_DeploymentPatternID(t *testing.T) {
 				t.Error("DeploymentPatternID() did not panic")
 			}
 		}()
-		Environment{Name: "unread", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected}.DeploymentPatternID(mainBranch)
+		Environment{Name: "unread", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.DeploymentPatternID(mainBranch)
 	})
 }
 
@@ -544,9 +590,9 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 	// protected は、5項目のどれもゼロ値でない、方式が selected の Environment。
 	protected := Environment{
 		ID: 1, Name: "legacy",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 		DeploymentPatterns:         &readPatterns,
-		Protection:                 EnvironmentProtection{WaitTimer: 30, ReviewerSet: Observed(reviewers), PreventSelfReview: true, AdminBypass: true},
+		Protection:                 EnvironmentProtection{WaitTimer: Observed(30), ReviewerSet: Observed(reviewers), PreventSelfReview: Observed(true), AdminBypass: true},
 	}
 	with := func(change func(*Environment)) Environment {
 		e := protected
@@ -554,11 +600,13 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 		return e
 	}
 
+	// wantReason は示せないときの理由。示せるときはゼロ値で、理由を読むと止まることを確かめる。
 	tests := []struct {
 		name        string
 		environment Environment
 		wantValue   *setting.EnvironmentDeletedValue
 		wantRules   []UninterpretedPart
+		wantReason  UnavailableReason
 	}{
 		{
 			name:        "an interpreted environment has all five items with the patterns and the reviewer logins without protection rules",
@@ -573,7 +621,7 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 		},
 		{
 			name:        "an environment without protection rules has the default items",
-			environment: Environment{ID: 2, Name: "open", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
+			environment: Environment{ID: 2, Name: "open", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
 			wantValue: &setting.EnvironmentDeletedValue{
 				DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 				ReviewerSet:            setting.ReviewerSetOfRule(nil),
@@ -583,16 +631,63 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 			name:        "a protection rule of an unknown type has no value and returns the protection rule",
 			environment: with(func(e *Environment) { e.UninterpretedProtectionRules = customRule }),
 			wantRules:   customRule,
+			wantReason:  UnavailableUninterpretedParts,
 		},
 		{
 			name: "an unknown reviewer set has neither a value nor protection rules instead of an empty set",
 			environment: with(func(e *Environment) {
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
 			}),
+			wantReason: UnavailableUnknownValue,
 		},
 		{
 			name:        "unknown deployment patterns have neither a value nor protection rules instead of the mode only",
 			environment: with(func(e *Environment) { e.DeploymentPatterns = &unknownPatterns }),
+			wantReason:  UnavailableUnknownValue,
+		},
+		{
+			name: "a not returned mode has the reason of the deployment branch policy",
+			environment: with(func(e *Environment) {
+				e.DeploymentBranchPolicyMode = Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned)
+				e.DeploymentPatterns = nil
+			}),
+			wantReason: UnavailableNotReturned,
+		},
+		{
+			name: "a not returned reviewer set has its reason",
+			environment: with(func(e *Environment) {
+				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableNotReturned)
+			}),
+			wantReason: UnavailableNotReturned,
+		},
+		{
+			// 自己承認の禁止を false で埋めると、失われる true を示さないため
+			name:        "a not returned prevent_self_review has no value and its reason",
+			environment: with(func(e *Environment) { e.Protection.PreventSelfReview = Unavailable[bool](UnavailableNotReturned) }),
+			wantReason:  UnavailableNotReturned,
+		},
+		{
+			name:        "a not returned wait timer has no value and its reason",
+			environment: with(func(e *Environment) { e.Protection.WaitTimer = Unavailable[int](UnavailableNotReturned) }),
+			wantReason:  UnavailableNotReturned,
+		},
+		{
+			// 失われる値の並び（デプロイ元制限、担当者の集合、自己承認の禁止、待機時間）で最初の観測不能の理由にする
+			name: "unknown deployment patterns come before a not returned reviewer set",
+			environment: with(func(e *Environment) {
+				e.DeploymentPatterns = &unknownPatterns
+				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableNotReturned)
+			}),
+			wantReason: UnavailableUnknownValue,
+		},
+		{
+			name: "an unknown reviewer set comes before a not returned prevent_self_review and wait timer",
+			environment: with(func(e *Environment) {
+				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
+				e.Protection.PreventSelfReview = Unavailable[bool](UnavailableNotReturned)
+				e.Protection.WaitTimer = Unavailable[int](UnavailableNotReturned)
+			}),
+			wantReason: UnavailableUnknownValue,
 		},
 		{
 			name: "a protection rule of an unknown type is returned together with an unknown value",
@@ -601,7 +696,8 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
 				e.DeploymentPatterns = &unknownPatterns
 			}),
-			wantRules: customRule,
+			wantRules:  customRule,
+			wantReason: UnavailableUninterpretedParts,
 		},
 	}
 	for _, tt := range tests {
@@ -613,6 +709,12 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 			}
 			if rules := got.UninterpretedProtectionRules(); !reflect.DeepEqual(rules, tt.wantRules) {
 				t.Errorf("DeletedValue().UninterpretedProtectionRules() = %+v, want %+v", rules, tt.wantRules)
+			}
+			if tt.wantReason == 0 {
+				return
+			}
+			if reason := got.UnavailableReason(); reason != tt.wantReason {
+				t.Errorf("DeletedValue().UnavailableReason() = %v, want %v", reason, tt.wantReason)
 			}
 		})
 	}

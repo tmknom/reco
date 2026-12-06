@@ -559,7 +559,7 @@ func TestReconcile_EnvironmentVariablesOrder(t *testing.T) {
 	}
 	observed := github.ObservationResult{
 		RepositoryVariables: &github.Variables{},
-		Environments:        &github.Environments{Existing: []github.Environment{withVariables(github.Environment{Name: "production", DeploymentBranchPolicyMode: protected.Mode()})}},
+		Environments:        &github.Environments{Existing: []github.Environment{withVariables(github.Environment{Name: "production", DeploymentBranchPolicyMode: github.Observed(protected.Mode())})}},
 		Dependabot:          &github.Dependabot{Alerts: true},
 	}
 	var units []string
@@ -628,7 +628,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 	protected := setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)
 	all := setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll)
 	existing := func(name string, mode setting.DeploymentBranchPolicyMode) github.Environment {
-		return github.Environment{ID: 7, Name: name, DeploymentBranchPolicyMode: mode, Protection: unprotected()}
+		return github.Environment{ID: 7, Name: name, DeploymentBranchPolicyMode: github.Observed(mode), Protection: unprotected()}
 	}
 	region, debug, level := mustVariableName(t, "REGION"), mustVariableName(t, "DEBUG"), mustVariableName(t, "LEVEL")
 	existence := setting.EnvironmentUnit(production)
@@ -794,7 +794,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 			observed: []github.Environment{readForDeletionLoss(withUnknownRule(existing("production", all.Mode())), nil)},
 			want: []reconciledSetting{{
 				Unit: existence, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
-				UninterpretedParts: unknownRules,
+				DeletedValueUnavailableReason: github.UnavailableUninterpretedParts, UninterpretedParts: unknownRules,
 			}},
 		},
 		{
@@ -823,7 +823,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 }
 
 // TestReconcileEnvironment は、Environment そのものの管理設定を一度だけ引いた観測から照合し、存在すれば ID の基準を持ち、
-// 削除の宣言でだけ、削除で失われるものか知らない種類の保護ルールの一方を持つことを確かめる。
+// 削除の宣言でだけ、削除で失われるものか、示せない理由 (知らない種類の保護ルールならそれも) の一方を持つことを確かめる。
 //
 //trace:checks FR-004 INV-001
 func TestReconcileEnvironment(t *testing.T) {
@@ -832,10 +832,12 @@ func TestReconcileEnvironment(t *testing.T) {
 	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	// existing は、削除で失われるものまで読んだ、削除で失われる値を示せる Environment。
-	existing := readForDeletionLoss(github.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotected()}, variables, secrets...)
+	existing := readForDeletionLoss(github.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}, variables, secrets...)
 	unknownRules := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}}
 	withUnknownRule := existing
 	withUnknownRule.UninterpretedProtectionRules = unknownRules
+	waitTimerNotReturned := existing
+	waitTimerNotReturned.Protection.WaitTimer = github.Unavailable[int](github.UnavailableNotReturned)
 	lookup := func(environments ...github.Environment) github.EnvironmentObservation {
 		return github.Environments{Existing: environments}.Lookup(production)
 	}
@@ -861,11 +863,19 @@ func TestReconcileEnvironment(t *testing.T) {
 			},
 		},
 		{
-			name:    "existing environment declared absent with an unknown protection rule has its ID and only the uninterpreted parts",
+			name:    "existing environment declared absent with an unknown protection rule has its ID and only the reason and the uninterpreted parts",
 			desired: setting.Absent(), lookup: lookup(withUnknownRule),
 			want: reconciledSetting{
 				Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
-				UninterpretedParts: unknownRules,
+				DeletedValueUnavailableReason: github.UnavailableUninterpretedParts, UninterpretedParts: unknownRules,
+			},
+		},
+		{
+			name:    "existing environment declared absent whose wait timer was not returned has its ID and only the reason",
+			desired: setting.Absent(), lookup: lookup(waitTimerNotReturned),
+			want: reconciledSetting{
+				Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
+				DeletedValueUnavailableReason: github.UnavailableNotReturned,
 			},
 		},
 		{

@@ -28,17 +28,17 @@ func (s SettingPlan) SideEffectEnvironmentDeletionLoss() EnvironmentDeletionLoss
 }
 
 // environmentDeletionLossOf は、存在しないことを宣言した Environment そのものの管理の単位 unit について、計画時に存在を観測した environment から、
-// 削除で失われる値の全体を読めたときだけ、削除で失われるものを返す。読めなければ nil と、示せない理由が知らない種類の保護ルールならその保護ルールを返す。
-// 示せない Environment の削除は適用不能で、承認の対象にならないため (judge)。その保護ルールは、示せない理由を決めるのに使う (unshowableDeletedValue)。
+// 削除で失われる値の全体を読めたときだけ、削除で失われるものを返す。読めなければ nil と、示せない理由と、その理由が知らない種類の保護ルールならその保護ルールを返す。
+// 示せない Environment の削除は適用不能で、承認の対象にならないため (judge)。理由と保護ルールは、適用不能の理由を決めるのに使う (unshowableDeletedValue)。
 // 変数か Secret の一覧を読んでいなければ、失われる値を示せるかによらず止まる。読んでいない一覧を空として示すと、一緒に消えるものを示さずに承認を求めるため。
-func environmentDeletionLossOf(unit setting.Unit, environment github.Environment) (*EnvironmentDeletionLoss, []github.UninterpretedPart) {
+func environmentDeletionLossOf(unit setting.Unit, environment github.Environment) (*EnvironmentDeletionLoss, github.UnavailableReason, []github.UninterpretedPart) {
 	if environment.Variables == nil || environment.Secrets == nil {
-		return invariant.Violated[*EnvironmentDeletionLoss]("changeplan: %s is declared absent without its variables and secrets read", unit.String()), nil
+		return invariant.Violated[*EnvironmentDeletionLoss]("changeplan: %s is declared absent without its variables and secrets read", unit.String()), 0, nil
 	}
 	deleted := environment.DeletedValue()
 	deletedValue, ok := deleted.Value()
 	if !ok {
-		return nil, deleted.UninterpretedProtectionRules()
+		return nil, deleted.UnavailableReason(), deleted.UninterpretedProtectionRules()
 	}
-	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: environment.Variables.Existing, Secrets: environment.Secrets.Existing}, nil
+	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: environment.Variables.Existing, Secrets: environment.Secrets.Existing}, 0, nil
 }

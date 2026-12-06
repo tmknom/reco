@@ -28,26 +28,9 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errWrite }
 //trace:checks FR-004 QR-002
 func TestWriteObservationResult(t *testing.T) {
 	target := mustReference(t, "owner/repo")
-	// 非公開リポジトリと公開リポジトリでは観測できる設定が違うため、基準を公開範囲ごとに作る。
-	// 各ケースは、どちらかの基準の一部を差し替えて作る。どのケースも同じ General の値にする
-	private := observationOfAllAreas()
-	private.SecretScanning = &github.SecretScanning{
-		Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
-	}
-	private.PrivateVulnerabilityReporting = &github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository)}
-	private.CodeScanningDefaultSetup = &github.CodeScanningDefaultSetup{
-		State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
-		Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
-		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
-		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
-	}
-	private.Rulesets = &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)}
-	public := observationOfAllAreas()
-	public.ActionsAccess = &github.ActionsAccess{AccessLevel: github.Unavailable[setting.AccessLevel](github.UnavailablePublicRepository)}
-	public.ForkPullRequestApproval = &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
-	public.PrivateForkPullRequestWorkflows = &github.PrivateForkPullRequestWorkflows{
-		Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
-	}
+	// 各ケースは、公開範囲ごとの基準のどちらかの一部を差し替えて作る。どのケースも同じ General の値にする
+	private := privateObservationOfAllAreas()
+	public := publicObservationOfAllAreas()
 	general := private.General
 	allPolicy := private.ActionsPermissions
 	readOnly := private.WorkflowPermissions

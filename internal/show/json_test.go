@@ -14,7 +14,8 @@ import (
 )
 
 func TestObservationJSON_Settings(t *testing.T) {
-	observed := observationOfAllAreas()
+	// 非公開のための観測不能を含む基準にし、観測値と観測不能の両方が観測結果のとおりに並ぶことを確かめる
+	observed := privateObservationOfAllAreas()
 
 	got := observationJSON(observed).Settings
 
@@ -37,7 +38,7 @@ func TestObservationJSON_Settings(t *testing.T) {
 }
 
 func TestObservationJSON_EnvironmentSettings(t *testing.T) {
-	observed := observationOfAllAreas()
+	observed := publicObservationOfAllAreas()
 	// 名前の順でない並びと大文字を含む綴りにし、並べ替えと綴りの書き換えを検出する
 	observed.Environments = &github.Environments{Existing: []github.Environment{
 		environmentWithWaitTimer("staging", 5, false),
@@ -74,7 +75,8 @@ func TestObservationJSON_EnvironmentSettings(t *testing.T) {
 }
 
 func TestObservationJSON_CoversEveryKey(t *testing.T) {
-	observed := observationOfAllAreas()
+	// Ruleset の一覧を確かめられる公開リポジトリにし、Ruleset の要素まで出ることを確かめる
+	observed := publicObservationOfAllAreas()
 	observed.RepositoryVariables = &github.Variables{Existing: []github.Variable{{Name: "GO_VERSION", Value: "1.27"}}}
 	observed.Environments = &github.Environments{Existing: []github.Environment{environmentWithWaitTimer("staging", 0, false)}}
 	observed.Rulesets = &github.Rulesets{Existing: github.Observed([]github.Ruleset{github.InterpretedRuleset(10, "main", setting.Ruleset{
@@ -135,7 +137,7 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := observationOfAllAreas()
+			observed := privateObservationOfAllAreas()
 			observed.ActionsPermissions = tc.actions
 
 			settings := jsonValue(t, observationJSON(observed).Settings).([]any)
@@ -156,7 +158,9 @@ func TestObservationJSON_Resources(t *testing.T) {
 	production := environmentWithWaitTimer("Production", 0, false)
 	production.Variables = &github.Variables{Existing: []github.Variable{{Name: "REGION", Value: "eu"}}}
 	cases := []struct {
-		name         string
+		name string
+		// base は、ケースが前提にする公開範囲の基準。Ruleset の一覧を確かめられるかが公開範囲で決まるため、ケースごとに選ぶ
+		base         github.ObservationResult
 		variables    *github.Variables
 		environments *github.Environments
 		rulesets     *github.Rulesets
@@ -164,6 +168,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 	}{
 		{
 			name:         "empty lists are items [] in the order of variables, environments, and rulesets",
+			base:         publicObservationOfAllAreas(),
 			variables:    &github.Variables{},
 			environments: &github.Environments{},
 			rulesets:     &github.Rulesets{Existing: github.Observed([]github.Ruleset{})},
@@ -175,6 +180,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 		},
 		{
 			name:         "the unavailable ruleset list has only the reason without items",
+			base:         privateObservationOfAllAreas(),
 			variables:    &github.Variables{},
 			environments: &github.Environments{},
 			rulesets:     &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
@@ -186,6 +192,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 		},
 		{
 			name:         "existing resources are items in the GitHub order and environment variables are grouped per environment",
+			base:         publicObservationOfAllAreas(),
 			variables:    &github.Variables{Existing: []github.Variable{{Name: "GO_VERSION", Value: "1.27"}, {Name: "APP", Value: ""}}},
 			environments: &github.Environments{Existing: []github.Environment{staging, production}},
 			rulesets: &github.Rulesets{Existing: github.Observed([]github.Ruleset{
@@ -209,7 +216,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := observationOfAllAreas()
+			observed := tc.base
 			observed.RepositoryVariables = tc.variables
 			observed.Environments = tc.environments
 			observed.Rulesets = tc.rulesets
@@ -224,7 +231,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 }
 
 func TestObservationJSON_DoesNotExposeUninterpretedNames(t *testing.T) {
-	observed := observationOfAllAreas()
+	observed := publicObservationOfAllAreas()
 	environment := environmentWithWaitTimer("staging", 0, false)
 	environment.UninterpretedProtectionRules = []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: uninterpretedMarker}}
 	observed.Environments = &github.Environments{Existing: []github.Environment{environment}}
@@ -249,9 +256,11 @@ func TestObservationJSON_DoesNotExposeUninterpretedNames(t *testing.T) {
 func environmentWithWaitTimer(name string, waitTimer int, adminBypass bool) github.Environment {
 	return github.Environment{
 		Name:                       name,
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll,
-		Protection:                 github.EnvironmentProtection{WaitTimer: waitTimer, ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: adminBypass},
-		Variables:                  &github.Variables{},
+		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: github.EnvironmentProtection{
+			WaitTimer: github.Observed(waitTimer), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false), AdminBypass: adminBypass,
+		},
+		Variables: &github.Variables{},
 	}
 }
 

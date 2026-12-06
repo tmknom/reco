@@ -125,6 +125,14 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 			t.Errorf("PlannedChangeText() = %q, want %q", got, want)
 		}
 	})
+	t.Run("not applicable deletion for a value not returned shows the reason to remove the environment", func(t *testing.T) {
+		s := environmentDeletionPlan(t, nil, changeplan.NotApplicable(changeplan.NotApplicableNotReturned))
+		want := "  environments.legacy: present -> absent\n" +
+			"    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)\n"
+		if got := PlannedChangeText(s); got != want {
+			t.Errorf("PlannedChangeText() = %q, want %q", got, want)
+		}
+	})
 	t.Run("deletion of an environment whose name cannot be compared shows existence unknown and the reason", func(t *testing.T) {
 		s := changeplan.SettingPlan{
 			Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),

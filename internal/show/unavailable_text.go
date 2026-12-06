@@ -18,6 +18,19 @@ const (
 	publicRepositoryText  = "unavailable (the repository is public)"
 )
 
+// unknownOrNotReturnedText は、値が知らない値のときと返らなかったときのどちらでも観測不能になる設定 key の、値の位置に示す文言を理由 reason から選ぶ。
+// 観測はこの二つの理由だけをこれらの設定の観測不能にするため、ほかの理由をどちらかの文言で黙って示さないよう止まる。
+func unknownOrNotReturnedText(key string, reason github.UnavailableReason) string {
+	switch reason {
+	case github.UnavailableUnknownValue:
+		return unknownValueText
+	case github.UnavailableNotReturned:
+		return notReturnedText
+	default:
+		return invariant.Violated[string]("show: undefined unavailable reason %d for %s", int(reason), key)
+	}
+}
+
 // requireUnknownValue は、観測不能の理由が知らない値であることを確かめる。
 // 観測は知らない値だけをその設定の観測不能にするため、ほかの理由を知らない値の文言で黙って示さないよう止まる。
 func requireUnknownValue(key string, reason github.UnavailableReason) {

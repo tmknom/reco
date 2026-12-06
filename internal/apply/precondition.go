@@ -185,7 +185,7 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current g
 }
 
 // matchesAnticipatedEnvironmentDeletionLoss は、承認の前に示した削除で失われるもの anticipated が、更新直前に引いた Environment current と同じかを返す。
-// 失われる値は照合と同じ判定で比べる。承認のあとに知らない種類の保護ルールか知らない値が現れて失われる値を示せなくなった Environment は、同じとしない。
+// 失われる値は照合と同じ判定で比べる。承認のあとに知らない種類の保護ルール、知らない値、返らなかった値が現れて失われる値を示せなくなった Environment は、同じとしない。
 // 変数と Secret の一覧は、件数が同じで、予定したどの要素にも同じ要素が現在の一覧にあれば同じとする。並びは GitHub の返す順で、承認の意味を持たないため比べない。
 // 変数は名前と値を、Secret は名前と updated_at の文字列を比べる。Secret は値を読めないため、登録し直されたことを updated_at で見分ける。
 // 変数か Secret の一覧を読んでいない Environment では止まる。読んでいない一覧を空として比べると、承認のあとに足されたものごと消すため。

@@ -52,6 +52,31 @@ func TestDecodeSecretScanning(t *testing.T) {
 			want:                SecretScanning{Enabled: Observed(false), PushProtection: Unavailable[bool](UnavailableUnknownValue)},
 		},
 		{
+			name:                "public missing secret_scanning item makes only secret scanning not returned",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning_push_protection": {"status": "enabled"}}`),
+			want:                SecretScanning{Enabled: Unavailable[bool](UnavailableNotReturned), PushProtection: Observed(true)},
+		},
+		{
+			name:                "public secret_scanning without status makes only secret scanning not returned",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {}, "secret_scanning_push_protection": {"status": "enabled"}}`),
+			want:                SecretScanning{Enabled: Unavailable[bool](UnavailableNotReturned), PushProtection: Observed(true)},
+		},
+		{
+			name:                "public missing push protection item makes only push protection not returned",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "disabled"}}`),
+			want:                SecretScanning{Enabled: Observed(false), PushProtection: Unavailable[bool](UnavailableNotReturned)},
+		},
+		{
+			name:                "public empty security_and_analysis makes both not returned",
+			securityAndAnalysis: json.RawMessage(`{}`),
+			want:                SecretScanning{Enabled: Unavailable[bool](UnavailableNotReturned), PushProtection: Unavailable[bool](UnavailableNotReturned)},
+		},
+		{
+			name:                "public unknown secret scanning status with a missing push protection item keeps each reason",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}}`),
+			want:                SecretScanning{Enabled: Unavailable[bool](UnavailableUnknownValue), PushProtection: Unavailable[bool](UnavailableNotReturned)},
+		},
+		{
 			// 公開範囲の判定が先に打ち切るため、知らない値も読まず、理由はリポジトリが非公開であること
 			name:                "private with unknown statuses is unavailable for the private repository",
 			private:             true,
@@ -85,14 +110,9 @@ func TestDecodeSecretScanning(t *testing.T) {
 		{name: "public without security_and_analysis is unexpected response", errContains: "missing fields: security_and_analysis"},
 		{name: "public null security_and_analysis is unexpected response", securityAndAnalysis: json.RawMessage(`null`), errContains: "missing fields: security_and_analysis"},
 		{
-			name:                "public empty security_and_analysis reports both statuses",
-			securityAndAnalysis: json.RawMessage(`{}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning.status, security_and_analysis.secret_scanning_push_protection.status",
-		},
-		{
-			name:                "public missing secret_scanning item is unexpected response",
-			securityAndAnalysis: json.RawMessage(`{"secret_scanning_push_protection": {"status": "enabled"}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning.status",
+			name:                "public null secret scanning item is unexpected response",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": null, "secret_scanning_push_protection": {"status": "enabled"}}`),
+			errContains:         "missing fields: security_and_analysis.secret_scanning",
 		},
 		{
 			name:                "public null secret scanning status is unexpected response",
@@ -100,9 +120,9 @@ func TestDecodeSecretScanning(t *testing.T) {
 			errContains:         "missing fields: security_and_analysis.secret_scanning.status",
 		},
 		{
-			name:                "public missing push protection item is unexpected response",
-			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}}`),
-			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection.status",
+			name:                "public null push protection item is unexpected response",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": null}`),
+			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection",
 		},
 		{
 			name:                "public null push protection status is unexpected response",
@@ -111,9 +131,17 @@ func TestDecodeSecretScanning(t *testing.T) {
 		},
 		{
 			// 知らない値でも、もう一方の項目が取得契約に適合しなければ観測を続けない
-			name:                "public unknown secret scanning status with a missing push protection item is unexpected response",
-			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}}`),
+			name:                "public unknown secret scanning status with a null push protection status is unexpected response",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": null}}`),
 			errContains:         "missing fields: security_and_analysis.secret_scanning_push_protection.status",
+		},
+		{
+			name:                "public non-object secret scanning item is unexpected response",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning": "enabled"}`),
+		},
+		{
+			name:                "public non-string push protection status is unexpected response",
+			securityAndAnalysis: json.RawMessage(`{"secret_scanning_push_protection": {"status": true}}`),
 		},
 		{
 			name:                "public non-string secret scanning status is unexpected response",

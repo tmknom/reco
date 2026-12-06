@@ -441,7 +441,7 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 		},
 		{
 			name: "changed wait timer differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment { e.Protection.WaitTimer = 31; return e }), want: false,
+			current: with(func(e github.Environment) github.Environment { e.Protection.WaitTimer = github.Observed(31); return e }), want: false,
 		},
 		{
 			// 承認のあとに知らない種類の保護ルールが現れた Environment は、失われる値を示せないため、同じとしない
@@ -526,7 +526,7 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 	// 承認時の一覧を空にし、失われる値も変えて、空として比べる実装と、失われる値の違いで一覧を引かずに偽を返す実装を失敗させる
 	unread := func(change func(e *github.Environment)) github.Environment {
 		e := empty()
-		e.Protection.WaitTimer = 31
+		e.Protection.WaitTimer = github.Observed(31)
 		change(&e)
 		return e
 	}
@@ -755,7 +755,9 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		return e
 	}
 	protectedStaging := approvedStaging
-	protectedStaging.Protection = github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}
+	protectedStaging.Protection = github.EnvironmentProtection{
+		WaitTimer: github.Observed(30), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false), AdminBypass: true,
+	}
 	main, feature := branchPattern("main"), branchPattern("feature/*")
 	// 外す DELETE feature/*（基準 [main, feature/*]）、足す POST release/*（基準 [main]）の順
 	replacement := deploymentPatternsChange(t, "staging", selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, feature}, 10, 11), selectedPolicy(main, branchPattern("release/*")))

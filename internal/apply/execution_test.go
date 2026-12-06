@@ -2342,7 +2342,7 @@ func TestExecuteChange_Environments(t *testing.T) {
 	stagingProtected := githubtest.EnvironmentBody{ID: 7, Name: "staging", DeploymentBranchPolicy: protectedBranchesBody(), WaitTimer: &waitTimer}
 	creation := creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches)
 	approvedStaging := observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll)
-	approvedStaging.Protection.WaitTimer = waitTimer
+	approvedStaging.Protection.WaitTimer = github.Observed(waitTimer)
 	stagingMode := modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches)
 	cases := []struct {
 		name         string

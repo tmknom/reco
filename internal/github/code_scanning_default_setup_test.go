@@ -25,6 +25,12 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableUnknownValue),
 		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableUnknownValue),
 	}
+	notReturnedState := CodeScanningDefaultSetup{
+		State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailableNotReturned),
+		Languages:   Unavailable[[]string](UnavailableNotReturned),
+		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableNotReturned),
+		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableNotReturned),
+	}
 	successes := []struct {
 		name string
 		body string
@@ -101,6 +107,46 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 			},
 		},
 		{
+			name: "missing state makes all four not returned without reading the three items",
+			body: `{"languages": ["go"], "query_suite": "default", "threat_model": "remote"}`,
+			want: notReturnedState,
+		},
+		{
+			name: "missing languages on a configured setup makes only languages not returned",
+			body: `{"state": "configured", "query_suite": "default", "threat_model": "remote"}`,
+			want: CodeScanningDefaultSetup{
+				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   Unavailable[[]string](UnavailableNotReturned),
+				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			},
+		},
+		{
+			name: "missing query suite on a configured setup makes only the query suite not returned",
+			body: `{"state": "configured", "languages": ["go"], "threat_model": "remote"}`,
+			want: CodeScanningDefaultSetup{
+				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   Observed([]string{"go"}),
+				QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableNotReturned),
+				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			},
+		},
+		{
+			name: "missing threat model on a configured setup makes only the threat model not returned",
+			body: `{"state": "configured", "languages": ["go"], "query_suite": "default"}`,
+			want: CodeScanningDefaultSetup{
+				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   Observed([]string{"go"}),
+				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableNotReturned),
+			},
+		},
+		{
+			name: "not configured setup tolerates null items",
+			body: `{"state": "not-configured", "languages": null, "query_suite": null, "threat_model": null}`,
+			want: notConfigured,
+		},
+		{
 			name: "unknown state makes all four unavailable without requiring the three items",
 			body: `{"state": "configuring"}`,
 			want: unknownState,
@@ -123,23 +169,25 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		body        string
 		errContains string
 	}{
-		{name: "missing state is unexpected response", body: `{"languages": [], "query_suite": "default", "threat_model": "remote"}`, errContains: "missing fields: state"},
 		{name: "null state is unexpected response", body: `{"state": null}`, errContains: "missing fields: state"},
-		{
-			name:        "missing languages on a configured setup is unexpected response",
-			body:        `{"state": "configured", "query_suite": "default", "threat_model": "remote"}`,
-			errContains: "missing fields: languages",
-		},
 		{
 			name:        "null languages on a configured setup is unexpected response",
 			body:        `{"state": "configured", "languages": null, "query_suite": "default", "threat_model": "remote"}`,
 			errContains: "missing fields: languages",
 		},
 		{
-			name:        "missing query suite and threat model on a configured setup lists both",
-			body:        `{"state": "configured", "languages": []}`,
-			errContains: "missing fields: query_suite, threat_model",
+			name:        "null query suite on a configured setup is unexpected response",
+			body:        `{"state": "configured", "languages": [], "query_suite": null, "threat_model": "remote"}`,
+			errContains: "missing fields: query_suite",
 		},
+		{
+			name:        "null threat model on a configured setup is unexpected response",
+			body:        `{"state": "configured", "languages": [], "query_suite": "default", "threat_model": null}`,
+			errContains: "missing fields: threat_model",
+		},
+		{name: "non-string languages without state is unexpected response", body: `{"languages": 1}`},
+		{name: "non-string threat model with an unknown state is unexpected response", body: `{"state": "configuring", "threat_model": 1}`},
+		{name: "non-object body is unexpected response", body: `[]`},
 		{
 			name:        "null language is unexpected response",
 			body:        `{"state": "configured", "languages": ["go", null], "query_suite": "default", "threat_model": "remote"}`,
@@ -147,6 +195,11 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		},
 		{name: "non-string state is unexpected response", body: `{"state": 1}`},
 		{name: "non-string query suite on a not configured setup is unexpected response", body: `{"state": "not-configured", "query_suite": 1}`},
+		{
+			name:        "two items of the wrong type report the first one on one line",
+			body:        `{"state": "configured", "languages": "go", "query_suite": 1, "threat_model": "remote"}`,
+			errContains: "languages",
+		},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,6 +209,9 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeCodeScanningDefaultSetup() error = %q, want it to contain %q", err, tc.errContains)
+			}
+			if strings.Contains(err.Error(), "\n") {
+				t.Errorf("decodeCodeScanningDefaultSetup() error = %q, want one line", err)
 			}
 		})
 	}
