@@ -598,9 +598,9 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 			wantOutcome: UpdateUnknown,
 		},
 		{
-			name: "200 without id is outcome unknown",
+			name: "200 with null id is outcome unknown",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(`{"name": "release/*", "type": "branch"}`))
+				_, _ = w.Write([]byte(`{"id": null, "name": "release/*", "type": "branch"}`))
 			},
 			wantOutcome: UpdateUnknown,
 			wantErr:     ErrUnexpectedResponse,

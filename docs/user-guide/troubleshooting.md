@@ -108,17 +108,18 @@ Plan cannot be applied.
 | `no merge method would remain enabled` | セミコロンの後ろに示されたキー（`allow_rebase_merge` など）のどれかを `true` と書き足す |
 | `exceeds the maximum` | `days` を、セミコロンの後ろに示された上限の日数以下に直す |
 | `the environment would have no required reviewers` | その Environment の `reviewers` に担当者を1人以上書き足すか、`prevent_self_review` を消す。GitHub が、担当者のいない Environment の「Prevent self-review」の変更を受け付けないためである |
-| `a ruleset on GitHub has a name reco cannot compare`、`the ruleset on GitHub contains parts that reco does not interpret` | 設定ファイルから、`Applicability:` の行の上の `rulesets.<名前>` に出た Ruleset の宣言を消す。後者では、`Applicability:` の行の下に、reco の解釈しない部分（`rule type: "merge_queue"` など）が1行に一つずつ出る |
+| `a ruleset on GitHub has a name reco cannot compare`、`the ruleset on GitHub contains parts that reco does not interpret` | 設定ファイルから、`Applicability:` の行の上の `rulesets.<名前>` に出た Ruleset の宣言を消す。後者では、`Applicability:` の行の下に、reco の解釈しない部分（`rule type: "merge_queue"` など）が1行に一つずつ出る。GitHub が Ruleset の項目を返さなかったときは、`field not returned: "rules"` のように、その項目の名前が出る |
 | `the environment on GitHub has protection rules that reco does not interpret`、`the environment on GitHub has a value that reco does not know` | 設定ファイルから、`Applicability:` の行の上の `environments.<名前>` に出た Environment の `state: absent` の要素を消す。その Environment が、GitHub App による保護ルールなど reco の解釈しない保護ルールか、reco のまだ知らない値を持つため、消える内容の全体を示せず、reco は消さない。前者では、`Applicability:` の行の下に、解釈しない保護ルールの種類が `protection rule type: "<種類>"` の形で1行に一つずつ出る。その Environment を消すなら、GitHub の「Environments」ページで消す |
 | `GitHub does not accept changes to squash_merge_commit while it is disabled` | `allow_squash_merge: true` を書き足すか `squash_merge_commit` を消す（`merge_commit` なら `allow_merge_commit`） |
 | `GitHub returned a value that reco does not know` | セミコロンの後ろに示されたキー（`merge_commit`、`allowed_actions` など）を消す。今の値は GitHub の設定画面で確かめられる |
-| `GitHub returned a value of secret_scanning that reco does not know` | `secret_scanning_push_protection` を消す。Secret scanning が有効かを reco が確かめられないためである。今の値は GitHub の設定画面で確かめられる |
+| `GitHub returned a value of secret_scanning that reco does not know`、`GitHub did not return the value of secret_scanning` | `secret_scanning_push_protection` を消す。Secret scanning が有効かを reco が確かめられないためである。今の値は GitHub の設定画面で確かめられる |
+| `GitHub did not return a value of the environment` | 設定ファイルから、`Applicability:` の行の上の `environments.<名前>` に出た Environment の `state: absent` の要素を消す。GitHub がその Environment の中の設定の値を返さなかったため、消える内容の全体を示せず、reco は消さない。その Environment を消すなら、GitHub の「Environments」ページで消す |
 | `GitHub returned enabled: false with paused: true for dependabot_security_updates` | GitHub の設定画面で Dependabot security updates の状態を確かめて直すか、設定ファイルから `dependabot_security_updates` を消す。GitHub が無効で一時停止中という組を返し、reco はその意味を知らないため、`true` と `false` のどちらを書いても適用しない |
 | `the default setup is not configured` | 同じ `code_scanning_default_setup` に `state: configured` を書き足すか、セミコロンの後ろに示されたキー（`languages`、`query_suite`、`threat_model`）を消す |
 | `enabling GitHub Actions may resume the default setup` | この実行では `code_scanning_default_setup` を消して Actions を有効にし、そのあと `state: not-configured` を書き戻してもう一度実行する |
 | `required_deployment_environments has environments that would not exist on GitHub at the update` | コロンの後ろに示された名前の Environment を、同じリポジトリの `environments` に書き足すか、`required_deployment_environments` から外す。その名前を `environments` に `state: absent` で書いていれば、`apply` が先に消すためここに出るので、消すのをやめるか、`required_deployment_environments` から外す。GitHub はこのルールの名前を大文字と小文字まで比べるため、GitHub 上の Environment と綴りが違う名前もここに出る |
 | `the branch "<名前>" does not exist on GitHub` | そのブランチを作って push してから実行し直すか、`default_branch` を存在するブランチの名前に直す。名前は大文字と小文字まで比べるため、綴りの違う名前もここに出る |
-| `GitHub did not return the value` | 設定ファイルから、セミコロンの後ろに示されたキー（`web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject`）を消す |
+| `GitHub did not return the value` | 設定ファイルから、セミコロンの後ろに示されたキー（`web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject`、`secret_scanning`、`secret_scanning_push_protection`、`code_scanning_default_setup`、`languages`、`query_suite`、`threat_model`、Environment の `deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`）を消す |
 
 設定ファイルを直したら、`plan` で `Plan cannot be applied.` が消えたことを確かめ、`apply` を実行し直します。
 
@@ -168,7 +169,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 | `Desired state: not confirmed (ruleset existence unknown)` | 宣言した名前と同じかどうかを判定できない名前の Ruleset が現れ、作成したか内容を置き換えた Ruleset があるか、削除した Ruleset がないかを確かめられなかった |
 | `Desired state: not confirmed (the ruleset contains parts that reco does not interpret)` | 作成したか内容を置き換えた Ruleset が、reco の解釈しない部分を含んでいたため、設定ファイルのとおりか確かめられなかった。`plan` が、解釈しなかったものを示す |
 | `Desired state: not confirmed (GitHub returned a value that reco does not know)` | 設定を変えたあと、GitHub がその設定に reco のまだ知らない値を返したため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
-| `Desired state: not confirmed (GitHub did not return the value)` | `web_commit_signoff_required`、`topics`、`is_template`、`has_pull_requests`、`pull_request_creation_policy`、`allowed_actions`、`selected_actions`、`sha_pinning_required`、`oidc_subject` のどれかを変えたあと、GitHub がその値を返さなかったため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
+| `Desired state: not confirmed (GitHub did not return the value)` | 設定を変えたあと、GitHub がその値を返さなかったため、設定ファイルのとおりか確かめられなかった。値は GitHub の設定画面で確かめる |
 | `Desired state: not confirmed (repository ID changed)` | 読み直したリポジトリが、承認したときとは別のリポジトリだった。同じ名前のリポジトリが、削除して作り直すなどして入れ替わった可能性がある |
 | `Desired state: not in effect (<理由>)` | 書いた設定が GitHub で効いていなかった。括弧の中は効いていない理由（`GitHub Actions is disabled` など） |
 | `Desired state: not in effect (the ruleset contains parts that reco does not interpret)` | Ruleset を削除したあと、消したはずの名前の Ruleset が、reco の解釈しない部分を含んで存在していた。削除は効いていない。削除の前後に、ほかの誰かが同じ名前の Ruleset を変えたか作った可能性がある。`plan` が、解釈しなかったものを示す |

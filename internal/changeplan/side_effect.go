@@ -33,9 +33,10 @@ const (
 	// Dependabot security updates が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
 	SideEffectDependabotSecurityUpdatesDisabled
 	// SideEffectPushProtectionDisabled は、リポジトリの push protection が無効になること。
-	// push protection が知らない値なら、Observed は観測不能で、無効になる可能性を表す。
+	// push protection が知らない値か返らなかったなら、Observed は観測不能で、無効になる可能性を表す。
 	SideEffectPushProtectionDisabled
 	// SideEffectPreventSelfReviewDiscarded は、担当者をすべて外す変更で、Environment の自己承認の禁止が失われること。Observed は失われる前の値の真。
+	// 自己承認の禁止が返らなかったなら、Observed は観測不能で、失われる可能性を表す。
 	SideEffectPreventSelfReviewDiscarded
 	// SideEffectEnvironmentVariablesDeleted は、Environment の削除で、その Environment Variable が名前と値ごと消えること。
 	// 消える変数の一覧は SettingPlan.EnvironmentDeletionLoss が持つ。
@@ -44,15 +45,16 @@ const (
 	// 消える Secret の一覧は SettingPlan.EnvironmentDeletionLoss が持つ。
 	SideEffectEnvironmentSecretsDeleted
 	// SideEffectDefaultSetupLanguagesDiscarded は、Default setup を未構成にする変更で、構成済みの解析する言語が失われること。
+	// 解析する言語が返らなかったなら、Observed は観測不能で、値を示せないことを表す。
 	SideEffectDefaultSetupLanguagesDiscarded
 	// SideEffectDefaultSetupQuerySuiteDiscarded は、Default setup を未構成にする変更で、構成済みの Query suite が失われること。
-	// Query suite が知らない値なら、Observed は観測不能で、値を示せないことを表す。
+	// Query suite が知らない値か返らなかったなら、Observed は観測不能で、値を示せないことを表す。
 	SideEffectDefaultSetupQuerySuiteDiscarded
 	// SideEffectDefaultSetupThreatModelDiscarded は、Default setup を未構成にする変更で、構成済みの Threat model が失われること。
-	// Threat model が知らない値なら、Observed は観測不能で、値を示せないことを表す。
+	// Threat model が知らない値か返らなかったなら、Observed は観測不能で、値を示せないことを表す。
 	SideEffectDefaultSetupThreatModelDiscarded
 	// SideEffectDefaultSetupTreatedAsNotConfigured は、Actions を無効にする変更で、構成済みの Default setup が未構成として扱われること。構成は GitHub が保つ。
-	// Default setup の状態が知らない値なら、Observed は観測不能で、未構成として扱われる可能性を表す。
+	// Default setup の状態が知らない値か返らなかったなら、Observed は観測不能で、未構成として扱われる可能性を表す。
 	SideEffectDefaultSetupTreatedAsNotConfigured
 )
 
@@ -113,7 +115,7 @@ func (s SettingPlan) SideEffectSetting(effect SideEffect) (setting.Unit, bool) {
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。
 // settings は s と同じリポジトリの照合した管理設定で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。
-// 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか知らない値の Secret scanning) に限られ、更新しないため副作用を添えない。
+// 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか、知らない値か返らなかった値の Secret scanning) に限られ、更新しないため副作用を添えない。
 // Environment の削除は、計画時に読んだ削除で失われるもの (reconciledSetting.EnvironmentDeletionLoss) から副作用を決める。
 func sideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Unit.Key() == setting.AllowedActions {
@@ -168,6 +170,7 @@ func selectedActionsSideEffects(s reconciledSetting, observed github.Observation
 // preventSelfReviewSideEffects は、担当者の集合の不一致 s が担当者をすべて外すとき、GitHub が同じ Environment の自己承認の禁止を偽にする変化を、
 // 副作用か副作用を示さなかった設定として返す。計画時に真なら値が失われる副作用で、偽なら示さずに変更前提で偽のままであることを確かめる。
 // 承認のあとに外部主体が真にした値を、示さないまま失わせないため。
+// 計画時に値が返らずに観測不能なら、失われる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、失われないことを意味しないため。
 // 同じ Environment の自己承認の禁止を宣言していれば、この変化は管理設定の変更か一致で、どちらにも数えない (Environments の設計の適用可能性と副作用)。
 // 不一致でない計画は、存在しない Environment (失われる値がない) か、保護ルールのない一致のため、何も返さない。
 func preventSelfReviewSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
@@ -179,7 +182,15 @@ func preventSelfReviewSideEffects(s reconciledSetting, observed github.Observati
 		return nil, nil
 	}
 	current := observed.Setting(unit)
-	if value, ok := current.Value(); ok && value.Bool() {
+	value, ok := current.Value()
+	if !ok {
+		// 存在する Environment の自己承認の禁止が観測不能になるのは、値が返らなかったときに限る
+		if reason := current.UnavailableReason(); reason != github.UnavailableNotReturned {
+			return invariant.Violated[[]SideEffect]("changeplan: %s is unavailable for an unexpected reason %d", unit.String(), int(reason)), nil
+		}
+		return []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: current}}, nil
+	}
+	if value.Bool() {
 		return []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: current}}, nil
 	}
 	return nil, []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: current}}
@@ -202,7 +213,7 @@ func environmentDeletionLossSideEffects(loss EnvironmentDeletionLoss) []SideEffe
 // defaultSetupSideEffects は、Default setup の状態の不一致 s が構成済みを未構成にするとき、GitHub が捨てる解析する言語、Query suite、Threat model の保存値を、
 // 計画時の観測結果つきで、この順に副作用として返す。3設定は state: not-configured と同時に宣言できないため、宣言した変化として数えることはない。
 // 構成する向きは何も返さない (Security の設計の適用可能性と副作用)。
-// 知らない値のために観測できない設定も、値を観測できないことは失われないことを意味しないため、観測不能の観測結果つきの副作用にする。
+// 知らない値か値が返らなかったために観測できない設定も、値を観測できないことは失われないことを意味しないため、観測不能の観測結果つきの副作用にする。
 func defaultSetupSideEffects(s reconciledSetting, observed github.ObservationResult) []SideEffect {
 	if !s.Desired.Equal(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)) {
 		return nil
@@ -216,7 +227,7 @@ func defaultSetupSideEffects(s reconciledSetting, observed github.ObservationRes
 
 // actionsDisabledSideEffects は、Actions を無効にする不一致 s が、宣言していない Default setup の状態に及ぼす変化を、副作用か副作用を示さなかった設定として返す。
 // GitHub は構成済みの Default setup を、構成を保ったまま Actions を有効に戻すまで未構成として扱う (Actions の設計の適用可能性と副作用)。
-// 構成済みか知らない値なら副作用で、未構成なら示さずに変更前提で未構成のままであることを確かめる。承認のあとに外部主体が構成した Default setup を、示さないまま止めないため。
+// 構成済みか、知らない値か返らなかった値なら副作用で、未構成なら示さずに変更前提で未構成のままであることを確かめる。承認のあとに外部主体が構成した Default setup を、示さないまま止めないため。
 // 非公開リポジトリでは Default setup を観測しないため、どちらも返さない。
 func actionsDisabledSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Desired.Bool() || declares(settings, setting.DefaultSetupState) {
@@ -244,7 +255,7 @@ func dependencyGraphSideEffect(s reconciledSetting) SideEffect {
 // dependentSideEffects は、前提の設定を無効にする不一致 s に伴う、依存する設定の副作用と、副作用を示さなかった設定を返す。
 // 宣言していない依存する設定は、有効なら副作用として示し、無効なら示さずに変更前提で無効のままであることを確かめる。
 // 承認のあとに外部主体が有効にした依存する設定を、示さないまま無効にしないため。
-// 依存する設定が知らない値で観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
+// 依存する設定が知らない値か値が返らずに観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
 // 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
 func dependentSideEffects(s reconciledSetting, observed github.ObservationResult, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
 	d, ok := dependencyOnPrerequisite(s.Unit.Key())
@@ -252,12 +263,12 @@ func dependentSideEffects(s reconciledSetting, observed github.ObservationResult
 		return nil, nil
 	}
 	dependent := observed.Setting(setting.RepositorySettingUnit(d.Dependent))
-	if dependent.HasUnknownValue() {
-		return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
-	}
 	current, ok := dependent.Value()
 	if !ok {
-		return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key(), d.Dependent), nil
+		if reason := dependent.UnavailableReason(); reason != github.UnavailableUnknownValue && reason != github.UnavailableNotReturned {
+			return invariant.Violated[[]SideEffect]("changeplan: %s is observed without %s", s.Unit.Key(), d.Dependent), nil
+		}
+		return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
 	}
 	// 無効の値と Equal で比べるため、一時停止中の Dependabot security updates は有効として副作用に示す
 	if current.Equal(d.DisabledDependent) {

@@ -11,9 +11,10 @@ import (
 // secretUpdatedAt は、environmentSecretsBody が返す updated_at。
 const secretUpdatedAt = "2026-01-02T03:04:05Z" //nolint:gosec // G101: Secret の更新日時で、認証情報ではない
 
-// unprotectedEnvironment は、保護ルールのない Environment の保護設定の観測結果。観測は保護ルールがなければ担当者の集合を空集合の観測値にする。
+// unprotectedEnvironment は、保護ルールのない Environment の保護設定の観測結果。
+// 観測は保護ルールがなければ、担当者の集合を空集合、自己承認の禁止を偽、待機時間を 0 の観測値にする。
 func unprotectedEnvironment() EnvironmentProtection {
-	return EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil))}
+	return EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)}
 }
 
 // environmentSecretsBody は、Environment Secret の一覧の1ページの応答本文を返す。total は全件数で、このページの要素数とは限らない。

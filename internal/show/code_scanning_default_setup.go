@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/github"
-	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -22,12 +21,7 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 	if state == setting.CodeScanningDefaultSetupNotConfigured {
 		return
 	}
-	languages, ok := c.Languages.Value()
-	if !ok {
-		// 構成済みと観測したとき、観測は言語を必ず観測値にする
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for languages", int(c.Languages.UnavailableReason()))
-	}
-	writeDefaultSetupLanguages(b, languages)
+	writeDefaultSetupLanguages(b, c.Languages)
 	b.WriteString(defaultSetupEnumLine("query_suite", c.QuerySuite))
 	b.WriteString(defaultSetupEnumLine("threat_model", c.ThreatModel))
 }
@@ -41,14 +35,19 @@ func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.Unavail
 		fmt.Fprintf(b, "      #   state: %s\n", privateRepositoryText)
 		return
 	}
-	requireUnknownValue("code_scanning_default_setup.state", reason)
-	b.WriteString("      #   state: " + unknownValueText + "\n")
+	b.WriteString("      #   state: " + unknownOrNotReturnedText("code_scanning_default_setup.state", reason) + "\n")
 }
 
-// writeDefaultSetupLanguages は languages を書く。
+// writeDefaultSetupLanguages は、構成済みの Default setup の languages を書く。値が返らなかったときは、その行だけをコメントにする。
 // 言語は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が別の行として読まれないようにする。
 // 空の一覧は、構成の検証の実行の途中と言語のない構成とを取得で区別できず、宣言も受け付けないため、どちらであり得るかを行末に添える (Security の設計の観測)。
-func writeDefaultSetupLanguages(b *strings.Builder, languages []string) {
+func writeDefaultSetupLanguages(b *strings.Builder, o github.SettingObservation[[]string]) {
+	languages, ok := o.Value()
+	if !ok {
+		requireNotReturned("code_scanning_default_setup.languages", o.UnavailableReason())
+		b.WriteString("        # languages: " + notReturnedText + "\n")
+		return
+	}
 	if len(languages) == 0 {
 		b.WriteString("        languages: [] # none until the default setup run finishes, or none configured\n")
 		return
@@ -59,11 +58,10 @@ func writeDefaultSetupLanguages(b *strings.Builder, languages []string) {
 	}
 }
 
-// defaultSetupEnumLine は、構成済みの Default setup の列挙の項目 key の行を返す。知らない値のときはその行だけをコメントにし、値の位置に理由を示す。
+// defaultSetupEnumLine は、構成済みの Default setup の列挙の項目 key の行を返す。知らない値か返らなかったときはその行だけをコメントにし、値の位置に理由を示す。
 func defaultSetupEnumLine[T ~string](key string, o github.SettingObservation[T]) string {
 	if v, ok := o.Value(); ok {
 		return fmt.Sprintf("        %s: %s\n", key, v)
 	}
-	requireUnknownValue("code_scanning_default_setup."+key, o.UnavailableReason())
-	return "        # " + key + ": " + unknownValueText + "\n"
+	return "        # " + key + ": " + unknownOrNotReturnedText("code_scanning_default_setup."+key, o.UnavailableReason()) + "\n"
 }

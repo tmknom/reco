@@ -3,7 +3,6 @@ package github
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 )
 
 // SecretScanning は Secret scanning の領域のうち、reco が観測する設定である。どちらも非公開リポジトリでは観測不能になる。
@@ -13,14 +12,14 @@ type SecretScanning struct {
 	PushProtection SettingObservation[bool]
 }
 
-// securityAndAnalysisPayload は欠落と null を検出するため、各項目をポインタで受ける。
+// securityAndAnalysisPayload は欠落と null を区別するため、各項目を未解釈の値で受ける。
 type securityAndAnalysisPayload struct {
-	SecretScanning               *securityStatusPayload `json:"secret_scanning"`
-	SecretScanningPushProtection *securityStatusPayload `json:"secret_scanning_push_protection"`
+	SecretScanning               json.RawMessage `json:"secret_scanning"`
+	SecretScanningPushProtection json.RawMessage `json:"secret_scanning_push_protection"`
 }
 
 type securityStatusPayload struct {
-	Status *string `json:"status"`
+	Status json.RawMessage `json:"status"`
 }
 
 // decodeSecretScanning は、リポジトリの応答の security_and_analysis を Secret scanning の観測結果に変換する。
@@ -42,24 +41,28 @@ func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (Se
 	if p == nil {
 		return SecretScanning{}, fmt.Errorf("%w: missing fields: security_and_analysis", ErrUnexpectedResponse)
 	}
-	const (
-		secretScanningField = "security_and_analysis.secret_scanning.status"
-		pushProtectionField = "security_and_analysis.secret_scanning_push_protection.status"
-	)
-	var missing []string
-	if p.SecretScanning == nil || p.SecretScanning.Status == nil {
-		missing = append(missing, secretScanningField)
+	enabled, err := securityStatusObservation("security_and_analysis.secret_scanning", p.SecretScanning)
+	if err != nil {
+		return SecretScanning{}, err
 	}
-	if p.SecretScanningPushProtection == nil || p.SecretScanningPushProtection.Status == nil {
-		missing = append(missing, pushProtectionField)
+	pushProtection, err := securityStatusObservation("security_and_analysis.secret_scanning_push_protection", p.SecretScanningPushProtection)
+	if err != nil {
+		return SecretScanning{}, err
 	}
-	if len(missing) > 0 {
-		return SecretScanning{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
+	return SecretScanning{Enabled: enabled, PushProtection: pushProtection}, nil
+}
+
+// securityStatusObservation は、security_and_analysis の項目 raw の status を有効状態の観測結果にする。field は項目の名前である。
+// 項目か status が返らなければ、その設定だけを観測不能にする。null の項目と null の status は、省略ではないため取得契約に適合しない応答にする。
+func securityStatusObservation(field string, raw json.RawMessage) (SettingObservation[bool], error) {
+	item, returned, err := optionalValue[securityStatusPayload](field, raw)
+	if err != nil {
+		return SettingObservation[bool]{}, err
 	}
-	return SecretScanning{
-		Enabled:        enumObservation(*p.SecretScanning.Status, parseSecurityStatus),
-		PushProtection: enumObservation(*p.SecretScanningPushProtection.Status, parseSecurityStatus),
-	}, nil
+	if !returned {
+		return Unavailable[bool](UnavailableNotReturned), nil
+	}
+	return optionalEnumObservation(field+".status", item.Status, parseSecurityStatus)
 }
 
 // securityStatus は、有効状態を security_and_analysis の項目の status にする。parseSecurityStatus の逆である。

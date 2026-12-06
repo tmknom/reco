@@ -15,10 +15,13 @@ type reconciledSetting struct {
 	RulesetIdentityBasis     RulesetIdentityBasis
 	Desired                  setting.Value
 	Result                   ReconciliationResult
-	// UninterpretedParts は、値が解釈しない部分を含むことを理由に比較不能な Ruleset と、存在を観測した Environment の削除の宣言でだけ、
+	// UninterpretedParts は、値が解釈しない部分を含むことを理由に比較不能な Ruleset と、削除で失われる値を解釈しない部分のために示せない Environment の削除の宣言でだけ、
 	// その解釈しなかったものを観測の並びで持つ。ほかの管理設定では nil。適用不能の判断が、理由に伴う内訳として読む。
-	UninterpretedParts      []github.UninterpretedPart
-	EnvironmentDeletionLoss *EnvironmentDeletionLoss
+	UninterpretedParts []github.UninterpretedPart
+	// DeletedValueUnavailableReason は、存在を観測した Environment の削除の宣言で、削除で失われる値の全体を示せないときだけ、その理由を持つ。
+	// ほかの管理設定と、示せる削除ではゼロ値。適用不能の判断が、削除の適用不能の理由を決めるのに読む。
+	DeletedValueUnavailableReason github.UnavailableReason
+	EnvironmentDeletionLoss       *EnvironmentDeletionLoss
 }
 
 // newReconciledSetting は、観測値があるときは、期待値が宣言した項目に限った値で Observed を組み立て直す。

@@ -21,7 +21,8 @@ type Environment struct {
 	// Name は GitHub が返した綴りのまま持つ。
 	Name string
 	// DeploymentBranchPolicyMode は一覧の要素から読むため、観測の範囲によらず持つ。個別パターンを含む値は DeploymentBranchPolicy で読む。
-	DeploymentBranchPolicyMode setting.DeploymentBranchPolicyMode
+	// 一覧の要素が deployment_branch_policy を含まなければ観測不能で、個別パターンは読まない。
+	DeploymentBranchPolicyMode SettingObservation[setting.DeploymentBranchPolicyMode]
 	// DeploymentPatterns は、方式が selected で、個別パターンを読んだ Environment でだけ持つ。
 	// 方式が selected で nil なのは観測の範囲に含めなかった Environment で、個別パターンが一つもないことや、個別パターンの観測不能とは異なる。
 	DeploymentPatterns *SettingObservation[DeploymentPatterns]
@@ -37,15 +38,16 @@ type Environment struct {
 }
 
 // EnvironmentProtection は、Environment の保護設定の観測結果。
-// 担当者の集合だけを観測結果で持つ。同じ保護ルールのほかの項目と別に、観測不能になり得るため。
+// 管理者による迂回のほかは観測結果で持つ。それぞれが、同じ保護ルールのほかの項目と別に観測不能になり得るため。
 type EnvironmentProtection struct {
-	// WaitTimer はデプロイを待たせる分数。wait_timer の保護ルールがなければ 0。
-	WaitTimer int
+	// WaitTimer はデプロイを待たせる分数。wait_timer の保護ルールがなければ 0 の観測値。
+	WaitTimer SettingObservation[int]
 	// ReviewerSet は、required_reviewers の保護ルールがなければ空集合の観測値。
 	ReviewerSet SettingObservation[setting.ReviewerSet]
-	// PreventSelfReview は、required_reviewers の保護ルールがなければ偽。
-	PreventSelfReview bool
-	AdminBypass       bool
+	// PreventSelfReview は、required_reviewers の保護ルールがなければ偽の観測値。
+	PreventSelfReview SettingObservation[bool]
+	// AdminBypass は保護ルールの一覧と別のフィールドから読むため、保護ルールの一覧が返らなくても観測値を持つ。
+	AdminBypass bool
 }
 
 // DeploymentPatterns は、方式が selected の一つの Environment について、個別パターンの一覧の全ページを読めた観測で確認できた、すべての個別パターンである。
@@ -56,11 +58,10 @@ type DeploymentPatterns struct {
 	IDs map[setting.DeploymentPattern]DeploymentPatternID
 }
 
-// DeletedValueObservation は、一つの Environment の削除で失われる値を、示せる（失われる値）か示せない（知らない種類の保護ルールか知らない値）かの一方で持つ。
-// 示せることと保護ルールを持つことを同時に成り立たせないため、フィールドを公開しない。
+// DeletedValueObservation は、一つの Environment の削除で失われる値を、示せる（失われる値）か示せない（その理由）かの一方で持つ。
+// 示せることと解釈しなかった保護ルールを持つことを同時に成り立たせないため、フィールドを公開しない。
 type DeletedValueObservation struct {
-	value         setting.EnvironmentDeletedValue
-	shown         bool
+	observation   SettingObservation[setting.EnvironmentDeletedValue]
 	uninterpreted []UninterpretedPart
 }
 
@@ -97,9 +98,9 @@ func (e Environment) settingObservation(key setting.Key) SettingObservation[sett
 	case setting.EnvironmentReviewerSet:
 		return valueObservation(e.Protection.ReviewerSet, setting.ReviewerSetValue)
 	case setting.EnvironmentPreventSelfReview:
-		return Observed(setting.BoolValue(e.Protection.PreventSelfReview))
+		return valueObservation(e.Protection.PreventSelfReview, setting.BoolValue)
 	case setting.EnvironmentWaitTimer:
-		return Observed(setting.WaitTimerValue(e.Protection.WaitTimer))
+		return valueObservation(e.Protection.WaitTimer, setting.WaitTimerValue)
 	case setting.EnvironmentAdminBypass:
 		return Observed(setting.BoolValue(e.Protection.AdminBypass))
 	case setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
@@ -118,8 +119,12 @@ func (e Environment) settingObservation(key setting.Key) SettingObservation[sett
 // DeploymentBranchPolicy は、デプロイ元制限の観測結果を返す。方式が selected なら、読んだ個別パターンを読んだ順で含む。
 // 方式が selected で個別パターンが観測不能なら、方式と個別パターンの組を同じ理由の観測不能にする。方式だけの値は、個別パターンのない宣言と同じ値に読めるため。
 func (e Environment) DeploymentBranchPolicy() SettingObservation[setting.DeploymentBranchPolicy] {
-	if e.DeploymentBranchPolicyMode != setting.DeploymentBranchPolicySelected {
-		return Observed(setting.DeploymentBranchPolicyOf(e.DeploymentBranchPolicyMode))
+	mode, ok := e.DeploymentBranchPolicyMode.Value()
+	if !ok {
+		return Unavailable[setting.DeploymentBranchPolicy](e.DeploymentBranchPolicyMode.UnavailableReason())
+	}
+	if mode != setting.DeploymentBranchPolicySelected {
+		return Observed(setting.DeploymentBranchPolicyOf(mode))
 	}
 	observation := e.readDeploymentPatterns()
 	patterns, ok := observation.Value()
@@ -130,33 +135,46 @@ func (e Environment) DeploymentBranchPolicy() SettingObservation[setting.Deploym
 }
 
 // DeletedValue は、削除で失われる値を示せるか示せないかを返す。担当者は観測した login を持つ。
-// 知らない種類の保護ルールがあれば、削除がその保護ルールも消すことを値で示せないため、値を返さずにその保護ルールを返す。
-// そうでなく、デプロイ元制限か担当者の集合が観測不能なら、値も保護ルールも返さない。観測不能を方式だけの値や空集合で埋めると、失われる値を少なく示すため。
+// 知らない種類の保護ルールがあれば、削除がその保護ルールも消すことを値で示せないため、値を返さずにその保護ルールを返し、理由を解釈しない部分にする。
+// そうでなく、中の設定のどれかが観測不能なら、値を返さず、失われる値の並び（デプロイ元制限、担当者の集合、自己承認の禁止、待機時間）で最初に観測不能だった設定の理由を返す。
+// 観測不能を方式だけの値、空集合、false、0 で埋めると、失われる値を少なく示すため。
 // 方式が selected で個別パターンを読んでいなければ、DeploymentBranchPolicy と同じく止まる。
 func (e Environment) DeletedValue() DeletedValueObservation {
 	if len(e.UninterpretedProtectionRules) > 0 {
-		return DeletedValueObservation{uninterpreted: e.UninterpretedProtectionRules}
+		return DeletedValueObservation{
+			observation:   Unavailable[setting.EnvironmentDeletedValue](UnavailableUninterpretedParts),
+			uninterpreted: e.UninterpretedProtectionRules,
+		}
 	}
-	deploymentBranchPolicy, ok := e.DeploymentBranchPolicy().Value()
+	deploymentBranchPolicyObservation := e.DeploymentBranchPolicy()
+	deploymentBranchPolicy, ok := deploymentBranchPolicyObservation.Value()
 	if !ok {
-		return DeletedValueObservation{}
+		return unshownDeletedValue(deploymentBranchPolicyObservation.UnavailableReason())
 	}
 	reviewerSet, ok := e.Protection.ReviewerSet.Value()
 	if !ok {
-		return DeletedValueObservation{}
+		return unshownDeletedValue(e.Protection.ReviewerSet.UnavailableReason())
 	}
-	return DeletedValueObservation{shown: true, value: setting.EnvironmentDeletedValue{
+	preventSelfReview, ok := e.Protection.PreventSelfReview.Value()
+	if !ok {
+		return unshownDeletedValue(e.Protection.PreventSelfReview.UnavailableReason())
+	}
+	waitTimer, ok := e.Protection.WaitTimer.Value()
+	if !ok {
+		return unshownDeletedValue(e.Protection.WaitTimer.UnavailableReason())
+	}
+	return DeletedValueObservation{observation: Observed(setting.EnvironmentDeletedValue{
 		DeploymentBranchPolicy: deploymentBranchPolicy,
 		ReviewerSet:            reviewerSet,
-		PreventSelfReview:      e.Protection.PreventSelfReview,
-		WaitTimer:              e.Protection.WaitTimer,
+		PreventSelfReview:      preventSelfReview,
+		WaitTimer:              waitTimer,
 		AdminBypass:            e.Protection.AdminBypass,
-	}}
+	})}
 }
 
-// DeploymentPatternID は、読んだ個別パターン pattern の ID を返す。方式が selected でないか、個別パターンが観測不能か、pattern を読んでいなければ偽を返す。
+// DeploymentPatternID は、読んだ個別パターン pattern の ID を返す。方式が selected と観測できなかったか、個別パターンが観測不能か、pattern を読んでいなければ偽を返す。
 func (e Environment) DeploymentPatternID(pattern setting.DeploymentPattern) (DeploymentPatternID, bool) {
-	if e.DeploymentBranchPolicyMode != setting.DeploymentBranchPolicySelected {
+	if !e.selectsDeploymentPatterns() {
 		return 0, false
 	}
 	// 観測不能なら Value はゼロ値を返し、ID を持たないため偽になる。取り除く更新操作は、変更前提が先に不成立になり到達しない
@@ -174,9 +192,20 @@ func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatte
 	return *e.DeploymentPatterns
 }
 
+// selectsDeploymentPatterns は、方式を selected と観測したときだけ真を返す。方式が観測不能なら、個別パターンを持つかが分からないため偽を返す。
+func (e Environment) selectsDeploymentPatterns() bool {
+	mode, ok := e.DeploymentBranchPolicyMode.Value()
+	return ok && mode == setting.DeploymentBranchPolicySelected
+}
+
 // Value は、削除で失われる値を示せるときにその値を返す。示せなければ偽を返す。
 func (o DeletedValueObservation) Value() (setting.EnvironmentDeletedValue, bool) {
-	return o.value, o.shown
+	return o.observation.Value()
+}
+
+// UnavailableReason は、削除で失われる値を示せない理由を返す。示せるとき、およびゼロ値では止まる。
+func (o DeletedValueObservation) UnavailableReason() UnavailableReason {
+	return o.observation.UnavailableReason()
 }
 
 // UninterpretedProtectionRules は、示せない理由が知らない種類の保護ルールのときだけ、その保護ルールを観測の並びで返す。ほかは nil を返す。
@@ -229,7 +258,7 @@ func (c *Client) observeEnvironments(ctx context.Context, reference repository.R
 	}
 	for i := range existing {
 		e := &existing[i]
-		if e.DeploymentBranchPolicyMode != setting.DeploymentBranchPolicySelected || !scope.includesEnvironment(e.Name) {
+		if !e.selectsDeploymentPatterns() || !scope.includesEnvironment(e.Name) {
 			continue
 		}
 		patterns, err := c.observeDeploymentPatterns(ctx, reference, e.Name)
@@ -284,4 +313,9 @@ func (c *Client) observeDeploymentPatterns(ctx context.Context, reference reposi
 		return SettingObservation[DeploymentPatterns]{}, fmt.Errorf("deployment branch policies of environment %q: %w", name, err)
 	}
 	return patterns, nil
+}
+
+// unshownDeletedValue は、中の設定が reason で観測不能なため、削除で失われる値を示せない観測結果を返す。
+func unshownDeletedValue(reason UnavailableReason) DeletedValueObservation {
+	return DeletedValueObservation{observation: Unavailable[setting.EnvironmentDeletedValue](reason)}
 }

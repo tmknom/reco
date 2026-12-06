@@ -23,8 +23,9 @@ type rulesetSummaryPayload struct {
 	Name *string `json:"name"`
 }
 
-// rulesetFields は、詳細の応答のうち取得契約に含めるトップレベルのフィールドを、欠落を報告する順に並べる。
-var rulesetFields = []string{"id", "name", "target", "enforcement", "conditions", "bypass_actors", "rules"}
+// rulesetRequiredFields は、詳細の応答のうち欠落を取得契約に適合しない応答とするトップレベルのフィールドを、欠落を報告する順に並べる。
+// target、conditions、rules は、公式の仕様が省略を許すため、ここに含めない。
+var rulesetRequiredFields = []string{"id", "name", "enforcement", "bypass_actors"}
 
 // decodeRulesetSummaries は Ruleset の一覧のすべての要素を、一覧の並びのまま読む。
 // 詳細の要求を送る前に、すべての要素が取得契約に適合し、同じ名前が二つないことを確かめる（Rulesets の設計の読み取り要求）。
@@ -62,14 +63,14 @@ func decodeRulesetSummaries(items []json.RawMessage) ([]rulesetSummary, error) {
 
 // decodeRuleset は Ruleset の詳細の応答本文を、値か、解釈しなかったもののどちらかを持つ観測結果に変換する。
 // どの形を取得契約に適合しない応答とし、何を解釈しない部分とし、どの順に集めるかは、Rulesets の設計の取得契約と解釈しない部分に従う。
-// rulesetFields にないトップレベルのフィールドは読まない。取得契約に適合しない値は応答本文の一部のため、文言に入れない。
+// 取得契約にないトップレベルのフィールドは読まない。取得契約に適合しない値は応答本文の一部のため、文言に入れない。
 func decodeRuleset(data []byte) (Ruleset, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return Ruleset{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
 	var missing []string
-	for _, name := range rulesetFields {
+	for _, name := range rulesetRequiredFields {
 		if isAbsent(fields[name]) {
 			missing = append(missing, name)
 		}
@@ -85,7 +86,7 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 	if err != nil {
 		return Ruleset{}, err
 	}
-	rawTarget, err := decodeRequired[string](fields["target"], "target")
+	target, targetParts, err := decodeRulesetTarget(fields["target"])
 	if err != nil {
 		return Ruleset{}, err
 	}
@@ -93,14 +94,10 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 	if err != nil {
 		return Ruleset{}, err
 	}
-	var parts []UninterpretedPart
-	target, ok := setting.ParseRulesetTarget(rawTarget)
-	if !ok {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedTarget, Name: rawTarget})
-	}
+	var enforcementParts []UninterpretedPart
 	enforcement, ok := setting.ParseRulesetEnforcement(rawEnforcement)
 	if !ok {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedEnforcement, Name: rawEnforcement})
+		enforcementParts = append(enforcementParts, UninterpretedPart{Kind: UninterpretedEnforcement, Name: rawEnforcement})
 	}
 	conditions, conditionsParts, err := decodeRulesetConditions(fields["conditions"])
 	if err != nil {
@@ -114,7 +111,7 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 	if err != nil {
 		return Ruleset{}, err
 	}
-	parts = slices.Concat(parts, conditionsParts, actorsParts, rulesParts)
+	parts := slices.Concat(targetParts, enforcementParts, conditionsParts, actorsParts, rulesParts)
 	if len(parts) > 0 {
 		return UninterpretedRuleset(RulesetID(id), name, firstOfEachPart(parts)), nil
 	}
@@ -127,8 +124,30 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 	}), nil
 }
 
-// decodeRulesetConditions は conditions を読む。解釈しなかったキーは名前の順に並べる。
+// decodeRulesetTarget は target を読む。欠落は、値を作らず解釈しなかったものにする。
+func decodeRulesetTarget(raw json.RawMessage) (setting.RulesetTarget, []UninterpretedPart, error) {
+	if raw == nil {
+		return "", notReturnedPart("target"), nil
+	}
+	rawTarget, err := decodeRequired[string](raw, "target")
+	if err != nil {
+		return "", nil, err
+	}
+	target, ok := setting.ParseRulesetTarget(rawTarget)
+	if !ok {
+		return "", []UninterpretedPart{{Kind: UninterpretedTarget, Name: rawTarget}}, nil
+	}
+	return target, nil, nil
+}
+
+// decodeRulesetConditions は conditions を読む。欠落は、値を作らず解釈しなかったものにする。解釈しなかったキーは名前の順に並べる。
 func decodeRulesetConditions(raw json.RawMessage) (setting.RulesetConditions, []UninterpretedPart, error) {
+	if raw == nil {
+		return setting.RulesetConditions{}, notReturnedPart("conditions"), nil
+	}
+	if isAbsent(raw) {
+		return setting.RulesetConditions{}, nil, fmt.Errorf("%w: missing fields: conditions", ErrUnexpectedResponse)
+	}
 	fields, err := decodeObject(raw, "conditions")
 	if err != nil {
 		return setting.RulesetConditions{}, nil, err
@@ -258,8 +277,11 @@ func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage)
 	return invariant.UnhandledCase[int64](actorType), nil
 }
 
-// decodeRulesetRules は rules の要素を応答の順に読む。解釈しない部分を持つ要素は値にしない。
+// decodeRulesetRules は rules の要素を応答の順に読む。解釈しない部分を持つ要素は値にしない。欠落は、値を作らず解釈しなかったものにする。
 func decodeRulesetRules(raw json.RawMessage) ([]setting.RulesetRule, []UninterpretedPart, error) {
+	if raw == nil {
+		return nil, notReturnedPart("rules"), nil
+	}
 	items, err := decodeRequired[[]json.RawMessage](raw, "rules")
 	if err != nil {
 		return nil, nil, err
@@ -611,6 +633,11 @@ func firstOfEachPart(parts []UninterpretedPart) []UninterpretedPart {
 		unique = append(unique, p)
 	}
 	return unique
+}
+
+// notReturnedPart は、返らなかったフィールド field を解釈しなかったものとして返す。
+func notReturnedPart(field string) []UninterpretedPart {
+	return []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: field}}
 }
 
 // decodeObject は raw をオブジェクトとして読む。null も、キーを持たないオブジェクトと読まず、契約外の応答とする。

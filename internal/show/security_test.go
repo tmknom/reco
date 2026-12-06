@@ -105,6 +105,15 @@ func TestWriteSecretScanning(t *testing.T) {
 			want: "      secret_scanning: true\n" +
 				"      # secret_scanning_push_protection: unavailable (GitHub returned a value that reco does not know)\n",
 		},
+		{
+			name: "secret scanning not returned is a comment with the reason and the push protection is shown",
+			secretScanning: github.SecretScanning{
+				Enabled:        github.Unavailable[bool](github.UnavailableNotReturned),
+				PushProtection: github.Observed(true),
+			},
+			want: "      # secret_scanning: unavailable (GitHub did not return the value)\n" +
+				"      secret_scanning_push_protection: true\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,7 +125,7 @@ func TestWriteSecretScanning(t *testing.T) {
 		})
 	}
 
-	t.Run("secret scanning unavailable for a reason other than private or an unknown value panics", func(t *testing.T) {
+	t.Run("secret scanning unavailable for a reason other than private, an unknown value, or not returned panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
 				t.Error("writeSecretScanning() did not panic for secret scanning unavailable while GitHub Actions is disabled")

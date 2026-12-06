@@ -155,6 +155,16 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)\n",
 		},
 		{
+			name: "disabling actions shows that the default setup whose state was not returned may be treated as not configured",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Judgment:    changeplan.MismatchJudgment(changeplan.Applicable()),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			},
+			want: "  actions.permissions.enabled: true -> false\n" +
+				"    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (GitHub did not return its current state)\n",
+		},
+		{
 			name: "reenabling actions with sha_pinning_required declared lists only the policy and the criteria",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
@@ -475,6 +485,44 @@ func TestPlannedChangeText(t *testing.T) {
 				"    Side effect: GitHub discards the current threat_model of the default setup (reco does not know its current value)\n",
 		},
 		{
+			name: "not configuring the default setup shows the discarded settings that were not returned without their values",
+			s: changeplan.SettingPlan{
+				Unit:     setting.RepositorySettingUnit(setting.DefaultSetupState),
+				Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+				SideEffects: []changeplan.SideEffect{
+					{Kind: changeplan.SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)},
+					{Kind: changeplan.SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)},
+					{Kind: changeplan.SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)},
+				},
+			},
+			want: "  security.code_scanning_default_setup.state: configured -> not-configured\n" +
+				"    Side effect: GitHub discards the current languages of the default setup (GitHub did not return the value)\n" +
+				"    Side effect: GitHub discards the current query_suite of the default setup (GitHub did not return the value)\n" +
+				"    Side effect: GitHub discards the current threat_model of the default setup (GitHub did not return the value)\n",
+		},
+		{
+			name: "default setup state not returned names the mapping to remove",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned),
+				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableNotReturned)),
+			},
+			want: "  security.code_scanning_default_setup.state: (not returned) -> not-configured\n" +
+				"    Applicability: not applicable (GitHub did not return the value; remove code_scanning_default_setup from the configuration)\n",
+		},
+		{
+			name: "default setup languages not returned name their own key and the mapping when no other key remains",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned),
+				Desired:  setting.CodeScanningLanguagesValue([]string{"go"}),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableNotReturned)),
+			},
+			want: "  security.code_scanning_default_setup.languages: (not returned) -> [\"go\"]\n" +
+				"    Applicability: not applicable (GitHub did not return the value; remove languages (or code_scanning_default_setup if no other key remains) from the configuration)\n",
+		},
+		{
 			name: "push protection with disabled secret scanning shows the reason to declare secret scanning",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.RepositoryPushProtection), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
@@ -511,6 +559,25 @@ func TestPlannedChangeText(t *testing.T) {
 			},
 			want: "  security.secret_scanning: true -> false\n" +
 				"    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)\n",
+		},
+		{
+			name: "push protection with secret scanning not returned shows the reason to remove push protection",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.RepositoryPushProtection), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableSecretScanningNotReturned)),
+			},
+			want: "  security.secret_scanning_push_protection: false -> true\n" +
+				"    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)\n",
+		},
+		{
+			name: "disabling secret scanning shows that push protection not returned may be disabled without its current value",
+			s: changeplan.SettingPlan{
+				Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Judgment:    changeplan.MismatchJudgment(changeplan.Applicable()),
+				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			},
+			want: "  security.secret_scanning: true -> false\n" +
+				"    Side effect: GitHub may also disable secret_scanning_push_protection (GitHub did not return its current value)\n",
 		},
 		{
 			name: "disabling dependabot alerts shows that security updates of an unknown value may be disabled without its current value",
@@ -689,7 +756,18 @@ func TestNotApplicableReasonText_MergeMethodDisabledOfOtherSettingPanics(t *test
 	_ = NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge)}, changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled))
 }
 
-// 構成済みの Default setup の3設定が知らない値以外の理由で観測不能なのは、観測が作らない形のため、値を知らないと示さずに止める。
+// 自己承認の禁止の副作用の観測不能は、値が返らなかったことに限られ、ほかの理由をその文言で黙って示さない。
+func TestSideEffectText_PreventSelfReviewUnavailableForAnotherReasonPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("sideEffectText() did not panic for prevent_self_review unavailable because the environment is absent")
+		}
+	}()
+	s := changeplan.SettingPlan{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "production"))}
+	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent)})
+}
+
+// 構成済みの Default setup の3設定が知らない値と返らなかった値以外の理由で観測不能なのは、観測が作らない形のため、値を示せない文言で示さずに止める。
 func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -699,7 +777,7 @@ func TestDefaultSetupDiscardedText_UnavailableForAnotherReasonPanics(t *testing.
 	_ = defaultSetupDiscardedText("query_suite", github.Unavailable[setting.Value](github.UnavailableDefaultSetupNotConfigured))
 }
 
-// Default setup が未構成として扱われる副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。
+// Default setup が未構成として扱われる副作用の観測不能は、知らない値か返らなかった値に限られ、ほかの理由をそれらの文言で黙って示さない。
 // 非公開リポジトリでは副作用を添えないため、その理由は届かない。
 func TestSideEffectText_DefaultSetupTreatedAsNotConfiguredUnavailableForAnotherReasonPanics(t *testing.T) {
 	defer func() {
@@ -711,7 +789,7 @@ func TestSideEffectText_DefaultSetupTreatedAsNotConfiguredUnavailableForAnotherR
 	_ = sideEffectText(s, changeplan.SideEffect{Kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository)})
 }
 
-// push protection の副作用の観測不能は、知らない値に限られ、ほかの理由を知らない値の文言で黙って示さない。
+// push protection の副作用の観測不能は、知らない値か返らなかった値に限られ、ほかの理由をそれらの文言で黙って示さない。
 func TestSideEffectText_PushProtectionUnavailableForAnotherReasonPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -1023,6 +1101,16 @@ func TestPlannedChangeText_EnvironmentReviewerSet(t *testing.T) {
 			}(),
 			want: head + "    [User 583231 (octocat)]\n    -> []\n    Reviewers to remove: [User 583231 (octocat)]\n" +
 				"    Side effect: GitHub also discards prevent_self_review, which is currently true\n",
+		},
+		{
+			name: "removing every reviewer with prevent_self_review not returned shows the possible loss without its current value",
+			s: func() changeplan.SettingPlan {
+				s := plan(observedOf(logins, octocat), desiredOf(), changeplan.MismatchJudgment(changeplan.Applicable()))
+				s.SideEffects = []changeplan.SideEffect{{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}}
+				return s
+			}(),
+			want: head + "    [User 583231 (octocat)]\n    -> []\n    Reviewers to remove: [User 583231 (octocat)]\n" +
+				"    Side effect: GitHub may also discard prevent_self_review (GitHub did not return its current value)\n",
 		},
 		{
 			name: "protection rule without reviewers shows the remark and no remove or add line",

@@ -53,6 +53,8 @@ func notApplicableReasonWord(reason changeplan.NotApplicableReason) string {
 		return "not_returned"
 	case changeplan.NotApplicableSecretScanningUnknown:
 		return "secret_scanning_unknown"
+	case changeplan.NotApplicableSecretScanningNotReturned:
+		return "secret_scanning_not_returned"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "default_setup_not_configured"
 	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:

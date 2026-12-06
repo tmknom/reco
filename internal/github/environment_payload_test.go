@@ -62,7 +62,7 @@ func TestDecodeEnvironment(t *testing.T) {
 		{
 			name: "null policy and no rules is all without protection",
 			body: environmentJSON(nil),
-			want: Environment{ID: 161088068, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotectedEnvironment()},
+			want: Environment{ID: 161088068, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
 		},
 		{
 			name: "actual shape with unread fields is read",
@@ -70,14 +70,14 @@ func TestDecodeEnvironment(t *testing.T) {
 			want: Environment{
 				ID:                         161088068,
 				Name:                       "Prod/Eu",
-				DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 				Protection: EnvironmentProtection{
-					WaitTimer: 30,
+					WaitTimer: Observed(30),
 					ReviewerSet: Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{
 						Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 583231}, {Type: setting.ReviewerTeam, ID: 42}},
 						Logins:    map[setting.Reviewer]string{{Type: setting.ReviewerUser, ID: 583231}: "octocat"},
 					})),
-					PreventSelfReview: true,
+					PreventSelfReview: Observed(true),
 					AdminBypass:       true,
 				},
 			},
@@ -88,9 +88,36 @@ func TestDecodeEnvironment(t *testing.T) {
 			want: Environment{
 				ID:                           161088068,
 				Name:                         "production",
-				DeploymentBranchPolicyMode:   setting.DeploymentBranchPolicyAll,
-				Protection:                   EnvironmentProtection{WaitTimer: 5, ReviewerSet: Observed(setting.ReviewerSetOfRule(nil))},
+				DeploymentBranchPolicyMode:   Observed(setting.DeploymentBranchPolicyAll),
+				Protection:                   EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)},
 				UninterpretedProtectionRules: []UninterpretedPart{{Kind: UninterpretedProtectionRuleType, Name: "custom_rule"}},
+			},
+		},
+		{
+			// 方式が分からないだけで、保護設定は読む。欠落を all と読むと、方式の変更を誤って示すため
+			name: "missing deployment_branch_policy makes only the mode not returned",
+			body: environmentJSON(map[string]string{"deployment_branch_policy": "", "protection_rules": `[{"type": "wait_timer", "wait_timer": 5}]`}),
+			want: Environment{
+				ID:                         161088068,
+				Name:                       "production",
+				DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned),
+				Protection:                 EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)},
+			},
+		},
+		{
+			// 欠落を [] と読むと、空集合、false、0 の観測値になり、失われる値を少なく示すため
+			name: "missing protection_rules makes the three protection settings not returned and keeps the admin bypass and the mode",
+			body: environmentJSON(map[string]string{"protection_rules": "", "can_admins_bypass": "true", "deployment_branch_policy": `{"protected_branches": true, "custom_branch_policies": false}`}),
+			want: Environment{
+				ID:                         161088068,
+				Name:                       "production",
+				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches),
+				Protection: EnvironmentProtection{
+					WaitTimer:         Unavailable[int](UnavailableNotReturned),
+					ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
+					PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+					AdminBypass:       true,
+				},
 			},
 		},
 	}
@@ -117,15 +144,16 @@ func TestDecodeEnvironment(t *testing.T) {
 		{name: "null name is unexpected response", body: environmentJSON(map[string]string{"name": "null"}), contains: []string{"missing fields", "name"}},
 		{name: "missing can_admins_bypass is unexpected response", body: environmentJSON(map[string]string{"can_admins_bypass": ""}), contains: []string{"missing fields", "can_admins_bypass"}},
 		{name: "null can_admins_bypass is unexpected response", body: environmentJSON(map[string]string{"can_admins_bypass": "null"}), contains: []string{"missing fields", "can_admins_bypass"}},
-		{name: "missing protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": ""}), contains: []string{"missing fields", "protection_rules"}},
+		// null は省略ではないため、欠落と違い観測不能にしない
 		{name: "null protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": "null"}), contains: []string{"missing fields", "protection_rules"}},
-		{name: "missing deployment_branch_policy is unexpected response", body: environmentJSON(map[string]string{"deployment_branch_policy": ""}), contains: []string{"missing fields", "deployment_branch_policy"}},
-		{name: "empty object names every missing field", body: `{}`, contains: []string{"id", "name", "can_admins_bypass", "protection_rules", "deployment_branch_policy"}},
+		{name: "non-array protection_rules is unexpected response", body: environmentJSON(map[string]string{"protection_rules": "{}"}), contains: []string{"protection_rules"}},
+		{name: "non-object deployment_branch_policy is unexpected response", body: environmentJSON(map[string]string{"deployment_branch_policy": `"all"`}), contains: []string{"deployment_branch_policy"}},
+		{name: "empty object names every required missing field", body: `{}`, contains: []string{"id", "name", "can_admins_bypass"}},
 		{name: "null element is unexpected response", body: `null`, contains: []string{"missing fields"}},
 		{name: "empty name is unexpected response", body: environmentJSON(map[string]string{"name": `""`}), contains: []string{"unsupported value", "name"}},
 		{name: "string id is unexpected response", body: environmentJSON(map[string]string{"id": `"1"`})},
 		{name: "unsupported policy is unexpected response", body: environmentJSON(map[string]string{"deployment_branch_policy": `{"protected_branches": true, "custom_branch_policies": true}`}), contains: []string{"unsupported value", "deployment_branch_policy"}},
-		{name: "invalid protection rule is unexpected response", body: environmentJSON(map[string]string{"protection_rules": `[{"type": "wait_timer"}]`}), contains: []string{"wait_timer"}},
+		{name: "invalid protection rule is unexpected response", body: environmentJSON(map[string]string{"protection_rules": `[{"type": "wait_timer", "wait_timer": null}]`}), contains: []string{"wait_timer"}},
 		{name: "non-JSON element is unexpected response", body: `<html>`},
 	}
 	for _, tc := range failures {
@@ -147,21 +175,22 @@ func TestDecodeEnvironment(t *testing.T) {
 func TestDecodeDeploymentBranchPolicyMode(t *testing.T) {
 	successes := []struct {
 		name string
-		raw  string
-		want setting.DeploymentBranchPolicyMode
+		raw  json.RawMessage
+		want SettingObservation[setting.DeploymentBranchPolicyMode]
 	}{
-		{name: "null is all", raw: `null`, want: setting.DeploymentBranchPolicyAll},
-		{name: "protected_branches true and custom_branch_policies false is protected_branches", raw: `{"protected_branches": true, "custom_branch_policies": false}`, want: setting.DeploymentBranchPolicyProtectedBranches},
-		{name: "protected_branches false and custom_branch_policies true is selected", raw: `{"protected_branches": false, "custom_branch_policies": true}`, want: setting.DeploymentBranchPolicySelected},
+		{name: "absent is not returned", raw: nil, want: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned)},
+		{name: "null is all", raw: json.RawMessage(`null`), want: Observed(setting.DeploymentBranchPolicyAll)},
+		{name: "protected_branches true and custom_branch_policies false is protected_branches", raw: json.RawMessage(`{"protected_branches": true, "custom_branch_policies": false}`), want: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
+		{name: "protected_branches false and custom_branch_policies true is selected", raw: json.RawMessage(`{"protected_branches": false, "custom_branch_policies": true}`), want: Observed(setting.DeploymentBranchPolicySelected)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := decodeDeploymentBranchPolicyMode(json.RawMessage(tc.raw))
+			got, err := decodeDeploymentBranchPolicyMode(tc.raw)
 			if err != nil {
 				t.Fatalf("decodeDeploymentBranchPolicyMode() error = %v", err)
 			}
 			if got != tc.want {
-				t.Errorf("decodeDeploymentBranchPolicyMode() = %q, want %q", got, tc.want)
+				t.Errorf("decodeDeploymentBranchPolicyMode() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -202,30 +231,38 @@ func TestDecodeDeploymentBranchPolicyMode(t *testing.T) {
 func TestDecodeEnvironmentProtection(t *testing.T) {
 	const waitTimerRule = `{"type": "wait_timer", "wait_timer": 30}`
 	const reviewersRule = `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 1}}, {"type": "Team", "reviewer": {"id": 2}}]}`
-	toRules := func(rules ...string) []json.RawMessage {
-		raws := make([]json.RawMessage, len(rules))
-		for i, r := range rules {
-			raws[i] = json.RawMessage(r)
-		}
-		return raws
+	toRules := func(rules ...string) json.RawMessage {
+		return json.RawMessage("[" + strings.Join(rules, ",") + "]")
 	}
 
 	user1 := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
 	user2 := setting.Reviewer{Type: setting.ReviewerUser, ID: 2}
 	team2 := setting.Reviewer{Type: setting.ReviewerTeam, ID: 2}
-	// unprotected は、保護ルールがないときの保護設定。担当者の集合は空集合の観測値で、自己承認の禁止は偽。
-	unprotected := EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil))}
+	// unprotected は、保護ルールがないときの保護設定。担当者の集合は空集合、自己承認の禁止は偽、待機時間は 0 の観測値。
+	unprotected := unprotectedEnvironment()
 	// withRule は、自己承認の禁止 preventSelfReview と、担当者 reviewers と login logins を持つ required_reviewers の保護ルールだけを持つ保護設定。
 	withRule := func(preventSelfReview bool, reviewers []setting.Reviewer, logins map[setting.Reviewer]string) EnvironmentProtection {
 		return EnvironmentProtection{
+			WaitTimer:         Observed(0),
 			ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: reviewers, Logins: logins})),
-			PreventSelfReview: preventSelfReview,
+			PreventSelfReview: Observed(preventSelfReview),
 		}
 	}
 	// withWaitTimer は、p の待機時間を minutes 分にした保護設定。
 	withWaitTimer := func(p EnvironmentProtection, minutes int) EnvironmentProtection {
-		p.WaitTimer = minutes
+		p.WaitTimer = Observed(minutes)
 		return p
+	}
+	// withReviewerSet は、p の担当者の集合を o にした保護設定。
+	withReviewerSet := func(p EnvironmentProtection, o SettingObservation[setting.ReviewerSet]) EnvironmentProtection {
+		p.ReviewerSet = o
+		return p
+	}
+	notReturnedReviewers := Unavailable[setting.ReviewerSet](UnavailableNotReturned)
+	unknownReviewers := Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
+	// requiredReviewers は、自己承認の禁止を真にした、担当者の要素 elements を持つ required_reviewers の保護ルール。
+	requiredReviewers := func(elements string) string {
+		return `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [` + elements + `]}`
 	}
 	// unknownRule は、type のほかのフィールドを持たない、reco が種類を知らない保護ルール。
 	unknownRule := func(ruleType string) string { return fmt.Sprintf(`{"type": %q}`, ruleType) }
@@ -245,7 +282,10 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		wantUninterpreted []UninterpretedPart
 	}{
 		{name: "no rules is an empty reviewer set without prevent_self_review", rules: nil, want: unprotected},
-		{name: "can_admins_bypass is carried over", rules: nil, canAdminsBypass: true, want: EnvironmentProtection{ReviewerSet: unprotected.ReviewerSet, AdminBypass: true}},
+		{
+			name: "can_admins_bypass is carried over", rules: nil, canAdminsBypass: true,
+			want: EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: Observed(false), AdminBypass: true},
+		},
 		{name: "wait_timer rule is the wait timer", rules: []string{waitTimerRule}, want: withWaitTimer(unprotected, 30)},
 		{name: "wait_timer 0 is a wait timer of 0", rules: []string{`{"type": "wait_timer", "wait_timer": 0}`}, want: unprotected},
 		{name: "required_reviewers rule keeps the reviewers in order", rules: []string{reviewersRule}, want: withRule(true, []setting.Reviewer{user1, team2}, nil)},
@@ -288,18 +328,70 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 				`{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 1}}, {"type": "Bot", "reviewer": {"id": 9}}]}`,
 				waitTimerRule,
 			},
-			want: EnvironmentProtection{WaitTimer: 30, ReviewerSet: Unavailable[setting.ReviewerSet](UnavailableUnknownValue), PreventSelfReview: true},
+			want: EnvironmentProtection{WaitTimer: Observed(30), ReviewerSet: unknownReviewers, PreventSelfReview: Observed(true)},
 		},
 		{
 			name:  "a single reviewer of an unknown type makes the reviewer set unavailable rather than a rule without reviewers",
 			rules: []string{`{"type": "required_reviewers", "prevent_self_review": false, "reviewers": [{"type": "Bot", "reviewer": {"id": 9}}]}`},
-			want:  EnvironmentProtection{ReviewerSet: Unavailable[setting.ReviewerSet](UnavailableUnknownValue)},
+			want:  withReviewerSet(withRule(false, nil, nil), unknownReviewers),
 		},
 		{
 			// reviewer の形は種類ごとに違い得るため、知らない種類の担当者には type のほかの項目を求めない
 			name:  "a reviewer of an unknown type without reviewer id makes the reviewer set unavailable",
 			rules: []string{`{"type": "required_reviewers", "prevent_self_review": false, "reviewers": [{"type": "App", "reviewer": {"app_id": 9}}, {"type": "Bot"}]}`},
-			want:  EnvironmentProtection{ReviewerSet: Unavailable[setting.ReviewerSet](UnavailableUnknownValue)},
+			want:  withReviewerSet(withRule(false, nil, nil), unknownReviewers),
+		},
+		{
+			// 待機時間を 0 と読むと、保護ルールのない Environment と区別できなくなるため
+			name:  "wait_timer rule without wait_timer makes only the wait timer not returned",
+			rules: []string{reviewersRule, `{"type": "wait_timer"}`},
+			want: EnvironmentProtection{
+				WaitTimer:         Unavailable[int](UnavailableNotReturned),
+				ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1, team2}})),
+				PreventSelfReview: Observed(true),
+			},
+		},
+		{
+			name:  "required_reviewers rule without reviewers makes only the reviewer set not returned",
+			rules: []string{`{"type": "required_reviewers", "prevent_self_review": true}`, waitTimerRule},
+			want:  withWaitTimer(withReviewerSet(withRule(true, nil, nil), notReturnedReviewers), 30),
+		},
+		{
+			// 自己承認の禁止を false と読むと、削除や担当者を外す変更が失う true を示さないため
+			name:  "required_reviewers rule without prevent_self_review makes only prevent_self_review not returned",
+			rules: []string{`{"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"id": 1}}]}`},
+			want: EnvironmentProtection{
+				WaitTimer:         Observed(0),
+				ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}})),
+				PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+			},
+		},
+		{
+			name:  "required_reviewers rule without either makes both not returned",
+			rules: []string{`{"type": "required_reviewers"}`},
+			want:  EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: notReturnedReviewers, PreventSelfReview: Unavailable[bool](UnavailableNotReturned)},
+		},
+		{
+			// reviewer の形は種類で決まるため、type のない要素の reviewer は id がなくても確かめない
+			name:  "a reviewer without type makes the reviewer set not returned without checking its reviewer",
+			rules: []string{requiredReviewers(`{"type": "User", "reviewer": {"id": 1}}, {"reviewer": {}}`)},
+			want:  withReviewerSet(withRule(true, nil, nil), notReturnedReviewers),
+		},
+		{
+			name:  "a reviewer of a known type without reviewer makes the reviewer set not returned",
+			rules: []string{requiredReviewers(`{"type": "User"}`)},
+			want:  withReviewerSet(withRule(true, nil, nil), notReturnedReviewers),
+		},
+		{
+			// 知らない値は確かな事実のため、返らなかったことより優先する。要素の並びで理由を変えない
+			name:  "a reviewer without reviewer before a reviewer of an unknown type makes the reviewer set an unknown value",
+			rules: []string{requiredReviewers(`{"type": "User"}, {"type": "Bot"}`)},
+			want:  withReviewerSet(withRule(true, nil, nil), unknownReviewers),
+		},
+		{
+			name:  "a reviewer of an unknown type before a reviewer without reviewer makes the reviewer set an unknown value",
+			rules: []string{requiredReviewers(`{"type": "Bot"}, {"type": "User"}`)},
+			want:  withReviewerSet(withRule(true, nil, nil), unknownReviewers),
 		},
 		{name: "branch_policy rule is skipped and is not uninterpreted", rules: []string{`{"type": "branch_policy"}`}, want: unprotected},
 		{
@@ -338,6 +430,25 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		})
 	}
 
+	t.Run("absent rules make the settings read from them not returned and keep admin bypass", func(t *testing.T) {
+		got, gotUninterpreted, err := decodeEnvironmentProtection(nil, true)
+		if err != nil {
+			t.Fatalf("decodeEnvironmentProtection() error = %v", err)
+		}
+		want := EnvironmentProtection{
+			WaitTimer:         Unavailable[int](UnavailableNotReturned),
+			ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
+			PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+			AdminBypass:       true,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("decodeEnvironmentProtection() = %+v, want %+v", got, want)
+		}
+		if gotUninterpreted != nil {
+			t.Errorf("decodeEnvironmentProtection() uninterpreted = %+v, want nil", gotUninterpreted)
+		}
+	})
+
 	// failures の body は、保護ルールを1つ置く。reviewersRule を基準に、条件を1つだけ変える。
 	// notContains は、欠けていない項目が missing fields に挙がらないことを確かめる。
 	failures := []struct {
@@ -346,32 +457,36 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		contains    []string
 		notContains []string
 	}{
-		{name: "wait_timer rule without wait_timer is unexpected response", body: `{"type": "wait_timer"}`, contains: []string{"missing fields", "protection_rules.wait_timer"}},
+		// null と型の違う値は省略ではないため、欠落と違い観測不能にしない
 		{name: "wait_timer rule with null wait_timer is unexpected response", body: `{"type": "wait_timer", "wait_timer": null}`, contains: []string{"missing fields", "protection_rules.wait_timer"}},
-		{name: "required_reviewers rule without reviewers names only reviewers", body: `{"type": "required_reviewers", "prevent_self_review": true}`, contains: []string{"missing fields", "protection_rules.reviewers"}, notContains: []string{"prevent_self_review"}},
+		{name: "wait_timer rule with a string wait_timer is unexpected response", body: `{"type": "wait_timer", "wait_timer": "30"}`, contains: []string{"protection_rules.wait_timer"}},
 		{name: "required_reviewers rule with null reviewers names only reviewers", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": null}`, contains: []string{"missing fields", "protection_rules.reviewers"}, notContains: []string{"prevent_self_review"}},
-		{name: "required_reviewers rule without prevent_self_review names only prevent_self_review", body: `{"type": "required_reviewers", "reviewers": []}`, contains: []string{"missing fields", "protection_rules.prevent_self_review"}, notContains: []string{"protection_rules.reviewers"}},
+		{name: "required_reviewers rule with non-array reviewers is unexpected response", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": {}}`, contains: []string{"protection_rules.reviewers"}},
 		{name: "required_reviewers rule with null prevent_self_review names only prevent_self_review", body: `{"type": "required_reviewers", "prevent_self_review": null, "reviewers": []}`, contains: []string{"missing fields", "protection_rules.prevent_self_review"}, notContains: []string{"protection_rules.reviewers"}},
-		{name: "required_reviewers rule without either names both", body: `{"type": "required_reviewers"}`, contains: []string{"missing fields", "protection_rules.reviewers", "protection_rules.prevent_self_review"}},
-		// 全要素を取得契約と照らしてから観測不能にするため、知らない種類の担当者のあとの契約外の要素も失敗にする
+		{name: "required_reviewers rule with a string prevent_self_review is unexpected response", body: `{"type": "required_reviewers", "prevent_self_review": "true", "reviewers": []}`, contains: []string{"protection_rules.prevent_self_review"}},
+		// 全要素を取得契約と照らしてから観測不能にするため、観測不能にする要素のあとの契約外の要素も失敗にする
 		{
 			name:     "reviewer without reviewer id after a reviewer of an unknown type is unexpected response",
-			body:     `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "Bot", "reviewer": {"id": 1}}, {"type": "User"}]}`,
+			body:     requiredReviewers(`{"type": "Bot", "reviewer": {"id": 1}}, {"type": "User", "reviewer": {}}`),
+			contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"},
+		},
+		{
+			name:     "reviewer without reviewer id after a reviewer without reviewer is unexpected response",
+			body:     requiredReviewers(`{"type": "User"}, {"type": "User", "reviewer": {}}`),
 			contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"},
 		},
 		{
 			name:        "null reviewer element after a reviewer of an unknown type is an unsupported value",
-			body:        `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "Bot", "reviewer": {"id": 1}}, null]}`,
+			body:        requiredReviewers(`{"type": "Bot", "reviewer": {"id": 1}}, null`),
 			contains:    []string{"unsupported value", "protection_rules.reviewers"},
 			notContains: []string{"reviewers.type"},
 		},
-		{name: "reviewer without type names only type", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"reviewer": {"id": 1}}]}`, contains: []string{"missing fields", "protection_rules.reviewers.type"}, notContains: []string{"reviewer.id"}},
-		{name: "reviewer with null type names only type", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": null, "reviewer": {"id": 1}}]}`, contains: []string{"missing fields", "protection_rules.reviewers.type"}, notContains: []string{"reviewer.id"}},
-		{name: "reviewer without reviewer names only reviewer id", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User"}]}`, contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
-		{name: "reviewer with null reviewer names only reviewer id", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": null}]}`, contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
-		{name: "reviewer without reviewer id names only reviewer id", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"login": "a"}}]}`, contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
-		{name: "reviewer without either names both", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{}]}`, contains: []string{"missing fields", "protection_rules.reviewers.type", "protection_rules.reviewers.reviewer.id"}},
-		{name: "null reviewer element is an unsupported value", body: `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [null]}`, contains: []string{"unsupported value", "protection_rules.reviewers"}, notContains: []string{"missing fields"}},
+		{name: "reviewer with null type names only type", body: requiredReviewers(`{"type": null, "reviewer": {"id": 1}}`), contains: []string{"missing fields", "protection_rules.reviewers.type"}, notContains: []string{"reviewer.id"}},
+		{name: "reviewer with a numeric type is unexpected response", body: requiredReviewers(`{"type": 1, "reviewer": {"id": 1}}`), contains: []string{"protection_rules.reviewers.type"}},
+		{name: "reviewer with null reviewer names only reviewer", body: requiredReviewers(`{"type": "User", "reviewer": null}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer"}, notContains: []string{"reviewers.type"}},
+		{name: "reviewer without reviewer id names only reviewer id", body: requiredReviewers(`{"type": "User", "reviewer": {"login": "a"}}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
+		{name: "reviewer with null reviewer id names only reviewer id", body: requiredReviewers(`{"type": "User", "reviewer": {"id": null}}`), contains: []string{"missing fields", "protection_rules.reviewers.reviewer.id"}, notContains: []string{"reviewers.type"}},
+		{name: "null reviewer element is an unsupported value", body: requiredReviewers(`null`), contains: []string{"unsupported value", "protection_rules.reviewers"}, notContains: []string{"missing fields"}},
 		{name: "rule without type is unexpected response", body: `{"wait_timer": 30}`, contains: []string{"missing fields", "protection_rules.type"}},
 		{name: "rule with null type is unexpected response", body: `{"type": null, "wait_timer": 30}`, contains: []string{"missing fields", "protection_rules.type"}},
 		{name: "null rule is unexpected response", body: `null`, contains: []string{"missing fields", "protection_rules.type"}},
@@ -402,6 +517,8 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		contains []string
 	}{
 		{name: "two wait_timer rules are unexpected response", rule: waitTimerRule, contains: []string{"duplicate", "wait_timer"}},
+		{name: "two wait_timer rules without wait_timer are unexpected response", rule: `{"type": "wait_timer"}`, contains: []string{"duplicate", "wait_timer"}},
+		{name: "two required_reviewers rules without reviewers are unexpected response", rule: `{"type": "required_reviewers"}`, contains: []string{"duplicate", "required_reviewers"}},
 		{name: "two required_reviewers rules are unexpected response", rule: reviewersRule, contains: []string{"duplicate", "required_reviewers"}},
 	}
 	for _, tc := range duplicates {
@@ -422,52 +539,66 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 //trace:checks FR-004 QR-002
 func TestDecodeDeploymentPattern(t *testing.T) {
 	successes := []struct {
-		name        string
-		body        string
-		wantPattern setting.DeploymentPattern
-		wantID      DeploymentPatternID
-		wantKnown   bool
+		name string
+		body string
+		want SettingObservation[deploymentPatternWithID]
 	}{
 		{
-			name:        "branch pattern is read with its id",
-			body:        `{"id": 11, "node_id": "x", "name": "release/*", "type": "branch"}`,
-			wantPattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"}, wantID: 11, wantKnown: true,
+			name: "branch pattern is read with its id",
+			body: `{"id": 11, "node_id": "x", "name": "release/*", "type": "branch"}`,
+			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"}, id: 11}),
 		},
-		{name: "tag pattern is read with its id", body: `{"id": 12, "name": "v*", "type": "tag"}`, wantPattern: setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, wantID: 12, wantKnown: true},
-		{name: "empty name is kept as it is", body: `{"id": 13, "name": "", "type": "branch"}`, wantPattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch}, wantID: 13, wantKnown: true},
-		// GitHub が列挙に値を足しても失敗にせず、知る種類でないことを返す。知らない種類は値に含めない
-		{name: "unknown type is not a known pattern without its value", body: `{"id": 14, "name": "a", "type": "commit"}`, wantID: 14},
+		{
+			name: "tag pattern is read with its id",
+			body: `{"id": 12, "name": "v*", "type": "tag"}`,
+			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, id: 12}),
+		},
+		{
+			name: "empty name is kept as it is",
+			body: `{"id": 13, "name": "", "type": "branch"}`,
+			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch}, id: 13}),
+		},
+		// GitHub が列挙に値を足しても失敗にせず、知らない値にする
+		{name: "unknown type is an unknown value", body: `{"id": 14, "name": "a", "type": "commit"}`, want: Unavailable[deploymentPatternWithID](UnavailableUnknownValue)},
+		// id は取り除く要求の宛先に要るため、値に含めなくても欠ければ読めない
+		{name: "missing id is not returned", body: `{"name": "a", "type": "branch"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
+		// 欠けた name を空文字列のパターンにしない
+		{name: "missing name is not returned", body: `{"id": 1, "type": "branch"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
+		{name: "missing type is not returned", body: `{"id": 1, "name": "a"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
+		// 知らない値は確かな事実のため、返らなかったことより優先する
+		{name: "unknown type without id is an unknown value", body: `{"name": "a", "type": "commit"}`, want: Unavailable[deploymentPatternWithID](UnavailableUnknownValue)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
-			pattern, id, known, err := decodeDeploymentPattern(json.RawMessage(tc.body))
+			got, err := decodeDeploymentPattern(json.RawMessage(tc.body))
 			if err != nil {
 				t.Fatalf("decodeDeploymentPattern() error = %v", err)
 			}
-			if pattern != tc.wantPattern || id != tc.wantID || known != tc.wantKnown {
-				t.Errorf("decodeDeploymentPattern() = %+v, %d, %t, want %+v, %d, %t", pattern, id, known, tc.wantPattern, tc.wantID, tc.wantKnown)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("decodeDeploymentPattern() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 
+	// null と型の違う値は省略ではないため、欠落と違い観測不能にしない
 	failures := []struct {
 		name     string
 		body     string
 		contains []string
 	}{
-		{name: "missing id is unexpected response", body: `{"name": "a", "type": "branch"}`, contains: []string{"missing fields", "id"}},
 		{name: "null id is unexpected response", body: `{"id": null, "name": "a", "type": "branch"}`, contains: []string{"missing fields", "id"}},
-		{name: "missing name is unexpected response", body: `{"id": 1, "type": "branch"}`, contains: []string{"missing fields", "name"}},
+		{name: "string id is unexpected response", body: `{"id": "1", "name": "a", "type": "branch"}`, contains: []string{"id"}},
 		{name: "null name is unexpected response", body: `{"id": 1, "name": null, "type": "branch"}`, contains: []string{"missing fields", "name"}},
-		{name: "missing type is unexpected response", body: `{"id": 1, "name": "a"}`, contains: []string{"missing fields", "type"}},
+		{name: "numeric name is unexpected response", body: `{"id": 1, "name": 1, "type": "branch"}`, contains: []string{"name"}},
 		{name: "null type is unexpected response", body: `{"id": 1, "name": "a", "type": null}`, contains: []string{"missing fields", "type"}},
-		{name: "empty object names every missing field", body: `{}`, contains: []string{"id", "name", "type"}},
-		{name: "null element is unexpected response", body: `null`, contains: []string{"missing fields"}},
+		{name: "null type without id is unexpected response", body: `{"name": "a", "type": null}`, contains: []string{"missing fields", "type"}},
+		{name: "null id with an unknown type is unexpected response", body: `{"id": null, "name": "a", "type": "commit"}`, contains: []string{"missing fields", "id"}},
+		{name: "null element is unexpected response", body: `null`, contains: []string{"unsupported value"}},
 		{name: "non-JSON element is unexpected response", body: `<html>`},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, _, err := decodeDeploymentPattern(json.RawMessage(tc.body))
+			_, err := decodeDeploymentPattern(json.RawMessage(tc.body))
 			if !errors.Is(err, ErrUnexpectedResponse) {
 				t.Fatalf("decodeDeploymentPattern() error = %v, want %v", err, ErrUnexpectedResponse)
 			}
@@ -515,6 +646,23 @@ func TestDecodeDeploymentPatterns(t *testing.T) {
 			items: toItems(`{"id": 1, "name": "main", "type": "branch"}`, `{"id": 3, "name": "abc", "type": "commit"}`),
 			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
 		},
+		{
+			// 欠けた要素を除いた残りを観測値にすると、照合と変更前提がその個別パターンを見落とすため
+			name:  "a pattern without a field makes the patterns not returned",
+			items: toItems(`{"id": 1, "name": "main", "type": "branch"}`, `{"id": 3, "type": "tag"}`),
+			want:  Unavailable[DeploymentPatterns](UnavailableNotReturned),
+		},
+		{
+			// 知らない値は確かな事実のため、返らなかったことより優先する。要素の並びで理由を変えない
+			name:  "a pattern without a field before a pattern of an unknown type makes the patterns an unknown value",
+			items: toItems(`{"id": 3, "type": "tag"}`, `{"id": 4, "name": "abc", "type": "commit"}`),
+			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
+		},
+		{
+			name:  "a pattern of an unknown type before a pattern without a field makes the patterns an unknown value",
+			items: toItems(`{"id": 4, "name": "abc", "type": "commit"}`, `{"id": 3, "type": "tag"}`),
+			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
+		},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -535,9 +683,14 @@ func TestDecodeDeploymentPatterns(t *testing.T) {
 	}{
 		{
 			// 全要素を取得契約と照らしてから観測不能にする
-			name:     "a pattern without id after a pattern of an unknown type is unexpected response",
-			items:    toItems(`{"id": 3, "name": "abc", "type": "commit"}`, `{"name": "main", "type": "branch"}`),
+			name:     "a pattern with null id after a pattern of an unknown type is unexpected response",
+			items:    toItems(`{"id": 3, "name": "abc", "type": "commit"}`, `{"id": null, "name": "main", "type": "branch"}`),
 			contains: "missing fields: id",
+		},
+		{
+			name:     "a pattern with null name after a pattern without a field is unexpected response",
+			items:    toItems(`{"id": 3, "type": "tag"}`, `{"id": 1, "name": null, "type": "branch"}`),
+			contains: "missing fields: name",
 		},
 		{
 			name:     "two patterns of the same type and name are unexpected response",

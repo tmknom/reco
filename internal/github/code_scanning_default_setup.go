@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -33,26 +32,38 @@ func (c *Client) observeCodeScanningDefaultSetup(ctx context.Context, reference 
 	return decodeCodeScanningDefaultSetup(body)
 }
 
-// codeScanningDefaultSetupPayload は欠落と null を検出するため、フィールドをポインタで受ける。
-// 言語の要素もポインタで受けるのは、string で受けると null の要素が空文字列としてデコードされるためである。
+// codeScanningDefaultSetupPayload は欠落と null を区別するため、フィールドを未解釈の値で受ける。
 type codeScanningDefaultSetupPayload struct {
-	State       *string    `json:"state"`
-	Languages   *[]*string `json:"languages"`
-	QuerySuite  *string    `json:"query_suite"`
-	ThreatModel *string    `json:"threat_model"`
+	State       json.RawMessage `json:"state"`
+	Languages   json.RawMessage `json:"languages"`
+	QuerySuite  json.RawMessage `json:"query_suite"`
+	ThreatModel json.RawMessage `json:"threat_model"`
 }
 
 // decodeCodeScanningDefaultSetup は Default setup の応答本文を4つの設定の観測結果に変換する。
-// 3項目は状態が構成済みのときだけ読む（Security の設計の観測）。
+// state が返らなければ4つとも観測不能にし、3項目は構成済みのときだけ読む（Security の設計の観測）。
 func decodeCodeScanningDefaultSetup(data []byte) (CodeScanningDefaultSetup, error) {
 	var p codeScanningDefaultSetupPayload
 	if err := json.Unmarshal(data, &p); err != nil {
 		return CodeScanningDefaultSetup{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
 	}
-	if p.State == nil {
-		return CodeScanningDefaultSetup{}, fmt.Errorf("%w: missing fields: state", ErrUnexpectedResponse)
+	if err := checkTypeIfPresent[[]*string]("languages", p.Languages); err != nil {
+		return CodeScanningDefaultSetup{}, err
 	}
-	state, ok := setting.ParseCodeScanningDefaultSetupState(*p.State)
+	if err := checkTypeIfPresent[string]("query_suite", p.QuerySuite); err != nil {
+		return CodeScanningDefaultSetup{}, err
+	}
+	if err := checkTypeIfPresent[string]("threat_model", p.ThreatModel); err != nil {
+		return CodeScanningDefaultSetup{}, err
+	}
+	rawState, returned, err := optionalValue[string]("state", p.State)
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
+	}
+	if !returned {
+		return unavailableCodeScanningDefaultSetup(UnavailableNotReturned), nil
+	}
+	state, ok := setting.ParseCodeScanningDefaultSetupState(rawState)
 	if !ok {
 		return unavailableCodeScanningDefaultSetup(UnavailableUnknownValue), nil
 	}
@@ -61,32 +72,57 @@ func decodeCodeScanningDefaultSetup(data []byte) (CodeScanningDefaultSetup, erro
 		notConfigured.State = Observed(state)
 		return notConfigured, nil
 	}
-	var missing []string
-	if p.Languages == nil {
-		missing = append(missing, "languages")
+	languages, err := languagesObservation(p.Languages)
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
 	}
-	if p.QuerySuite == nil {
-		missing = append(missing, "query_suite")
+	querySuite, err := optionalEnumObservation("query_suite", p.QuerySuite, setting.ParseCodeScanningQuerySuite)
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
 	}
-	if p.ThreatModel == nil {
-		missing = append(missing, "threat_model")
-	}
-	if len(missing) > 0 {
-		return CodeScanningDefaultSetup{}, fmt.Errorf("%w: missing fields: %s", ErrUnexpectedResponse, strings.Join(missing, ", "))
-	}
-	languages := make([]string, len(*p.Languages))
-	for i, language := range *p.Languages {
-		if language == nil {
-			return CodeScanningDefaultSetup{}, fmt.Errorf("%w: unsupported value: languages", ErrUnexpectedResponse)
-		}
-		languages[i] = *language
+	threatModel, err := optionalEnumObservation("threat_model", p.ThreatModel, setting.ParseCodeScanningThreatModel)
+	if err != nil {
+		return CodeScanningDefaultSetup{}, err
 	}
 	return CodeScanningDefaultSetup{
 		State:       Observed(state),
-		Languages:   Observed(languages),
-		QuerySuite:  enumObservation(*p.QuerySuite, setting.ParseCodeScanningQuerySuite),
-		ThreatModel: enumObservation(*p.ThreatModel, setting.ParseCodeScanningThreatModel),
+		Languages:   languages,
+		QuerySuite:  querySuite,
+		ThreatModel: threatModel,
 	}, nil
+}
+
+// checkTypeIfPresent は、raw が欠落か null でなければ T の値であることを確かめる。構成済みでないときに読まない項目の型も、取得契約に含めるため。
+// 欠落と null を受け入れるのは、構成済みでないときの項目を読まないためで、構成済みのときの欠落と null は値を読む関数が分ける。
+func checkTypeIfPresent[T any](field string, raw json.RawMessage) error {
+	if raw == nil {
+		return nil
+	}
+	var v *T
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, field, err)
+	}
+	return nil
+}
+
+// languagesObservation は、構成済みの Default setup の languages を観測結果にする。
+// 要素を *string で受けるのは、null の要素を空文字列と読まないため。
+func languagesObservation(raw json.RawMessage) (SettingObservation[[]string], error) {
+	items, returned, err := optionalValue[[]*string]("languages", raw)
+	if err != nil {
+		return SettingObservation[[]string]{}, err
+	}
+	if !returned {
+		return Unavailable[[]string](UnavailableNotReturned), nil
+	}
+	languages := make([]string, len(items))
+	for i, language := range items {
+		if language == nil {
+			return SettingObservation[[]string]{}, fmt.Errorf("%w: unsupported value: languages", ErrUnexpectedResponse)
+		}
+		languages[i] = *language
+	}
+	return Observed(languages), nil
 }
 
 // unavailableCodeScanningDefaultSetup は、4つの設定を同じ理由 reason の観測不能にした観測結果を返す。

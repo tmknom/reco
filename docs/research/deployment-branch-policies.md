@@ -69,6 +69,7 @@
 > - ページング：`per_page=1` では各ページが1件を返し、`total_count` は全件数だった。応答ヘッダー `Link` は [GitHub デプロイ環境 API 仕様](deployment-environments.md) 3.1 の一覧と同じく `/repositories/{repository_id}/...` の形の URL を持ち、最後のページには `next` がなかった
 > - 並び順：名前の昇順だった（`MAIN`、`main`、`v*` の順）。名前が同じブランチとタグのパターンでは、タグが先に並んだ（ブランチを先に作った1例）
 > - パターンがないとき：`custom_branch_policies` が `true` でパターンがない Environment では、`200` で `total_count: 0` と空の配列を返した
+> - フィールドの欠落：パターンを作った直後に5回続けて読んだ一覧も、`total_count` と `branch_policies` を返し、要素はどれも `id`、`name`、`type` を含んだ
 
 | Relationship | Target | Target Type |
 |---|---|---|

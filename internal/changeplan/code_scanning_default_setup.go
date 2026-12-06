@@ -35,7 +35,7 @@ func defaultSetupChange(settings []SettingPlan) LogicalChange {
 }
 
 // observesDefaultSetup は、Default setup の状態の観測結果 state から、reco がそのリポジトリの Default setup を観測するか (公開リポジトリか) を返す。
-// 非公開リポジトリでは読み取り要求を送らずに観測不能とするため (Security の設計の観測)、知らない値の観測不能は観測するリポジトリに数える。
+// 非公開リポジトリでは読み取り要求を送らずに観測不能とするため (Security の設計の観測)、知らない値と返らなかった値の観測不能は観測するリポジトリ (公開) に数える。
 func observesDefaultSetup(state github.SettingObservation[setting.Value]) bool {
 	if _, ok := state.Value(); ok {
 		return true

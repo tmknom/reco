@@ -135,6 +135,7 @@ Environment の名前は、パスパラメータ `environment_name` に URL エ�
 > - 保護ルールを外す更新：`wait_timer: 0` と `reviewers: []` を送ると、`wait_timer` と `required_reviewers` の要素はどちらも `protection_rules` からなくなった。値が `0` の待機時間の要素や、`reviewers` が空のレビュアーの要素は返らなかった。待機時間を一度も設定していない Environment にも、`wait_timer` の要素は含まれなかった
 > - 担当者のいないレビュアーの要素：リポジトリの権限を持たない利用者だけを `reviewers` に送ると（4.1 の注釈）、`reviewers` が空の配列で `prevent_self_review: false` の `required_reviewers` の要素が返った。この要素は `reviewers: []` か `reviewers: null` を送るとなくなった。`prevent_self_review: true` の要素にリポジトリの権限を持たない利用者だけを送ると、`reviewers` が空の配列で `prevent_self_review: true` の要素が返った。この要素に担当者にできる利用者を送ると、同じ `id` で `prevent_self_review: true` のまま担当者が戻った
 > - 保護ルールの `id`：担当者を入れ替える更新、`prevent_self_review` だけの更新、待機時間の値だけを変える更新では、それぞれの要素の `id` は変わらなかった。要素をなくしてから設定し直すと、別の `id` になった
+> - フィールドの欠落：一覧の要素は、公開と非公開のリポジトリで、保護ルールのない Environment でも `deployment_branch_policy` と `protection_rules` を含んだ。待機時間の要素は `wait_timer` を、レビュアーの要素は `reviewers` と `prevent_self_review` を、`reviewers` の要素は `type` と `reviewer` を含んだ。待機時間、担当者、`prevent_self_review`、`custom_branch_policies: true` を送って作った直後に5回続けて読んだ一覧でも、一覧の `total_count` と `environments`、これらのフィールドのどれも欠けなかった（公開リポジトリ）
 
 | Relationship | Target | Target Type |
 |---|---|---|

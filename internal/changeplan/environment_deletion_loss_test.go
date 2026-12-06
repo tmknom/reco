@@ -9,13 +9,13 @@ import (
 )
 
 // TestEnvironmentDeletionLossOf は、存在する Environment の削除で失われる値の全体を読めたときだけ、
-// 承認の前に示し変更前提で比べるもの (失われる値、変数、Secret) を計画時の観測から作り、読めないときは知らない種類の保護ルールがあればそれを返すことを確かめる。
+// 承認の前に示し変更前提で比べるもの (失われる値、変数、Secret) を計画時の観測から作り、読めないときは示せない理由と、知らない種類の保護ルールがあればそれを返すことを確かめる。
 //
 //trace:checks INV-001 FR-007
 func TestEnvironmentDeletionLossOf(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	unit := setting.EnvironmentUnit(production)
-	existing := github.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotected()}
+	existing := github.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
 	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	deletedValue := setting.EnvironmentDeletedValue{
@@ -25,10 +25,13 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 	unknownRules := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}}
 	withUnknownRule := existing
 	withUnknownRule.UninterpretedProtectionRules = unknownRules
+	waitTimerNotReturned := existing
+	waitTimerNotReturned.Protection.WaitTimer = github.Unavailable[int](github.UnavailableNotReturned)
 	cases := []struct {
 		name        string
 		environment github.Environment
 		want        *EnvironmentDeletionLoss
+		wantReason  github.UnavailableReason
 		wantRules   []github.UninterpretedPart
 	}{
 		{
@@ -37,16 +40,22 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 			want:        &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: variables, Secrets: secrets},
 		},
 		{
-			name:        "environment with an unknown protection rule has only the protection rule",
+			name:        "environment with an unknown protection rule has only the reason and the protection rule",
 			environment: readForDeletionLoss(withUnknownRule, variables, secrets...),
+			wantReason:  github.UnavailableUninterpretedParts,
 			wantRules:   unknownRules,
+		},
+		{
+			name:        "environment whose wait timer was not returned has only the reason",
+			environment: readForDeletionLoss(waitTimerNotReturned, variables, secrets...),
+			wantReason:  github.UnavailableNotReturned,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, rules := environmentDeletionLossOf(unit, tc.environment)
-			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(rules, tc.wantRules) {
-				t.Errorf("environmentDeletionLossOf() = (%+v, %+v), want (%+v, %+v)", got, rules, tc.want, tc.wantRules)
+			got, reason, rules := environmentDeletionLossOf(unit, tc.environment)
+			if !reflect.DeepEqual(got, tc.want) || reason != tc.wantReason || !reflect.DeepEqual(rules, tc.wantRules) {
+				t.Errorf("environmentDeletionLossOf() = (%+v, %v, %+v), want (%+v, %v, %+v)", got, reason, rules, tc.want, tc.wantReason, tc.wantRules)
 			}
 		})
 	}

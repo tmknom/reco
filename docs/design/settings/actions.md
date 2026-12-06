@@ -134,11 +134,11 @@ Actions 許可ポリシーを `selected` から `all` / `local_only` へ変え�
 
 Actions を無効から有効にする変更予定には、再開する設定を添えます。GitHub は無効にする前の Actions 許可ポリシー、選択方式の Actions 許可条件、`sha_pinning_required` を残しており、有効に戻すとそれらの値で Actions を実行できるようになるためです（GitHub Actions 権限 API 仕様 3.2・4章）。どの遷移にどの副作用と再開する設定を示すかは、[論理的な設定変更と更新操作](#論理的な設定変更と更新操作) の表が定めます。
 
-公開リポジトリで、構成済みの CodeQL Default setup を持つまま Actions を無効にすると、GitHub は構成を保ったまま、Actions を有効に戻すまで Default setup を未構成として扱い、取得も未構成を返します（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。更新エンドポイントの異なる設定に及ぶ影響のため、Actions を無効にする変更予定に、Default setup が未構成として扱われることを変更に伴う副作用として、計画時の状態とともに添えます（[ドメインモデル](../domain.md) の変更計画・論理的な設定変更・変更結果）。Default setup の状態が知らない値のときも、構成済みである可能性があるため、値を示さずに可能性として添えます。計画時に未構成なら副作用は添えず、状態を副作用を示さなかった設定として変更前提に含めます。`code_scanning_default_setup.state` を宣言したリポジトリでは、状態は管理設定の変更か一致で、副作用にも副作用を示さなかった設定にも数えません。Actions を無効と宣言したリポジトリで宣言できる状態は `not-configured` だけで（[YAML 設定仕様](../../spec/configuration.md) 12.4節）、その変更は Actions を無効にする前に実行するためです（Security の設計の論理的な設定変更と更新操作）。非公開リポジトリでは、reco は Default setup を観測しないため（Security の設計の観測）、副作用を添えません。
+公開リポジトリで、構成済みの CodeQL Default setup を持つまま Actions を無効にすると、GitHub は構成を保ったまま、Actions を有効に戻すまで Default setup を未構成として扱い、取得も未構成を返します（[GitHub Code scanning API 仕様](../../research/code-scanning.md) 1.1）。更新エンドポイントの異なる設定に及ぶ影響のため、Actions を無効にする変更予定に、Default setup が未構成として扱われることを変更に伴う副作用として、計画時の状態とともに添えます（[ドメインモデル](../domain.md) の変更計画・論理的な設定変更・変更結果）。Default setup の状態が知らない値か返らなかったときも、構成済みである可能性があるため、値を示さずに可能性として添えます。計画時に未構成なら副作用は添えず、状態を副作用を示さなかった設定として変更前提に含めます。`code_scanning_default_setup.state` を宣言したリポジトリでは、状態は管理設定の変更か一致で、副作用にも副作用を示さなかった設定にも数えません。Actions を無効と宣言したリポジトリで宣言できる状態は `not-configured` だけで（[YAML 設定仕様](../../spec/configuration.md) 12.4節）、その変更は Actions を無効にする前に実行するためです（Security の設計の論理的な設定変更と更新操作）。非公開リポジトリでは、reco は Default setup を観測しないため（Security の設計の観測）、副作用を添えません。
 
 Actions を有効にする変更予定（`enabled: true` の不一致と、Actions を有効にする Actions 許可ポリシーの変更予定）には、公開リポジトリに限り、GitHub が保っていた Default setup の構成を再開する設定として添えます。Actions が無効のあいだ、Default setup の取得は未構成を返し、構成が保たれているかを reco は観測できないため、無効にする前に構成済みだった場合に再開することと、値を示せないことを示します。値が失われるわけではないため、副作用にはしません（ドメインモデルの照合結果と適用可能性）。
 
-公開リポジトリで、Actions を有効にする変更予定と同じ対象リポジトリに `code_scanning_default_setup.state: not-configured` を宣言したときは、Actions を有効にする変更予定を適用不能にします。Actions が無効のあいだ、Default setup の状態は未構成の観測値と一致しますが、Actions を有効にした時点で GitHub が残していた構成が戻り得るため（GitHub Code scanning API 仕様 1.1）、計画時の一致は宣言した未構成を確かめたことになりません。[ドメインモデル](../domain.md) の照合結果と適用可能性が定める、宣言した変更が効力を戻し得る値が管理設定の期待値と違い得る場合に当たります。Actions がすでに有効なら同じ宣言は成り立ち、判断に計画時の観測（Actions が無効であること）が要るため、入力検証では拒否しません（ドメインモデルの照合結果と適用可能性）。直し方は、この実行では `code_scanning_default_setup` の宣言を外して Actions を有効にし、そのあと宣言を戻して実行することです。
+公開リポジトリで、Actions を有効にする変更予定と同じ対象リポジトリに `code_scanning_default_setup.state: not-configured` を宣言したときは、Actions を有効にする変更予定を適用不能にします。Actions が無効のあいだ、Default setup の状態は未構成の観測値と一致しますが、Actions を有効にした時点で GitHub が残していた構成が戻り得るため（GitHub Code scanning API 仕様 1.1）、計画時の一致は宣言した未構成を確かめたことになりません。[ドメインモデル](../domain.md) の照合結果と適用可能性が定める、宣言した変更が効力を戻し得る値が管理設定の期待値と違い得る場合に当たります。Actions がすでに有効なら同じ宣言は成り立ち、判断に計画時の観測（Actions が無効であること）が要るため、入力検証では拒否しません（ドメインモデルの照合結果と適用可能性）。直し方は、この実行では `code_scanning_default_setup` の宣言を外して Actions を有効にし、そのあと宣言を戻して実行することです。公開リポジトリかは、Default setup の状態の観測結果が非公開リポジトリを理由とする観測不能でないことで読みます。状態が知らない値か返らなかったときも、取得を送った公開リポジトリのため、この規則を当てます。
 
 `state: configured` との同時の宣言は、適用可能のままです。Actions を有効にした時点で構成が戻ると、構成する変更の変更前提（未構成のまま）が成り立たずに未実行で止まり、次の実行で一致します。変更前提を緩めて完了にすると、承認のあとに外部主体が変えた状態も見逃しやすくなるため、緩めません。非公開リポジトリでは、状態の宣言そのものがリポジトリの公開範囲で適用不能になるため（Security の設計の適用可能性と副作用）、Actions の変更予定を適用不能にしません。
 
@@ -191,7 +191,7 @@ Actions 許可ポリシーを宣言せずに Actions の有効状態を宣言し
 | 遷移元 | 宣言 | 更新後に取得できない値 | 変更計画に示すこと |
 |---|---|---|---|
 | 無効 | `enabled: true` | なし | 無効にする前の Actions 許可ポリシー、選択方式の Actions 許可条件、`sha_pinning_required` のうち、宣言していないものが再開する。公開リポジトリで Default setup の状態を宣言していなければ、無効にする前に構成済みだった Default setup が再開する。公開リポジトリで `state: not-configured` を宣言していれば適用不能 |
-| 有効 | `enabled: false` | Actions 許可ポリシー、`sha_pinning_required`、選択方式の Actions 許可条件 | 公開リポジトリで Default setup の状態を宣言せず、計画時に構成済みか知らない値なら、Default setup が未構成として扱われる（副作用）。Actions の3設定は、GitHub が保持するため（GitHub Actions 権限 API 仕様 3.2・4章）、消失はない |
+| 有効 | `enabled: false` | Actions 許可ポリシー、`sha_pinning_required`、選択方式の Actions 許可条件 | 公開リポジトリで Default setup の状態を宣言せず、計画時に構成済みか、知らない値か返らなかったなら、Default setup が未構成として扱われる（副作用）。Actions の3設定は、GitHub が保持するため（GitHub Actions 権限 API 仕様 3.2・4章）、消失はない |
 
 ### `sha_pinning_required`
 

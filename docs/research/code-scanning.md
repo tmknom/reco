@@ -94,6 +94,7 @@ Default setup の構成のドキュメントは、定期的な解析を週1回�
 > - 構成済みのとき：`runner_label` は `null` ではなく `""` を返した。`schedule` は `weekly` だった
 > - 構成の途中：未構成から構成したとき、構成の検証の実行が終わるまで、`state` は `configured`、`languages` は `[]`、`updated_at` と `schedule` は `null` を返した。この形は、`languages: []` を送って構成したとき（4章）の取得と同じで、取得だけでは区別できない
 > - `languages` の順序：送った順によらず、アルファベット順（`["actions", "go"]`）で返した
+> - フィールドの欠落：未構成、構成済み、構成の途中のどの取得も、`state`、`languages`、`query_suite`、`threat_model` を返した。未構成から構成し、構成の検証の実行が終わるまで2秒ごとに読んだときも、未構成に戻した直後に読んだときも、4つのどれかが欠けた応答はなかった
 
 | Relationship | Target | Target Type |
 |---|---|---|

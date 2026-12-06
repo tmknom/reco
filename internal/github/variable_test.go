@@ -273,9 +273,9 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 func TestObserveEnvironmentVariables(t *testing.T) {
 	t.Run("every environment whatever its mode gets its own variables in the list order", func(t *testing.T) {
 		environments := []Environment{
-			{ID: 1, Name: "open", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll},
-			{ID: 2, Name: "main-only", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected},
-			{ID: 3, Name: "Prod/Eu 100%", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches},
+			{ID: 1, Name: "open", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll)},
+			{ID: 2, Name: "main-only", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)},
+			{ID: 3, Name: "Prod/Eu 100%", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
 		}
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
 			environmentsPath + "/open/variables":      githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "us"}}}.JSON()),

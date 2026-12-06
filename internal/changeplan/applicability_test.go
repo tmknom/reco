@@ -239,6 +239,11 @@ func TestJudgeApplicability(t *testing.T) {
 			in:   notComparable(setting.AllowedActions, github.UnavailableUnknownValue),
 			want: NotApplicable(NotApplicableUnknownValue),
 		},
+		{
+			name: "default setup state not comparable because the value was not returned is not applicable",
+			in:   notComparable(setting.DefaultSetupState, github.UnavailableNotReturned),
+			want: NotApplicable(NotApplicableNotReturned),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -299,8 +304,8 @@ func TestJudgeApplicability(t *testing.T) {
 }
 
 // TestJudgeApplicability_EnvironmentDeletion は、Environment の削除の変更予定を、削除で失われる値の全体を承認の前に示せないときだけ、
-// 示せない理由 (解釈しない部分か知らない値) で適用不能とすることを確かめる。
-// 示せるかと理由は、reconcile が計画に入れた削除で失われるものと解釈しなかったものから決める。
+// 示せない理由 (解釈しない部分、知らない値、返らなかった値) で適用不能とすることを確かめる。
+// 示せるかと理由は、reconcile が計画に入れた削除で失われるもの、示せない理由、解釈しなかったものから決める。
 // 計画時の観測は、計画と食い違う Environment (知らない種類の保護ルールを持つ) にし、観測を引き直す実装を失敗させる。
 //
 //trace:checks FR-006 INV-001
@@ -308,11 +313,17 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	unit := setting.EnvironmentUnit(production)
 	uninterpreted := github.UninterpretedPart{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}
-	// deletion は、削除で失われるもの loss と解釈しなかったもの parts を持つ削除の変更予定
-	deletion := func(loss *EnvironmentDeletionLoss, parts ...github.UninterpretedPart) reconciledSetting {
-		return reconciledSetting{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss, UninterpretedParts: parts}
+	// deletion は、削除で失われるもの loss を持つ削除の変更予定
+	deletion := func(loss *EnvironmentDeletionLoss) reconciledSetting {
+		return reconciledSetting{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
 	}
-	withUnknownRule := github.Environment{ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll, Protection: unprotected()}
+	// unshowableDeletion は、失われる値を示せない理由 reason と解釈しなかったもの parts を持つ削除の変更予定
+	unshowableDeletion := func(reason github.UnavailableReason, parts ...github.UninterpretedPart) reconciledSetting {
+		s := deletion(nil)
+		s.DeletedValueUnavailableReason, s.UninterpretedParts = reason, parts
+		return s
+	}
+	withUnknownRule := github.Environment{ID: 7, Name: "production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
 	withUnknownRule.UninterpretedProtectionRules = []github.UninterpretedPart{uninterpreted}
 	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{withUnknownRule}}}
 	cases := []struct {
@@ -323,11 +334,15 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 		{name: "deletion that can show what it loses is applicable", in: deletion(&EnvironmentDeletionLoss{}), want: Applicable()},
 		{
 			name: "deletion without the loss with uninterpreted parts is not applicable because of the uninterpreted parts",
-			in:   deletion(nil, uninterpreted), want: NotApplicableUninterpreted([]github.UninterpretedPart{uninterpreted}),
+			in:   unshowableDeletion(github.UnavailableUninterpretedParts, uninterpreted), want: NotApplicableUninterpreted([]github.UninterpretedPart{uninterpreted}),
 		},
 		{
-			name: "deletion without the loss or uninterpreted parts is not applicable because of the unknown value",
-			in:   deletion(nil), want: NotApplicable(NotApplicableUnknownValue),
+			name: "deletion without the loss because of an unknown value is not applicable because of the unknown value",
+			in:   unshowableDeletion(github.UnavailableUnknownValue), want: NotApplicable(NotApplicableUnknownValue),
+		},
+		{
+			name: "deletion without the loss because a value was not returned is not applicable because the value was not returned",
+			in:   unshowableDeletion(github.UnavailableNotReturned), want: NotApplicable(NotApplicableNotReturned),
 		},
 		{
 			name: "creation without the loss is applicable",
@@ -342,6 +357,17 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 			}
 		})
 	}
+
+	// 失われる値の観測が作らない理由を、別の理由の文言で示さない
+	t.Run("deletion without the loss for a reason the observation does not make panics", func(t *testing.T) {
+		in := unshowableDeletion(github.UnavailableEnvironmentAbsent)
+		defer func() {
+			if recover() == nil {
+				t.Error("judge() did not panic")
+			}
+		}()
+		judge(in, []reconciledSetting{in}, observed)
+	})
 }
 
 // TestJudgeApplicability_PreventSelfReview は、自己承認の禁止の変更予定を、更新時点に担当者がいない状態になる見込みで、
@@ -359,7 +385,12 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	noRule := observedWith(unprotected())
 	withReviewer := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, true))
 	ruleWithoutReviewers := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{}}, true))
-	unknownReviewers := observedWith(github.EnvironmentProtection{ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailableUnknownValue)})
+	unknownReviewers := observedWith(github.EnvironmentProtection{
+		WaitTimer: github.Observed(0), ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailableUnknownValue), PreventSelfReview: github.Observed(false),
+	})
+	reviewersNotReturned := observedWith(github.EnvironmentProtection{
+		WaitTimer: github.Observed(0), ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailableNotReturned), PreventSelfReview: github.Observed(false),
+	})
 	absent := github.ObservationResult{Environments: &github.Environments{}}
 	prevent := func(observed github.ObservationResult, desired bool) reconciledSetting {
 		return newReconciledSetting(preventUnit, observed.Setting(preventUnit), setting.BoolValue(desired))
@@ -388,6 +419,11 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 		{
 			// 担当者の集合が知らない値で観測不能になるのは、知らない種類の担当者が一人以上いるときに限る
 			name: "true with reviewers of an unknown type and without declared reviewers is applicable", observed: unknownReviewers, in: prevent(unknownReviewers, true),
+			want: Applicable(),
+		},
+		{
+			// 担当者がいなければ GitHub が拒んで何も変えないため、確かめていない担当者の有無で止めない
+			name: "true with reviewers not returned and without declared reviewers is applicable", observed: reviewersNotReturned, in: prevent(reviewersNotReturned, true),
 			want: Applicable(),
 		},
 		{name: "true of an environment to create without declared reviewers is not applicable", observed: absent, in: prevent(absent, true), others: []reconciledSetting{creation}, want: notApplicable},
@@ -574,6 +610,11 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			Enabled: github.Unavailable[bool](github.UnavailableUnknownValue), PushProtection: github.Observed(pushProtection),
 		}}
 	}
+	secretScanningNotReturned := func(pushProtection bool) github.ObservationResult {
+		return github.ObservationResult{SecretScanning: &github.SecretScanning{
+			Enabled: github.Unavailable[bool](github.UnavailableNotReturned), PushProtection: github.Observed(pushProtection),
+		}}
+	}
 	unknownSecretScanningPlan := func(desired bool) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), github.Unavailable[setting.Value](github.UnavailableUnknownValue), setting.BoolValue(desired))
 	}
@@ -635,6 +676,13 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			want:     Applicable(),
 		},
 		{
+			// secret_scanning_disabled と示すと、有効にする宣言を誤って勧める
+			name:     "enabling with secret scanning not returned and undeclared is not applicable because reco cannot confirm it is enabled",
+			in:       boolPlan(setting.RepositoryPushProtection, false, true),
+			observed: secretScanningNotReturned(false),
+			want:     NotApplicable(NotApplicableSecretScanningNotReturned),
+		},
+		{
 			name: "disabling secret scanning with push protection of an unknown value is applicable",
 			in:   boolPlan(setting.SecretScanningEnabled, true, false),
 			observed: github.ObservationResult{SecretScanning: &github.SecretScanning{
@@ -652,6 +700,20 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			}
 		})
 	}
+
+	// push protection を観測できたリポジトリの取得が作らない理由を、別の理由の文言で示さない
+	t.Run("enabling with secret scanning unavailable for a reason the observation does not make panics", func(t *testing.T) {
+		in := boolPlan(setting.RepositoryPushProtection, false, true)
+		observed := github.ObservationResult{SecretScanning: &github.SecretScanning{
+			Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository), PushProtection: github.Observed(false),
+		}}
+		defer func() {
+			if recover() == nil {
+				t.Error("judge() did not panic")
+			}
+		}()
+		judge(in, []reconciledSetting{in}, observed)
+	})
 }
 
 func TestExpectsActionsEnabled(t *testing.T) {
@@ -710,8 +772,12 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
 		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
 	}
+	notReturnedState := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned), Desired: notConfiguredValue, Result: NotComparable,
+	}
 	public := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
 	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	stateNotReturned := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableNotReturned))
 	cases := []struct {
 		name string
 		in   reconciledSetting
@@ -745,6 +811,12 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 			name: "reenabling actions with state not-configured on a private repository is applicable", in: reenabling,
 			others: []reconciledSetting{privateState}, observed: private,
 			want: Applicable(),
+		},
+		{
+			// 状態が返らなくても公開リポジトリの Default setup は観測していて、残していた構成が戻り得る
+			name: "reenabling actions with state not-configured whose current state was not returned is not applicable", in: reenabling,
+			others: []reconciledSetting{notReturnedState}, observed: stateNotReturned,
+			want: NotApplicable(NotApplicableDefaultSetupResumable),
 		},
 		{
 			name: "policy change on enabled actions with state not-configured is applicable", in: policyMismatch,

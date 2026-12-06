@@ -59,12 +59,15 @@ func environments(existing ...github.Environment) *github.Environments {
 
 // observedEnvironment は、ID id、GitHub の綴り name、方式 mode で、保護ルールのない Environment の観測結果。
 func observedEnvironment(id github.EnvironmentID, name string, mode setting.DeploymentBranchPolicyMode) github.Environment {
-	return github.Environment{ID: id, Name: name, DeploymentBranchPolicyMode: mode, Protection: unprotected()}
+	return github.Environment{ID: id, Name: name, DeploymentBranchPolicyMode: github.Observed(mode), Protection: unprotected()}
 }
 
-// unprotected は、保護ルールのない Environment の保護設定の観測結果。観測は保護ルールがなければ担当者の集合を空集合の観測値にする。
+// unprotected は、保護ルールのない Environment の保護設定の観測結果。
+// 観測は保護ルールがなければ、担当者の集合を空集合、自己承認の禁止を偽、待機時間を 0 の観測値にする。
 func unprotected() github.EnvironmentProtection {
-	return github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil))}
+	return github.EnvironmentProtection{
+		WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false),
+	}
 }
 
 // modeValue は、方式 mode のデプロイ元制限の値。
@@ -82,7 +85,7 @@ func selectedEnvironment(id github.EnvironmentID, name string, patterns []settin
 	observedPatterns := github.Observed(github.DeploymentPatterns{Existing: slices.Clone(patterns), IDs: identified})
 	return github.Environment{
 		ID: id, Name: name,
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicySelected),
 		DeploymentPatterns:         &observedPatterns,
 		Protection:                 unprotected(),
 	}
@@ -107,7 +110,7 @@ func selectedPolicy(patterns ...setting.DeploymentPattern) setting.DeploymentBra
 // ids が空なら、担当者のいない保護ルールになる。
 func withReviewers(e github.Environment, preventSelfReview bool, ids ...int64) github.Environment {
 	e.Protection.ReviewerSet = github.Observed(reviewerRule(ids...))
-	e.Protection.PreventSelfReview = preventSelfReview
+	e.Protection.PreventSelfReview = github.Observed(preventSelfReview)
 	return e
 }
 
@@ -149,7 +152,7 @@ func withSecrets(e github.Environment, existing ...github.EnvironmentSecret) git
 // 項目ごとに一つだけ変えた観測を作れるよう、どの項目も既定値にしない。
 func deletableEnvironment(id github.EnvironmentID, name string) github.Environment {
 	e := withReviewers(selectedEnvironment(id, name, []setting.DeploymentPattern{branchPattern("main")}, 10), true, 1)
-	e.Protection.WaitTimer = 30
+	e.Protection.WaitTimer = github.Observed(30)
 	e.Protection.AdminBypass = true
 	e = withVariables(e, github.Variable{Name: "REGION", Value: "ap-northeast-1"}, github.Variable{Name: "TIER", Value: "1"})
 	return withSecrets(e, github.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}, github.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"})

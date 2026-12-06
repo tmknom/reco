@@ -32,9 +32,10 @@ const (
 	uninterpretedMarker = "uninterpreted-marker-7f3a"
 )
 
-// observationOfAllAreas は、すべての設定の領域を読み取り、Environment、Variable、Ruleset を一つも持たない非公開リポジトリの観測結果を返す。
+// privateObservationOfAllAreas は、すべての設定の領域を読み取り、Environment と Variable を一つも持たない非公開リポジトリの観測結果を返す。
+// 公開リポジトリでだけ観測できる設定は、非公開のための観測不能にする。
 // 呼び出すたびに新しい値を返すため、呼び出し側はフィールドを差し替えてよい。ポインタの指す先は共有しないが、書き換えずに差し替える。
-func observationOfAllAreas() github.ObservationResult {
+func privateObservationOfAllAreas() github.ObservationResult {
 	return github.ObservationResult{
 		RepositoryID: 1,
 		// General の値ごとの表示は writeGeneral のテストが確かめる。ここでは、GitHub が返し得る一つの値にする
@@ -60,21 +61,45 @@ func observationOfAllAreas() github.ObservationResult {
 			Conditions: github.Observed(setting.PrivateForkPullRequestWorkflowConditions{}),
 		},
 		// 保持期間と上限を違う値にし、取り違えと、上限を値の位置に書く誤りを検出する
-		Retention:                     &github.Retention{Days: 30, MaximumAllowedDays: 400},
-		OIDCSubject:                   &github.OIDCSubject{Customization: github.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)})},
-		RepositoryVariables:           &github.Variables{},
-		Environments:                  &github.Environments{},
-		Dependabot:                    &github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},
-		SecretScanning:                &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)},
-		PrivateVulnerabilityReporting: &github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)},
-		CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
-			State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-			Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
-			QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
-			ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+		Retention:           &github.Retention{Days: 30, MaximumAllowedDays: 400},
+		OIDCSubject:         &github.OIDCSubject{Customization: github.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)})},
+		RepositoryVariables: &github.Variables{},
+		Environments:        &github.Environments{},
+		Dependabot:          &github.Dependabot{Alerts: true, SecurityUpdates: github.Observed(setting.DependabotSecurityUpdatesEnabled)},
+		SecretScanning: &github.SecretScanning{
+			Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
 		},
-		Rulesets: &github.Rulesets{Existing: github.Observed([]github.Ruleset{})},
+		PrivateVulnerabilityReporting: &github.PrivateVulnerabilityReporting{Enabled: github.Unavailable[bool](github.UnavailablePrivateRepository)},
+		CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+			State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
+			Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
+			QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
+			ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
+		},
+		Rulesets: &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
 	}
+}
+
+// publicObservationOfAllAreas は、すべての設定の領域を読み取り、Environment、Variable、Ruleset を一つも持たない公開リポジトリの観測結果を返す。
+// 公開範囲によらない設定は privateObservationOfAllAreas と同じ値にし、公開範囲で観測できるかが変わる設定だけを公開リポジトリの観測にする。
+// 非公開リポジトリでだけ観測できる設定は、公開のための観測不能にする。
+func publicObservationOfAllAreas() github.ObservationResult {
+	observed := privateObservationOfAllAreas()
+	observed.ActionsAccess = &github.ActionsAccess{AccessLevel: github.Unavailable[setting.AccessLevel](github.UnavailablePublicRepository)}
+	observed.ForkPullRequestApproval = &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
+	observed.PrivateForkPullRequestWorkflows = &github.PrivateForkPullRequestWorkflows{
+		Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
+	}
+	observed.SecretScanning = &github.SecretScanning{Enabled: github.Observed(true), PushProtection: github.Observed(true)}
+	observed.PrivateVulnerabilityReporting = &github.PrivateVulnerabilityReporting{Enabled: github.Observed(false)}
+	observed.CodeScanningDefaultSetup = &github.CodeScanningDefaultSetup{
+		State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+	}
+	observed.Rulesets = &github.Rulesets{Existing: github.Observed([]github.Ruleset{})}
+	return observed
 }
 
 // privateRepositoryRoutes は、Environment と Variable を持つ非公開リポジトリの、すべての設定の領域の読み取りへの応答を返す。

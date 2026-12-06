@@ -24,6 +24,7 @@ func TestUninterpretedPart_String(t *testing.T) {
 		{part: UninterpretedPart{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleDeletion, Name: "extra"}, want: `deletion key: "extra"`},
 		{part: UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"}, want: `pull_request parameter: "required_reviewers"`},
 		{part: UninterpretedPart{Kind: UninterpretedProtectionRuleType, Name: "custom_rule"}, want: `protection rule type: "custom_rule"`},
+		{part: UninterpretedPart{Kind: UninterpretedFieldNotReturned, Name: "rules"}, want: `field not returned: "rules"`},
 		// GitHub が返した任意の名前を、行の区切りや表示の向きを変えずに一行に収める
 		{part: UninterpretedPart{Kind: UninterpretedRuleType, Name: "x\n\"y\"\u202e"}, want: `rule type: "x\n\"y\"\u202e"`},
 	}

@@ -41,6 +41,8 @@ const (
 	UninterpretedRuleParameter
 	// UninterpretedProtectionRuleType は、Environment の保護ルールのうち、wait_timer、required_reviewers、branch_policy 以外の type。
 	UninterpretedProtectionRuleType
+	// UninterpretedFieldNotReturned は、公式の仕様が省略を許すのに、GitHub が返さなかったフィールド。
+	UninterpretedFieldNotReturned
 )
 
 // String は、解釈しなかったもの一つを、種類と、引用符で囲んでエスケープした名前の一行で返す。
@@ -70,6 +72,8 @@ func (p UninterpretedPart) String() string {
 		return string(p.Rule) + " parameter: " + name
 	case UninterpretedProtectionRuleType:
 		return "protection rule type: " + name
+	case UninterpretedFieldNotReturned:
+		return "field not returned: " + name
 	}
 	return invariant.UnhandledCase[string](p.Kind)
 }

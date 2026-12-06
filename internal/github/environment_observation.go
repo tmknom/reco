@@ -78,11 +78,11 @@ func (o EnvironmentObservation) AdminBypass() SettingObservation[setting.Value] 
 }
 
 // DeploymentBranchPolicyMode は、その Environment のデプロイ元制限の方式の観測結果を返す。
-// 方式は一覧の要素から読むため、個別パターンの観測の可否や観測の範囲によらず、存在する Environment なら観測値になる。
+// 方式は一覧の要素から読むため、個別パターンの観測の可否や観測の範囲によらない。一覧の要素が方式を返さなければ、その理由の観測不能になる。
 // 存在しない Environment の方式は値として読めないため、存在しないことを理由にした観測不能にする。
 func (o EnvironmentObservation) DeploymentBranchPolicyMode() SettingObservation[setting.DeploymentBranchPolicyMode] {
 	return observeInExisting(o, func(e Environment) SettingObservation[setting.DeploymentBranchPolicyMode] {
-		return Observed(e.DeploymentBranchPolicyMode)
+		return e.DeploymentBranchPolicyMode
 	})
 }
 

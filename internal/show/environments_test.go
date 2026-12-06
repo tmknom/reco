@@ -10,7 +10,9 @@ import (
 
 //trace:checks FR-004 QR-002
 func TestWriteEnvironments(t *testing.T) {
-	unprotected := github.EnvironmentProtection{ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}
+	unprotected := github.EnvironmentProtection{
+		WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false), AdminBypass: true,
+	}
 	// patternsOf は、patterns を一覧の全体として読んだ個別パターンの観測結果。
 	patternsOf := func(patterns ...setting.DeploymentPattern) *github.SettingObservation[github.DeploymentPatterns] {
 		observed := github.Observed(github.DeploymentPatterns{Existing: patterns})
@@ -20,7 +22,8 @@ func TestWriteEnvironments(t *testing.T) {
 	ruleOf := func(rule setting.RequiredReviewers) github.SettingObservation[setting.ReviewerSet] {
 		return github.Observed(setting.ReviewerSetOfRule(&rule))
 	}
-	allMode := setting.DeploymentBranchPolicyAll
+	allMode := github.Observed(setting.DeploymentBranchPolicyAll)
+	selectedMode := github.Observed(setting.DeploymentBranchPolicySelected)
 	unknownPatternsObservation := github.Unavailable[github.DeploymentPatterns](github.UnavailableUnknownValue)
 	// 変数の行の規則は TestWriteEnvironmentVariables が確かめるため、ここでは一つもない Environment にする
 	noVariables := &github.Variables{Existing: []github.Variable{}}
@@ -47,7 +50,7 @@ func TestWriteEnvironments(t *testing.T) {
 		{
 			name: "protected_branches shows only the mode",
 			environments: github.Environments{Existing: []github.Environment{
-				{Name: "staging", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyProtectedBranches, Protection: unprotected, Variables: noVariables},
+				{Name: "staging", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyProtectedBranches), Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
 				"      - name: \"staging\"\n        deployment_branch_policy:\n          mode: protected_branches\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
@@ -57,7 +60,7 @@ func TestWriteEnvironments(t *testing.T) {
 			environments: github.Environments{Existing: []github.Environment{
 				{
 					Name:                       "production",
-					DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+					DeploymentBranchPolicyMode: selectedMode,
 					DeploymentPatterns: patternsOf(
 						setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"},
 						setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"},
@@ -74,7 +77,7 @@ func TestWriteEnvironments(t *testing.T) {
 		{
 			name: "selected without patterns shows the empty sequence",
 			environments: github.Environments{Existing: []github.Environment{
-				{Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: patternsOf(), Protection: unprotected, Variables: noVariables},
+				{Name: "production", DeploymentBranchPolicyMode: selectedMode, DeploymentPatterns: patternsOf(), Protection: unprotected, Variables: noVariables},
 			}},
 			want: "    environments:\n" +
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: selected\n          patterns: []\n        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
@@ -85,7 +88,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
-					Protection:                 github.EnvironmentProtection{WaitTimer: 30, ReviewerSet: unprotected.ReviewerSet, AdminBypass: false},
+					Protection:                 github.EnvironmentProtection{WaitTimer: github.Observed(30), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: github.Observed(false), AdminBypass: false},
 					Variables:                  noVariables,
 				},
 			}},
@@ -98,7 +101,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
-					Protection: github.EnvironmentProtection{ReviewerSet: ruleOf(setting.RequiredReviewers{
+					Protection: github.EnvironmentProtection{WaitTimer: github.Observed(0), PreventSelfReview: github.Observed(false), ReviewerSet: ruleOf(setting.RequiredReviewers{
 						Reviewers: []setting.Reviewer{
 							{Type: setting.ReviewerUser, ID: 1234567},
 							{Type: setting.ReviewerUser, ID: 583231},
@@ -126,9 +129,9 @@ func TestWriteEnvironments(t *testing.T) {
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
 					Protection: github.EnvironmentProtection{
-						WaitTimer:         5,
+						WaitTimer:         github.Observed(5),
 						ReviewerSet:       ruleOf(setting.RequiredReviewers{Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 7}}}),
-						PreventSelfReview: true,
+						PreventSelfReview: github.Observed(true),
 					},
 					Variables: noVariables,
 				},
@@ -146,7 +149,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
-					Protection: github.EnvironmentProtection{ReviewerSet: ruleOf(setting.RequiredReviewers{
+					Protection: github.EnvironmentProtection{WaitTimer: github.Observed(0), PreventSelfReview: github.Observed(false), ReviewerSet: ruleOf(setting.RequiredReviewers{
 						Reviewers: []setting.Reviewer{
 							{Type: setting.ReviewerUser, ID: 7},
 							{Type: setting.ReviewerTeam, ID: 42},
@@ -171,7 +174,7 @@ func TestWriteEnvironments(t *testing.T) {
 				{
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
-					Protection:                 github.EnvironmentProtection{WaitTimer: 10, ReviewerSet: ruleOf(setting.RequiredReviewers{}), PreventSelfReview: true},
+					Protection:                 github.EnvironmentProtection{WaitTimer: github.Observed(10), ReviewerSet: ruleOf(setting.RequiredReviewers{}), PreventSelfReview: github.Observed(true)},
 					Variables:                  noVariables,
 				},
 			}},
@@ -194,7 +197,7 @@ func TestWriteEnvironments(t *testing.T) {
 			environments: github.Environments{Existing: []github.Environment{
 				{
 					Name:                       "production",
-					DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+					DeploymentBranchPolicyMode: selectedMode,
 					DeploymentPatterns:         patternsOf(setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "a\nb"}),
 					Protection:                 unprotected,
 					Variables:                  noVariables,
@@ -209,7 +212,7 @@ func TestWriteEnvironments(t *testing.T) {
 			environments: github.Environments{Existing: []github.Environment{
 				{
 					Name:                       "production",
-					DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+					DeploymentBranchPolicyMode: selectedMode,
 					DeploymentPatterns:         patternsOf(setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}),
 					Protection:                 unprotected,
 					Variables:                  &github.Variables{Existing: []github.Variable{{Name: "REGION", Value: "eu"}}},
@@ -229,7 +232,7 @@ func TestWriteEnvironments(t *testing.T) {
 			environments: github.Environments{Existing: []github.Environment{
 				{
 					Name:                       "production",
-					DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+					DeploymentBranchPolicyMode: selectedMode,
 					DeploymentPatterns:         &unknownPatternsObservation,
 					Protection:                 unprotected,
 					Variables:                  noVariables,
@@ -247,7 +250,7 @@ func TestWriteEnvironments(t *testing.T) {
 					Name:                       "production",
 					DeploymentBranchPolicyMode: allMode,
 					Protection: github.EnvironmentProtection{
-						WaitTimer: 15, PreventSelfReview: true,
+						WaitTimer: github.Observed(15), PreventSelfReview: github.Observed(true),
 						ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailableUnknownValue),
 					},
 					Variables: noVariables,
@@ -257,6 +260,59 @@ func TestWriteEnvironments(t *testing.T) {
 				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n" +
 				"        # reviewers: unavailable (GitHub returned a value that reco does not know)\n" +
 				"        prevent_self_review: true\n        wait_timer: 15 # minutes\n        can_admins_bypass: false\n        # variables: none\n",
+		},
+		{
+			name: "a deployment branch policy not returned is a comment in place of the whole key and the other lines are shown",
+			environments: github.Environments{Existing: []github.Environment{
+				{
+					Name:                       "production",
+					DeploymentBranchPolicyMode: github.Unavailable[setting.DeploymentBranchPolicyMode](github.UnavailableNotReturned),
+					Protection:                 unprotected,
+					Variables:                  noVariables,
+				},
+			}},
+			want: "    environments:\n" +
+				"      - name: \"production\"\n" +
+				"        # deployment_branch_policy: unavailable (GitHub did not return the value)\n" +
+				"        reviewers: []\n        prevent_self_review: false\n        wait_timer: 0 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
+		},
+		{
+			name: "prevent_self_review not returned is a comment and wait_timer and can_admins_bypass are shown",
+			environments: github.Environments{Existing: []github.Environment{
+				{
+					Name:                       "production",
+					DeploymentBranchPolicyMode: allMode,
+					Protection: github.EnvironmentProtection{
+						WaitTimer: github.Observed(15), ReviewerSet: ruleOf(setting.RequiredReviewers{Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 7}}}),
+						PreventSelfReview: github.Unavailable[bool](github.UnavailableNotReturned), AdminBypass: true,
+					},
+					Variables: noVariables,
+				},
+			}},
+			want: "    environments:\n" +
+				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n" +
+				"        reviewers:\n          - type: User\n            id: 7\n" +
+				"        # prevent_self_review: unavailable (GitHub did not return the value)\n" +
+				"        wait_timer: 15 # minutes\n        can_admins_bypass: true\n        # variables: none\n",
+		},
+		{
+			name: "wait_timer not returned is a comment and prevent_self_review and can_admins_bypass are shown",
+			environments: github.Environments{Existing: []github.Environment{
+				{
+					Name:                       "production",
+					DeploymentBranchPolicyMode: allMode,
+					Protection: github.EnvironmentProtection{
+						WaitTimer: github.Unavailable[int](github.UnavailableNotReturned), ReviewerSet: unprotected.ReviewerSet,
+						PreventSelfReview: github.Observed(true), AdminBypass: true,
+					},
+					Variables: noVariables,
+				},
+			}},
+			want: "    environments:\n" +
+				"      - name: \"production\"\n        deployment_branch_policy:\n          mode: all\n        reviewers: []\n" +
+				"        prevent_self_review: true\n" +
+				"        # wait_timer: unavailable (GitHub did not return the value)\n" +
+				"        can_admins_bypass: true\n        # variables: none\n",
 		},
 	}
 	for _, tc := range cases {
@@ -275,15 +331,33 @@ func TestWriteEnvironments(t *testing.T) {
 		environment github.Environment
 	}{
 		{
-			name: "deployment branch policy unavailable for a reason other than an unknown value panics",
+			name: "deployment branch policy unavailable for a reason other than an unknown value or not returned panics",
 			environment: github.Environment{
-				Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &privatePatterns, Protection: unprotected, Variables: noVariables,
+				Name: "production", DeploymentBranchPolicyMode: selectedMode, DeploymentPatterns: &privatePatterns, Protection: unprotected, Variables: noVariables,
 			},
 		},
 		{
-			name: "reviewers unavailable for a reason other than an unknown value panics",
+			name: "reviewers unavailable for a reason other than an unknown value or not returned panics",
 			environment: github.Environment{
-				Name: "production", DeploymentBranchPolicyMode: allMode, Protection: github.EnvironmentProtection{ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailablePrivateRepository)}, Variables: noVariables,
+				Name: "production", DeploymentBranchPolicyMode: allMode, Protection: github.EnvironmentProtection{
+					WaitTimer: github.Observed(0), ReviewerSet: github.Unavailable[setting.ReviewerSet](github.UnavailablePrivateRepository), PreventSelfReview: github.Observed(false),
+				}, Variables: noVariables,
+			},
+		},
+		{
+			name: "prevent_self_review unavailable for a reason other than not returned panics",
+			environment: github.Environment{
+				Name: "production", DeploymentBranchPolicyMode: allMode, Protection: github.EnvironmentProtection{
+					WaitTimer: github.Observed(0), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: github.Unavailable[bool](github.UnavailableUnknownValue),
+				}, Variables: noVariables,
+			},
+		},
+		{
+			name: "wait_timer unavailable for a reason other than not returned panics",
+			environment: github.Environment{
+				Name: "production", DeploymentBranchPolicyMode: allMode, Protection: github.EnvironmentProtection{
+					WaitTimer: github.Unavailable[int](github.UnavailableUnknownValue), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: github.Observed(false),
+				}, Variables: noVariables,
 			},
 		},
 	}

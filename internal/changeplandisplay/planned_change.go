@@ -142,6 +142,8 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
 		return "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
+	case changeplan.NotApplicableSecretScanningNotReturned:
+		return "GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration"
 	case changeplan.NotApplicableNoMergeMethodEnabled:
 		return noMergeMethodEnabledText(a.UnmanagedSettings())
 	case changeplan.NotApplicableUninterpretedParts:
@@ -172,7 +174,10 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		}
 		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableNotReturned:
-		return "GitHub did not return the value; remove " + key.DeclaredKeyName() + " from the configuration"
+		if key == setting.EnvironmentResource {
+			return "GitHub did not return a value of the environment; remove this environment from the configuration"
+		}
+		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
 	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:
@@ -262,9 +267,12 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %d", int(reason))
 		}
 	case changeplan.SideEffectPreventSelfReviewDiscarded:
-		// 計画時に真と観測した値だけを副作用にするため、観測値は必ずある
-		current, _ := effect.Observed.Value()
-		return "GitHub also discards prevent_self_review, which is currently " + current.String()
+		// 観測値は計画時に真と観測した値である
+		if current, ok := effect.Observed.Value(); ok {
+			return "GitHub also discards prevent_self_review, which is currently " + current.String()
+		}
+		requireUnavailableReason("prevent self review side effect", effect.Observed.UnavailableReason(), github.UnavailableNotReturned)
+		return "GitHub may also discard prevent_self_review (GitHub did not return its current value)"
 	case changeplan.SideEffectDependencyGraphEnabled:
 		return "GitHub also enables the dependency graph"
 	case changeplan.SideEffectDependencyGraphDisabled:
@@ -274,15 +282,16 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
 		}
-		requireUnknownValue("security updates side effect", effect.Observed.UnavailableReason())
+		// 観測は Dependabot security updates を知らない値でだけ観測不能にする
+		requireUnavailableReason("security updates side effect", effect.Observed.UnavailableReason(), github.UnavailableUnknownValue)
 		return "GitHub may also disable dependabot_security_updates (reco does not know its current value)"
 	case changeplan.SideEffectPushProtectionDisabled:
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
 		}
-		requireUnknownValue("push protection side effect", effect.Observed.UnavailableReason())
-		return "GitHub may also disable secret_scanning_push_protection (reco does not know its current value)"
+		return "GitHub may also disable secret_scanning_push_protection (" +
+			unknownOrNotReturnedText("push protection side effect", effect.Observed.UnavailableReason(), "reco does not know its current value", "GitHub did not return its current value") + ")"
 	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
 		return defaultSetupDiscardedText("languages", effect.Observed)
 	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
@@ -294,8 +303,8 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently " + current.String() + ")"
 		}
-		requireUnknownValue("default setup side effect", effect.Observed.UnavailableReason())
-		return "GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)"
+		return "GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (" +
+			unknownOrNotReturnedText("default setup side effect", effect.Observed.UnavailableReason(), "reco does not know its current state", "GitHub did not return its current state") + ")"
 	case changeplan.SideEffectEnvironmentVariablesDeleted:
 		return "GitHub also deletes the environment variables " + environmentVariablesText(s.SideEffectEnvironmentDeletionLoss().Variables)
 	case changeplan.SideEffectEnvironmentSecretsDeleted:
@@ -305,20 +314,32 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 }
 
 // defaultSetupDiscardedText は、Default setup を未構成にする変更で失われる設定 name の副作用の文を返す。
-// 知らない値の観測不能は、値を推測せずに失われることだけを示す。
-// 構成済みと観測した Default setup の3設定は、観測値か知らない値の観測不能のどちらかのため、ほかの理由は別の文言で黙って示さないよう止まる。
+// 知らない値と返らなかった値の観測不能は、値を推測せずに失われることだけを示す。
 func defaultSetupDiscardedText(name string, observed github.SettingObservation[setting.Value]) string {
 	if current, ok := observed.Value(); ok {
 		return "GitHub discards the current " + name + " of the default setup (" + current.String() + ")"
 	}
-	requireUnknownValue(name+" of the default setup", observed.UnavailableReason())
-	return "GitHub discards the current " + name + " of the default setup (reco does not know its current value)"
+	return "GitHub discards the current " + name + " of the default setup (" +
+		unknownOrNotReturnedText(name+" of the default setup", observed.UnavailableReason(), "reco does not know its current value", "GitHub did not return the value") + ")"
 }
 
-// requireUnknownValue は、観測不能の理由が知らない値であることを確かめる。
-// 観測は知らない値だけをその副作用の観測不能にするため、ほかの理由を知らない値の文言で黙って示さないよう止まる。
-func requireUnknownValue(subject string, reason github.UnavailableReason) {
-	if reason != github.UnavailableUnknownValue {
+// unknownOrNotReturnedText は、副作用が及ぶ設定 subject の観測不能の理由 reason から、値を示せない理由の文として、知らない値なら unknown を、返らなかった値なら notReturned を返す。
+// 観測はその副作用の設定をこの二つの理由でだけ観測不能にするため、ほかの理由を別の理由の文言で黙って示さないよう止まる。
+func unknownOrNotReturnedText(subject string, reason github.UnavailableReason, unknown, notReturned string) string {
+	switch reason {
+	case github.UnavailableUnknownValue:
+		return unknown
+	case github.UnavailableNotReturned:
+		return notReturned
+	default:
+		return invariant.Violated[string]("changeplandisplay: %s is unavailable for an unexpected reason %d", subject, int(reason))
+	}
+}
+
+// requireUnavailableReason は、副作用が及ぶ設定 subject の観測不能の理由 reason が、観測がその設定を観測不能にする唯一の理由 want であることを確かめる。
+// ほかの理由を want の文言で黙って示さないよう止まる。
+func requireUnavailableReason(subject string, reason, want github.UnavailableReason) {
+	if reason != want {
 		invariant.Violated[struct{}]("changeplandisplay: %s is unavailable for an unexpected reason %d", subject, int(reason))
 	}
 }

@@ -15,7 +15,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	existing := Environments{Existing: []Environment{{
 		ID:                         7,
 		Name:                       "production",
-		DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected,
+		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
 		DeploymentPatterns:         &noPatterns,
 		Protection:                 unprotectedEnvironment(),
 		Variables:                  &Variables{Existing: []Variable{{Name: "REGION", Value: "eu"}}},
@@ -57,7 +57,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	t.Run("existing environment with unavailable deployment patterns makes its deployment branch policy unavailable with the same reason", func(t *testing.T) {
 		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
 		observation := Environments{Existing: []Environment{{
-			ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
+			ID: 7, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
 		}}}.Lookup(declared)
 		if got, want := observation.DeploymentBranchPolicy(), Unavailable[setting.Value](UnavailableUnknownValue); !reflect.DeepEqual(got, want) {
 			t.Errorf("DeploymentBranchPolicy() = %+v, want %+v", got, want)
@@ -87,9 +87,18 @@ func TestEnvironmentObservation(t *testing.T) {
 	t.Run("existing environment observes its deployment branch policy mode even with unavailable deployment patterns", func(t *testing.T) {
 		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
 		observation := Environments{Existing: []Environment{{
-			ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicySelected, DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
+			ID: 7, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
 		}}}.Lookup(declared)
 		if got, want := observation.DeploymentBranchPolicyMode(), Observed(setting.DeploymentBranchPolicySelected); !reflect.DeepEqual(got, want) {
+			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("existing environment whose deployment branch policy mode was not returned keeps the reason", func(t *testing.T) {
+		observation := Environments{Existing: []Environment{{
+			ID: 7, Name: "production", DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned), Protection: unprotectedEnvironment(),
+		}}}.Lookup(declared)
+		if got, want := observation.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
 			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
 		}
 	})
@@ -104,7 +113,7 @@ func TestEnvironmentObservation(t *testing.T) {
 		reviewers := setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}, {Type: setting.ReviewerTeam, ID: 2}})
 		withReviewerSet := func(reviewerSet SettingObservation[setting.ReviewerSet]) EnvironmentObservation {
 			return Environments{Existing: []Environment{{
-				ID: 7, Name: "production", Protection: EnvironmentProtection{ReviewerSet: reviewerSet, WaitTimer: 30, PreventSelfReview: true},
+				ID: 7, Name: "production", Protection: EnvironmentProtection{ReviewerSet: reviewerSet, WaitTimer: Observed(30), PreventSelfReview: Observed(true)},
 			}}}.Lookup(declared)
 		}
 		cases := []struct {
@@ -159,7 +168,7 @@ func TestEnvironmentObservation(t *testing.T) {
 			want        bool
 		}{
 			{name: "false is false", observation: withProtection(unprotectedEnvironment()), want: false},
-			{name: "true is true", observation: withProtection(EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{})), PreventSelfReview: true}), want: true},
+			{name: "true is true", observation: withProtection(EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{})), PreventSelfReview: Observed(true), WaitTimer: Observed(0)}), want: true},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -185,7 +194,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("existing environment observes its wait_timer in minutes", func(t *testing.T) {
-		observation := Environments{Existing: []Environment{{ID: 7, Name: "production", Protection: EnvironmentProtection{WaitTimer: 30, ReviewerSet: Observed(setting.ReviewerSetOfRule(nil))}}}}.Lookup(declared)
+		observation := Environments{Existing: []Environment{{ID: 7, Name: "production", Protection: EnvironmentProtection{WaitTimer: Observed(30), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)}}}}.Lookup(declared)
 		if got, want := observation.WaitTimer(), Observed(setting.WaitTimerValue(30)); !reflect.DeepEqual(got, want) {
 			t.Errorf("WaitTimer() = %+v, want %+v", got, want)
 		}
@@ -206,7 +215,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("existing environment observes its can_admins_bypass, not another protection item", func(t *testing.T) {
-		observation := Environments{Existing: []Environment{{ID: 7, Name: "production", Protection: EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), AdminBypass: true}}}}.Lookup(declared)
+		observation := Environments{Existing: []Environment{{ID: 7, Name: "production", Protection: EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false), AdminBypass: true}}}}.Lookup(declared)
 		if got, want := observation.AdminBypass(), Observed(setting.BoolValue(true)); !reflect.DeepEqual(got, want) {
 			t.Errorf("AdminBypass() = %+v, want %+v", got, want)
 		}
@@ -243,7 +252,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("existing environment whose variables were not read panics naming the environment", func(t *testing.T) {
-		unread := Environments{Existing: []Environment{{ID: 7, Name: "production", DeploymentBranchPolicyMode: setting.DeploymentBranchPolicyAll}}}.Lookup(declared)
+		unread := Environments{Existing: []Environment{{ID: 7, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll)}}}.Lookup(declared)
 		defer func() {
 			// 範囲の導き方の漏れを、nil 参照ではなくどの Environment で起きたかが分かる形で止めることを確かめる
 			if msg, ok := recover().(string); !ok || !strings.Contains(msg, `"production"`) {

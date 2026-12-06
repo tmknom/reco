@@ -57,6 +57,9 @@ const (
 	// NotApplicableSecretScanningUnknown は、Secret scanning の有効状態が reco の知らない値で、同じリポジトリの期待状態が Secret scanning の有効を含まず、有効と確かめられないこと。
 	// 無効であるとは確かめていないため、NotApplicableSecretScanningDisabled と分ける。
 	NotApplicableSecretScanningUnknown
+	// NotApplicableSecretScanningNotReturned は、GitHub が Secret scanning の有効状態を返さず、同じリポジトリの期待状態が Secret scanning の有効を含まず、有効と確かめられないこと。
+	// 無効であるとも知らない値であるとも確かめていないため、NotApplicableSecretScanningDisabled、NotApplicableSecretScanningUnknown と分ける。
+	NotApplicableSecretScanningNotReturned
 	// NotApplicableDefaultSetupNotConfigured は、CodeQL Default setup が未構成で、同じリポジトリの期待状態が構成済みを含まないこと。
 	NotApplicableDefaultSetupNotConfigured
 	// NotApplicableDeploymentEnvironmentsAbsent は、Ruleset の required_deployments が、更新の時点に存在しない見込みの Environment を指すこと。存在しない名前を伴う。
@@ -74,7 +77,7 @@ func NotApplicableReasons() []NotApplicableReason {
 		NotApplicableActionsDisabled, NotApplicablePublicRepository, NotApplicableExistenceUnknown, NotApplicableDependabotAlertsDisabled,
 		NotApplicablePrivateRepository, NotApplicableSecretScanningDisabled, NotApplicableNoMergeMethodEnabled, NotApplicableUninterpretedParts,
 		NotApplicableAboveMaximumAllowed, NotApplicableNoReviewers, NotApplicableMergeMethodDisabled, NotApplicableUnknownValue,
-		NotApplicableNotReturned, NotApplicableSecretScanningUnknown, NotApplicableDefaultSetupNotConfigured,
+		NotApplicableNotReturned, NotApplicableSecretScanningUnknown, NotApplicableSecretScanningNotReturned, NotApplicableDefaultSetupNotConfigured,
 		NotApplicableDeploymentEnvironmentsAbsent, NotApplicableDeclaredBranchAbsent, NotApplicableDefaultSetupResumable,
 	}
 }
@@ -178,10 +181,7 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 	}
 	// GitHub は Secret scanning が無効のあいだ、push protection を有効にする更新に成功を応答して値を変えない
 	if s.Unit.Key() == setting.RepositoryPushProtection && s.Desired.Bool() && !enabledAtUpdate(setting.SecretScanningEnabled, settings, observed) {
-		if observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)).HasUnknownValue() {
-			return NotApplicable(NotApplicableSecretScanningUnknown)
-		}
-		return NotApplicable(NotApplicableSecretScanningDisabled)
+		return NotApplicable(secretScanningNotEnabledReason(observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled))))
 	}
 	// GitHub は対応するマージ方式が無効のあいだ、マージメッセージの更新を拒否する。reco はマージ方式を宣言なしに有効にしない
 	if method, ok := s.Unit.Key().CorrespondingMergeMethod(); ok && !enabledAtUpdate(method, settings, observed) {
@@ -287,17 +287,40 @@ func notComparableApplicability(s reconciledSetting, settings []reconciledSettin
 
 // unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、
 // 適用不能の判断と真を返す。削除の変更予定でない計画と、失われる値を示せる削除では偽を返す。
-// 示せるかは reconcile が入れた削除で失われるもの (s.EnvironmentDeletionLoss) で決め、観測を引き直さない。同じ観測から二度導いて判断を食い違わせないため。
-// 理由は、解釈しなかったもの (s.UninterpretedParts) があればそれを伴う解釈しない部分、なければ知らない値にする。
-// 失われる値は、知らない種類の保護ルールがなければ、知らない値のときだけ観測不能になるため。
+// 示せるかと理由は reconcile が入れた削除で失われるもの (s.EnvironmentDeletionLoss) と示せない理由 (s.DeletedValueUnavailableReason) で決め、観測を引き直さない。
+// 同じ観測から二度導いて判断を食い違わせないため。
+// 理由が解釈しない部分なら解釈しなかったもの (s.UninterpretedParts) を伴う。失われる値の観測が作らない理由は、別の理由の文言で示さないよう止まる。
 func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
 	if !isEnvironmentDeletion(s.Unit, s.Result, s.Desired) || s.EnvironmentDeletionLoss != nil {
 		return Applicability{}, false
 	}
-	if len(s.UninterpretedParts) > 0 {
+	switch reason := s.DeletedValueUnavailableReason; reason {
+	case github.UnavailableUninterpretedParts:
 		return NotApplicableUninterpreted(s.UninterpretedParts), true
+	case github.UnavailableUnknownValue:
+		return NotApplicable(NotApplicableUnknownValue), true
+	case github.UnavailableNotReturned:
+		return NotApplicable(NotApplicableNotReturned), true
+	default:
+		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %d", s.Unit.String(), int(reason)), true
 	}
-	return NotApplicable(NotApplicableUnknownValue), true
+}
+
+// secretScanningNotEnabledReason は、push protection を有効にする時点で有効と見込めない Secret scanning の計画時の観測結果 enabled から、適用不能の理由を返す。
+// 無効と観測したときだけ無効を理由にし、知らない値と返らなかった値は、有効にする宣言を誤って勧めないよう、確かめられなかったことを理由にする (Security の設計の適用可能性と副作用)。
+// push protection を観測できたリポジトリで、Secret scanning がほかの理由で観測不能になる形は、同じ取得から生じないため止まる。
+func secretScanningNotEnabledReason(enabled github.SettingObservation[setting.Value]) NotApplicableReason {
+	if _, ok := enabled.Value(); ok {
+		return NotApplicableSecretScanningDisabled
+	}
+	switch reason := enabled.UnavailableReason(); reason {
+	case github.UnavailableUnknownValue:
+		return NotApplicableSecretScanningUnknown
+	case github.UnavailableNotReturned:
+		return NotApplicableSecretScanningNotReturned
+	default:
+		return invariant.Violated[NotApplicableReason]("changeplan: secret scanning is unavailable for an unexpected reason %d", int(reason))
+	}
 }
 
 // expectsActionsEnabled は、照合した管理設定 settings の期待状態が、Actions が有効であることを含むかを返す。
@@ -334,6 +357,7 @@ func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []rec
 // 更新時点の担当者は、担当者の集合を宣言していればその期待値、宣言していなければ計画時の観測値で決める。宣言していない担当者の集合は reco が変えないため。
 // 呼び出し元は、s を存在する Environment の不一致か、同じ変更計画が作成する Environment の比較不能に限る。
 // 宣言していない担当者の集合が知らない値で観測不能なら、担当者がいる。観測不能になるのは、知らない種類の担当者が一人以上いるときに限るため。
+// 値が返らずに観測不能なら、担当者の有無は分からないが到達できるとする (Environments の設計の適用可能性と副作用)。
 // ほかに担当者の集合を観測できないのは作成する Environment だけで、そのときの担当者は作成直後の値 (担当者がいない) とする。
 func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
 	reviewersUnit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, s.Unit.Environment())
@@ -341,11 +365,11 @@ func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSettin
 	atUpdate := reviewers.Desired
 	if !declared {
 		observedReviewers := observed.Setting(reviewersUnit)
-		if observedReviewers.HasUnknownValue() {
-			return true
-		}
 		current, ok := observedReviewers.Value()
 		if !ok {
+			if reason := observedReviewers.UnavailableReason(); reason == github.UnavailableUnknownValue || reason == github.UnavailableNotReturned {
+				return true
+			}
 			current = createdValueOf(setting.EnvironmentReviewerSet)
 		}
 		atUpdate = current

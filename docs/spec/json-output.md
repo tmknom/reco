@@ -445,6 +445,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `dependabot_alerts_disabled` | Dependabot alerts が無効で、期待値がその有効を含まない |
 | `secret_scanning_disabled` | Secret scanning が無効で、期待値がその有効を含まない |
 | `secret_scanning_unknown` | Secret scanning の有効状態が reco の知らない値で、有効と確かめられない |
+| `secret_scanning_not_returned` | GitHub が Secret scanning の有効状態を返さず、有効と確かめられない |
 | `no_merge_method_enabled` | 更新後に有効なマージ方式が一つも残らない |
 | `merge_method_disabled` | マージメッセージに対応するマージ方式が無効で、期待値がその有効を含まない |
 | `uninterpreted_parts` | リポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含む |
@@ -504,9 +505,9 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `selected_actions_discarded` | 選択方式の Actions 許可条件が失われる（失われる可能性を含む） | `actions.permissions.selected_actions` |
 | `dependency_graph_enabled` | Dependency graph が有効になる | なし |
 | `dependency_graph_disabled` | Dependency graph が無効になる | なし |
-| `dependabot_security_updates_disabled` | Dependabot security updates が無効になる | `security.dependabot_security_updates` |
-| `push_protection_disabled` | push protection が無効になる | `security.secret_scanning_push_protection` |
-| `prevent_self_review_discarded` | 担当者をすべて外す変更で、自己承認の禁止が失われる | `environments.prevent_self_review`（変更予定と同じ Environment） |
+| `dependabot_security_updates_disabled` | Dependabot security updates が無効になる（`current` が観測不能のときは可能性） | `security.dependabot_security_updates` |
+| `push_protection_disabled` | push protection が無効になる（`current` が観測不能のときは可能性） | `security.secret_scanning_push_protection` |
+| `prevent_self_review_discarded` | 担当者をすべて外す変更で、自己承認の禁止が失われる（`current` が観測不能のときは可能性） | `environments.prevent_self_review`（変更予定と同じ Environment） |
 | `environment_variables_deleted` | Environment の削除で、その Environment Variable が消える | なし |
 | `environment_secrets_deleted` | Environment の削除で、その Environment Secret が消える | なし |
 | `default_setup_languages_discarded` | Default setup を未構成にする変更で、解析する言語が失われる | `security.code_scanning_default_setup.languages` |
@@ -519,7 +520,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 {"side_effects": [{"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]}, {"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}]}
 ```
 
-起きることが確かか、起きる可能性があるかは、種類ごとに決まっているため出しません。`default` の表示の `Side effect:` の文も出しません。消えるものが一つもない種類の副作用は出しません。
+起きることが確かか、起きる可能性があるかは、上の表のとおり種類と `current` から読めるため出しません。`default` の表示の `Side effect:` の文も出しません。消えるものが一つもない種類の副作用は出しません。
 
 ### 9.8 注記
 

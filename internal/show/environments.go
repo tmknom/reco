@@ -26,12 +26,11 @@ func writeEnvironments(b *strings.Builder, e github.Environments) {
 }
 
 // writeDeploymentBranchPolicy はデプロイ元制限を書く。
-// 知らない値のときは、方式だけを示すと個別パターンのない宣言として読めるため、mode と patterns を示さず、キーの行をコメントにする。
+// 知らない値か返らなかったときは、方式だけを示すと個別パターンのない宣言として読めるため、mode と patterns を示さず、キーの行をコメントにする。
 func writeDeploymentBranchPolicy(b *strings.Builder, o github.SettingObservation[setting.DeploymentBranchPolicy]) {
 	policy, ok := o.Value()
 	if !ok {
-		requireUnknownValue("deployment_branch_policy", o.UnavailableReason())
-		fmt.Fprintf(b, "        # deployment_branch_policy: %s\n", unknownValueText)
+		fmt.Fprintf(b, "        # deployment_branch_policy: %s\n", unknownOrNotReturnedText("deployment_branch_policy", o.UnavailableReason()))
 		return
 	}
 	fmt.Fprintf(b, "        deployment_branch_policy:\n          mode: %s\n", policy.Mode())
@@ -42,12 +41,11 @@ func writeDeploymentBranchPolicy(b *strings.Builder, o github.SettingObservation
 
 // writeReviewerSet は担当者の集合を書く。担当者がいなければ [] で書く。
 // 担当者のいない保護ルールは、設定宣言として読むと [] と一致しないため、コメントで示す。
-// 知らない値のときは、その行だけをコメントにする。
+// 知らない値か返らなかったときは、その行だけをコメントにする。
 func writeReviewerSet(b *strings.Builder, o github.SettingObservation[setting.ReviewerSet]) {
 	reviewers, ok := o.Value()
 	if !ok {
-		requireUnknownValue("reviewers", o.UnavailableReason())
-		fmt.Fprintf(b, "        # reviewers: %s\n", unknownValueText)
+		fmt.Fprintf(b, "        # reviewers: %s\n", unknownOrNotReturnedText("reviewers", o.UnavailableReason()))
 		return
 	}
 	if reviewers.IsRuleWithoutReviewers() {
@@ -71,9 +69,21 @@ func writeReviewerSet(b *strings.Builder, o github.SettingObservation[setting.Re
 
 // writePreventSelfReviewWaitTimerAndAdminBypass は自己承認の禁止、デプロイの待機時間、管理者による迂回を書く。
 // 待機時間の単位は設定宣言に書けず、値の位置に書くと整数として読めないため、行末のコメントで示す。
+// 自己承認の禁止と待機時間は、値が返らなかったときにその行だけをコメントにする。
 func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, protection github.EnvironmentProtection) {
-	fmt.Fprintf(b, "        prevent_self_review: %t\n        wait_timer: %d # minutes\n        can_admins_bypass: %t\n",
-		protection.PreventSelfReview, protection.WaitTimer, protection.AdminBypass)
+	if preventSelfReview, ok := protection.PreventSelfReview.Value(); ok {
+		fmt.Fprintf(b, "        prevent_self_review: %t\n", preventSelfReview)
+	} else {
+		requireNotReturned("prevent_self_review", protection.PreventSelfReview.UnavailableReason())
+		b.WriteString("        # prevent_self_review: " + notReturnedText + "\n")
+	}
+	if waitTimer, ok := protection.WaitTimer.Value(); ok {
+		fmt.Fprintf(b, "        wait_timer: %d # minutes\n", waitTimer)
+	} else {
+		requireNotReturned("wait_timer", protection.WaitTimer.UnavailableReason())
+		b.WriteString("        # wait_timer: " + notReturnedText + "\n")
+	}
+	fmt.Fprintf(b, "        can_admins_bypass: %t\n", protection.AdminBypass)
 }
 
 // writeDeploymentPatterns は個別パターンを、空なら [] で、そうでなければ type と name の要素で書く。

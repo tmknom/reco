@@ -112,6 +112,7 @@ Ruleset は、GitHub が付ける整数の `id` と、作成で必須の `name` 
 > - 書き込みのアクセスがないとき：第三者の公開リポジトリ（`cli/cli`、`microsoft/vscode`、`github/docs`）の Ruleset の取得は `200` を返し、本文は `bypass_actors` のフィールドを含まなかった。`current_user_can_bypass` は `never` だった。`conditions` と `rules` は含んだ
 > - 上位の Ruleset：Organization が所有する Ruleset を、それが適用されるリポジトリのこのエンドポイントで取得すると、`includes_parents` を指定しなければ `200`、`includes_parents=false` では `404` を返した
 > - `conditions` の形：`conditions` を送らずに作った Ruleset の取得は、`conditions` に `{}` を返した（5章）
+> - フィールドの欠落：所有者のトークンでの取得は、`target`、`conditions`、`rules` を含んだ。作成の直後と、`rules` を置き換える更新の直後に3回ずつ続けて読んだ取得でも、`id`、`name`、`target`、`enforcement`、`conditions`、`rules`、`bypass_actors` のどれも欠けなかった
 
 | Relationship | Target | Target Type |
 |---|---|---|

@@ -217,6 +217,7 @@
             "dependabot_alerts_disabled",
             "secret_scanning_disabled",
             "secret_scanning_unknown",
+            "secret_scanning_not_returned",
             "no_merge_method_enabled",
             "merge_method_disabled",
             "uninterpreted_parts",
