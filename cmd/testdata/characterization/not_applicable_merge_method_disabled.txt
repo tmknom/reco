@@ -1,0 +1,10 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      squash_merge_commit:
+        title: PR_TITLE
+        message: PR_BODY
+-- GET /repos/owner/repo --
+200
+@repository {"allow_squash_merge": false}

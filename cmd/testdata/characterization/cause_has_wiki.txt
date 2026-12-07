@@ -1,0 +1,11 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      has_wiki: true
+-- GET /repos/owner/repo --
+200
+@private_repository {"has_wiki": false}
+-- PATCH /repos/owner/repo --
+200
+@private_repository {"has_wiki": false}

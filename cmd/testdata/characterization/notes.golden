@@ -1,0 +1,331 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+  actions.fork_pr_workflows_private_repos:
+    run_workflows_from_fork_pull_requests: false, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: true, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: true
+    Note: Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions
+    Note: Workflows triggered by pull requests from forks can use secrets and variables
+  actions.oidc_subject:
+    use_default: true, use_immutable_subject: false
+    -> use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true
+    Note: This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo/actions/oidc/customization/sub
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.default_branch",
+          "current": {
+            "value": "main"
+          },
+          "desired": {
+            "value": "develop"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "default_branch_changed"
+            }
+          ]
+        },
+        {
+          "key": "actions.fork_pr_workflows_private_repos",
+          "current": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": false,
+              "send_write_tokens_to_workflows": false,
+              "send_secrets_and_variables": false,
+              "require_approval_for_fork_pr_workflows": false
+            }
+          },
+          "desired": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": true,
+              "send_write_tokens_to_workflows": true,
+              "send_secrets_and_variables": true,
+              "require_approval_for_fork_pr_workflows": true
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "write_tokens_sent_to_fork_workflows"
+            },
+            {
+              "kind": "secrets_and_variables_sent_to_fork_workflows"
+            }
+          ]
+        },
+        {
+          "key": "actions.oidc_subject",
+          "current": {
+            "value": {
+              "use_default": true,
+              "use_immutable_subject": false
+            }
+          },
+          "desired": {
+            "value": {
+              "use_default": false,
+              "include_claim_keys": [
+                "repo",
+                "context"
+              ],
+              "use_immutable_subject": true
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "oidc_subject_changed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo/actions/oidc/customization/sub
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+  actions.fork_pr_workflows_private_repos:
+    run_workflows_from_fork_pull_requests: false, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: true, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: true
+    Note: Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions
+    Note: Workflows triggered by pull requests from forks can use secrets and variables
+  actions.oidc_subject:
+    use_default: true, use_immutable_subject: false
+    -> use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true
+    Note: This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo/actions/oidc/customization/sub
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+PATCH /repos/owner/repo {"default_branch":"develop"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+PUT /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos {"require_approval_for_fork_pr_workflows":true,"run_workflows_from_fork_pull_requests":true,"send_secrets_and_variables":true,"send_write_tokens_to_workflows":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/oidc/customization/sub
+PUT /repos/owner/repo/actions/oidc/customization/sub {"include_claim_keys":["repo","context"],"use_default":false,"use_immutable_subject":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/oidc/customization/sub
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.default_branch",
+          "current": {
+            "value": "main"
+          },
+          "desired": {
+            "value": "develop"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "default_branch_changed"
+            }
+          ]
+        },
+        {
+          "key": "actions.fork_pr_workflows_private_repos",
+          "current": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": false,
+              "send_write_tokens_to_workflows": false,
+              "send_secrets_and_variables": false,
+              "require_approval_for_fork_pr_workflows": false
+            }
+          },
+          "desired": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": true,
+              "send_write_tokens_to_workflows": true,
+              "send_secrets_and_variables": true,
+              "require_approval_for_fork_pr_workflows": true
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "write_tokens_sent_to_fork_workflows"
+            },
+            {
+              "kind": "secrets_and_variables_sent_to_fork_workflows"
+            }
+          ]
+        },
+        {
+          "key": "actions.oidc_subject",
+          "current": {
+            "value": {
+              "use_default": true,
+              "use_immutable_subject": false
+            }
+          },
+          "desired": {
+            "value": {
+              "use_default": false,
+              "include_claim_keys": [
+                "repo",
+                "context"
+              ],
+              "use_immutable_subject": true
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "oidc_subject_changed"
+            }
+          ]
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.default_branch"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "actions.fork_pr_workflows_private_repos"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "actions.oidc_subject"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+  actions.fork_pr_workflows_private_repos:
+    run_workflows_from_fork_pull_requests: false, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: true, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: true
+    Note: Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions
+    Note: Workflows triggered by pull requests from forks can use secrets and variables
+  actions.oidc_subject:
+    use_default: true, use_immutable_subject: false
+    -> use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true
+    Note: This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo/actions/oidc/customization/sub
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+PATCH /repos/owner/repo {"default_branch":"develop"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+PUT /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos {"require_approval_for_fork_pr_workflows":true,"run_workflows_from_fork_pull_requests":true,"send_secrets_and_variables":true,"send_write_tokens_to_workflows":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/oidc/customization/sub
+PUT /repos/owner/repo/actions/oidc/customization/sub {"include_claim_keys":["repo","context"],"use_default":false,"use_immutable_subject":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/oidc/customization/sub

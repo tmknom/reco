@@ -1,0 +1,11 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      default_branch: develop
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/branches/develop --
+404
+{"message": "Branch not found"}

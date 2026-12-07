@@ -1,0 +1,324 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
+    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+  security.secret_scanning: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+  security.private_vulnerability_reporting: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+  security.code_scanning_default_setup.state: (private repository) -> configured
+    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+  rulesets.protect-main: (private repository) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+
+Plan: 1 repository to update, 5 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.fork_pr_contributor_approval.approval_policy",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": "all_external_contributors"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.private_vulnerability_reporting",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": "configured"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove rulesets, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
+    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+  security.secret_scanning: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+  security.private_vulnerability_reporting: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+  security.code_scanning_default_setup.state: (private repository) -> configured
+    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+  rulesets.protect-main: (private repository) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+
+Plan: 1 repository to update, 5 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.fork_pr_contributor_approval.approval_policy",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": "all_external_contributors"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.private_vulnerability_reporting",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "value": "configured"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "unavailable_reason": "private_repository"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "private_repository",
+            "message": "the repository is private; remove rulesets, which reco manages only on public repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
+    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+  security.secret_scanning: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+  security.private_vulnerability_reporting: (private repository) -> true
+    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+  security.code_scanning_default_setup.state: (private repository) -> configured
+    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+  rulesets.protect-main: (private repository) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+
+Plan: 1 repository to update, 5 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo

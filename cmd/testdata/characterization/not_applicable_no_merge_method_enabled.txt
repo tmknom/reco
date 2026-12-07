@@ -1,0 +1,8 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_squash_merge: false
+-- GET /repos/owner/repo --
+200
+@repository {"allow_merge_commit": false, "allow_rebase_merge": false}

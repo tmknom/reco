@@ -1,0 +1,41 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      dependabot_alerts: true
+  - name: owner/second
+    security:
+      dependabot_alerts: false
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/vulnerability-alerts --
+404
+{"message": "Vulnerability alerts are disabled."}
+-- GET /repos/owner/repo/automated-security-fixes --
+200
+@automated_security_fixes {"enabled": false}
+-- PUT /repos/owner/repo/vulnerability-alerts --
+204
+
+-- GET /repos/owner/repo/vulnerability-alerts after PUT /repos/owner/repo/vulnerability-alerts --
+204
+
+-- GET /repos/owner/second --
+200
+@repository {"id": 2}
+-- GET /repos/owner/second/vulnerability-alerts --
+204
+
+-- GET /repos/owner/second/automated-security-fixes --
+200
+@automated_security_fixes
+-- DELETE /repos/owner/second/vulnerability-alerts --
+204
+
+-- GET /repos/owner/second/vulnerability-alerts after DELETE /repos/owner/second/vulnerability-alerts --
+404
+{"message": "Vulnerability alerts are disabled."}
+-- GET /repos/owner/second/automated-security-fixes after DELETE /repos/owner/second/vulnerability-alerts --
+200
+@automated_security_fixes {"enabled": false}

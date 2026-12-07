@@ -1,0 +1,639 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.staging: absent -> present
+  environments.staging.deployment_branch_policy:
+    (environment absent)
+    -> selected [branch "main", tag "v*"]
+  environments.staging.reviewers:
+    (environment absent)
+    -> [User 583231]
+  environments.staging.prevent_self_review: (environment absent) -> true
+  environments.staging.wait_timer: (environment absent) -> 30 minutes
+  environments.staging.can_admins_bypass: (environment absent) -> false
+  environments.staging.variables.REGION: (environment absent) -> "us-west-2"
+  environments.dev: absent -> present
+  environments.dev.variables.TIER: (environment absent) -> "dev"
+
+Plan: 1 repository to update, 9 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "staging",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "tag",
+                  "name": "v*"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.reviewers",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.prevent_self_review",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.wait_timer",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": 30
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.can_admins_bypass",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "staging",
+          "variable": "REGION",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "us-west-2"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "dev",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "dev",
+          "variable": "TIER",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "dev"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.staging: absent -> present
+  environments.staging.deployment_branch_policy:
+    (environment absent)
+    -> selected [branch "main", tag "v*"]
+  environments.staging.reviewers:
+    (environment absent)
+    -> [User 583231]
+  environments.staging.prevent_self_review: (environment absent) -> true
+  environments.staging.wait_timer: (environment absent) -> 30 minutes
+  environments.staging.can_admins_bypass: (environment absent) -> false
+  environments.staging.variables.REGION: (environment absent) -> "us-west-2"
+  environments.dev: absent -> present
+  environments.dev.variables.TIER: (environment absent) -> "dev"
+
+Plan: 1 repository to update, 9 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false}}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/staging/deployment-branch-policies {"name":"main","type":"branch"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/staging/deployment-branch-policies {"name":"v*","type":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"reviewers":[{"id":583231,"type":"User"}]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"prevent_self_review":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"wait_timer":30}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"can_admins_bypass":false}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/variables?per_page=30&page=1
+POST /repos/owner/repo/environments/staging/variables {"name":"REGION","value":"us-west-2"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/dev
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/dev/variables?per_page=30&page=1
+POST /repos/owner/repo/environments/dev/variables {"name":"TIER","value":"dev"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/dev/variables?per_page=30&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "staging",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "tag",
+                  "name": "v*"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.reviewers",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.prevent_self_review",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.wait_timer",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": 30
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.can_admins_bypass",
+          "environment": "staging",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "staging",
+          "variable": "REGION",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "us-west-2"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "dev",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "dev",
+          "variable": "TIER",
+          "current": {
+            "unavailable_reason": "environment_absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "dev"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments",
+              "environment": "staging"
+            },
+            {
+              "key": "environments.deployment_branch_policy",
+              "environment": "staging"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.reviewers",
+              "environment": "staging"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.prevent_self_review",
+              "environment": "staging"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.wait_timer",
+              "environment": "staging"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.can_admins_bypass",
+              "environment": "staging"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.variables",
+              "environment": "staging",
+              "variable": "REGION"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments",
+              "environment": "dev"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.variables",
+              "environment": "dev",
+              "variable": "TIER"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.staging: absent -> present
+  environments.staging.deployment_branch_policy:
+    (environment absent)
+    -> selected [branch "main", tag "v*"]
+  environments.staging.reviewers:
+    (environment absent)
+    -> [User 583231]
+  environments.staging.prevent_self_review: (environment absent) -> true
+  environments.staging.wait_timer: (environment absent) -> 30 minutes
+  environments.staging.can_admins_bypass: (environment absent) -> false
+  environments.staging.variables.REGION: (environment absent) -> "us-west-2"
+  environments.dev: absent -> present
+  environments.dev.variables.TIER: (environment absent) -> "dev"
+
+Plan: 1 repository to update, 9 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false}}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/staging/deployment-branch-policies {"name":"main","type":"branch"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/staging/deployment-branch-policies {"name":"v*","type":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"reviewers":[{"id":583231,"type":"User"}]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"prevent_self_review":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"wait_timer":30}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+PUT /repos/owner/repo/environments/staging {"can_admins_bypass":false}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/variables?per_page=30&page=1
+POST /repos/owner/repo/environments/staging/variables {"name":"REGION","value":"us-west-2"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/staging/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/dev
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/dev/variables?per_page=30&page=1
+POST /repos/owner/repo/environments/dev/variables {"name":"TIER","value":"dev"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/dev/variables?per_page=30&page=1

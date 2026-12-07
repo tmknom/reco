@@ -1,0 +1,11 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      delete_branch_on_merge: true
+-- GET /repos/owner/repo --
+200
+@repository
+-- PATCH /repos/owner/repo --
+200
+@repository

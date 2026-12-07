@@ -1,0 +1,206 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present",
+            "settings": {
+              "deployment_branch_policy": {
+                "mode": "all"
+              },
+              "reviewers": [],
+              "prevent_self_review": false,
+              "wait_timer": 0,
+              "can_admins_bypass": true
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: does not match
+    Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded; Desired state: does not match; Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present",
+            "settings": {
+              "deployment_branch_policy": {
+                "mode": "all"
+              },
+              "reviewers": [],
+              "prevent_self_review": false,
+              "wait_timer": 0,
+              "can_admins_bypass": true
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments",
+              "environment": "production"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_mismatched"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded; Desired state: does not match; Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1

@@ -1,0 +1,158 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.sha_pinning_required: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.sha_pinning_required",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.sha_pinning_required: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: not in effect (GitHub Actions is disabled)
+    Other settings: actions.permissions.enabled changed true -> false (cause not determined)
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded; Desired state: not in effect (GitHub Actions is disabled); Other settings: actions.permissions.enabled changed true -> false (cause not determined)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+PUT /repos/owner/repo/actions/permissions {"enabled":true,"sha_pinning_required":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.sha_pinning_required",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.sha_pinning_required"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_not_in_effect"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.sha_pinning_required: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded; Desired state: not in effect (GitHub Actions is disabled); Other settings: actions.permissions.enabled changed true -> false (cause not determined)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+PUT /repos/owner/repo/actions/permissions {"enabled":true,"sha_pinning_required":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions

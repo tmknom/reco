@@ -1,0 +1,14 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      access:
+        access_level: user
+      fork_pr_workflows_private_repos:
+        run_workflows_from_fork_pull_requests: true
+        send_write_tokens_to_workflows: false
+        send_secrets_and_variables: false
+        require_approval_for_fork_pr_workflows: true
+-- GET /repos/owner/repo --
+200
+@repository

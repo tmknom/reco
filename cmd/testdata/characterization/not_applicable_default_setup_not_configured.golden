@@ -1,0 +1,120 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove query_suite (or code_scanning_default_setup if no other key remains))
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.code_scanning_default_setup.query_suite is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "default_setup_not_configured",
+            "message": "the default setup is not configured; declare state: configured to configure it, or remove query_suite (or code_scanning_default_setup if no other key remains)"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.code_scanning_default_setup.query_suite is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove query_suite (or code_scanning_default_setup if no other key remains))
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.code_scanning_default_setup.query_suite is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "default_setup_not_configured",
+            "message": "the default setup is not configured; declare state: configured to configure it, or remove query_suite (or code_scanning_default_setup if no other key remains)"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove query_suite (or code_scanning_default_setup if no other key remains))
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.code_scanning_default_setup.query_suite is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup

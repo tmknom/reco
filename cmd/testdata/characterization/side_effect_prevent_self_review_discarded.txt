@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        reviewers: []
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}], "deployment_branch_policy": null}]}
+-- PUT /repos/owner/repo/environments/production --
+200
+@environment
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/production --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [], "deployment_branch_policy": null}]}

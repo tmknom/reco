@@ -1,0 +1,148 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.secret_scanning: true -> false
+    Side effect: GitHub also disables secret_scanning_push_protection, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "push_protection_disabled",
+              "setting": {
+                "key": "security.secret_scanning_push_protection"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.secret_scanning: true -> false
+    Side effect: GitHub also disables secret_scanning_push_protection, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"security_and_analysis":{"secret_scanning":{"status":"disabled"}}}
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "push_protection_disabled",
+              "setting": {
+                "key": "security.secret_scanning_push_protection"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.secret_scanning"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.secret_scanning: true -> false
+    Side effect: GitHub also disables secret_scanning_push_protection, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"security_and_analysis":{"secret_scanning":{"status":"disabled"}}}
+GET /repos/owner/repo

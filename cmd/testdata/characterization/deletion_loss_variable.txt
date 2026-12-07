@@ -1,0 +1,19 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      variables:
+        - name: LEGACY_FLAG
+          state: absent
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/variables --
+200
+@variables {"total_count": 1, "variables": [{"name": "LEGACY_FLAG", "value": "enabled"}]}
+-- DELETE /repos/owner/repo/actions/variables/LEGACY_FLAG --
+204
+
+-- GET /repos/owner/repo/actions/variables after DELETE /repos/owner/repo/actions/variables/LEGACY_FLAG --
+200
+@variables

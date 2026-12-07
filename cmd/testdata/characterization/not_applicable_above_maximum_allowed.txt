@@ -1,0 +1,12 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      artifact_and_log_retention:
+        days: 400
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/permissions/artifact-and-log-retention --
+200
+@retention

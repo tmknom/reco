@@ -1,0 +1,170 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: default -> extended
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "value": "default"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: default -> extended
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: does not match
+    Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"query_suite":"extended"}
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "value": "default"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.code_scanning_default_setup.query_suite"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_mismatched"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.query_suite: default -> extended
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"query_suite":"extended"}
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup

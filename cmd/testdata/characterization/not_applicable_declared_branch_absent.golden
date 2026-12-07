@@ -1,0 +1,131 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.default_branch is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.default_branch",
+          "current": {
+            "value": "main"
+          },
+          "desired": {
+            "value": "develop"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "declared_branch_absent",
+            "message": "the branch \"develop\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "default_branch_changed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.default_branch is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.default_branch is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.default_branch",
+          "current": {
+            "value": "main"
+          },
+          "desired": {
+            "value": "develop"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "declared_branch_absent",
+            "message": "the branch \"develop\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "default_branch_changed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.default_branch: "main" -> "develop"
+    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.default_branch is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/branches/develop

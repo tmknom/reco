@@ -1,0 +1,65 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        deployment_branch_policy:
+          mode: selected
+          patterns:
+            - type: branch
+              name: "main"
+            - type: tag
+              name: "v*"
+        variables:
+          - name: REGION
+            value: us-west-2
+          - name: LEGACY
+            state: absent
+      - name: qa
+        deployment_branch_policy:
+          mode: protected_branches
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments {"total_count": 2, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [{"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}, {"id": 101, "name": "qa", "can_admins_bypass": true, "protection_rules": [], "deployment_branch_policy": null}]}
+-- GET /repos/owner/repo/environments/production/deployment-branch-policies --
+200
+@deployment_branch_policies {"total_count": 2, "branch_policies": [{"id": 11, "name": "main", "type": "branch"}, {"id": 12, "name": "release/*", "type": "branch"}]}
+-- DELETE /repos/owner/repo/environments/production/deployment-branch-policies/12 --
+204
+
+-- GET /repos/owner/repo/environments/production/deployment-branch-policies after DELETE /repos/owner/repo/environments/production/deployment-branch-policies/12 --
+200
+@deployment_branch_policies {"total_count": 1, "branch_policies": [{"id": 11, "name": "main", "type": "branch"}]}
+-- POST /repos/owner/repo/environments/production/deployment-branch-policies --
+200
+{"id": 13, "name": "v*", "type": "tag"}
+-- GET /repos/owner/repo/environments/production/deployment-branch-policies after POST /repos/owner/repo/environments/production/deployment-branch-policies --
+200
+@deployment_branch_policies {"total_count": 2, "branch_policies": [{"id": 11, "name": "main", "type": "branch"}, {"id": 13, "name": "v*", "type": "tag"}]}
+-- GET /repos/owner/repo/environments/production/variables --
+200
+@variables {"total_count": 2, "variables": [{"name": "LEGACY", "value": "1"}, {"name": "REGION", "value": "ap-northeast-1"}]}
+-- PATCH /repos/owner/repo/environments/production/variables/REGION --
+204
+
+-- GET /repos/owner/repo/environments/production/variables after PATCH /repos/owner/repo/environments/production/variables/REGION --
+200
+@variables {"total_count": 2, "variables": [{"name": "LEGACY", "value": "1"}, {"name": "REGION", "value": "us-west-2"}]}
+-- DELETE /repos/owner/repo/environments/production/variables/LEGACY --
+204
+
+-- GET /repos/owner/repo/environments/production/variables after DELETE /repos/owner/repo/environments/production/variables/LEGACY --
+200
+@variables {"total_count": 1, "variables": [{"name": "REGION", "value": "us-west-2"}]}
+-- PUT /repos/owner/repo/environments/qa --
+200
+@environment {"id": 101, "name": "qa"}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/qa --
+200
+@environments {"total_count": 2, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [{"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}, {"id": 101, "name": "qa", "can_admins_bypass": true, "protection_rules": [{"id": 10, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}}]}
+-- GET /repos/owner/repo/environments/qa/variables --
+200
+@variables

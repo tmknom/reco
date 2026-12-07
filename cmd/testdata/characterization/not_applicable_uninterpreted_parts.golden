@@ -1,0 +1,240 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+      protection rule type: "custom_deployment_protection_rule"
+  rulesets.protect-main: (uninterpreted parts) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+      rule type: "merge_queue"
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "uninterpreted_parts",
+            "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "unavailable_reason": "uninterpreted_parts"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "uninterpreted_parts",
+            "message": "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+      protection rule type: "custom_deployment_protection_rule"
+  rulesets.protect-main: (uninterpreted parts) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+      rule type: "merge_queue"
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "uninterpreted_parts",
+            "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "unavailable_reason": "uninterpreted_parts"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "uninterpreted_parts",
+            "message": "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+      protection rule type: "custom_deployment_protection_rule"
+  rulesets.protect-main: (uninterpreted parts) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+      rule type: "merge_queue"
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42

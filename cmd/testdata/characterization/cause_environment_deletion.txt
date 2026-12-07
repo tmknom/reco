@@ -1,0 +1,21 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        state: absent
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [], "deployment_branch_policy": null}]}
+-- GET /repos/owner/repo/environments/production/variables --
+200
+@variables
+-- GET /repos/owner/repo/environments/production/secrets --
+200
+@secrets
+-- DELETE /repos/owner/repo/environments/production --
+204
+

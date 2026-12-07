@@ -1,0 +1,241 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.state: not-configured -> configured
+  security.code_scanning_default_setup.languages: (default setup not configured) -> ["actions", "go"]
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "not-configured"
+          },
+          "desired": {
+            "value": "configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.languages",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": [
+              "actions",
+              "go"
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.threat_model",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "remote_and_local"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.state: not-configured -> configured
+  security.code_scanning_default_setup.languages: (default setup not configured) -> ["actions", "go"]
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"languages":["actions","go"],"query_suite":"extended","state":"configured","threat_model":"remote_and_local"}
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "not-configured"
+          },
+          "desired": {
+            "value": "configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.languages",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": [
+              "actions",
+              "go"
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.query_suite",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "extended"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.threat_model",
+          "current": {
+            "unavailable_reason": "default_setup_not_configured"
+          },
+          "desired": {
+            "value": "remote_and_local"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.code_scanning_default_setup.state"
+            },
+            {
+              "key": "security.code_scanning_default_setup.languages"
+            },
+            {
+              "key": "security.code_scanning_default_setup.query_suite"
+            },
+            {
+              "key": "security.code_scanning_default_setup.threat_model"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.state: not-configured -> configured
+  security.code_scanning_default_setup.languages: (default setup not configured) -> ["actions", "go"]
+  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
+  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"languages":["actions","go"],"query_suite":"extended","state":"configured","threat_model":"remote_and_local"}
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup

@@ -1,0 +1,20 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+  - name: owner/second
+    general:
+      allow_auto_merge: true
+-- GET /repos/owner/repo --
+200
+@repository {"allow_auto_merge": true}
+-- GET /repos/owner/second --
+200
+@repository {"id": 2}
+-- PATCH /repos/owner/second --
+200
+@repository {"id": 2, "allow_auto_merge": true}
+-- GET /repos/owner/second after PATCH /repos/owner/second --
+200
+@repository {"id": 2, "allow_auto_merge": true}

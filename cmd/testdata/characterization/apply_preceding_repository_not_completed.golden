@@ -1,0 +1,191 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+
+Applying changes...
+  owner/repo: failed
+    Update request: rejected
+    Desired state: not checked
+  owner/second: not attempted
+    Stopped: a preceding repository did not complete
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_auto_merge":true}
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.allow_auto_merge"
+            }
+          ],
+          "result": "failed",
+          "reason": "update_rejected",
+          "cause": "unprocessable"
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_attempted",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.allow_auto_merge"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_repository_not_completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_auto_merge":true}

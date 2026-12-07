@@ -1,0 +1,140 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.has_wiki: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.has_wiki",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.has_wiki: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: does not match
+    Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded; Desired state: does not match; Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"has_wiki":true}
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.has_wiki",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.has_wiki"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_mismatched"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.has_wiki: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded; Desired state: does not match; Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"has_wiki":true}
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo
+GET /repos/owner/repo

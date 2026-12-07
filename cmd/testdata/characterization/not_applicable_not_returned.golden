@@ -1,0 +1,178 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.topics:
+    (not returned)
+    -> ["cli"]
+    Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.topics",
+          "current": {
+            "unavailable_reason": "not_returned"
+          },
+          "desired": {
+            "value": [
+              "cli"
+            ]
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "not_returned",
+            "message": "GitHub did not return the value; remove topics from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "not_returned",
+            "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.topics:
+    (not returned)
+    -> ["cli"]
+    Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.topics",
+          "current": {
+            "unavailable_reason": "not_returned"
+          },
+          "desired": {
+            "value": [
+              "cli"
+            ]
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "not_returned",
+            "message": "GitHub did not return the value; remove topics from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "not_returned",
+            "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.topics:
+    (not returned)
+    -> ["cli"]
+    Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1

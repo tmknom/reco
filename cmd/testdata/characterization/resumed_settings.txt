@@ -1,0 +1,54 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      permissions:
+        enabled: true
+  - name: owner/second
+    actions:
+      permissions:
+        enabled: true
+        sha_pinning_required: true
+  - name: owner/third
+    actions:
+      permissions:
+        allowed_actions: all
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/permissions --
+200
+@actions_disabled
+-- GET /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_not_configured
+-- PUT /repos/owner/repo/actions/permissions --
+204
+
+-- GET /repos/owner/repo/actions/permissions after PUT /repos/owner/repo/actions/permissions --
+200
+@actions_permissions
+-- GET /repos/owner/second --
+200
+@private_repository {"id": 2}
+-- GET /repos/owner/second/actions/permissions --
+200
+@actions_disabled
+-- PUT /repos/owner/second/actions/permissions --
+204
+
+-- GET /repos/owner/second/actions/permissions after PUT /repos/owner/second/actions/permissions --
+200
+@actions_permissions {"sha_pinning_required": true}
+-- GET /repos/owner/third --
+200
+@private_repository {"id": 3}
+-- GET /repos/owner/third/actions/permissions --
+200
+@actions_disabled
+-- PUT /repos/owner/third/actions/permissions --
+204
+
+-- GET /repos/owner/third/actions/permissions after PUT /repos/owner/third/actions/permissions --
+200
+@actions_permissions

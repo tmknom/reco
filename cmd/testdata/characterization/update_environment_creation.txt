@@ -1,0 +1,88 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: staging
+        deployment_branch_policy:
+          mode: selected
+          patterns:
+            - type: branch
+              name: "main"
+            - type: tag
+              name: "v*"
+        reviewers:
+          - type: User
+            id: 583231
+        prevent_self_review: true
+        wait_timer: 30
+        can_admins_bypass: false
+        variables:
+          - name: REGION
+            value: us-west-2
+      - name: dev
+        variables:
+          - name: TIER
+            value: dev
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments
+-- PUT /repos/owner/repo/environments/staging --
+200
+@environment {"id": 200, "name": "staging"}
+-- POST /repos/owner/repo/environments/staging/deployment-branch-policies --
+200
+{"id": 21, "name": "main", "type": "branch"}
+-- GET /repos/owner/repo/environments/staging/deployment-branch-policies --
+200
+@deployment_branch_policies
+-- GET /repos/owner/repo/environments/staging/variables --
+200
+@variables
+-- POST /repos/owner/repo/environments/staging/variables --
+201
+{}
+-- PUT /repos/owner/repo/environments/dev --
+200
+@environment {"id": 300, "name": "dev"}
+-- GET /repos/owner/repo/environments/dev/variables --
+200
+@variables
+-- POST /repos/owner/repo/environments/dev/variables --
+201
+{}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/staging #1 --
+200
+@environments {"total_count": 1, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": true, "protection_rules": [{"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}]}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/staging #2 --
+200
+@environments {"total_count": 1, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": true, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": false, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}, {"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}]}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/staging #3 --
+200
+@environments {"total_count": 1, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": true, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}, {"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}]}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/staging #4 --
+200
+@environments {"total_count": 1, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": true, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}, {"id": 8, "type": "wait_timer", "wait_timer": 30}, {"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}]}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/staging #5 --
+200
+@environments {"total_count": 1, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": false, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}, {"id": 8, "type": "wait_timer", "wait_timer": 30}, {"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}]}
+-- GET /repos/owner/repo/environments after PUT /repos/owner/repo/environments/dev --
+200
+@environments {"total_count": 2, "environments": [{"id": 200, "name": "staging", "can_admins_bypass": false, "protection_rules": [{"id": 7, "type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}, {"id": 8, "type": "wait_timer", "wait_timer": 30}, {"id": 9, "type": "branch_policy"}], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}, {"id": 300, "name": "dev", "can_admins_bypass": true, "protection_rules": [], "deployment_branch_policy": null}]}
+-- GET /repos/owner/repo/environments/staging/deployment-branch-policies after POST /repos/owner/repo/environments/staging/deployment-branch-policies --
+200
+@deployment_branch_policies {"total_count": 1, "branch_policies": [{"id": 21, "name": "main", "type": "branch"}]}
+-- GET /repos/owner/repo/environments/staging/deployment-branch-policies after POST /repos/owner/repo/environments/staging/deployment-branch-policies #2 --
+200
+@deployment_branch_policies {"total_count": 2, "branch_policies": [{"id": 21, "name": "main", "type": "branch"}, {"id": 22, "name": "v*", "type": "tag"}]}
+-- POST /repos/owner/repo/environments/staging/deployment-branch-policies --
+200
+{"id": 22, "name": "v*", "type": "tag"}
+-- GET /repos/owner/repo/environments/staging/variables after POST /repos/owner/repo/environments/staging/variables --
+200
+@variables {"total_count": 1, "variables": [{"name": "REGION", "value": "us-west-2"}]}
+-- GET /repos/owner/repo/environments/dev/variables after POST /repos/owner/repo/environments/dev/variables --
+200
+@variables {"total_count": 1, "variables": [{"name": "TIER", "value": "dev"}]}

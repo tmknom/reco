@@ -1,0 +1,269 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: false -> true
+    Side effect: GitHub also enables the dependency graph
+
+Repository: owner/second
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub also disables dependabot_security_updates, which is currently true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_enabled"
+            }
+          ],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_disabled"
+            },
+            {
+              "kind": "dependabot_security_updates_disabled",
+              "setting": {
+                "key": "security.dependabot_security_updates"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: false -> true
+    Side effect: GitHub also enables the dependency graph
+
+Repository: owner/second
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub also disables dependabot_security_updates, which is currently true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+
+Applying changes...
+  owner/repo: completed
+  owner/second: completed
+
+Apply complete.
+Repositories completed: 2
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+PUT /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+DELETE /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_enabled"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.dependabot_alerts"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_disabled"
+            },
+            {
+              "kind": "dependabot_security_updates_disabled",
+              "setting": {
+                "key": "security.dependabot_security_updates"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.dependabot_alerts"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: false -> true
+    Side effect: GitHub also enables the dependency graph
+
+Repository: owner/second
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub also disables dependabot_security_updates, which is currently true
+
+Plan: 2 repositories to update, 2 changes
+Repositories checked: 2
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+PUT /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes
+DELETE /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second
+GET /repos/owner/second/vulnerability-alerts
+GET /repos/owner/second/automated-security-fixes

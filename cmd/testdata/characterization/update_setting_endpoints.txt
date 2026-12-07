@@ -1,0 +1,86 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      description: "Declare GitHub repository settings in YAML"
+      topics:
+        - cli
+        - github
+    actions:
+      fork_pr_contributor_approval:
+        approval_policy: all_external_contributors
+      artifact_and_log_retention:
+        days: 30
+    security:
+      dependabot_security_updates: true
+      private_vulnerability_reporting: false
+  - name: owner/second
+    actions:
+      access:
+        access_level: user
+-- GET /repos/owner/repo --
+200
+@repository
+-- PATCH /repos/owner/repo --
+200
+@repository {"description": "Declare GitHub repository settings in YAML"}
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+200
+@repository {"description": "Declare GitHub repository settings in YAML"}
+-- PUT /repos/owner/repo/topics --
+200
+{"names": ["cli", "github"]}
+-- GET /repos/owner/repo after PUT /repos/owner/repo/topics --
+200
+@repository {"description": "Declare GitHub repository settings in YAML", "topics": ["cli", "github"]}
+-- GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval --
+200
+@fork_pr_contributor_approval
+-- PUT /repos/owner/repo/actions/permissions/fork-pr-contributor-approval --
+204
+
+-- GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval after PUT /repos/owner/repo/actions/permissions/fork-pr-contributor-approval --
+200
+@fork_pr_contributor_approval {"approval_policy": "all_external_contributors"}
+-- GET /repos/owner/repo/actions/permissions/artifact-and-log-retention --
+200
+@retention
+-- PUT /repos/owner/repo/actions/permissions/artifact-and-log-retention --
+204
+
+-- GET /repos/owner/repo/actions/permissions/artifact-and-log-retention after PUT /repos/owner/repo/actions/permissions/artifact-and-log-retention --
+200
+@retention {"days": 30}
+-- GET /repos/owner/repo/vulnerability-alerts --
+204
+
+-- GET /repos/owner/repo/automated-security-fixes --
+200
+@automated_security_fixes {"enabled": false}
+-- PUT /repos/owner/repo/automated-security-fixes --
+204
+
+-- GET /repos/owner/repo/automated-security-fixes after PUT /repos/owner/repo/automated-security-fixes --
+200
+@automated_security_fixes
+-- GET /repos/owner/repo/private-vulnerability-reporting --
+200
+@private_vulnerability_reporting
+-- DELETE /repos/owner/repo/private-vulnerability-reporting --
+204
+
+-- GET /repos/owner/repo/private-vulnerability-reporting after DELETE /repos/owner/repo/private-vulnerability-reporting --
+200
+@private_vulnerability_reporting {"enabled": false}
+-- GET /repos/owner/second --
+200
+@private_repository {"id": 2}
+-- GET /repos/owner/second/actions/permissions/access --
+200
+@actions_access
+-- PUT /repos/owner/second/actions/permissions/access --
+204
+
+-- GET /repos/owner/second/actions/permissions/access after PUT /repos/owner/second/actions/permissions/access --
+200
+@actions_access {"access_level": "user"}

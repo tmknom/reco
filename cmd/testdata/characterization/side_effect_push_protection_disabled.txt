@@ -1,0 +1,14 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      secret_scanning: false
+-- GET /repos/owner/repo --
+200
+@repository
+-- PATCH /repos/owner/repo --
+200
+@repository {"security_and_analysis": {"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "disabled"}}}
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+200
+@repository {"security_and_analysis": {"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "disabled"}}}

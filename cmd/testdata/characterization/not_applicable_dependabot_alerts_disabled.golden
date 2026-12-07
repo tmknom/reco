@@ -1,0 +1,124 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_security_updates: false -> true
+    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.dependabot_security_updates is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_security_updates",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "dependabot_alerts_disabled",
+            "message": "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.dependabot_security_updates is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_security_updates: false -> true
+    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.dependabot_security_updates is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_security_updates",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "dependabot_alerts_disabled",
+            "message": "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_security_updates: false -> true
+    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.dependabot_security_updates is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes

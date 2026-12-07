@@ -1,0 +1,11 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo --
+403
+{"message": "Resource not accessible by personal access token"}

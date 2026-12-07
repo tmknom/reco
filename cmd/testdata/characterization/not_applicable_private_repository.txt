@@ -1,0 +1,25 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      fork_pr_contributor_approval:
+        approval_policy: all_external_contributors
+    security:
+      secret_scanning: true
+      private_vulnerability_reporting: true
+      code_scanning_default_setup:
+        state: configured
+    rulesets:
+      - name: protect-main
+        target: branch
+        enforcement: active
+        conditions:
+          ref_name:
+            include: ["~DEFAULT_BRANCH"]
+            exclude: []
+        bypass_actors: []
+        rules:
+          - type: deletion
+-- GET /repos/owner/repo --
+200
+@private_repository

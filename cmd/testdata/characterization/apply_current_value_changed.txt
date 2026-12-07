@@ -1,0 +1,11 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      description: declared
+-- GET /repos/owner/repo --
+200
+@repository {"description": "approved"}
+-- GET /repos/owner/repo --
+200
+@repository {"description": "changed outside reco"}
