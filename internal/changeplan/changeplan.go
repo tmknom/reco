@@ -2,10 +2,8 @@
 package changeplan
 
 import (
-	"context"
 	"slices"
 
-	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
@@ -59,18 +57,13 @@ type SettingPlan struct {
 	EnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
 
-// Generate は、targets の変更計画を生成する。
-// 観測操作の失敗は、文言が対象名を含むため文言を変えずに返し、比較不能にはしない。
-func Generate(ctx context.Context, client *github.Client, targets Targets) (Plan, error) {
-	repositories := make([]RepositoryPlan, 0, len(targets.repositories))
-	for _, target := range targets.repositories {
-		r, err := generateRepositoryPlan(ctx, client, target)
-		if err != nil {
-			return Plan{}, err
-		}
-		repositories = append(repositories, r)
+// Generate は、計画時の観測を終えた対象リポジトリ observed から、その並びで変更計画を生成する。GitHub とは通信しない。
+func Generate(observed []ObservedTarget) Plan {
+	repositories := make([]RepositoryPlan, 0, len(observed))
+	for _, target := range observed {
+		repositories = append(repositories, generateRepositoryPlan(target))
 	}
-	return Plan{Repositories: repositories}, nil
+	return Plan{Repositories: repositories}
 }
 
 // Count は、照合結果が result の設定の数を返す。
@@ -137,18 +130,15 @@ func (s SettingPlan) IsPlannedChange() bool {
 	return ok
 }
 
-// generateRepositoryPlan は、一つの対象リポジトリを計画時に観測し、リポジトリの計画を生成する。
-func generateRepositoryPlan(ctx context.Context, client *github.Client, target configuration.RepositoryDeclaration) (RepositoryPlan, error) {
-	observed, err := client.Observe(ctx, target.Reference, planScope(target.DesiredState))
-	if err != nil {
-		return RepositoryPlan{}, err
-	}
-	reconciled := reconcile(target.DesiredState, observed)
+// generateRepositoryPlan は、計画時の観測を終えた一つの対象リポジトリ target から、リポジトリの計画を生成する。
+func generateRepositoryPlan(target ObservedTarget) RepositoryPlan {
+	declaration, observed := target.declaration, target.observed
+	reconciled := reconcile(declaration.DesiredState, observed)
 	var settings []SettingPlan
 	for _, s := range reconciled {
 		settings = append(settings, planSetting(s, reconciled, observed))
 	}
-	return RepositoryPlan{Target: target.Reference, RepositoryID: observed.RepositoryID, Settings: settings}, nil
+	return RepositoryPlan{Target: declaration.Reference, RepositoryID: observed.RepositoryID, Settings: settings}
 }
 
 // planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。

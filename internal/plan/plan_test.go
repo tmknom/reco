@@ -132,7 +132,7 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	t.Run("change planning failure is returned without writing to Out", func(t *testing.T) {
+	t.Run("plan-time observation failure is returned without writing to Out", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			repositoryRoute: {Status: http.StatusNotFound},
 		}))
@@ -283,7 +283,7 @@ func TestRunJSON(t *testing.T) {
 		})
 	}
 
-	t.Run("change planning failure is returned without writing to Out", func(t *testing.T) {
+	t.Run("plan-time observation failure is returned without writing to Out", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			repositoryRoute: {Status: http.StatusNotFound},
 		}))

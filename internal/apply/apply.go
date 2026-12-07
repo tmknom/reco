@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/planobservation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -59,7 +60,8 @@ func RunJSON(ctx context.Context, cfg Config) error {
 	return applyPlanJSON(ctx, cfg, method, client, p)
 }
 
-// generate は、変更計画と、それを実行するクライアントを作る。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
+// generate は、選んだ全対象を計画時に観測してから変更計画を生成し、変更計画と、それを実行するクライアントを返す。
+// 出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
 func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan, error) {
 	targets, err := changeplan.LoadTargets(cfg.Configuration, cfg.Selection)
 	if err != nil {
@@ -70,8 +72,11 @@ func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan,
 		return nil, changeplan.Plan{}, err
 	}
 	client := github.New(token, cfg.GitHubOptions...)
-	p, err := changeplan.Generate(ctx, client, targets)
-	return client, p, err
+	observed, err := planobservation.ObserveTargets(ctx, client, targets)
+	if err != nil {
+		return client, changeplan.Plan{}, err
+	}
+	return client, changeplan.Generate(observed), nil
 }
 
 // applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、承認が成立したときだけ宣言順に実行する。

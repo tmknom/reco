@@ -10,6 +10,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/planobservation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -34,7 +35,7 @@ func Run(ctx context.Context, cfg Config) error {
 	return presentPlan(cfg, p)
 }
 
-// RunJSON は変更計画を生成し、機械可読な結果として Out に書く。生成に失敗したら Out に何も書かない。GitHub の設定は更新しない。
+// RunJSON は変更計画を生成し、機械可読な結果として Out に書く。入力の検証か計画時の観測に失敗して変更計画を作れなければ、Out に何も書かない。GitHub の設定は更新しない。
 func RunJSON(ctx context.Context, cfg Config) error {
 	p, err := generate(ctx, cfg)
 	if err != nil {
@@ -43,7 +44,7 @@ func RunJSON(ctx context.Context, cfg Config) error {
 	return writeJSON(cfg.Out, p)
 }
 
-// generate は、変更計画を生成する。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
+// generate は、選んだ全対象を計画時に観測してから、変更計画を生成する。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
 func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
 	targets, err := changeplan.LoadTargets(cfg.Configuration, cfg.Selection)
 	if err != nil {
@@ -53,8 +54,11 @@ func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
 	if err != nil {
 		return changeplan.Plan{}, err
 	}
-	client := github.New(token, cfg.GitHubOptions...)
-	return changeplan.Generate(ctx, client, targets)
+	observed, err := planobservation.ObserveTargets(ctx, github.New(token, cfg.GitHubOptions...), targets)
+	if err != nil {
+		return changeplan.Plan{}, err
+	}
+	return changeplan.Generate(observed), nil
 }
 
 // presentPlan は、変更計画 p を Out に書く。
