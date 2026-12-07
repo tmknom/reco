@@ -1077,7 +1077,7 @@ rulesets:
 | 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`general.topics: []`、`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []` は例外として有効 |
 | 関連する設定の欠落・矛盾 | 拒否。必要な設定の組み合わせを示す |
 | YAML 文書数 | 1ファイルに1文書だけを許可。文書がない場合（空のファイル、コメントだけのファイル）と複数文書を拒否 |
-| YAML のアンカー（anchor）、エイリアス（alias）、マージキー（merge key） | 拒否。宣言の共有・継承を認めない |
+| YAML のアンカー（anchor）、エイリアス（alias）、マージキー（merge key） | 拒否。宣言の共有・継承を認めない。共有と継承は実装を複雑にするうえ、利用者にとっても扱いにくい概念であるため。便利な場面はあるが、今は扱わない |
 | 明示的なタグ（`!!bool`・`!!str` などの標準タグ、`!custom` などの独自タグ、非特定タグ `!`） | 拒否。値の型や受理条件をタグで上書きできないようにする |
 | 文字コード | UTF-8 だけを受理。UTF-16 などほかの符号化を拒否 |
 
