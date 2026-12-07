@@ -39,7 +39,7 @@ func (c *Client) observeEnvironments(ctx context.Context, reference repository.R
 		if err != nil {
 			return observation.Environments{}, err
 		}
-		e.DeploymentPatterns = &patterns
+		*e = e.WithDeploymentPatterns(patterns)
 	}
 	return observation.Environments{Existing: existing}, nil
 }
@@ -53,18 +53,18 @@ func (c *Client) observeEnvironmentDeletionLosses(ctx context.Context, reference
 		if !scope.IncludesEnvironmentDeletionLoss(e.Name) {
 			continue
 		}
-		if e.Variables == nil {
+		if !readsEnvironmentVariables(scope, e.Name) {
 			variables, err := c.observeVariablesOfEnvironment(ctx, reference, e.Name)
 			if err != nil {
 				return err
 			}
-			e.Variables = &variables
+			*e = e.WithVariables(variables)
 		}
 		secrets, err := c.observeEnvironmentSecrets(ctx, reference, e.Name)
 		if err != nil {
 			return err
 		}
-		e.Secrets = &secrets
+		*e = e.WithSecrets(secrets)
 	}
 	return nil
 }

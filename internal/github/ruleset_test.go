@@ -74,9 +74,7 @@ func TestObserveRulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if observed.Rulesets != nil {
-			t.Errorf("Observe().Rulesets = %+v, want nil", observed.Rulesets)
-		}
+		assertPanics(t, func() { observed.Rulesets() })
 		want := []string{repositoryPath + "?", privateVulnerabilityReportingPath + "?"}
 		if got := routes.Requests(); !slices.Equal(got, want) {
 			t.Errorf("requests = %q, want %q", got, want)
@@ -93,9 +91,9 @@ func TestObserveRulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))}
-		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
+		want := observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		if got := observed.Rulesets(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Rulesets() = %+v, want %+v", got, want)
 		}
 		if got, wantRequests := routes.Requests(), []string{repositoryPath + "?"}; !slices.Equal(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
@@ -125,12 +123,12 @@ func TestObserveRulesets(t *testing.T) {
 			BypassActors: []setting.BypassActor{},
 			Rules:        []setting.RulesetRule{setting.DeletionRule()},
 		}
-		want := &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+		want := observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
 			observation.InterpretedRuleset(2, "b", value),
 			observation.UninterpretedRuleset(1, "a", []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: "push"}}),
 		})}
-		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
+		if got := observed.Rulesets(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Rulesets() = %+v, want %+v", got, want)
 		}
 		wantRequests := []string{repositoryPath + "?", privateVulnerabilityReportingPath + "?", rulesetsList, rulesetsPath + "/2?", rulesetsPath + "/1?"}
 		if got := routes.Requests(); !slices.Equal(got, wantRequests) {
@@ -149,9 +147,9 @@ func TestObserveRulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})}
-		if !reflect.DeepEqual(observed.Rulesets, want) {
-			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
+		want := observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})}
+		if got := observed.Rulesets(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Rulesets() = %+v, want %+v", got, want)
 		}
 		if got, wantRequests := routes.Requests(), []string{repositoryPath + "?", rulesetsList}; !slices.Equal(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)

@@ -94,9 +94,7 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if observed.RepositoryVariables != nil {
-			t.Errorf("Observe().RepositoryVariables = %+v, want nil", observed.RepositoryVariables)
-		}
+		assertPanics(t, func() { observed.RepositoryVariables() })
 		want := []string{repositoryPath + "?", environmentsPath + firstPage}
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
 			t.Errorf("requests = %q, want %q", got, want)
@@ -125,8 +123,8 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 
 	t.Run("no variables is an empty list rather than an unread area", func(t *testing.T) {
 		observed := observeRepositoryVariablesList(t, githubtest.OK(githubtest.VariablesBody{}.JSON()))
-		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 0 {
-			t.Errorf("Observe().RepositoryVariables = %+v, want an empty list", observed.RepositoryVariables)
+		if got := observed.RepositoryVariables(); len(got.Existing) != 0 {
+			t.Errorf("Observe().RepositoryVariables() = %+v, want an empty list", got)
 		}
 	})
 
@@ -162,8 +160,8 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 			want = append(want, observation.Variable{Name: v.Name, Value: v.Value})
 		}
 		want = append(want, observation.Variable{Name: last.Name, Value: last.Value})
-		if !reflect.DeepEqual(observed.RepositoryVariables, &observation.Variables{Existing: want}) {
-			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
+		if got := observed.RepositoryVariables(); !reflect.DeepEqual(got, observation.Variables{Existing: want}) {
+			t.Errorf("Observe().RepositoryVariables() = %+v, want %+v", got, want)
 		}
 		if len(requests) != 3 {
 			t.Errorf("requests = %q, want the repository and two pages", requests)
@@ -174,8 +172,8 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 		observed := observeRepositoryVariablesList(t, githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
 			{Name: "\u017f", Value: "1"}, {Name: "S", Value: "2"},
 		}}.JSON()))
-		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 2 {
-			t.Errorf("Observe().RepositoryVariables = %+v, want the two variables", observed.RepositoryVariables)
+		if got := observed.RepositoryVariables(); len(got.Existing) != 2 {
+			t.Errorf("Observe().RepositoryVariables() = %+v, want the two variables", got)
 		}
 	})
 
@@ -189,8 +187,8 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 			t.Fatalf("test body is %d bytes, want more than %d", len(body), maxResponseBytes)
 		}
 		observed := observeRepositoryVariablesList(t, githubtest.OK(body))
-		if observed.RepositoryVariables == nil || len(observed.RepositoryVariables.Existing) != 30 {
-			t.Errorf("Observe().RepositoryVariables has %v, want 30 variables", observed.RepositoryVariables)
+		if got := observed.RepositoryVariables(); len(got.Existing) != 30 {
+			t.Errorf("Observe().RepositoryVariables() has %v, want 30 variables", got)
 		}
 	})
 
@@ -298,14 +296,14 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		if got := routes.Requests(); !reflect.DeepEqual(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
 		}
-		want := []*observation.Variables{
+		want := []observation.Variables{
 			{Existing: []observation.Variable{{Name: "REGION", Value: "us"}}},
 			{Existing: []observation.Variable{}},
 			{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}, {Name: "EMPTY", Value: ""}}},
 		}
 		for i, e := range environments {
-			if !reflect.DeepEqual(e.Variables, want[i]) {
-				t.Errorf("environments[%d].Variables = %+v, want %+v", i, e.Variables, want[i])
+			if got := e.Variables(); !reflect.DeepEqual(got, want[i]) {
+				t.Errorf("environments[%d].Variables() = %+v, want %+v", i, got, want[i])
 			}
 		}
 	})
@@ -391,10 +389,8 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		for _, e := range observed.Environments.Existing {
-			if e.Variables != nil {
-				t.Errorf("environment %q Variables = %+v, want nil", e.Name, e.Variables)
-			}
+		for _, e := range observed.Environments().Existing {
+			assertPanics(t, func() { e.Variables() })
 		}
 	})
 
@@ -442,15 +438,15 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if observed.Environments == nil || len(observed.Environments.Existing) != 2 {
-			t.Fatalf("Observe().Environments = %+v, want the two environments", observed.Environments)
+		if got := observed.Environments(); len(got.Existing) != 2 {
+			t.Fatalf("Observe().Environments() = %+v, want the two environments", got)
 		}
 		if patterns := environmentsPath + "/production/deployment-branch-policies" + firstPage; !slices.Contains(routes.Requests(), patterns) {
 			t.Errorf("requests = %q, want them to contain %q", routes.Requests(), patterns)
 		}
-		for _, e := range observed.Environments.Existing {
-			if !reflect.DeepEqual(e.Variables, &observation.Variables{Existing: []observation.Variable{}}) {
-				t.Errorf("environment %q Variables = %+v, want an empty list", e.Name, e.Variables)
+		for _, e := range observed.Environments().Existing {
+			if got := e.Variables(); !reflect.DeepEqual(got, observation.Variables{Existing: []observation.Variable{}}) {
+				t.Errorf("environment %q Variables() = %+v, want an empty list", e.Name, got)
 			}
 		}
 	})
@@ -490,11 +486,11 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if want := (&observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "repository"}}}); !reflect.DeepEqual(observed.RepositoryVariables, want) {
-			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
+		if got, want := observed.RepositoryVariables(), (observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "repository"}}}); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().RepositoryVariables() = %+v, want %+v", got, want)
 		}
-		if want := (&observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "environment"}}}); !reflect.DeepEqual(observed.Environments.Existing[0].Variables, want) {
-			t.Errorf("environment Variables = %+v, want %+v", observed.Environments.Existing[0].Variables, want)
+		if got, want := observed.Environments().Existing[0].Variables(), (observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "environment"}}}); !reflect.DeepEqual(got, want) {
+			t.Errorf("environment Variables() = %+v, want %+v", got, want)
 		}
 	})
 }

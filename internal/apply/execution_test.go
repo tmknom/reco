@@ -15,6 +15,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -2052,7 +2053,7 @@ func TestSendUpdate(t *testing.T) {
 	// DELETE tag main だけ。計画時の ID は 10 と 11
 	removeMainTag := deploymentPatternsChange(t, "staging", selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch, mainTag}, 10, 11), selectedPolicy(mainBranch))
 	// 宣言の production と綴りを変え、観測の綴りを宛先にすることを確かめる
-	productionRegion := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "REGION", Value: "us-east-1"})
+	productionRegion := observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "REGION", Value: "us-east-1"}))
 	cases := []struct {
 		name      string
 		operation changeplan.UpdateOperation
@@ -2088,14 +2089,14 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "creation without a mode is sent to the declared name without a body",
 			operation: creationChange(t, "production").Operations[0],
-			observed:  observation.Result{Environments: environments(staging)},
+			observed:  observationtest.ResultOf(observationtest.Environments(staging)),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 8, Name: "production"}),
 			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/production"},
 		},
 		{
 			name:      "creation with a mode is sent with only the mode",
 			operation: creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches).Operations[0],
-			observed:  observation.Result{Environments: environments()},
+			observed:  observationtest.ResultOf(observationtest.Environments()),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 8, Name: "production", DeploymentBranchPolicy: protectedBranchesBody()}),
 			want: githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/production", Body: map[string]any{
 				"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false},
@@ -2104,14 +2105,14 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "mode change is sent to the observed spelling with only the mode",
 			operation: modeChange(t, "staging", staging, setting.DeploymentBranchPolicyAll).Operations[0],
-			observed:  observation.Result{Environments: environments(staging)},
+			observed:  observationtest.ResultOf(observationtest.Environments(staging)),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging"}),
 			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{"deployment_branch_policy": nil}},
 		},
 		{
 			name:      "reviewers update is sent to the observed spelling with only the declared reviewers",
 			operation: reviewersChange(t, "staging", withReviewers(staging, true, 1), reviewerSet(2)).Operations[0],
-			observed:  observation.Result{Environments: environments(withReviewers(staging, true, 1))},
+			observed:  observationtest.ResultOf(observationtest.Environments(withReviewers(staging, true, 1))),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging", RequiredReviewers: &githubtest.RequiredReviewersBody{Reviewers: []githubtest.ReviewerBody{{Type: "User", ID: 2}}}}),
 			want: githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{
 				"reviewers": []any{map[string]any{"type": "User", "id": float64(2)}},
@@ -2120,7 +2121,7 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "prevent_self_review update is sent to the observed spelling with only prevent_self_review",
 			operation: protectionItemChange(t, "staging", withReviewers(staging, false, 1), setting.EnvironmentPreventSelfReview, setting.BoolValue(true)).Operations[0],
-			observed:  observation.Result{Environments: environments(withReviewers(staging, false, 1))},
+			observed:  observationtest.ResultOf(observationtest.Environments(withReviewers(staging, false, 1))),
 			response: okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging", RequiredReviewers: &githubtest.RequiredReviewersBody{
 				PreventSelfReview: true, Reviewers: []githubtest.ReviewerBody{{Type: "User", ID: 1}},
 			}}),
@@ -2129,21 +2130,21 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "wait_timer update is sent to the observed spelling with only the minutes",
 			operation: protectionItemChange(t, "staging", staging, setting.EnvironmentWaitTimer, setting.WaitTimerValue(30)).Operations[0],
-			observed:  observation.Result{Environments: environments(staging)},
+			observed:  observationtest.ResultOf(observationtest.Environments(staging)),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging", WaitTimer: new(30)}),
 			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{"wait_timer": float64(30)}},
 		},
 		{
 			name:      "can_admins_bypass update is sent to the observed spelling with only can_admins_bypass",
 			operation: protectionItemChange(t, "staging", withAdminBypass(staging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)).Operations[0],
-			observed:  observation.Result{Environments: environments(withAdminBypass(staging, true))},
+			observed:  observationtest.ResultOf(observationtest.Environments(withAdminBypass(staging, true))),
 			response:  okEnvironment(githubtest.EnvironmentBody{ID: 7, Name: "Staging"}),
 			want:      githubtest.Request{Method: http.MethodPut, Path: "/repos/owner/repo/environments/Staging", Body: map[string]any{"can_admins_bypass": false}},
 		},
 		{
 			name:      "pattern addition is sent to the observed spelling with only the type and the name",
 			operation: toSelectedPatterns.Operations[1],
-			observed:  observation.Result{Environments: environments(selectedEnvironment(7, "Staging", nil))},
+			observed:  observationtest.ResultOf(observationtest.Environments(selectedEnvironment(7, "Staging", nil))),
 			response:  okDeploymentPattern(githubtest.DeploymentPatternBody{ID: 30, Name: "v*", Type: "tag"}),
 			want: githubtest.Request{Method: http.MethodPost, Path: "/repos/owner/repo/environments/Staging/deployment-branch-policies", Body: map[string]any{
 				"name": "v*", "type": "tag",
@@ -2153,7 +2154,7 @@ func TestSendUpdate(t *testing.T) {
 			// 同じ名前で種類の違う個別パターンを並べ、種類と名前の組で ID を引くことを確かめる
 			name:      "pattern removal is sent to the ID of the pattern in the read before the update",
 			operation: removeMainTag.Operations[0],
-			observed:  observation.Result{Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch, mainTag}, 20, 21))},
+			observed:  observationtest.ResultOf(observationtest.Environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch, mainTag}, 20, 21))),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodDelete, Path: "/repos/owner/repo/environments/Staging/deployment-branch-policies/21"},
 		},
@@ -2161,21 +2162,21 @@ func TestSendUpdate(t *testing.T) {
 			// 値は引用符で囲んだ表示の表記ではなく、宣言した文字列のまま送る
 			name:      "variable creation is sent with the declared name and value",
 			operation: variableCreationChange(t, "GO_VERSION", "1.27\n").Operations[0],
-			observed:  observation.Result{RepositoryVariables: variables()},
+			observed:  observationtest.ResultOf(observationtest.RepositoryVariables()),
 			response:  createdVariable(),
 			want:      githubtest.Request{Method: http.MethodPost, Path: "/repos/owner/repo/actions/variables", Body: map[string]any{"name": "GO_VERSION", "value": "1.27\n"}},
 		},
 		{
 			name:      "variable value change is sent to the declared name with only the value",
 			operation: variableValueChange(t, "GO_VERSION", "1.26", "1.27\n").Operations[0],
-			observed:  observation.Result{RepositoryVariables: variables(observation.Variable{Name: "go_version", Value: "1.26"})},
+			observed:  observationtest.ResultOf(observationtest.RepositoryVariables(observation.Variable{Name: "go_version", Value: "1.26"})),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodPatch, Path: "/repos/owner/repo/actions/variables/GO_VERSION", Body: map[string]any{"value": "1.27\n"}},
 		},
 		{
 			name:      "environment variable creation is sent to the observed spelling of the environment with the declared name and value",
 			operation: createdEnvironmentVariableChange(t, "production", "REGION", "ap-northeast-1\n").Operations[0],
-			observed:  observation.Result{Environments: environments(withVariables(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)))},
+			observed:  observationtest.ResultOf(observationtest.Environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables()))),
 			response:  createdVariable(),
 			want: githubtest.Request{Method: http.MethodPost, Path: "/repos/owner/repo/environments/Production/variables", Body: map[string]any{
 				"name": "REGION", "value": "ap-northeast-1\n",
@@ -2184,7 +2185,7 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "environment variable value change is sent to the observed spelling of the environment with only the value",
 			operation: environmentVariableValueChange(t, "production", productionRegion, "REGION", "us-east-1", "ap-northeast-1\n").Operations[0],
-			observed:  observation.Result{Environments: environments(productionRegion)},
+			observed:  observationtest.ResultOf(observationtest.Environments(productionRegion)),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodPatch, Path: "/repos/owner/repo/environments/Production/variables/REGION", Body: map[string]any{"value": "ap-northeast-1\n"}},
 		},
@@ -2217,23 +2218,23 @@ func TestSendUpdate(t *testing.T) {
 			// 宛先は更新直前の観測から引かず、承認時に予定した ID にする。観測の同じ名前を別の ID にし、観測から引く実装を失敗させる
 			name:      "ruleset deletion is sent to the approved ID without a body",
 			operation: rulesetDeletionChange(t, "protect").Operations[0],
-			observed: observation.Result{Rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+			observed: observationtest.ResultOf(observationtest.Rulesets(
 				observation.InterpretedRuleset(99, "protect", protectRuleset(setting.RulesetEnforcementDisabled)),
-			})}},
+			)),
 			response: noContent(),
 			want:     githubtest.Request{Method: http.MethodDelete, Path: "/repos/owner/repo/rulesets/42"},
 		},
 		{
 			name:      "variable deletion is sent to the declared name without a body",
 			operation: variableDeletionChange(t, "GO_VERSION", "1.26").Operations[0],
-			observed:  observation.Result{RepositoryVariables: variables(observation.Variable{Name: "GO_VERSION", Value: "1.26"})},
+			observed:  observationtest.ResultOf(observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.26"})),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodDelete, Path: "/repos/owner/repo/actions/variables/GO_VERSION"},
 		},
 		{
 			name:      "environment variable deletion is sent to the observed spelling of the environment without a body",
 			operation: environmentVariableDeletionChange(t, "production", productionRegion, "REGION", "us-east-1").Operations[0],
-			observed:  observation.Result{Environments: environments(productionRegion)},
+			observed:  observationtest.ResultOf(observationtest.Environments(productionRegion)),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodDelete, Path: "/repos/owner/repo/environments/Production/variables/REGION"},
 		},
@@ -2241,7 +2242,7 @@ func TestSendUpdate(t *testing.T) {
 			// 宣言の production と綴りを変え、宣言の綴りへ送る実装を失敗させる
 			name:      "environment deletion is sent to the observed spelling without a body",
 			operation: environmentDeletionChange(t, "production", deletableEnvironment(7, "production")).Operations[0],
-			observed:  observation.Result{Environments: environments(deletableEnvironment(7, "Production"))},
+			observed:  observationtest.ResultOf(observationtest.Environments(deletableEnvironment(7, "Production"))),
 			response:  noContent(),
 			want:      githubtest.Request{Method: http.MethodDelete, Path: "/repos/owner/repo/environments/Production"},
 		},
@@ -2271,7 +2272,7 @@ func TestSendUpdate(t *testing.T) {
 		baseURL, _ := newSequenceServer(t, response{status: http.StatusUnprocessableEntity})
 		operation := creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches).Operations[0]
 
-		_, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), mustVerify(t, operation, observation.Result{Environments: environments()}))
+		_, err := sendUpdate(context.Background(), newClient(baseURL), mustReference(t, "owner/repo"), mustVerify(t, operation, observationtest.ResultOf(observationtest.Environments())))
 
 		if err == nil || !strings.HasPrefix(err.Error(), `create environment with deployment branch policy "production" `) {
 			t.Errorf("sendUpdate() error = %v, want it to name the creation", err)
@@ -2287,7 +2288,7 @@ func TestSendUpdate(t *testing.T) {
 		{
 			name:      "pattern removal without the pattern in the read before the update panics without a request",
 			operation: removeMainTag.Operations[0],
-			observed:  observation.Result{Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch}, 20))},
+			observed:  observationtest.ResultOf(observationtest.Environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{mainBranch}, 20))),
 		},
 		{
 			name: "undefined kind of an update operation panics without a request",
@@ -2296,7 +2297,7 @@ func TestSendUpdate(t *testing.T) {
 				o.Kind = changeplan.DefaultSetupUpdate + 1
 				return o
 			}(),
-			observed: observation.Result{Environments: environments(selectedEnvironment(7, "Staging", nil))},
+			observed: observationtest.ResultOf(observationtest.Environments(selectedEnvironment(7, "Staging", nil))),
 		},
 	}
 	for _, tc := range panicCases {
@@ -2616,7 +2617,7 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 	staging := githubtest.EnvironmentBody{ID: 7, Name: "staging"}
 	creation := createdEnvironmentVariableChange(t, "production", "REGION", "ap-northeast-1")
 	other := githubtest.VariableBody{Name: "OTHER", Value: "a"}
-	approved := withVariables(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "REGION", Value: "us"})
+	approved := observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "REGION", Value: "us"}))
 	// created は、creation に先行する論理的な設定変更が作成した production。ほかの変更は計画時の ID と比べるため読まない
 	created := createdEnvironments{environments: observation.Environments{Existing: []observation.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)}}}
 	cases := []struct {

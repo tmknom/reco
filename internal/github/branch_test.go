@@ -62,9 +62,8 @@ func TestObserveNamedBranch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.BranchExistence{Name: "release/v1#", Exists: true}
-		if !reflect.DeepEqual(observed.NamedBranch, want) {
-			t.Errorf("NamedBranch = %+v, want %+v", observed.NamedBranch, want)
+		if !observed.NamedBranchExists("release/v1#") {
+			t.Errorf("NamedBranchExists(%q) = false, want true", "release/v1#")
 		}
 		wantRequests := []string{repositoryPath + "?", branchPath + "?", workflowPermissionsPath + "?"}
 		if got := routes.Requests(); !reflect.DeepEqual(got, wantRequests) {
@@ -88,9 +87,7 @@ func TestObserveNamedBranch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			if observed.NamedBranch != nil {
-				t.Errorf("NamedBranch = %+v, want nil", observed.NamedBranch)
-			}
+			assertPanics(t, func() { observed.NamedBranchExists(tc.branch) })
 			if got, want := s.RequestLines(), []string{"GET " + repositoryPath}; !reflect.DeepEqual(got, want) {
 				t.Errorf("requests = %q, want %q", got, want)
 			}

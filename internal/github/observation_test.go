@@ -123,16 +123,17 @@ func TestObserveAreas(t *testing.T) {
 		areas          []setting.Area
 		actionsBody    string
 		wantPaths      []string
-		wantAP         *observation.ActionsPermissions
-		wantWP         *observation.WorkflowPermissions
-		wantAA         *observation.ActionsAccess
+		// wantAP、wantWP、wantAA は、それぞれの設定の領域の観測値。nil はその領域を読まないこと。
+		wantAP settingRecorder
+		wantWP settingRecorder
+		wantAA settingRecorder
 	}{
 		{
 			name:        "selected policy sends the selected actions GET after the actions permissions",
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("selected"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, selectedActionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
 				SHAPinningRequired: observation.Observed(true),
@@ -144,7 +145,7 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("all"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
 				SHAPinningRequired: observation.Observed(true),
@@ -156,7 +157,7 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("local_only"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsLocalOnly),
 				SHAPinningRequired: observation.Observed(true),
@@ -168,7 +169,7 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsDisabledBody,
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
 				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
 				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
@@ -179,32 +180,32 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions, setting.AreaWorkflowPermissions},
 			actionsBody: actionsPermissionsBody("none"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, workflowPermissionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
 				SHAPinningRequired: observation.Observed(true),
 				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
 			},
-			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP: workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:        "both areas are read in the fixed order regardless of the given order",
 			areas:       []setting.Area{setting.AreaWorkflowPermissions, setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("selected"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, selectedActionsPath, workflowPermissionsPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
 				SHAPinningRequired: observation.Observed(true),
 				SelectedActions:    observation.Observed(selectedCriteria),
 			},
-			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP: workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:      "workflow permissions area sends the second GET after the repository",
 			areas:     []setting.Area{setting.AreaWorkflowPermissions},
 			wantPaths: []string{repositoryPath, workflowPermissionsPath},
-			wantWP:    &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP:    workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:      "no area observes the repository only",
@@ -216,20 +217,20 @@ func TestObserveAreas(t *testing.T) {
 			areas:          []setting.Area{setting.AreaActionsAccess, setting.AreaWorkflowPermissions, setting.AreaActionsPermissions},
 			actionsBody:    actionsPermissionsBody("all"),
 			wantPaths:      []string{repositoryPath, actionsPermissionsPath, workflowPermissionsPath, actionsAccessPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
 				SHAPinningRequired: observation.Observed(true),
 				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 			},
-			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
-			wantAA: &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
+			wantWP: workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantAA: actionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
 		},
 		{
 			name:      "public repository does not send the actions access GET and is unavailable",
 			areas:     []setting.Area{setting.AreaActionsAccess},
 			wantPaths: []string{repositoryPath},
-			wantAA:    &observation.ActionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
+			wantAA:    actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
 		},
 		{
 			name:           "private repository without the actions access area does not send its GET",
@@ -242,12 +243,12 @@ func TestObserveAreas(t *testing.T) {
 			areas:          []setting.Area{setting.AreaActionsPermissions, setting.AreaActionsAccess},
 			actionsBody:    actionsDisabledBody,
 			wantPaths:      []string{repositoryPath, actionsPermissionsPath, actionsAccessPath},
-			wantAP: &observation.ActionsPermissions{
+			wantAP: actionsPermissions{
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
 				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
 				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
-			wantAA: &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
+			wantAA: actionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
 		},
 	}
 	for _, tc := range cases {
@@ -280,7 +281,7 @@ func TestObserveAreas(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			wantGeneral := observation.General{
+			wantGeneral := general{
 				AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
 				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
@@ -289,26 +290,30 @@ func TestObserveAreas(t *testing.T) {
 				IsTemplate: observation.Observed(false), HasPullRequests: observation.Observed(true), PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
 				DefaultBranch: "main",
 			}
-			if observed.RepositoryID != 1296269 || !reflect.DeepEqual(observed.General, wantGeneral) {
-				t.Errorf("Observe() = %+v, want ID 1296269 and General %+v", observed, wantGeneral)
+			if got, want := settingsOfArea(observed, setting.AreaGeneral), recordedSettings(setting.AreaGeneral, wantGeneral); observed.RepositoryID() != 1296269 || !reflect.DeepEqual(got, want) {
+				t.Errorf("Observe() = ID %d and General %+v, want ID 1296269 and General %+v", observed.RepositoryID(), got, want)
 			}
-			if !reflect.DeepEqual(observed.ActionsPermissions, tc.wantAP) {
-				t.Errorf("Observe().ActionsPermissions = %+v, want %+v", observed.ActionsPermissions, tc.wantAP)
+			areas := map[setting.Area]settingRecorder{
+				setting.AreaActionsPermissions:  tc.wantAP,
+				setting.AreaWorkflowPermissions: tc.wantWP,
+				setting.AreaActionsAccess:       tc.wantAA,
+				// 次の領域は、どのケースでも読まない
+				setting.AreaDependabot:                      nil,
+				setting.AreaForkPullRequestApproval:         nil,
+				setting.AreaPrivateForkPullRequestWorkflows: nil,
+				setting.AreaRetention:                       nil,
+				setting.AreaOIDCSubject:                     nil,
 			}
-			if !reflect.DeepEqual(observed.WorkflowPermissions, tc.wantWP) {
-				t.Errorf("Observe().WorkflowPermissions = %+v, want %+v", observed.WorkflowPermissions, tc.wantWP)
-			}
-			if !reflect.DeepEqual(observed.ActionsAccess, tc.wantAA) {
-				t.Errorf("Observe().ActionsAccess = %+v, want %+v", observed.ActionsAccess, tc.wantAA)
-			}
-			if observed.Dependabot != nil {
-				t.Errorf("Observe().Dependabot = %+v, want nil without the dependabot area", observed.Dependabot)
-			}
-			if observed.ForkPullRequestApproval != nil || observed.PrivateForkPullRequestWorkflows != nil || observed.Retention != nil {
-				t.Errorf("Observe() = %+v, want no fork pull request settings and no retention without their areas", observed)
-			}
-			if observed.OIDCSubject != nil {
-				t.Errorf("Observe().OIDCSubject = %+v, want nil without the oidc subject area", observed.OIDCSubject)
+			for area, want := range areas {
+				if want == nil {
+					if observed.Covers(observation.ScopeOf(nil).WithAreas(area)) {
+						t.Errorf("Observe() read %v, want it not read without the area", area)
+					}
+					continue
+				}
+				if got, want := settingsOfArea(observed, area), recordedSettings(area, want); !reflect.DeepEqual(got, want) {
+					t.Errorf("Observe() %v = %+v, want %+v", area, got, want)
+				}
 			}
 
 			if len(got) != len(tc.wantPaths) {
@@ -367,9 +372,8 @@ func TestObserveForkPullRequestAndRetentionOrder(t *testing.T) {
 }
 
 // TestObserveEntireScope は、全体の範囲の観測が、どの設定の領域の観測結果も持つことを確かめる。
-// 領域を足して Observe に読み取りを足し忘れると、その観測結果が nil のまま残る。フィールドを名前で並べると、その一覧への足し忘れを検出できないため、
-// ポインタのフィールドを reflection ですべて回す。NamedBranch は設定の領域ではなく、範囲がブランチを名指したときだけ読むため除く。
-// Environment Variables の領域だけは自分のフィールドを持たず、Environment ごとの Variables に入るため、Environment を1件にして名指しで確かめる。
+// 領域を足して Observe に読み取りを足し忘れると、ResultBuilder.Build が範囲にある設定の欠けで止まる。
+// Environment Variables の領域は Environment ごとの変数に入るため、Environment を1件にして名指しで確かめる。
 //
 //trace:checks FR-004
 func TestObserveEntireScope(t *testing.T) {
@@ -394,18 +398,11 @@ func TestObserveEntireScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
-	v := reflect.ValueOf(observed)
-	for i := range v.NumField() {
-		field := v.Type().Field(i)
-		if field.Type.Kind() != reflect.Pointer || field.Name == "NamedBranch" {
-			continue
-		}
-		if v.Field(i).IsNil() {
-			t.Errorf("Observe().%s = nil, want the observation of its area", field.Name)
-		}
+	if !observed.Covers(observation.EntireScope()) {
+		t.Error("Observe() does not cover the entire scope")
 	}
-	if observed.Environments != nil && observed.Environments.Existing[0].Variables == nil {
-		t.Error("Observe().Environments.Existing[0].Variables = nil, want the observation of the environment variables area")
+	if got := observed.Environments().Existing[0].Variables(); !reflect.DeepEqual(got, observation.Variables{Existing: []observation.Variable{}}) {
+		t.Errorf("Observe().Environments().Existing[0].Variables() = %+v, want the empty list of the environment variables area", got)
 	}
 }
 
@@ -583,12 +580,15 @@ func TestObserve_Environments(t *testing.T) {
 			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
 				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
 			}
-			for _, e := range observed.Environments.Existing {
-				for _, unread := range tc.wantUnread {
-					if e.Name == unread && (e.DeploymentPatterns != nil || e.Variables != nil) {
-						t.Errorf("environment %q = %+v, want neither patterns nor variables read", e.Name, e)
-					}
+			for _, e := range observed.Environments().Existing {
+				if !slices.Contains(tc.wantUnread, e.Name) {
+					continue
 				}
+				// 方式が selected でない Environment は個別パターンを持たないため、変数だけを確かめる
+				if e.SelectsDeploymentPatterns() {
+					assertPanics(t, func() { e.DeploymentBranchPolicy() })
+				}
+				assertPanics(t, func() { e.Variables() })
 			}
 		})
 	}
@@ -679,8 +679,8 @@ func TestObserve_Rulesets(t *testing.T) {
 			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
 				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
 			}
-			if want := (&observation.Rulesets{Existing: observation.Observed(tc.wantRulesets)}); !reflect.DeepEqual(observed.Rulesets, want) {
-				t.Errorf("Rulesets = %+v, want %+v", observed.Rulesets, want)
+			if got, want := observed.Rulesets(), (observation.Rulesets{Existing: observation.Observed(tc.wantRulesets)}); !reflect.DeepEqual(got, want) {
+				t.Errorf("Rulesets() = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -796,16 +796,19 @@ func TestObserve_EnvironmentDeletionLosses(t *testing.T) {
 			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
 				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
 			}
-			if observed.Environments == nil {
+			if !observed.Covers(observation.ScopeOf(nil).WithAreas(setting.AreaEnvironments)) {
 				return
 			}
-			for _, e := range observed.Environments.Existing {
-				read := slices.Contains(tc.wantRead, e.Name)
-				if read && (e.Variables == nil || !reflect.DeepEqual(e.Secrets, &observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{}})) {
-					t.Errorf("environment %q = %+v, want its variables and no secrets read", e.Name, e)
+			for _, e := range observed.Environments().Existing {
+				if !slices.Contains(tc.wantRead, e.Name) {
+					assertPanics(t, func() { e.Secrets() })
+					continue
 				}
-				if !read && e.Secrets != nil {
-					t.Errorf("environment %q secrets = %+v, want nil", e.Name, e.Secrets)
+				if got := e.Variables(); !reflect.DeepEqual(got, observation.Variables{Existing: []observation.Variable{}}) {
+					t.Errorf("environment %q variables = %+v, want the empty list read", e.Name, got)
+				}
+				if got := e.Secrets(); !reflect.DeepEqual(got, observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{}}) {
+					t.Errorf("environment %q secrets = %+v, want no secrets read", e.Name, got)
 				}
 			}
 		})

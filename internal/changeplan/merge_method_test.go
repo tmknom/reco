@@ -15,9 +15,7 @@ func TestMergeMethodsLeftDisabled(t *testing.T) {
 	plan := func(key setting.Key, observed, desired bool) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
-	observationOf := func(squash, mergeCommit, rebase bool) observation.Result {
-		return observation.Result{General: observation.General{AllowSquashMerge: squash, AllowMergeCommit: mergeCommit, AllowRebaseMerge: rebase}}
-	}
+	observationOf := observedMergeMethods
 	disableSquash := plan(setting.AllowSquashMerge, true, false)
 	disableMergeCommit := plan(setting.AllowMergeCommit, true, false)
 	cases := []struct {

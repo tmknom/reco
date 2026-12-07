@@ -1228,7 +1228,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 			name: "variable changed since approval names the environment and the variable",
 			records: []changeRecord{{
 				change: environmentVariableValueChange(t, "production",
-					withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "REGION", Value: "us-east-1"}),
+					observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "REGION", Value: "us-east-1"})),
 					"REGION", "us-east-1", "ap-northeast-1"),
 				operations: []operationRecord{{precondition: changedPrecondition(region)}},
 			}},
@@ -1311,7 +1311,7 @@ func TestConfirmationText_Mismatched(t *testing.T) {
 //
 //trace:checks FR-013
 func TestUpdateRequestLabel_EnvironmentVariables(t *testing.T) {
-	approved := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "region", Value: "a"})
+	approved := observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "region", Value: "a"}))
 	cases := []struct {
 		name      string
 		operation changeplan.UpdateOperation

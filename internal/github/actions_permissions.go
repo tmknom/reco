@@ -11,11 +11,28 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// actionsPermissions は Actions の実行許可のうち、reco が観測する設定である。
+// Actions の有効状態は常に観測値を持ち、ほかの設定は取得条件か、知らない値か、返らなかった値により観測不能になり得る。
+type actionsPermissions struct {
+	Enabled            bool
+	AllowedActions     observation.SettingObservation[setting.AllowedActionsPolicy]
+	SHAPinningRequired observation.SettingObservation[bool]
+	SelectedActions    observation.SettingObservation[setting.SelectedActionsCriteria]
+}
+
+// recordSettings は、Actions の実行許可の設定ごとの観測結果を b に渡す。
+func (p actionsPermissions) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.ActionsEnabled, observation.Observed(setting.BoolValue(p.Enabled)))
+	b.SetSetting(setting.AllowedActions, observation.Convert(p.AllowedActions, setting.AllowedActionsPolicyValue))
+	b.SetSetting(setting.SHAPinningRequired, observation.Convert(p.SHAPinningRequired, setting.BoolValue))
+	b.SetSetting(setting.SelectedActions, observation.Convert(p.SelectedActions, setting.SelectedActionsCriteriaValue))
+}
+
 // observeActionsPermissions は Actions permissions を読み取る。選択方式の Actions 許可条件は別の要求のため決めない。
-func (c *Client) observeActionsPermissions(ctx context.Context, reference repository.Reference) (observation.ActionsPermissions, error) {
+func (c *Client) observeActionsPermissions(ctx context.Context, reference repository.Reference) (actionsPermissions, error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.actionsPermissionsURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return observation.ActionsPermissions{}, err
+		return actionsPermissions{}, err
 	}
 	return decodeActionsPermissions(body)
 }
@@ -45,29 +62,29 @@ type actionsPermissionsPayload struct {
 // Actions が無効のときは、応答に値があっても設定の状態を示さないため読まない。
 // 有効のときの allowed_actions と sha_pinning_required は、公式の仕様が省略を許すため、欠ければその設定だけを観測不能にし、既定値で補わない。
 // sha_pinning_required は Actions の有効状態だけを取得条件とするため、ポリシーによらず観測値にする。
-func decodeActionsPermissions(data []byte) (observation.ActionsPermissions, error) {
+func decodeActionsPermissions(data []byte) (actionsPermissions, error) {
 	p, fields, err := decodePayload[actionsPermissionsPayload](data)
 	if err != nil {
-		return observation.ActionsPermissions{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
+		return actionsPermissions{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("enabled", p.Enabled)); err != nil {
-		return observation.ActionsPermissions{}, err
+		return actionsPermissions{}, err
 	}
 	if !*p.Enabled {
-		return observation.ActionsPermissions{
+		return actionsPermissions{
 			AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
 			SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
 		}, nil
 	}
 	allowed, err := optionalEnumObservation("allowed_actions", p.AllowedActions, setting.ParseAllowedActionsPolicy)
 	if err != nil {
-		return observation.ActionsPermissions{}, err
+		return actionsPermissions{}, err
 	}
 	shaPinningRequired, err := optionalBoolObservation("sha_pinning_required", p.SHAPinningRequired)
 	if err != nil {
-		return observation.ActionsPermissions{}, err
+		return actionsPermissions{}, err
 	}
-	return observation.ActionsPermissions{Enabled: true, AllowedActions: allowed, SHAPinningRequired: shaPinningRequired}, nil
+	return actionsPermissions{Enabled: true, AllowedActions: allowed, SHAPinningRequired: shaPinningRequired}, nil
 }
 
 // selectedActionsUnavailability は、観測した Actions 許可ポリシーから、Selected actions が観測不能になる理由を返す。

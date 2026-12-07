@@ -27,7 +27,7 @@ func (c *Client) Observe(ctx context.Context, reference repository.Reference, sc
 }
 
 func (c *Client) observe(ctx context.Context, reference repository.Reference, scope observation.Scope) (observation.Result, error) {
-	o, attributes, err := c.observeRepository(ctx, reference)
+	decoded, attributes, err := c.observeRepository(ctx, reference)
 	if err != nil {
 		return observation.Result{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 	}
@@ -35,12 +35,14 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 	if attributes.archived {
 		return observation.Result{}, fmt.Errorf("repository %s: %w", reference, observation.ErrArchivedRepository)
 	}
-	if scope.Branch() != "" && scope.Branch() != o.General.DefaultBranch {
-		existence, err := c.observeNamedBranch(ctx, reference, scope.Branch())
+	b := observation.NewResultBuilder(decoded.RepositoryID, scope)
+	decoded.General.recordSettings(b)
+	if scope.Branch() != "" && scope.Branch() != decoded.General.DefaultBranch {
+		exists, err := c.observeNamedBranch(ctx, reference, scope.Branch())
 		if err != nil {
 			return observation.Result{}, err
 		}
-		o.NamedBranch = &existence
+		b.SetNamedBranch(scope.Branch(), exists)
 	}
 	// Secret scanning はリポジトリの応答から読むため、ほかの要求より先に判定し、失敗は同じ取得の失敗として包む
 	if scope.IncludesArea(setting.AreaSecretScanning) {
@@ -48,7 +50,7 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch repository %s: %w", reference, err)
 		}
-		o.SecretScanning = &ss
+		ss.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaActionsPermissions) {
 		ap, err := c.observeActionsPermissions(ctx, reference)
@@ -59,111 +61,108 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch selected actions %s: %w", reference, err)
 		}
-		o.ActionsPermissions = &ap
+		ap.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaWorkflowPermissions) {
 		wp, err := c.observeWorkflowPermissions(ctx, reference)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch workflow permissions %s: %w", reference, err)
 		}
-		o.WorkflowPermissions = &wp
+		wp.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaActionsAccess) {
 		aa, err := c.observeActionsAccess(ctx, reference, attributes.private)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch actions access %s: %w", reference, err)
 		}
-		o.ActionsAccess = &aa
+		aa.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaForkPullRequestApproval) {
 		approval, err := c.observeForkPullRequestApproval(ctx, reference, attributes.private)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch fork pull request approval %s: %w", reference, err)
 		}
-		o.ForkPullRequestApproval = &approval
+		approval.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaPrivateForkPullRequestWorkflows) {
 		workflows, err := c.observePrivateForkPullRequestWorkflows(ctx, reference, attributes.private)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch private fork pull request workflows %s: %w", reference, err)
 		}
-		o.PrivateForkPullRequestWorkflows = &workflows
+		workflows.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaRetention) {
-		retention, err := c.observeRetention(ctx, reference)
+		rt, err := c.observeRetention(ctx, reference)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch retention %s: %w", reference, err)
 		}
-		o.Retention = &retention
+		rt.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaOIDCSubject) {
-		oidcSubject, err := c.observeOIDCSubject(ctx, reference)
+		subject, err := c.observeOIDCSubject(ctx, reference)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch oidc subject %s: %w", reference, err)
 		}
-		o.OIDCSubject = &oidcSubject
+		subject.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaRepositoryVariables) {
 		variables, err := c.observeRepositoryVariables(ctx, reference)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch repository variables %s: %w", reference, err)
 		}
-		o.RepositoryVariables = &variables
+		b.SetRepositoryVariables(variables)
 	}
-	// Environment Variables は属する先の Environment を同じ観測で確かめてから読むため、Environments の領域も読む
-	if scope.IncludesArea(setting.AreaEnvironments) || scope.IncludesArea(setting.AreaEnvironmentVariables) {
+	if scope.IncludesEnvironmentList() {
 		environments, err := c.observeEnvironments(ctx, reference, scope)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
-		o.Environments = &environments
-	}
-	if scope.IncludesArea(setting.AreaEnvironmentVariables) {
-		if err := c.observeEnvironmentVariables(ctx, reference, o.Environments.Existing, scope); err != nil {
-			return observation.Result{}, fmt.Errorf("fetch environment variables %s: %w", reference, err)
+		if scope.IncludesArea(setting.AreaEnvironmentVariables) {
+			if err := c.observeEnvironmentVariables(ctx, reference, environments.Existing, scope); err != nil {
+				return observation.Result{}, fmt.Errorf("fetch environment variables %s: %w", reference, err)
+			}
 		}
-	}
-	if o.Environments != nil {
-		if err := c.observeEnvironmentDeletionLosses(ctx, reference, o.Environments.Existing, scope); err != nil {
+		if err := c.observeEnvironmentDeletionLosses(ctx, reference, environments.Existing, scope); err != nil {
 			return observation.Result{}, fmt.Errorf("fetch environments %s: %w", reference, err)
 		}
+		b.SetEnvironments(environments)
 	}
 	if scope.IncludesArea(setting.AreaDependabot) {
-		dependabot, err := c.observeDependabot(ctx, reference, attributes.admin)
+		db, err := c.observeDependabot(ctx, reference, attributes.admin)
 		if err != nil {
 			return observation.Result{}, err
 		}
-		o.Dependabot = &dependabot
+		db.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaPrivateVulnerabilityReporting) {
-		privateVulnerabilityReporting, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private)
+		pvr, err := c.observePrivateVulnerabilityReporting(ctx, reference, attributes.private)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch private vulnerability reporting %s: %w", reference, err)
 		}
-		o.PrivateVulnerabilityReporting = &privateVulnerabilityReporting
+		pvr.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaCodeScanningDefaultSetup) {
 		defaultSetup, err := c.observeCodeScanningDefaultSetup(ctx, reference, attributes.private)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch code scanning default setup %s: %w", reference, err)
 		}
-		o.CodeScanningDefaultSetup = &defaultSetup
+		defaultSetup.recordSettings(b)
 	}
 	if scope.IncludesArea(setting.AreaRulesets) {
 		rulesets, err := c.observeRulesets(ctx, reference, attributes.private, scope)
 		if err != nil {
 			return observation.Result{}, fmt.Errorf("fetch rulesets %s: %w", reference, err)
 		}
-		o.Rulesets = &rulesets
+		b.SetRulesets(rulesets)
 	}
-	return o, nil
+	return b.Build(), nil
 }
 
-// observeRepository はリポジトリを読み取り、観測結果と、観測結果に変換しない値を返す。
-func (c *Client) observeRepository(ctx context.Context, reference repository.Reference) (observation.Result, repositoryAttributes, error) {
+// observeRepository はリポジトリを読み取り、Repository ID と General の値と、観測結果に写さない値を返す。
+func (c *Client) observeRepository(ctx context.Context, reference repository.Reference) (decodedRepository, repositoryAttributes, error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.repositoryURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return observation.Result{}, repositoryAttributes{}, err
+		return decodedRepository{}, repositoryAttributes{}, err
 	}
 	return decodeRepository(body)
 }

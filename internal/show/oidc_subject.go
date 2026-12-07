@@ -5,15 +5,17 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeOIDCSubject は actions.oidc_subject を設定宣言と同じ構造で書く。
 // key は quote で一行にし、改行を含む key が YAML の構造を変えないようにする。
 // 値が返らなかったときは、設定のない空のマッピングを残さないよう、設定グループを一行のコメントにする。
-func writeOIDCSubject(b *strings.Builder, s observation.OIDCSubject) {
-	c, ok := s.Customization.Value()
+func writeOIDCSubject(b *strings.Builder, observed observation.Result) {
+	customization := observation.Convert(repositorySetting(observed, setting.OIDCSubject), setting.Value.OIDCSubjectCustomization)
+	c, ok := customization.Value()
 	if !ok {
-		requireNotReturned("oidc_subject", s.Customization.UnavailableReason())
+		requireNotReturned("oidc_subject", customization.UnavailableReason())
 		b.WriteString("      # oidc_subject: " + notReturnedText + "\n")
 		return
 	}

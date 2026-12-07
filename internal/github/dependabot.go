@@ -15,17 +15,30 @@ import (
 // 表示が汎用の文言の代わりに返った組を示すために使う。組を変えたらこの値も変え、組を増やすなら、観測結果がどの組かを持つ形に変える。
 const UnknownSecurityUpdatesCombination = "enabled: false with paused: true"
 
+// dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらも取得条件を持たない。
+// SecurityUpdates は、GitHub が reco の意味を知らない組を返したときだけ観測不能になる。
+type dependabot struct {
+	Alerts          bool
+	SecurityUpdates observation.SettingObservation[setting.DependabotSecurityUpdatesState]
+}
+
+// recordSettings は、Dependabot の設定ごとの観測結果を b に渡す。
+func (d dependabot) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.DependabotAlerts, observation.Observed(setting.BoolValue(d.Alerts)))
+	b.SetSetting(setting.DependabotSecurityUpdates, observation.Convert(d.SecurityUpdates, setting.DependabotSecurityUpdatesValue))
+}
+
 // observeDependabot は Dependabot の2設定を読み取る。片方だけの観測結果は作らない。
-func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (observation.Dependabot, error) {
+func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (dependabot, error) {
 	alerts, err := c.observeDependabotAlerts(ctx, reference, admin)
 	if err != nil {
-		return observation.Dependabot{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
+		return dependabot{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
 	}
 	updates, err := c.observeDependabotSecurityUpdates(ctx, reference)
 	if err != nil {
-		return observation.Dependabot{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
+		return dependabot{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
 	}
-	return observation.Dependabot{Alerts: alerts, SecurityUpdates: updates}, nil
+	return dependabot{Alerts: alerts, SecurityUpdates: updates}, nil
 }
 
 // observeDependabotAlerts は、ステータスで値を返す Dependabot alerts の取得を送る。

@@ -8,7 +8,8 @@ import (
 )
 
 // writeRepositoryVariables は actions.variables を書く。
-func writeRepositoryVariables(b *strings.Builder, v observation.Variables) {
+func writeRepositoryVariables(b *strings.Builder, observed observation.Result) {
+	v := observed.RepositoryVariables()
 	if len(v.Existing) == 0 {
 		b.WriteString("      # variables: none\n")
 		return

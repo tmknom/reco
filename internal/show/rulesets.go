@@ -11,7 +11,8 @@ import (
 
 // writeRulesets は rulesets を書く。
 // 非公開以外の理由は Rulesets の一覧に当たらず、非公開の文言で黙って示さないよう止まる。
-func writeRulesets(b *strings.Builder, r observation.Rulesets) {
+func writeRulesets(b *strings.Builder, observed observation.Result) {
+	r := observed.Rulesets()
 	rulesets, ok := r.Existing.Value()
 	if !ok {
 		if reason := r.Existing.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPrivate) {

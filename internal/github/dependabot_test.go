@@ -15,6 +15,48 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+//trace:checks FR-004 FR-005
+func TestDependabot_RecordSettings(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed dependabot
+		key      setting.Key
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name:     "dependabot_alerts returns the observed enablement as a boolean",
+			observed: dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesDisabled)},
+			key:      setting.DependabotAlerts,
+			want:     observation.Observed(setting.BoolValue(true)),
+		},
+		{
+			name:     "dependabot_alerts returns the observed disablement as a boolean",
+			observed: dependabot{Alerts: false, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)},
+			key:      setting.DependabotAlerts,
+			want:     observation.Observed(setting.BoolValue(false)),
+		},
+		{
+			name:     "dependabot_security_updates keeps the paused state",
+			observed: dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesPaused)},
+			key:      setting.DependabotSecurityUpdates,
+			want:     observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused)),
+		},
+		{
+			name:     "dependabot_security_updates of an unknown value stays unavailable for the same reason",
+			observed: dependabot{Alerts: true, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)},
+			key:      setting.DependabotSecurityUpdates,
+			want:     observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaDependabot, tc.observed)[tc.key]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %v, want %v", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestDependabotAlertsEnabled(t *testing.T) {
 	notFound := fmt.Errorf("%w: status 404", observation.ErrNotFound)
@@ -122,9 +164,9 @@ func TestObserveDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)}
-		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
+		want := dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)}
+		if got, want := settingsOfArea(observed, setting.AreaDependabot), recordedSettings(setting.AreaDependabot, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() dependabot = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + environmentsPath, "GET " + vulnerabilityAlertsPath, "GET " + automatedSecurityFixesPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -149,9 +191,9 @@ func TestObserveDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.Dependabot{Alerts: false, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesDisabled)}
-		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
+		want := dependabot{Alerts: false, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesDisabled)}
+		if got, want := settingsOfArea(observed, setting.AreaDependabot), recordedSettings(setting.AreaDependabot, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() dependabot = %+v, want %+v", got, want)
 		}
 	})
 
@@ -167,9 +209,9 @@ func TestObserveDependabot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.Dependabot{Alerts: false, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}
-		if !reflect.DeepEqual(observed.Dependabot, want) {
-			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
+		want := dependabot{Alerts: false, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}
+		if got, want := settingsOfArea(observed, setting.AreaDependabot), recordedSettings(setting.AreaDependabot, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() dependabot = %+v, want %+v", got, want)
 		}
 	})
 

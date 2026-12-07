@@ -8,6 +8,7 @@ import (
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -131,8 +132,14 @@ func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 func TestGenerate(t *testing.T) {
 	t.Run("repository plans follow the given order with the repository ID of each observation", func(t *testing.T) {
 		got := Generate(observedTargets(t, twoRepositoriesSource,
-			observation.Result{RepositoryID: 1, General: observation.General{AllowAutoMerge: true, DeleteBranchOnMerge: true}},
-			observation.Result{RepositoryID: 2, General: observation.General{AllowAutoMerge: true, DeleteBranchOnMerge: true}},
+			[]observationtest.Option{
+				observationtest.RepositoryID(1),
+				observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(true)), observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+			},
+			[]observationtest.Option{
+				observationtest.RepositoryID(2),
+				observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(true)), observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+			},
 		))
 
 		var targets []string
@@ -159,8 +166,8 @@ func TestGenerate_DefaultBranch(t *testing.T) {
     general:
       default_branch: develop
 `
-	got := Generate(observedTargets(t, src, observation.Result{
-		RepositoryID: 7, General: observation.General{DefaultBranch: "main"}, NamedBranch: &observation.BranchExistence{Name: "develop", Exists: false},
+	got := Generate(observedTargets(t, src, []observationtest.Option{
+		observationtest.RepositoryID(7), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")), observationtest.NamedBranch("develop", false),
 	}))
 
 	want := []SettingPlan{{
@@ -185,8 +192,10 @@ func TestGenerate_MergeMethods(t *testing.T) {
       allow_squash_merge: false
       allow_merge_commit: false
 `
-	got := Generate(observedTargets(t, src, observation.Result{
-		RepositoryID: 7, General: observation.General{AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: false},
+	got := Generate(observedTargets(t, src, []observationtest.Option{
+		observationtest.RepositoryID(7),
+		observationtest.Setting(setting.AllowSquashMerge, setting.BoolValue(true)), observationtest.Setting(setting.AllowMergeCommit, setting.BoolValue(true)),
+		observationtest.Setting(setting.AllowRebaseMerge, setting.BoolValue(false)),
 	}))
 
 	disabled := func(key setting.Key) SettingPlan {
@@ -215,9 +224,9 @@ func TestGenerate_ObservedAreas(t *testing.T) {
       workflow_permissions:
         default_workflow_permissions: read
 `
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID:        7,
-			WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: true},
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)),
+			observationtest.Setting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionWrite)), observationtest.Setting(setting.CanApprovePullRequestReviews, setting.BoolValue(true)),
 		}))
 
 		want := []SettingPlan{
@@ -242,11 +251,9 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 
 	t.Run("observed environments are planned with their applicability", func(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    environments:\n      - name: production\n        deployment_branch_policy:\n          mode: protected_branches\n      - name: staging\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7,
-			Environments: &observation.Environments{Existing: []observation.Environment{
-				{ID: 2, Name: "Staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
-			}},
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Environments(observation.Environment{ID: 2, Name: "Staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}),
 		}))
 
 		var plans []planned
@@ -267,14 +274,10 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    environments:\n" +
 			"      - name: production\n        variables:\n          - name: REGION\n            value: eu\n" +
 			"      - name: staging\n        variables:\n          - name: REGION\n            value: us\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7,
-			Environments: &observation.Environments{Existing: []observation.Environment{
-				withVariables(
-					observation.Environment{ID: 2, Name: "production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
-					observation.Variable{Name: "REGION", Value: "us"},
-				),
-			}},
+		production := observation.Environment{ID: 2, Name: "production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Environments(production.WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "us"}}})),
 		}))
 
 		var plans []planned
@@ -296,16 +299,16 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    environments:\n" +
 			"      - name: legacy\n        state: absent\n" +
 			"      - name: staging\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7,
-			Environments: &observation.Environments{Existing: []observation.Environment{
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Environments(
 				readForDeletionLoss(
 					observation.Environment{ID: 3, Name: "Legacy", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
 					[]observation.Variable{{Name: "REGION", Value: "eu"}},
 					observation.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"},
 				),
-				{ID: 2, Name: "staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
-			}},
+				observation.Environment{ID: 2, Name: "staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+			),
 		}))
 
 		settings := got.Repositories[0].Settings
@@ -328,9 +331,9 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 
 	t.Run("declared repository variables are planned as a value update and a creation", func(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    actions:\n      variables:\n        - name: GO_VERSION\n          value: \"1.27\"\n        - name: GO_ARCH\n          value: amd64\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID:        7,
-			RepositoryVariables: &observation.Variables{Existing: []observation.Variable{{Name: "GO_VERSION", Value: "1.26"}, {Name: "UNDECLARED", Value: "u"}}},
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}, observation.Variable{Name: "UNDECLARED", Value: "u"}),
 		}))
 
 		want := []SettingPlan{
@@ -378,9 +381,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 		return plans
 	}
-	observedRulesets := func(rulesets ...observation.Ruleset) *observation.Rulesets {
-		return &observation.Rulesets{Existing: observation.Observed(rulesets)}
-	}
+	observedRulesets := observationtest.Rulesets
 	// disabledProtect は、protectRuleset の施行状態を disabled にした値を返す。
 	disabledProtect := func() setting.Ruleset {
 		r := protectRuleset()
@@ -389,9 +390,9 @@ func TestGenerate_Rulesets(t *testing.T) {
 	}
 
 	t.Run("declared ruleset is planned with its applicability against the same name", func(t *testing.T) {
-		got := Generate(observedTargets(t, rulesetsSource, observation.Result{
-			RepositoryID: 7, General: observation.General{AllowAutoMerge: true},
-			Rulesets: observedRulesets(observation.InterpretedRuleset(1, "Protect", disabledProtect())),
+		got := Generate(observedTargets(t, rulesetsSource, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(true)),
+			observedRulesets(observation.InterpretedRuleset(1, "Protect", disabledProtect())),
 		}))
 
 		want := []planned{
@@ -408,14 +409,14 @@ func TestGenerate_Rulesets(t *testing.T) {
 		"        bypass_actors: []\n        rules:\n          - type: required_deployments\n            parameters:\n              required_deployment_environments: [staging, production]\n"
 
 	t.Run("ruleset requiring environments is not applicable for an absent name", func(t *testing.T) {
-		got := Generate(observedTargets(t, requiringStagingSource, observation.Result{
-			RepositoryID: 7,
+		got := Generate(observedTargets(t, requiringStagingSource, []observationtest.Option{
+			observationtest.RepositoryID(7),
 			// 宣言していない Environment は観測の範囲の外のため、方式が selected でも個別パターンを持たない
-			Environments: &observation.Environments{Existing: []observation.Environment{
-				{ID: 1, Name: "staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), Protection: unprotected()},
-				{ID: 2, Name: "Production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
-			}},
-			Rulesets: observedRulesets(),
+			observationtest.Environments(
+				observation.Environment{ID: 1, Name: "staging", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), Protection: unprotected()},
+				observation.Environment{ID: 2, Name: "Production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+			),
+			observedRulesets(),
 		}))
 
 		want := []planned{{"rulesets.protect", MismatchJudgment(NotApplicableEnvironmentsAbsent([]string{"production"}))}}
@@ -427,8 +428,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 	t.Run("environments created by the same plan are created before the ruleset that requires them", func(t *testing.T) {
 		// rulesets を environments より前に書いても、Environment の作成が先になる
 		src := requiringStagingSource + "    environments:\n      - name: staging\n      - name: production\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7, Environments: &observation.Environments{Existing: []observation.Environment{}}, Rulesets: observedRulesets(),
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.Environments(), observedRulesets(),
 		}))
 
 		want := []planned{
@@ -462,8 +463,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 			BypassActors: []setting.BypassActor{},
 			Rules:        []setting.RulesetRule{setting.DeletionRule()},
 		}
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7, Rulesets: observedRulesets(observation.InterpretedRuleset(1, "Tags", tags)),
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7), observedRulesets(observation.InterpretedRuleset(1, "Tags", tags)),
 		}))
 
 		want := []planned{{"rulesets.tags", MatchJudgment()}}
@@ -475,8 +476,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 	const legacyAbsentSource = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
 
 	t.Run("ruleset declared absent is planned as a deletion of the same name", func(t *testing.T) {
-		got := Generate(observedTargets(t, legacyAbsentSource, observation.Result{
-			RepositoryID: 7, Rulesets: observedRulesets(observation.InterpretedRuleset(1, "Legacy", disabledProtect())),
+		got := Generate(observedTargets(t, legacyAbsentSource, []observationtest.Option{
+			observationtest.RepositoryID(7), observedRulesets(observation.InterpretedRuleset(1, "Legacy", disabledProtect())),
 		}))
 
 		want := []planned{{"rulesets.legacy", MismatchJudgment(Applicable())}}
@@ -487,8 +488,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 
 	t.Run("ruleset declared absent with an unknown enforcement is not applicable because of the uninterpreted enforcement", func(t *testing.T) {
 		parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedEnforcement, Name: "enforced"}}
-		got := Generate(observedTargets(t, legacyAbsentSource, observation.Result{
-			RepositoryID: 7, Rulesets: observedRulesets(observation.UninterpretedRuleset(1, "Legacy", parts)),
+		got := Generate(observedTargets(t, legacyAbsentSource, []observationtest.Option{
+			observationtest.RepositoryID(7), observedRulesets(observation.UninterpretedRuleset(1, "Legacy", parts)),
 		}))
 
 		wantParts := []observation.UninterpretedPart{{Kind: observation.UninterpretedEnforcement, Name: "enforced"}}
@@ -506,8 +507,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 			"              dismiss_stale_reviews_on_push: false\n              require_code_owner_review: false\n" +
 			"              require_last_push_approval: false\n              required_review_thread_resolution: false\n" +
 			"              allowed_merge_methods: [squash]\n              require_extra_approval_for_unattributed_changes: false\n"
-		got := Generate(observedTargets(t, src, observation.Result{
-			RepositoryID: 7, General: observation.General{AllowMergeCommit: true}, Rulesets: observedRulesets(),
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.Setting(setting.AllowMergeCommit, setting.BoolValue(true)), observedRulesets(),
 		}))
 
 		settings := got.Repositories[0].Settings
@@ -524,8 +525,8 @@ func TestGenerate_Rulesets(t *testing.T) {
 	})
 
 	t.Run("private repository makes the ruleset not applicable and plans the other settings", func(t *testing.T) {
-		got := Generate(observedTargets(t, rulesetsSource, observation.Result{
-			RepositoryID: 7, Rulesets: &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+		got := Generate(observedTargets(t, rulesetsSource, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
 		}))
 
 		want := []planned{
@@ -544,41 +545,20 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		return "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n" + permissions
 	}
 	// notConfiguredDefaultSetup は、Default setup が未構成の観測結果。未構成では state だけを読み、残りの項目は未構成を理由に観測不能になる。
-	notConfiguredDefaultSetup := func() *observation.CodeScanningDefaultSetup {
-		return &observation.CodeScanningDefaultSetup{
-			State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-			Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
-			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
-			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
-		}
-	}
+	notConfiguredDefaultSetup := observationtest.DefaultSetupNotConfigured
 	// disabledActions は、Actions が無効なリポジトリの Actions permissions の観測結果。無効のときは Actions の設定の値を読まない。
-	disabledActions := func() *observation.ActionsPermissions {
-		return &observation.ActionsPermissions{
-			AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
-			SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
-			SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
-		}
-	}
+	disabledActions := observationtest.ActionsDisabled
 	// unknownPolicy は、Actions が有効で、Actions 許可ポリシーが reco の知らない値の Actions permissions の観測結果。
-	unknownPolicy := func() *observation.ActionsPermissions {
-		return &observation.ActionsPermissions{
-			Enabled:            true,
-			AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
-			SHAPinningRequired: observation.Observed(false),
-			SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
-		}
+	unknownPolicy := func() observationtest.Option {
+		return observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue), observation.Observed(false))
 	}
 
 	t.Run("declared policy is judged applicable and carries the side effect", func(t *testing.T) {
 		criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"example/*"}}
-		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), observation.Result{
-			RepositoryID: 7,
-			ActionsPermissions: &observation.ActionsPermissions{
-				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SHAPinningRequired: observation.Observed(false),
-				SelectedActions: observation.Observed(criteria),
-			},
-			CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
+		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false)),
+			notConfiguredDefaultSetup(),
 		}))
 
 		want := []SettingPlan{{
@@ -595,16 +575,12 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("declared enabled false alone is reconciled and carries the side effect on the configured default setup", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        enabled: false\n"), observation.Result{
-			RepositoryID: 7,
-			ActionsPermissions: &observation.ActionsPermissions{
-				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(false),
-				SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-			},
-			CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-				State: observation.Observed(setting.CodeScanningDefaultSetupConfigured), Languages: observation.Observed([]string{"go"}),
-				QuerySuite: observation.Observed(setting.CodeScanningQuerySuiteDefault), ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
-			},
+		got := Generate(observedTargets(t, source("        enabled: false\n"), []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false)),
+			observationtest.DefaultSetupConfigured(
+				observation.Observed([]string{"go"}), observation.Observed(setting.CodeScanningQuerySuiteDefault), observation.Observed(setting.CodeScanningThreatModelRemote),
+			),
 		}))
 
 		want := []SettingPlan{{
@@ -620,8 +596,8 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("enabled true with a policy on disabled actions plans only the not-comparable policy", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        enabled: true\n        allowed_actions: all\n"), observation.Result{
-			RepositoryID: 7, ActionsPermissions: disabledActions(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
+		got := Generate(observedTargets(t, source("        enabled: true\n        allowed_actions: all\n"), []observationtest.Option{
+			observationtest.RepositoryID(7), disabledActions(), notConfiguredDefaultSetup(),
 		}))
 
 		if len(got.Repositories) != 1 {
@@ -633,8 +609,8 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required alone on disabled actions is judged not applicable with the reason", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), observation.Result{
-			RepositoryID: 7, ActionsPermissions: disabledActions(),
+		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), []observationtest.Option{
+			observationtest.RepositoryID(7), disabledActions(),
 		}))
 
 		want := []SettingPlan{{
@@ -650,8 +626,8 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required with enabled true on disabled actions is judged applicable with the enabling change", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        enabled: true\n        sha_pinning_required: true\n"), observation.Result{
-			RepositoryID: 7, ActionsPermissions: disabledActions(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
+		got := Generate(observedTargets(t, source("        enabled: true\n        sha_pinning_required: true\n"), []observationtest.Option{
+			observationtest.RepositoryID(7), disabledActions(), notConfiguredDefaultSetup(),
 		}))
 
 		want := []SettingPlan{
@@ -670,8 +646,8 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required alone with an unknown policy is judged applicable", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), observation.Result{
-			RepositoryID: 7, ActionsPermissions: unknownPolicy(),
+		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), []observationtest.Option{
+			observationtest.RepositoryID(7), unknownPolicy(),
 		}))
 
 		want := []SettingPlan{{
@@ -686,8 +662,8 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("declared policy of an unknown value is judged not applicable without a side effect", func(t *testing.T) {
-		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), observation.Result{
-			RepositoryID: 7, ActionsPermissions: unknownPolicy(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
+		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), []observationtest.Option{
+			observationtest.RepositoryID(7), unknownPolicy(), notConfiguredDefaultSetup(),
 		}))
 
 		want := []SettingPlan{{
@@ -713,8 +689,8 @@ const actionsAccessSource = `repositories:
 //trace:checks FR-005 FR-006
 func TestGenerate_ActionsAccess(t *testing.T) {
 	t.Run("organization observed on a private repository is reconciled as an applicable mismatch", func(t *testing.T) {
-		got := Generate(observedTargets(t, actionsAccessSource, observation.Result{
-			RepositoryID: 7, ActionsAccess: &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessOrganization)},
+		got := Generate(observedTargets(t, actionsAccessSource, []observationtest.Option{
+			observationtest.RepositoryID(7), observationtest.Setting(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessOrganization)),
 		}))
 
 		want := []SettingPlan{{
@@ -740,9 +716,9 @@ const forkPullRequestApprovalSource = `repositories:
 //trace:checks FR-005 FR-006
 func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 	t.Run("public repository reconciles the approval policy as an applicable mismatch", func(t *testing.T) {
-		got := Generate(observedTargets(t, forkPullRequestApprovalSource, observation.Result{
-			RepositoryID:            7,
-			ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
+		got := Generate(observedTargets(t, forkPullRequestApprovalSource, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Setting(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
 		}))
 
 		want := []SettingPlan{{
@@ -760,9 +736,9 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 	})
 
 	t.Run("private repository is not applicable", func(t *testing.T) {
-		got := Generate(observedTargets(t, forkPullRequestApprovalSource, observation.Result{
-			RepositoryID:            7,
-			ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+		got := Generate(observedTargets(t, forkPullRequestApprovalSource, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
 		}))
 
 		want := []SettingPlan{{
@@ -803,12 +779,10 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 	})
 
 	t.Run("private repository reconciles the conditions as an applicable mismatch", func(t *testing.T) {
-		got := Generate(observedTargets(t, forkPullRequestsSource, observation.Result{
-			RepositoryID:            7,
-			ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))},
-			PrivateForkPullRequestWorkflows: &observation.PrivateForkPullRequestWorkflows{
-				Conditions: observation.Observed(setting.PrivateForkPullRequestWorkflowConditions{}),
-			},
+		got := Generate(observedTargets(t, forkPullRequestsSource, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Setting(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{})),
 		}))
 
 		want := []SettingPlan{
@@ -831,12 +805,10 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 	})
 
 	t.Run("public repository makes the conditions not applicable", func(t *testing.T) {
-		got := Generate(observedTargets(t, forkPullRequestsSource, observation.Result{
-			RepositoryID:            7,
-			ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalAllExternalContributors)},
-			PrivateForkPullRequestWorkflows: &observation.PrivateForkPullRequestWorkflows{
-				Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic)),
-			},
+		got := Generate(observedTargets(t, forkPullRequestsSource, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Setting(setting.ForkPullRequestApproval, approval),
+			observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPublic)),
 		}))
 
 		want := []SettingPlan{
@@ -870,9 +842,9 @@ const oidcSubjectSource = `repositories:
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_OIDCSubject(t *testing.T) {
-	got := Generate(observedTargets(t, oidcSubjectSource, observation.Result{
-		RepositoryID: 7,
-		OIDCSubject:  &observation.OIDCSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})},
+	got := Generate(observedTargets(t, oidcSubjectSource, []observationtest.Option{
+		observationtest.RepositoryID(7),
+		observationtest.Setting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})),
 	}))
 
 	if len(got.Repositories) != 1 {
@@ -909,8 +881,9 @@ const retentionSource = `repositories:
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_RetentionDays(t *testing.T) {
-	got := Generate(observedTargets(t, retentionSource, observation.Result{
-		RepositoryID: 7, Retention: &observation.Retention{Days: 90, MaximumAllowedDays: 90},
+	got := Generate(observedTargets(t, retentionSource, []observationtest.Option{
+		observationtest.RepositoryID(7),
+		observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(90)), observationtest.MaximumAllowed(setting.RetentionDays, 90),
 	}))
 
 	want := []SettingPlan{{
@@ -927,8 +900,8 @@ func TestGenerate_RetentionDays(t *testing.T) {
 	}
 }
 
-// observedTargets は、設定宣言 source の全リポジトリを選んだ対象に、計画時の観測結果 observations を宣言の並びで添えて返す。
-func observedTargets(t *testing.T, source string, observations ...observation.Result) []ObservedTarget {
+// observedTargets は、設定宣言 source の全リポジトリを選んだ対象に、対象ごとの観測結果の指定 options から、計画時の観測の範囲で組んだ観測結果を宣言の並びで添えて返す。
+func observedTargets(t *testing.T, source string, options ...[]observationtest.Option) []ObservedTarget {
 	t.Helper()
 	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"}
 	targets, err := LoadTargets(file, nil)
@@ -936,12 +909,12 @@ func observedTargets(t *testing.T, source string, observations ...observation.Re
 		t.Fatalf("LoadTargets() error = %v", err)
 	}
 	all := targets.All()
-	if len(all) != len(observations) {
-		t.Fatalf("observedTargets() got %d observations for %d targets", len(observations), len(all))
+	if len(all) != len(options) {
+		t.Fatalf("observedTargets() got %d observations for %d targets", len(options), len(all))
 	}
 	observed := make([]ObservedTarget, len(all))
 	for i, target := range all {
-		observed[i] = target.WithObservation(observations[i])
+		observed[i] = target.WithObservation(observationtest.ResultIn(target.PlanScope(), options[i]...))
 	}
 	return observed
 }

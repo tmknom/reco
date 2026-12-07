@@ -7,14 +7,12 @@ import (
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-001 FR-005
 func TestReconcile(t *testing.T) {
-	workflow := func(level setting.PermissionLevel, canApprove bool) *observation.WorkflowPermissions {
-		return &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(level), CanApprovePullRequestReviews: canApprove}
-	}
 	cases := []struct {
 		name     string
 		desired  configuration.DesiredState
@@ -24,27 +22,35 @@ func TestReconcile(t *testing.T) {
 		{
 			name:     "desired true and observed false is a mismatch",
 			desired:  configuration.DesiredState{General: configuration.General{AllowAutoMerge: new(true)}},
-			observed: observation.Result{General: observation.General{AllowAutoMerge: false}},
+			observed: observationtest.ResultOf(observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false))),
 			want:     []reconciledSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}},
 		},
 		{
 			name:     "explicit desired false and observed false is a match",
 			desired:  configuration.DesiredState{General: configuration.General{AllowAutoMerge: new(false)}},
-			observed: observation.Result{General: observation.General{AllowAutoMerge: false}},
+			observed: observationtest.ResultOf(observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false))),
 			want:     []reconciledSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(false), Result: Match}},
 		},
 		{
-			name:     "omitted desired is outside the management scope",
-			desired:  configuration.DesiredState{},
-			observed: observation.Result{General: observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: true}, WorkflowPermissions: workflow(setting.PermissionWrite, true)},
-			want:     nil,
+			name:    "omitted desired is outside the management scope",
+			desired: configuration.DesiredState{},
+			observed: observationtest.ResultOf(
+				observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)),
+				observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+				observationtest.Setting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionWrite)),
+				observationtest.Setting(setting.CanApprovePullRequestReviews, setting.BoolValue(true)),
+			),
+			want: nil,
 		},
 		{
 			name: "general only is reconciled without workflow permissions observed",
 			desired: configuration.DesiredState{General: configuration.General{
 				AllowAutoMerge: new(true), DeleteBranchOnMerge: new(true),
 			}},
-			observed: observation.Result{General: observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: true}},
+			observed: observationtest.ResultOf(
+				observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)),
+				observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+			),
 			want: []reconciledSetting{
 				{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match},
 				{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
@@ -61,13 +67,13 @@ func TestReconcile(t *testing.T) {
 					DefaultWorkflowPermissions: new(setting.PermissionRead), CanApprovePullRequestReviews: new(false),
 				},
 			},
-			observed: observation.Result{
-				General: observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: true},
-				ActionsPermissions: &observation.ActionsPermissions{
-					Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-				},
-				WorkflowPermissions: workflow(setting.PermissionWrite, true),
-			},
+			observed: observationtest.ResultOf(
+				observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)),
+				observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+				observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false)),
+				observationtest.Setting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionWrite)),
+				observationtest.Setting(setting.CanApprovePullRequestReviews, setting.BoolValue(true)),
+			),
 			want: []reconciledSetting{
 				{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Result: Match},
 				{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
@@ -107,19 +113,12 @@ func TestReconcile_ActionsPermissions(t *testing.T) {
 		return configuration.DesiredState{ActionsPermissions: configuration.ActionsPermissions{AllowedActions: new(setting.AllowedActionsSelected), SelectedActions: &c}}
 	}
 	notInUse := func(policy setting.AllowedActionsPolicy) observation.Result {
-		return observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-			Enabled: true, AllowedActions: observation.Observed(policy), SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-		}}
+		return observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(false)))
 	}
 	selected := func(c setting.SelectedActionsCriteria) observation.Result {
-		return observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-			Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SelectedActions: observation.Observed(c),
-		}}
+		return observationtest.ResultOf(observationtest.ActionsSelecting(observation.Observed(c), observation.Observed(false)))
 	}
-	disabled := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-		AllowedActions:  observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
-		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
-	}}
+	disabled := observationtest.ResultOf(observationtest.ActionsDisabled())
 	unavailable := observation.Unavailable[setting.Value]
 	declareEnabled := func(enabled bool) configuration.DesiredState {
 		return configuration.DesiredState{ActionsPermissions: configuration.ActionsPermissions{Enabled: &enabled}}
@@ -380,12 +379,10 @@ func TestReconcile_Rulesets(t *testing.T) {
 	tag.Target = setting.RulesetTargetTag
 	tag.Conditions = setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"refs/tags/v*"}, Exclude: []string{}}}
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "required_status_checks"}}
-	observed := func(rulesets ...observation.Ruleset) *observation.Rulesets {
-		return &observation.Rulesets{Existing: observation.Observed(rulesets)}
-	}
+	observed := observationtest.Rulesets
 	cases := []struct {
 		name     string
-		rulesets *observation.Rulesets
+		rulesets observationtest.Option
 		desired  setting.Value
 		want     reconciledSetting
 	}{
@@ -424,7 +421,7 @@ func TestReconcile_Rulesets(t *testing.T) {
 		},
 		{
 			name:     "private repository is not comparable without uninterpreted parts",
-			rulesets: &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			rulesets: observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			desired:  desired,
 			want:     reconciledSetting{Unit: unit, Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)), Desired: desired, Result: NotComparable},
 		},
@@ -450,7 +447,7 @@ func TestReconcile_Rulesets(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			state := configuration.DesiredState{Rulesets: []configuration.RulesetDeclaration{{Name: unit.Ruleset(), Desired: tc.desired}}}
-			got := reconcile(state, observation.Result{Rulesets: tc.rulesets})
+			got := reconcile(state, observationtest.ResultOf(tc.rulesets))
 			if want := []reconciledSetting{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("reconcile() = %+v, want %+v", got, want)
 			}
@@ -469,13 +466,11 @@ func TestReconcile_RulesetsOrder(t *testing.T) {
 		Environments:                  []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
 		PrivateVulnerabilityReporting: configuration.PrivateVulnerabilityReporting{Enabled: new(true)},
 	}
-	observed := observation.Result{
-		Environments:                  &observation.Environments{Existing: []observation.Environment{{Name: "production"}}},
-		PrivateVulnerabilityReporting: &observation.PrivateVulnerabilityReporting{Enabled: observation.Observed(true)},
-		Rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
-			observation.InterpretedRuleset(1, "undeclared", protectRuleset()), observation.InterpretedRuleset(2, "alpha", protectRuleset()),
-		})},
-	}
+	observed := observationtest.ResultOf(
+		observationtest.Environments(observation.Environment{Name: "production"}),
+		observationtest.Setting(setting.PrivateVulnerabilityReportingEnabled, setting.BoolValue(true)),
+		observationtest.Rulesets(observation.InterpretedRuleset(1, "undeclared", protectRuleset()), observation.InterpretedRuleset(2, "alpha", protectRuleset())),
+	)
 	var units []string
 	for _, s := range reconcile(desired, observed) {
 		units = append(units, s.Unit.String())
@@ -505,7 +500,7 @@ func TestReconcile_RepositoryVariables(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			unit := variableUnit(t, "GO_VERSION")
 			desired := configuration.DesiredState{RepositoryVariables: []configuration.VariableDeclaration{{Name: unit.Variable(), Desired: tc.desired}}}
-			observed := observation.Result{RepositoryVariables: &observation.Variables{Existing: tc.observed}}
+			observed := observationtest.ResultOf(observationtest.RepositoryVariables(tc.observed...))
 			want := []reconciledSetting{{Unit: unit, Observed: observation.Observed(tc.wantObserved), Desired: tc.desired, Result: tc.wantResult}}
 			if got := reconcile(desired, observed); !reflect.DeepEqual(got, want) {
 				t.Errorf("reconcile() = %+v, want %+v", got, want)
@@ -525,12 +520,12 @@ func TestReconcile_RepositoryVariablesOrder(t *testing.T) {
 		},
 		Environments: []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
 	}
-	observed := observation.Result{
-		ActionsAccess:           &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessNone)},
-		ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
-		RepositoryVariables:     &observation.Variables{Existing: []observation.Variable{{Name: "ALPHA", Value: "a"}, {Name: "UNDECLARED", Value: "u"}}},
-		Environments:            &observation.Environments{Existing: []observation.Environment{{Name: "production"}}},
-	}
+	observed := observationtest.ResultOf(
+		observationtest.Setting(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone)),
+		observationtest.Setting(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
+		observationtest.RepositoryVariables(observation.Variable{Name: "ALPHA", Value: "a"}, observation.Variable{Name: "UNDECLARED", Value: "u"}),
+		observationtest.Environments(observation.Environment{Name: "production"}),
+	)
 	var units []string
 	for _, s := range reconcile(desired, observed) {
 		units = append(units, s.Unit.String())
@@ -557,11 +552,11 @@ func TestReconcile_EnvironmentVariablesOrder(t *testing.T) {
 		},
 		Dependabot: configuration.Dependabot{Alerts: new(true)},
 	}
-	observed := observation.Result{
-		RepositoryVariables: &observation.Variables{},
-		Environments:        &observation.Environments{Existing: []observation.Environment{withVariables(observation.Environment{Name: "production", DeploymentBranchPolicyMode: observation.Observed(protected.Mode())})}},
-		Dependabot:          &observation.Dependabot{Alerts: true},
-	}
+	observed := observationtest.ResultOf(
+		observationtest.RepositoryVariables(),
+		observationtest.Environments(observation.Environment{Name: "production", DeploymentBranchPolicyMode: observation.Observed(protected.Mode())}.WithVariables(observation.Variables{})),
+		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+	)
 	var units []string
 	for _, s := range reconcile(desired, observed) {
 		units = append(units, s.Unit.String())
@@ -583,10 +578,11 @@ func TestReconcile_PrivateVulnerabilityReportingFollowsSecretScanning(t *testing
 		SecretScanning:                configuration.SecretScanning{Enabled: new(true)},
 		PrivateVulnerabilityReporting: configuration.PrivateVulnerabilityReporting{Enabled: new(true)},
 	}
-	observed := observation.Result{
-		SecretScanning:                &observation.SecretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(true)},
-		PrivateVulnerabilityReporting: &observation.PrivateVulnerabilityReporting{Enabled: observation.Observed(true)},
-	}
+	observed := observationtest.ResultOf(
+		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+		observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(true)),
+		observationtest.Setting(setting.PrivateVulnerabilityReportingEnabled, setting.BoolValue(true)),
+	)
 	var units []string
 	for _, s := range reconcile(desired, observed) {
 		units = append(units, s.Unit.String())
@@ -606,11 +602,12 @@ func TestReconcile_DependabotFollowsEnvironments(t *testing.T) {
 		Environments: []configuration.EnvironmentDeclaration{{Name: production}},
 		Dependabot:   configuration.Dependabot{Alerts: new(true), SecurityUpdates: new(true)},
 	}
-	observed := observation.Result{
-		General:      observation.General{AllowAutoMerge: true},
-		Environments: &observation.Environments{Existing: []observation.Environment{{Name: "production"}}},
-		Dependabot:   &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)},
-	}
+	observed := observationtest.ResultOf(
+		observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(true)),
+		observationtest.Environments(observation.Environment{Name: "production"}),
+		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+		observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
+	)
 	var units []string
 	for _, s := range reconcile(desired, observed) {
 		units = append(units, s.Unit.String())
@@ -706,7 +703,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				{Name: debug, Desired: setting.VariableValue("true")},
 				{Name: level, Desired: setting.VariableValue("info")},
 			}},
-			observed: []observation.Environment{withVariables(existing("production", protected.Mode()), observation.Variable{Name: "LEVEL", Value: "info"}, observation.Variable{Name: "REGION", Value: "us"}, observation.Variable{Name: "UNDECLARED", Value: "x"})},
+			observed: []observation.Environment{existing("production", protected.Mode()).WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "LEVEL", Value: "info"}, {Name: "REGION", Value: "us"}, {Name: "UNDECLARED", Value: "x"}}})},
 			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production), Observed: observation.Observed(setting.DeploymentBranchPolicyValue(protected)), Desired: setting.DeploymentBranchPolicyValue(protected), Result: Match},
@@ -730,7 +727,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				{Name: region, Desired: setting.Absent()},
 				{Name: debug, Desired: setting.Absent()},
 			}},
-			observed: []observation.Environment{withVariables(existing("production", all.Mode()), observation.Variable{Name: "REGION", Value: "us"})},
+			observed: []observation.Environment{existing("production", all.Mode()).WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "us"}}})},
 			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: environmentVariableUnit(production, region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.Absent(), Result: Mismatch},
@@ -743,7 +740,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 				Name: production, DeploymentBranchPolicy: &protected, ReviewerSet: &declaredReviewers,
 				Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}},
 			},
-			observed: []observation.Environment{withVariables(withProtection(existing("production", protected.Mode()), observedRule), observation.Variable{Name: "REGION", Value: "eu"})},
+			observed: []observation.Environment{withProtection(existing("production", protected.Mode()), observedRule).WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}})},
 			want: []reconciledSetting{
 				matchedExistence,
 				{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production), Observed: observation.Observed(setting.DeploymentBranchPolicyValue(protected)), Desired: setting.DeploymentBranchPolicyValue(protected), Result: Match},
@@ -814,7 +811,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			desired := configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{tc.declared}}
-			observed := observation.Result{Environments: &observation.Environments{Existing: tc.observed}}
+			observed := observationtest.ResultOf(observationtest.Environments(tc.observed...))
 			if got := reconcile(desired, observed); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("reconcile() =\n%+v\nwant\n%+v", got, tc.want)
 			}

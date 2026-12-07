@@ -95,12 +95,12 @@ func TestEnvironment_DeploymentBranchPolicy(t *testing.T) {
 		},
 		{
 			name:        "selected with read patterns has the patterns in the read order",
-			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns},
+			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.WithDeploymentPatterns(readPatterns),
 			want:        Observed(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{versionTag, mainBranch})),
 		},
 		{
 			name:        "selected with unavailable patterns is unavailable with the same reason",
-			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns},
+			environment: Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.WithDeploymentPatterns(unknownPatterns),
 			want:        Unavailable[setting.DeploymentBranchPolicy](UnverifiableUnknownValue),
 		},
 		{
@@ -160,7 +160,7 @@ func TestEnvironment_Settings(t *testing.T) {
 }
 
 //trace:checks FR-004
-func TestEnvironment_SettingObservation(t *testing.T) {
+func TestEnvironment_Setting(t *testing.T) {
 	reviewers := setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})
 	// 真偽値の二つの設定は違う値にし、取り違えたら一致しないようにする
 	observed := Environment{
@@ -172,14 +172,13 @@ func TestEnvironment_SettingObservation(t *testing.T) {
 	unavailable := Environment{
 		Name:                       "staging",
 		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
-		DeploymentPatterns:         &unknownPatterns,
 		Protection: EnvironmentProtection{
 			ReviewerSet:       Unavailable[setting.ReviewerSet](UnverifiableNotReturned),
 			PreventSelfReview: Unavailable[bool](UnverifiableNotReturned),
 			WaitTimer:         Unavailable[int](UnverifiableNotReturned),
 			AdminBypass:       true,
 		},
-	}
+	}.WithDeploymentPatterns(unknownPatterns)
 	cases := []struct {
 		name        string
 		environment Environment
@@ -214,15 +213,15 @@ func TestEnvironment_SettingObservation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.environment.settingObservation(tc.key); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("settingObservation(%s) = %+v, want %+v", tc.key, got, tc.want)
+			if got := tc.environment.Setting(tc.key); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Setting(%s) = %+v, want %+v", tc.key, got, tc.want)
 			}
 		})
 	}
 
 	for _, key := range []setting.Key{setting.HasWiki, setting.EnvironmentResource, setting.EnvironmentVariable, setting.Key("environments.unknown")} {
 		t.Run(string(key)+" is not a setting in an environment and panics", func(t *testing.T) {
-			assertPanics(t, func() { observed.settingObservation(key) })
+			assertPanics(t, func() { observed.Setting(key) })
 		})
 	}
 }
@@ -232,9 +231,8 @@ func TestEnvironment_DeploymentPatternID(t *testing.T) {
 	mainBranch := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}
 	mainTag := setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "main"}
 	readPatterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}, IDs: map[setting.DeploymentPattern]DeploymentPatternID{mainBranch: 10}})
-	read := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns}
-	unknownPatterns := Unavailable[DeploymentPatterns](UnverifiableUnknownValue)
-	unknown := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns}
+	read := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.WithDeploymentPatterns(readPatterns)
+	unknown := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.WithDeploymentPatterns(Unavailable[DeploymentPatterns](UnverifiableUnknownValue))
 
 	tests := []struct {
 		name        string
@@ -279,13 +277,13 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 	readPatterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}})
 	unknownPatterns := Unavailable[DeploymentPatterns](UnverifiableUnknownValue)
 	customRule := []UninterpretedPart{{Kind: UninterpretedProtectionRuleType, Name: "custom_rule"}}
-	// protected は、5項目のどれもゼロ値でない、方式が selected の Environment。
-	protected := Environment{
+	// protected は、5項目のどれもゼロ値でない、方式が selected の Environment。unreadPatterns は、その個別パターンを読んでいない Environment。
+	unreadPatterns := Environment{
 		ID: 1, Name: "legacy",
 		DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
-		DeploymentPatterns:         &readPatterns,
 		Protection:                 EnvironmentProtection{WaitTimer: Observed(30), ReviewerSet: Observed(reviewers), PreventSelfReview: Observed(true), AdminBypass: true},
 	}
+	protected := unreadPatterns.WithDeploymentPatterns(readPatterns)
 	with := func(change func(*Environment)) Environment {
 		e := protected
 		change(&e)
@@ -334,14 +332,14 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 		},
 		{
 			name:        "unknown deployment patterns have neither a value nor protection rules instead of the mode only",
-			environment: with(func(e *Environment) { e.DeploymentPatterns = &unknownPatterns }),
+			environment: with(func(e *Environment) { *e = e.WithDeploymentPatterns(unknownPatterns) }),
 			wantReason:  UnverifiableUnknownValue,
 		},
 		{
 			name: "a not returned mode has the reason of the deployment branch policy",
 			environment: with(func(e *Environment) {
+				*e = unreadPatterns
 				e.DeploymentBranchPolicyMode = Unavailable[setting.DeploymentBranchPolicyMode](UnverifiableNotReturned)
-				e.DeploymentPatterns = nil
 			}),
 			wantReason: UnverifiableNotReturned,
 		},
@@ -367,7 +365,7 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 			// 失われる値の並び（デプロイ元制限、担当者の集合、自己承認の禁止、待機時間）で最初の観測不能の理由にする
 			name: "unknown deployment patterns come before a not returned reviewer set",
 			environment: with(func(e *Environment) {
-				e.DeploymentPatterns = &unknownPatterns
+				*e = e.WithDeploymentPatterns(unknownPatterns)
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnverifiableNotReturned)
 			}),
 			wantReason: UnverifiableUnknownValue,
@@ -386,7 +384,7 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 			environment: with(func(e *Environment) {
 				e.UninterpretedProtectionRules = customRule
 				e.Protection.ReviewerSet = Unavailable[setting.ReviewerSet](UnverifiableUnknownValue)
-				e.DeploymentPatterns = &unknownPatterns
+				*e = e.WithDeploymentPatterns(unknownPatterns)
 			}),
 			wantRules:  customRule,
 			wantReason: UnverifiableUninterpretedParts,
@@ -412,11 +410,76 @@ func TestEnvironment_DeletedValue(t *testing.T) {
 	}
 
 	t.Run("selected without read patterns panics instead of reading the mode only", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("DeletedValue() did not panic")
-			}
-		}()
-		with(func(e *Environment) { e.DeploymentPatterns = nil }).DeletedValue()
+		assertPanics(t, func() { unreadPatterns.DeletedValue() })
+	})
+}
+
+// TestEnvironment_WithDeploymentPatterns は、方式を selected と観測した Environment だけが個別パターンを持てることを確かめる。
+// ほかの方式の Environment に個別パターンを持たせると、方式と個別パターンが食い違った観測結果になるため止まる。
+//
+//trace:checks FR-004
+func TestEnvironment_WithDeploymentPatterns(t *testing.T) {
+	mainBranch := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}
+	patterns := Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}})
+
+	t.Run("a selected environment has the patterns in its deployment branch policy", func(t *testing.T) {
+		got := Environment{DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)}.WithDeploymentPatterns(patterns).DeploymentBranchPolicy()
+		if want := Observed(setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{mainBranch})); !reflect.DeepEqual(got, want) {
+			t.Errorf("DeploymentBranchPolicy() = %+v, want %+v", got, want)
+		}
+	})
+	stopping := []struct {
+		name string
+		mode SettingObservation[setting.DeploymentBranchPolicyMode]
+	}{
+		{name: "a mode other than selected stops", mode: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
+		{name: "an unavailable mode stops", mode: Unavailable[setting.DeploymentBranchPolicyMode](UnverifiableNotReturned)},
+	}
+	for _, tc := range stopping {
+		t.Run(tc.name, func(t *testing.T) {
+			assertPanics(t, func() {
+				Environment{Name: "production", DeploymentBranchPolicyMode: tc.mode}.WithDeploymentPatterns(patterns)
+			})
+		})
+	}
+}
+
+// TestEnvironment_Variables は、読んでいない変数の一覧を、一つもないことと取り違えずに止まることを確かめる。
+//
+//trace:checks FR-004
+func TestEnvironment_Variables(t *testing.T) {
+	t.Run("read empty variables are empty", func(t *testing.T) {
+		if got := (Environment{Name: "production"}).WithVariables(Variables{}).Variables(); got.Existing != nil {
+			t.Errorf("Variables() = %+v, want empty", got)
+		}
+	})
+	t.Run("read variables are returned", func(t *testing.T) {
+		variables := Variables{Existing: []Variable{{Name: "REGION", Value: "eu"}}}
+		if got := (Environment{Name: "production"}).WithVariables(variables).Variables(); !reflect.DeepEqual(got, variables) {
+			t.Errorf("Variables() = %+v, want %+v", got, variables)
+		}
+	})
+	t.Run("unread variables stop", func(t *testing.T) {
+		assertPanics(t, func() { Environment{Name: "production"}.Variables() })
+	})
+}
+
+// TestEnvironment_Secrets は、読んでいない Secret の一覧を、一つもないことと取り違えずに止まることを確かめる。
+//
+//trace:checks FR-004 INV-001
+func TestEnvironment_Secrets(t *testing.T) {
+	t.Run("read empty secrets are empty", func(t *testing.T) {
+		if got := (Environment{Name: "legacy"}).WithSecrets(EnvironmentSecrets{}).Secrets(); got.Existing != nil {
+			t.Errorf("Secrets() = %+v, want empty", got)
+		}
+	})
+	t.Run("read secrets are returned", func(t *testing.T) {
+		secrets := EnvironmentSecrets{Existing: []EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-01T00:00:00Z"}}}
+		if got := (Environment{Name: "legacy"}).WithSecrets(secrets).Secrets(); !reflect.DeepEqual(got, secrets) {
+			t.Errorf("Secrets() = %+v, want %+v", got, secrets)
+		}
+	})
+	t.Run("unread secrets stop", func(t *testing.T) {
+		assertPanics(t, func() { Environment{Name: "legacy"}.Secrets() })
 	})
 }

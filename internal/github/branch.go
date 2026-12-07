@@ -16,20 +16,20 @@ const branchNotFoundMessage = "Branch not found"
 
 // observeNamedBranch は、name のブランチの存在を読む。パスに組み込めない名前は、要求を送らずに失敗する。
 // 失敗の文言にブランチの名前を入れるのは、どのブランチで失敗したかを示す識別子で、秘密情報ではないため。%q で制御文字をエスケープする。
-func (c *Client) observeNamedBranch(ctx context.Context, reference repository.Reference, name string) (observation.BranchExistence, error) {
+func (c *Client) observeNamedBranch(ctx context.Context, reference repository.Reference, name string) (bool, error) {
 	u, ok := c.branchURL(reference, name)
 	if !ok {
-		return observation.BranchExistence{}, fmt.Errorf("fetch branch %q of %s: %w: the name cannot be sent as a path element", name, reference, observation.ErrUnexpectedResponse)
+		return false, fmt.Errorf("fetch branch %q of %s: %w: the name cannot be sent as a path element", name, reference, observation.ErrUnexpectedResponse)
 	}
 	status, body, err := c.sendWithBodyLimit(ctx, http.MethodGet, u, nil, []int{http.StatusOK, http.StatusMovedPermanently, http.StatusNotFound}, maxResponseBytes)
 	if err != nil {
-		return observation.BranchExistence{}, fmt.Errorf("fetch branch %q of %s: %w", name, reference, err)
+		return false, fmt.Errorf("fetch branch %q of %s: %w", name, reference, err)
 	}
 	exists, err := decodeBranchExistence(status, body, name)
 	if err != nil {
-		return observation.BranchExistence{}, fmt.Errorf("fetch branch %q of %s: %w", name, reference, err)
+		return false, fmt.Errorf("fetch branch %q of %s: %w", name, reference, err)
 	}
-	return observation.BranchExistence{Name: name, Exists: exists}, nil
+	return exists, nil
 }
 
 // branchPayload は、ブランチの取得の 200 と 404 の本文のうち reco が読むフィールド。欠落を検出するため、ポインタで受ける。

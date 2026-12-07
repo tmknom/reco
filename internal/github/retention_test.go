@@ -12,16 +12,30 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// TestRetention_RecordSettings は、保持日数の観測値と同じ応答の上限を、互いに取り違えずに渡すことを確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestRetention_RecordSettings(t *testing.T) {
+	observed := recordedResult(setting.AreaRetention, retention{Days: 30, MaximumAllowedDays: 400})
+	unit := setting.RepositorySettingUnit(setting.RetentionDays)
+	if got, want := observed.Setting(unit), observation.Observed(setting.RetentionDaysValue(30)); !reflect.DeepEqual(got, want) {
+		t.Errorf("recordSettings() %s = %+v, want %+v", setting.RetentionDays, got, want)
+	}
+	if got := observed.MaximumAllowed(unit); got != 400 {
+		t.Errorf("recordSettings() maximum allowed %s = %d, want 400", setting.RetentionDays, got)
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestDecodeRetention(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want observation.Retention
+		want retention
 	}{
-		{name: "days and maximum_allowed_days are read in place", body: `{"days": 30, "maximum_allowed_days": 400}`, want: observation.Retention{Days: 30, MaximumAllowedDays: 400}},
-		{name: "days over the maximum is read as observed", body: `{"days": 90, "maximum_allowed_days": 30}`, want: observation.Retention{Days: 90, MaximumAllowedDays: 30}},
-		{name: "maximum_allowed_days of 1 is the smallest maximum read", body: `{"days": 1, "maximum_allowed_days": 1}`, want: observation.Retention{Days: 1, MaximumAllowedDays: 1}},
+		{name: "days and maximum_allowed_days are read in place", body: `{"days": 30, "maximum_allowed_days": 400}`, want: retention{Days: 30, MaximumAllowedDays: 400}},
+		{name: "days over the maximum is read as observed", body: `{"days": 90, "maximum_allowed_days": 30}`, want: retention{Days: 90, MaximumAllowedDays: 30}},
+		{name: "maximum_allowed_days of 1 is the smallest maximum read", body: `{"days": 1, "maximum_allowed_days": 1}`, want: retention{Days: 1, MaximumAllowedDays: 1}},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,9 +91,12 @@ func TestObserveRetention(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			want := &observation.Retention{Days: 30, MaximumAllowedDays: 400}
-			if !reflect.DeepEqual(observed.Retention, want) {
-				t.Errorf("Observe().Retention = %+v, want %+v", observed.Retention, want)
+			unit := setting.RepositorySettingUnit(setting.RetentionDays)
+			if got, want := observed.Setting(unit), observation.Observed(setting.RetentionDaysValue(30)); !reflect.DeepEqual(got, want) {
+				t.Errorf("Observe() retention days = %+v, want %+v", got, want)
+			}
+			if got := observed.MaximumAllowed(unit); got != 400 {
+				t.Errorf("Observe() maximum allowed retention days = %d, want 400", got)
 			}
 			wantLines := []string{"GET " + repositoryPath, "GET " + retentionPath}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {

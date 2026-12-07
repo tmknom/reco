@@ -5,6 +5,7 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -34,72 +35,75 @@ const (
 
 // privateObservationOfAllAreas は、すべての設定の領域を読み取り、Environment と Variable を一つも持たない非公開リポジトリの観測結果を返す。
 // 公開リポジトリでだけ観測できる設定は、非公開のための観測不能にする。
-// 呼び出すたびに新しい値を返すため、呼び出し側はフィールドを差し替えてよい。ポインタの指す先は共有しないが、書き換えずに差し替える。
-func privateObservationOfAllAreas() observation.Result {
-	return observation.Result{
-		RepositoryID: 1,
+// options はこの関数が先に並べる指定のあとに当てるため、同じ設定やリポジトリリソースの一覧を指定すると、後の指定になる。
+func privateObservationOfAllAreas(options ...observationtest.Option) observation.Result {
+	private := observation.RepositoryVisibility(observation.VisibilityPrivate)
+	base := []observationtest.Option{
+		observationtest.RepositoryID(1),
 		// General の値ごとの表示は writeGeneral のテストが確かめる。ここでは、GitHub が返し得る一つの値にする
-		General: observation.General{
-			DeleteBranchOnMerge: true, AllowSquashMerge: true,
-			SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
-			MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-			WebCommitSignoffRequired: observation.Observed(false),
-			Topics:                   observation.Observed([]string{}), IsTemplate: observation.Observed(false), HasPullRequests: observation.Observed(true),
-			PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
-			DefaultBranch:             "main",
-		},
-		ActionsPermissions: &observation.ActionsPermissions{
-			Enabled:            true,
-			AllowedActions:     observation.Observed(setting.AllowedActionsAll),
-			SHAPinningRequired: observation.Observed(true),
-			SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-		},
-		WorkflowPermissions:     &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
-		ActionsAccess:           &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessNone)},
-		ForkPullRequestApproval: &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))},
-		PrivateForkPullRequestWorkflows: &observation.PrivateForkPullRequestWorkflows{
-			Conditions: observation.Observed(setting.PrivateForkPullRequestWorkflowConditions{}),
-		},
+		observationtest.Setting(setting.DeleteBranchOnMerge, setting.BoolValue(true)),
+		observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)),
+		observationtest.Setting(setting.AllowSquashMerge, setting.BoolValue(true)),
+		observationtest.Setting(setting.AllowMergeCommit, setting.BoolValue(false)),
+		observationtest.Setting(setting.AllowRebaseMerge, setting.BoolValue(false)),
+		observationtest.Setting(setting.AllowUpdateBranch, setting.BoolValue(false)),
+		observationtest.Setting(setting.SquashMergeCommit, setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{
+			Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages,
+		})),
+		observationtest.Setting(setting.MergeCommit, setting.MergeCommitDefaultValue(setting.MergeCommitDefault{
+			Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle,
+		})),
+		observationtest.Setting(setting.HasIssues, setting.BoolValue(false)),
+		observationtest.Setting(setting.HasProjects, setting.BoolValue(false)),
+		observationtest.Setting(setting.HasWiki, setting.BoolValue(false)),
+		observationtest.Setting(setting.WebCommitSignoffRequired, setting.BoolValue(false)),
+		observationtest.Setting(setting.Description, setting.FreeFormValue("")),
+		observationtest.Setting(setting.Homepage, setting.FreeFormValue("")),
+		observationtest.Setting(setting.Topics, setting.TopicsValue([]string{})),
+		observationtest.Setting(setting.IsTemplate, setting.BoolValue(false)),
+		observationtest.Setting(setting.HasPullRequests, setting.BoolValue(true)),
+		observationtest.Setting(setting.PullRequestCreation, setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyAll)),
+		observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")),
+		observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(true)),
+		observationtest.Setting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionRead)),
+		observationtest.Setting(setting.CanApprovePullRequestReviews, setting.BoolValue(false)),
+		observationtest.Setting(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone)),
+		observationtest.Unavailable(setting.ForkPullRequestApproval, private),
+		observationtest.Setting(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{})),
 		// 保持期間と上限を違う値にし、取り違えと、上限を値の位置に書く誤りを検出する
-		Retention:           &observation.Retention{Days: 30, MaximumAllowedDays: 400},
-		OIDCSubject:         &observation.OIDCSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)})},
-		RepositoryVariables: &observation.Variables{},
-		Environments:        &observation.Environments{},
-		Dependabot:          &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)},
-		SecretScanning: &observation.SecretScanning{
-			Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-		},
-		PrivateVulnerabilityReporting: &observation.PrivateVulnerabilityReporting{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
-		CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-			State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			Languages:   observation.Unavailable[[]string](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-		},
-		Rulesets: &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+		observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(30)),
+		observationtest.MaximumAllowed(setting.RetentionDays, 400),
+		observationtest.Setting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(false)})),
+		observationtest.RepositoryVariables(),
+		observationtest.Environments(),
+		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+		observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
+		observationtest.Unavailable(setting.SecretScanningEnabled, private),
+		observationtest.Unavailable(setting.RepositoryPushProtection, private),
+		observationtest.Unavailable(setting.PrivateVulnerabilityReportingEnabled, private),
+		observationtest.DefaultSetupUnavailable(private),
+		observationtest.RulesetsUnavailable(private),
 	}
+	return observationtest.ResultIn(observation.EntireScope(), append(base, options...)...)
 }
 
 // publicObservationOfAllAreas は、すべての設定の領域を読み取り、Environment、Variable、Ruleset を一つも持たない公開リポジトリの観測結果を返す。
 // 公開範囲によらない設定は privateObservationOfAllAreas と同じ値にし、公開範囲で観測できるかが変わる設定だけを公開リポジトリの観測にする。
 // 非公開リポジトリでだけ観測できる設定は、公開のための観測不能にする。
-func publicObservationOfAllAreas() observation.Result {
-	observed := privateObservationOfAllAreas()
-	observed.ActionsAccess = &observation.ActionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))}
-	observed.ForkPullRequestApproval = &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
-	observed.PrivateForkPullRequestWorkflows = &observation.PrivateForkPullRequestWorkflows{
-		Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic)),
+// options は privateObservationOfAllAreas と同じく、この関数が先に並べる指定のあとに当てる。
+func publicObservationOfAllAreas(options ...observationtest.Option) observation.Result {
+	public := observation.RepositoryVisibility(observation.VisibilityPublic)
+	visibility := []observationtest.Option{
+		observationtest.Unavailable(setting.ActionsAccessLevel, public),
+		observationtest.Setting(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
+		observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, public),
+		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+		observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(true)),
+		observationtest.Setting(setting.PrivateVulnerabilityReportingEnabled, setting.BoolValue(false)),
+		observationtest.DefaultSetupNotConfigured(),
+		observationtest.Rulesets(),
 	}
-	observed.SecretScanning = &observation.SecretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(true)}
-	observed.PrivateVulnerabilityReporting = &observation.PrivateVulnerabilityReporting{Enabled: observation.Observed(false)}
-	observed.CodeScanningDefaultSetup = &observation.CodeScanningDefaultSetup{
-		State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-		Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
-		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
-		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
-	}
-	observed.Rulesets = &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})}
-	return observed
+	return privateObservationOfAllAreas(append(visibility, options...)...)
 }
 
 // privateRepositoryRoutes は、Environment と Variable を持つ非公開リポジトリの、すべての設定の領域の読み取りへの応答を返す。

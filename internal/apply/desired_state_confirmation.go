@@ -125,7 +125,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 	if len(change.DesiredState) == 0 {
 		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm")
 	}
-	if observed.RepositoryID != approvedID {
+	if observed.RepositoryID() != approvedID {
 		return confirmationIdentityMismatch()
 	}
 	if mismatched := mismatchedManagedSettings(change, observed); len(mismatched) > 0 {

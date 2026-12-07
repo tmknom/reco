@@ -12,17 +12,28 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// oidcSubject は OIDC トークンの subject クレームのうち、reco が観測する設定である。
+// subject のカスタマイズは取得条件を持たないが、公式の仕様が省略を許す use_immutable_subject が返らなければ観測不能になる。
+type oidcSubject struct {
+	Customization observation.SettingObservation[setting.OIDCSubjectCustomization]
+}
+
+// recordSettings は、subject のカスタマイズの観測結果を b に渡す。
+func (s oidcSubject) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.OIDCSubject, observation.Convert(s.Customization, setting.OIDCSubjectCustomizationValue))
+}
+
 // observeOIDCSubject は subject のカスタマイズを、公開範囲によらず読み取る。
-func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Reference) (observation.OIDCSubject, error) {
+func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Reference) (oidcSubject, error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.oidcSubjectURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return observation.OIDCSubject{}, err
+		return oidcSubject{}, err
 	}
 	customization, err := decodeOIDCSubject(body)
 	if err != nil {
-		return observation.OIDCSubject{}, err
+		return oidcSubject{}, err
 	}
-	return observation.OIDCSubject{Customization: customization}, nil
+	return oidcSubject{Customization: customization}, nil
 }
 
 // oidcSubjectPayload は、必須の use_default の欠落と null をポインタで検出し、

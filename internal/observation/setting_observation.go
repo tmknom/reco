@@ -50,6 +50,14 @@ func OfOptionalEnum[T any](s string, returned bool, parse func(string) (T, bool)
 	return OfEnum(s, parse)
 }
 
+// Convert は、設定ごとの型の観測結果 o を、convert で別の型の観測結果に写す。観測不能は同じ理由のまま写し、どちらも持たないゼロ値は止まる。
+func Convert[T, U any](o SettingObservation[T], convert func(T) U) SettingObservation[U] {
+	if v, ok := o.Value(); ok {
+		return Observed(convert(v))
+	}
+	return Unavailable[U](o.UnavailableReason())
+}
+
 // Value は観測値と真を返す。観測不能のときは T のゼロ値と偽を返し、呼び出し側に値として読む前の確認を強いる。
 func (o SettingObservation[T]) Value() (T, bool) {
 	return o.value, o.observed

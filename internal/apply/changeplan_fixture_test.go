@@ -6,6 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -49,9 +50,9 @@ func oidcSubjectChange() changeplan.LogicalChange {
 
 // oidcSubjectObservation は、既定の形で use_immutable_subject が immutable の subject のカスタマイズだけを読んだ観測。
 func oidcSubjectObservation(immutable bool) observation.Result {
-	return observation.Result{OIDCSubject: &observation.OIDCSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{
+	return observationtest.ResultOf(observationtest.Setting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{
 		UseDefault: true, UseImmutableSubject: &immutable,
-	})}}
+	})))
 }
 
 // privateForkPullRequestWorkflowsChange は、非公開リポジトリの Fork Pull Request ワークフローの実行条件を、
@@ -227,7 +228,7 @@ func deploymentPatternsChange(t *testing.T, name string, approved observation.En
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 		},
 		changeplan.SettingPlan{
-			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.DeploymentBranchPolicy(),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.Setting(setting.EnvironmentDeploymentBranchPolicy),
 			Desired: setting.DeploymentBranchPolicyValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	))
@@ -245,7 +246,7 @@ func creationWithPatternsChange(t *testing.T, name string, desired setting.Deplo
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		changeplan.SettingPlan{
-			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.DeploymentBranchPolicy(),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Observed: observed.Setting(setting.EnvironmentDeploymentBranchPolicy),
 			Desired: setting.DeploymentBranchPolicyValue(desired), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	))
@@ -257,9 +258,9 @@ func creationWithPatternsChange(t *testing.T, name string, desired setting.Deplo
 func reviewersChange(t *testing.T, name string, approved observation.Environment, desired setting.ReviewerSet) changeplan.LogicalChange {
 	t.Helper()
 	environment := mustEnvironmentName(t, name)
-	observed := observation.Result{Environments: environments(approved)}
+	observed := observationtest.ResultOf(observationtest.Environments(approved))
 	reviewers := changeplan.SettingPlan{
-		Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: observed.Environments.Lookup(environment).ReviewerSet(),
+		Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: observed.Environments().Lookup(environment).Setting(setting.EnvironmentReviewerSet),
 		Desired: setting.ReviewerSetValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 	if desired.HasNoReviewers() {
@@ -282,7 +283,7 @@ func protectionItemChange(t *testing.T, name string, approved observation.Enviro
 	return onlyLogicalChange(t, newRepositoryPlan(t,
 		observedExistencePlan(environment, approved),
 		changeplan.SettingPlan{
-			Unit: unit, Observed: observation.Result{Environments: environments(approved)}.Setting(unit),
+			Unit: unit, Observed: observationtest.ResultOf(observationtest.Environments(approved)).Setting(unit),
 			Desired: desired, Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	))
@@ -448,13 +449,13 @@ func createdEnvironmentVariableChange(t *testing.T, environment, name, desired s
 func environmentDeletionChange(t *testing.T, name string, approved observation.Environment) changeplan.LogicalChange {
 	t.Helper()
 	deletedValue, ok := approved.DeletedValue().Value()
-	if !ok || approved.Variables == nil || approved.Secrets == nil {
+	if !ok {
 		t.Fatalf("environment %q cannot show what its deletion loses", approved.Name)
 	}
 	return onlyLogicalChange(t, newRepositoryPlan(t, changeplan.SettingPlan{
 		Unit: setting.EnvironmentUnit(mustEnvironmentName(t, name)), Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
 		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
-		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: approved.Variables.Existing, Secrets: approved.Secrets.Existing},
+		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: approved.Variables().Existing, Secrets: approved.Secrets().Existing},
 	}))
 }
 

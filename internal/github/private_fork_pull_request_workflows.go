@@ -10,21 +10,31 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// privateForkPullRequestWorkflows は非公開リポジトリの Fork Pull Request ワークフローのうち、reco が観測する設定である。
+type privateForkPullRequestWorkflows struct {
+	Conditions observation.SettingObservation[setting.PrivateForkPullRequestWorkflowConditions]
+}
+
+// recordSettings は、非公開リポジトリの Fork Pull Request ワークフローの実行条件の観測結果を b に渡す。
+func (w privateForkPullRequestWorkflows) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.PrivateForkPullRequestWorkflows, observation.Convert(w.Conditions, setting.PrivateForkPullRequestWorkflowConditionsValue))
+}
+
 // observePrivateForkPullRequestWorkflows は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ実行条件を読み取る。
 // 非公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
-func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (observation.PrivateForkPullRequestWorkflows, error) {
+func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (privateForkPullRequestWorkflows, error) {
 	if reason, unavailable := observation.UnavailableInPublicRepository(private); unavailable {
-		return observation.PrivateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
+		return privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.privateForkPullRequestWorkflowsURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return observation.PrivateForkPullRequestWorkflows{}, err
+		return privateForkPullRequestWorkflows{}, err
 	}
 	conditions, err := decodePrivateForkPullRequestWorkflows(body)
 	if err != nil {
-		return observation.PrivateForkPullRequestWorkflows{}, err
+		return privateForkPullRequestWorkflows{}, err
 	}
-	return observation.PrivateForkPullRequestWorkflows{Conditions: observation.Observed(conditions)}, nil
+	return privateForkPullRequestWorkflows{Conditions: observation.Observed(conditions)}, nil
 }
 
 // privateForkPullRequestWorkflowsPayload は欠落と null を検出するため、フィールドをポインタで受ける。

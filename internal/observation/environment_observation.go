@@ -47,34 +47,12 @@ func (o EnvironmentObservation) SettingObservation() SettingObservation[setting.
 	}
 }
 
-// DeploymentBranchPolicy は、その Environment の中のデプロイ元制限の設定の観測結果を返す。存在する Environment のデプロイ元制限が観測不能なら、同じ理由にする。
+// Setting は、その Environment の中の設定 key の観測結果を返す。存在する Environment の中の設定が観測不能なら、同じ理由にする。
 // 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
-func (o EnvironmentObservation) DeploymentBranchPolicy() SettingObservation[setting.Value] {
-	return o.observeSetting(setting.EnvironmentDeploymentBranchPolicy)
-}
-
-// ReviewerSet は、その Environment の中の担当者の集合の設定の観測結果を返す。存在する Environment の担当者の集合が観測不能なら、同じ理由にする。
-// 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
-func (o EnvironmentObservation) ReviewerSet() SettingObservation[setting.Value] {
-	return o.observeSetting(setting.EnvironmentReviewerSet)
-}
-
-// PreventSelfReview は、その Environment の中の自己承認の禁止の設定の観測結果を返す。保護ルールがなければ false の観測値になる。
-// 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
-func (o EnvironmentObservation) PreventSelfReview() SettingObservation[setting.Value] {
-	return o.observeSetting(setting.EnvironmentPreventSelfReview)
-}
-
-// WaitTimer は、その Environment の中のデプロイの待機時間の設定の観測結果を返す。保護ルールがなければ 0 分の観測値になる。
-// 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
-func (o EnvironmentObservation) WaitTimer() SettingObservation[setting.Value] {
-	return o.observeSetting(setting.EnvironmentWaitTimer)
-}
-
-// AdminBypass は、その Environment の中の管理者による迂回の設定の観測結果を返す。
-// 存在しない Environment の中の設定は値として読めないため、存在しないことを理由にした観測不能にする。
-func (o EnvironmentObservation) AdminBypass() SettingObservation[setting.Value] {
-	return o.observeSetting(setting.EnvironmentAdminBypass)
+func (o EnvironmentObservation) Setting(key setting.Key) SettingObservation[setting.Value] {
+	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
+		return e.Setting(key)
+	})
 }
 
 // DeploymentBranchPolicyMode は、その Environment のデプロイ元制限の方式の観測結果を返す。
@@ -86,24 +64,12 @@ func (o EnvironmentObservation) DeploymentBranchPolicyMode() SettingObservation[
 	})
 }
 
-// observeSetting は、存在する Environment の中の設定 key の観測結果を返す。
-// 存在しなければ存在しないことを理由にした観測不能に、観測不能なら同じ理由にする。
-func (o EnvironmentObservation) observeSetting(key setting.Key) SettingObservation[setting.Value] {
-	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
-		return e.settingObservation(key)
-	})
-}
-
 // Variable は、その Environment に属する、名前 name の Environment Variable の観測結果を返す。
 // 存在しない Environment の変数は値として読めないため、存在しないことを理由にした観測不能にする。
-// 存在する Environment の Variables が nil なのは、変数の領域を読まなかった観測か、その Environment を観測の範囲に含めなかった観測である。
-// どちらも変数が一つもないこととは異なるため、どの Environment かを示して止まる。
+// 存在する Environment の変数を読み取らなかった観測（変数の領域を読まなかったか、その Environment を観測の範囲に含めなかった）では、Environment.Variables が止まる。
 func (o EnvironmentObservation) Variable(name setting.VariableName) SettingObservation[setting.Value] {
 	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
-		if e.Variables == nil {
-			return invariant.Violated[SettingObservation[setting.Value]]("observation: variables of environment %q were not read in this observation", e.Name)
-		}
-		return e.Variables.Lookup(name)
+		return e.Variables().Lookup(name)
 	})
 }
 

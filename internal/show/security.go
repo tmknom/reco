@@ -15,20 +15,21 @@ import (
 const unknownSecurityUpdatesText = "unavailable (GitHub returned " + github.UnknownSecurityUpdatesCombination + ", which reco does not know)"
 
 // writeDependabot は security の dependabot_alerts と dependabot_security_updates を書く。
-func writeDependabot(b *strings.Builder, d observation.Dependabot) {
-	fmt.Fprintf(b, "      dependabot_alerts: %t\n", d.Alerts)
-	b.WriteString(securityUpdatesSettingLine(d.SecurityUpdates))
+func writeDependabot(b *strings.Builder, observed observation.Result) {
+	fmt.Fprintf(b, "      dependabot_alerts: %t\n", repositoryValue(observed, setting.DependabotAlerts).Bool())
+	b.WriteString(securityUpdatesSettingLine(observation.Convert(repositorySetting(observed, setting.DependabotSecurityUpdates), setting.Value.DependabotSecurityUpdates)))
 }
 
 // writeSecretScanning は security の secret_scanning と secret_scanning_push_protection を書く。
-func writeSecretScanning(b *strings.Builder, s observation.SecretScanning) {
-	b.WriteString(secretScanningSettingLine("secret_scanning", s.Enabled))
-	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", s.PushProtection))
+func writeSecretScanning(b *strings.Builder, observed observation.Result) {
+	b.WriteString(secretScanningSettingLine("secret_scanning", observation.Convert(repositorySetting(observed, setting.SecretScanningEnabled), setting.Value.Bool)))
+	b.WriteString(secretScanningSettingLine("secret_scanning_push_protection", observation.Convert(repositorySetting(observed, setting.RepositoryPushProtection), setting.Value.Bool)))
 }
 
 // writePrivateVulnerabilityReporting は security の private_vulnerability_reporting を書く。
-func writePrivateVulnerabilityReporting(b *strings.Builder, p observation.PrivateVulnerabilityReporting) {
-	b.WriteString(publicRepositorySettingLine("private_vulnerability_reporting", p.Enabled))
+func writePrivateVulnerabilityReporting(b *strings.Builder, observed observation.Result) {
+	b.WriteString(publicRepositorySettingLine("private_vulnerability_reporting",
+		observation.Convert(repositorySetting(observed, setting.PrivateVulnerabilityReportingEnabled), setting.Value.Bool)))
 }
 
 // securityUpdatesSettingLine は Dependabot security updates の行を返す。

@@ -11,15 +11,32 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// codeScanningDefaultSetup は CodeQL Default setup の領域のうち、reco が観測する設定である。非公開リポジトリでは4つとも観測不能になる。
+// 解析する言語は列挙にせず、GitHub が返した順と重複を保つ（Security の設計の観測）。
+type codeScanningDefaultSetup struct {
+	State       observation.SettingObservation[setting.CodeScanningDefaultSetupState]
+	Languages   observation.SettingObservation[[]string]
+	QuerySuite  observation.SettingObservation[setting.CodeScanningQuerySuite]
+	ThreatModel observation.SettingObservation[setting.CodeScanningThreatModel]
+}
+
+// recordSettings は、CodeQL Default setup の設定ごとの観測結果を b に渡す。
+func (s codeScanningDefaultSetup) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.DefaultSetupState, observation.Convert(s.State, setting.CodeScanningDefaultSetupStateValue))
+	b.SetSetting(setting.DefaultSetupLanguages, observation.Convert(s.Languages, setting.CodeScanningLanguagesValue))
+	b.SetSetting(setting.DefaultSetupQuerySuite, observation.Convert(s.QuerySuite, setting.CodeScanningQuerySuiteValue))
+	b.SetSetting(setting.DefaultSetupThreatModel, observation.Convert(s.ThreatModel, setting.CodeScanningThreatModelValue))
+}
+
 // observeCodeScanningDefaultSetup は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ Default setup を読み取る。
 // 公開と観測したあとの失敗は、403 と 404 を含めて観測不能にも未構成にも読み替えず error として返す。
-func (c *Client) observeCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, private bool) (observation.CodeScanningDefaultSetup, error) {
+func (c *Client) observeCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, private bool) (codeScanningDefaultSetup, error) {
 	if reason, unavailable := observation.UnavailableInPrivateRepository(private); unavailable {
 		return unavailableCodeScanningDefaultSetup(reason), nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.codeScanningDefaultSetupURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	return decodeCodeScanningDefaultSetup(body)
 }
@@ -34,23 +51,23 @@ type codeScanningDefaultSetupPayload struct {
 
 // decodeCodeScanningDefaultSetup は Default setup の応答本文を4つの設定の観測結果に変換する。
 // state が返らなければ4つとも観測不能にし、3項目は構成済みのときだけ読む（Security の設計の観測）。
-func decodeCodeScanningDefaultSetup(data []byte) (observation.CodeScanningDefaultSetup, error) {
+func decodeCodeScanningDefaultSetup(data []byte) (codeScanningDefaultSetup, error) {
 	var p codeScanningDefaultSetupPayload
 	if err := json.Unmarshal(data, &p); err != nil {
-		return observation.CodeScanningDefaultSetup{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
+		return codeScanningDefaultSetup{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := checkTypeIfPresent[[]*string]("languages", p.Languages); err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	if err := checkTypeIfPresent[string]("query_suite", p.QuerySuite); err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	if err := checkTypeIfPresent[string]("threat_model", p.ThreatModel); err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	rawState, returned, err := optionalValue[string]("state", p.State)
 	if err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	if !returned {
 		return unavailableCodeScanningDefaultSetup(observation.UnverifiableNotReturned), nil
@@ -66,17 +83,17 @@ func decodeCodeScanningDefaultSetup(data []byte) (observation.CodeScanningDefaul
 	}
 	languages, err := languagesObservation(p.Languages)
 	if err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	querySuite, err := optionalEnumObservation("query_suite", p.QuerySuite, setting.ParseCodeScanningQuerySuite)
 	if err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
 	threatModel, err := optionalEnumObservation("threat_model", p.ThreatModel, setting.ParseCodeScanningThreatModel)
 	if err != nil {
-		return observation.CodeScanningDefaultSetup{}, err
+		return codeScanningDefaultSetup{}, err
 	}
-	return observation.CodeScanningDefaultSetup{
+	return codeScanningDefaultSetup{
 		State:       observation.Observed(state),
 		Languages:   languages,
 		QuerySuite:  querySuite,
@@ -118,8 +135,8 @@ func languagesObservation(raw json.RawMessage) (observation.SettingObservation[[
 }
 
 // unavailableCodeScanningDefaultSetup は、4つの設定を同じ理由 reason の観測不能にした観測結果を返す。
-func unavailableCodeScanningDefaultSetup(reason observation.UnavailableReason) observation.CodeScanningDefaultSetup {
-	return observation.CodeScanningDefaultSetup{
+func unavailableCodeScanningDefaultSetup(reason observation.UnavailableReason) codeScanningDefaultSetup {
+	return codeScanningDefaultSetup{
 		State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](reason),
 		Languages:   observation.Unavailable[[]string](reason),
 		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](reason),

@@ -14,6 +14,33 @@ import (
 )
 
 //trace:checks FR-004 QR-002
+func TestActionsAccess_RecordSettings(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed actionsAccess
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name:     "access_level returns the observed level",
+			observed: actionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
+			want:     observation.Observed(setting.AccessLevelValue(setting.AccessUser)),
+		},
+		{
+			name:     "access_level keeps the unavailable reason",
+			observed: actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaActionsAccess, tc.observed)[setting.ActionsAccessLevel]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %+v, want %+v", setting.ActionsAccessLevel, got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestDecodeActionsAccess(t *testing.T) {
 	// 受け付ける値の規則は setting.ParseAccessLevel が持つため、ここでは読み取りの経路を1つの値で確かめる
 	successes := []struct {

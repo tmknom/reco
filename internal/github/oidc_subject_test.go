@@ -13,6 +13,26 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// TestOIDCSubject_RecordSettings は、観測した3項目を落とさずに渡し、観測不能を同じ理由のまま渡すことを確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestOIDCSubject_RecordSettings(t *testing.T) {
+	t.Run("observation keeps all three items", func(t *testing.T) {
+		customization := setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}
+		got := recordedSettings(setting.AreaOIDCSubject, oidcSubject{Customization: observation.Observed(customization)})[setting.OIDCSubject]
+		if want := observation.Observed(setting.OIDCSubjectCustomizationValue(customization)); !reflect.DeepEqual(got, want) {
+			t.Errorf("recordSettings() %s = %+v, want %+v", setting.OIDCSubject, got, want)
+		}
+	})
+	t.Run("not returned stays unavailable for the same reason", func(t *testing.T) {
+		observed := oidcSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)}
+		got := recordedSettings(setting.AreaOIDCSubject, observed)[setting.OIDCSubject]
+		if want := observation.Unavailable[setting.Value](observation.UnverifiableNotReturned); !reflect.DeepEqual(got, want) {
+			t.Errorf("recordSettings() %s = %+v, want %+v", setting.OIDCSubject, got, want)
+		}
+	})
+}
+
 // 成功のケースは、nil と長さ 0 の並びを区別しないため、key の並びを slices.Equal で比べる。
 //
 //trace:checks FR-004 QR-002
@@ -121,9 +141,9 @@ func TestObserveOIDCSubject(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			want := &observation.OIDCSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)})}
-			if !reflect.DeepEqual(observed.OIDCSubject, want) {
-				t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
+			want := oidcSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)})}
+			if got, want := settingsOfArea(observed, setting.AreaOIDCSubject), recordedSettings(setting.AreaOIDCSubject, want); !reflect.DeepEqual(got, want) {
+				t.Errorf("Observe() oidc subject = %+v, want %+v", got, want)
 			}
 			wantLines := []string{"GET " + repositoryPath, "GET " + oidcSubjectPath}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -176,9 +196,9 @@ func TestObserveOIDCSubjectNotReturned(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
-	want := &observation.OIDCSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)}
-	if !reflect.DeepEqual(observed.OIDCSubject, want) {
-		t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
+	want := oidcSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)}
+	if got, want := settingsOfArea(observed, setting.AreaOIDCSubject), recordedSettings(setting.AreaOIDCSubject, want); !reflect.DeepEqual(got, want) {
+		t.Errorf("Observe() oidc subject = %+v, want %+v", got, want)
 	}
 	wantLines := []string{"GET " + repositoryPath, "GET " + oidcSubjectPath, "GET " + repositoryVariablesPath}
 	if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {

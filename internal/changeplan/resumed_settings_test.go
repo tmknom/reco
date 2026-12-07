@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -67,11 +68,8 @@ func TestResumedSettings(t *testing.T) {
 //
 //trace:checks FR-007
 func TestResumesDefaultSetup(t *testing.T) {
-	observedState := func(state observation.SettingObservation[setting.CodeScanningDefaultSetupState]) observation.Result {
-		return observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{State: state}}
-	}
-	public := observedState(observation.Observed(setting.CodeScanningDefaultSetupNotConfigured))
-	private := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)))
+	public := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
+	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
 		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
 	}

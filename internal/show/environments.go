@@ -9,19 +9,20 @@ import (
 )
 
 // writeEnvironments は environments を書く。
-func writeEnvironments(b *strings.Builder, e observation.Environments) {
-	if len(e.Existing) == 0 {
+func writeEnvironments(b *strings.Builder, observed observation.Result) {
+	environments := observed.Environments().Existing
+	if len(environments) == 0 {
 		b.WriteString("    # environments: none\n")
 		return
 	}
 	b.WriteString("    environments:\n")
-	for _, environment := range e.Existing {
+	for _, environment := range environments {
 		// 名前は任意の文字を含み得るため、制御文字をエスケープして一行に収める
 		fmt.Fprintf(b, "      - name: %s\n", quote(environment.Name))
-		writeDeploymentBranchPolicy(b, environment.DeploymentBranchPolicy())
-		writeReviewerSet(b, environment.Protection.ReviewerSet)
-		writePreventSelfReviewWaitTimerAndAdminBypass(b, environment.Protection)
-		writeEnvironmentVariables(b, *environment.Variables)
+		writeDeploymentBranchPolicy(b, observation.Convert(environment.Setting(setting.EnvironmentDeploymentBranchPolicy), setting.Value.DeploymentBranchPolicy))
+		writeReviewerSet(b, observation.Convert(environment.Setting(setting.EnvironmentReviewerSet), setting.Value.ReviewerSet))
+		writePreventSelfReviewWaitTimerAndAdminBypass(b, environment)
+		writeEnvironmentVariables(b, environment.Variables())
 	}
 }
 
@@ -70,20 +71,22 @@ func writeReviewerSet(b *strings.Builder, o observation.SettingObservation[setti
 // writePreventSelfReviewWaitTimerAndAdminBypass は自己承認の禁止、デプロイの待機時間、管理者による迂回を書く。
 // 待機時間の単位は設定宣言に書けず、値の位置に書くと整数として読めないため、行末のコメントで示す。
 // 自己承認の禁止と待機時間は、値が返らなかったときにその行だけをコメントにする。
-func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, protection observation.EnvironmentProtection) {
-	if preventSelfReview, ok := protection.PreventSelfReview.Value(); ok {
+func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, environment observation.Environment) {
+	preventSelfReviewObservation := observation.Convert(environment.Setting(setting.EnvironmentPreventSelfReview), setting.Value.Bool)
+	if preventSelfReview, ok := preventSelfReviewObservation.Value(); ok {
 		fmt.Fprintf(b, "        prevent_self_review: %t\n", preventSelfReview)
 	} else {
-		requireNotReturned("prevent_self_review", protection.PreventSelfReview.UnavailableReason())
+		requireNotReturned("prevent_self_review", preventSelfReviewObservation.UnavailableReason())
 		b.WriteString("        # prevent_self_review: " + notReturnedText + "\n")
 	}
-	if waitTimer, ok := protection.WaitTimer.Value(); ok {
+	waitTimerObservation := observation.Convert(environment.Setting(setting.EnvironmentWaitTimer), setting.Value.WaitTimer)
+	if waitTimer, ok := waitTimerObservation.Value(); ok {
 		fmt.Fprintf(b, "        wait_timer: %d # minutes\n", waitTimer)
 	} else {
-		requireNotReturned("wait_timer", protection.WaitTimer.UnavailableReason())
+		requireNotReturned("wait_timer", waitTimerObservation.UnavailableReason())
 		b.WriteString("        # wait_timer: " + notReturnedText + "\n")
 	}
-	fmt.Fprintf(b, "        can_admins_bypass: %t\n", protection.AdminBypass)
+	fmt.Fprintf(b, "        can_admins_bypass: %t\n", requireObserved(setting.EnvironmentAdminBypass, environment.Setting(setting.EnvironmentAdminBypass)).Bool())
 }
 
 // writeDeploymentPatterns は個別パターンを、空なら [] で、そうでなければ type と name の要素で書く。

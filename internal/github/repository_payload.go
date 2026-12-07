@@ -46,7 +46,13 @@ type repositoryPermissionsPayload struct {
 	Admin *bool `json:"admin"`
 }
 
-// repositoryAttributes は、リポジトリの応答のうち、decodeRepository が観測結果に変換しない値である。
+// decodedRepository は、リポジトリの応答から読んだ、リポジトリ指定が指す実体の ID と General の観測値である。
+type decodedRepository struct {
+	RepositoryID repository.ID
+	General      general
+}
+
+// repositoryAttributes は、リポジトリの応答のうち、観測結果に写さない値である。
 type repositoryAttributes struct {
 	// archived は、アーカイブ済みのリポジトリの観測結果を作らないよう、観測を打ち切るかの判定にだけ使う。
 	archived            bool
@@ -55,12 +61,12 @@ type repositoryAttributes struct {
 	securityAndAnalysis json.RawMessage
 }
 
-// decodeRepository はリポジトリの応答本文を、観測結果と、観測結果に変換しない値に変換する。
+// decodeRepository はリポジトリの応答本文を、Repository ID と General の値と、観測結果に写さない値に変換する。
 // 欠落の理由を応答から確認できないため、欠けた値を既定値で補わず、契約外の応答として返す。
-func decodeRepository(data []byte) (observation.Result, repositoryAttributes, error) {
+func decodeRepository(data []byte) (decodedRepository, repositoryAttributes, error) {
 	p, fields, err := decodePayload[repositoryPayload](data)
 	if err != nil {
-		return observation.Result{}, repositoryAttributes{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
+		return decodedRepository{}, repositoryAttributes{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "",
 		required("id", p.ID),
@@ -84,13 +90,13 @@ func decodeRepository(data []byte) (observation.Result, repositoryAttributes, er
 		required("archived", p.Archived),
 		required("private", p.Private),
 	); err != nil {
-		return observation.Result{}, repositoryAttributes{}, err
+		return decodedRepository{}, repositoryAttributes{}, err
 	}
-	general, err := decodeGeneral(p)
+	g, err := decodeGeneral(p)
 	if err != nil {
-		return observation.Result{}, repositoryAttributes{}, err
+		return decodedRepository{}, repositoryAttributes{}, err
 	}
-	return observation.Result{RepositoryID: repository.ID(*p.ID), General: general}, repositoryAttributes{
+	return decodedRepository{RepositoryID: repository.ID(*p.ID), General: g}, repositoryAttributes{
 		archived:            *p.Archived,
 		private:             *p.Private,
 		admin:               p.Permissions != nil && p.Permissions.Admin != nil && *p.Permissions.Admin,
@@ -99,36 +105,36 @@ func decodeRepository(data []byte) (observation.Result, repositoryAttributes, er
 }
 
 // decodeGeneral は、必須のフィールドがそろった応答 p から General の観測値を組み立てる。
-func decodeGeneral(p repositoryPayload) (observation.General, error) {
+func decodeGeneral(p repositoryPayload) (general, error) {
 	webCommitSignoffRequired, err := optionalBoolObservation("web_commit_signoff_required", p.WebCommitSignoffRequired)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	description, err := decodeNullableText("description", p.Description)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	homepage, err := decodeNullableText("homepage", p.Homepage)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	topics, err := decodeTopics(p.Topics)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	isTemplate, err := optionalBoolObservation("is_template", p.IsTemplate)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	hasPullRequests, err := optionalBoolObservation("has_pull_requests", p.HasPullRequests)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
 	pullRequestCreationPolicy, err := optionalEnumObservation("pull_request_creation_policy", p.PullRequestCreationPolicy, setting.ParsePullRequestCreationPolicy)
 	if err != nil {
-		return observation.General{}, err
+		return general{}, err
 	}
-	return observation.General{
+	return general{
 		AllowAutoMerge:            *p.AllowAutoMerge,
 		DeleteBranchOnMerge:       *p.DeleteBranchOnMerge,
 		AllowSquashMerge:          *p.AllowSquashMerge,

@@ -2,10 +2,12 @@ package apply
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -15,12 +17,10 @@ import (
 //trace:checks INV-001 FR-012
 func TestUnexpectedOutsideChanges(t *testing.T) {
 	selectedWith := func(shaPinningRequired bool, criteria setting.SelectedActionsCriteria) observation.Result {
-		permissions := actionsSelected(criteria)
-		permissions.SHAPinningRequired = observation.Observed(shaPinningRequired)
-		return observation.Result{ActionsPermissions: permissions}
+		return observationtest.ResultOf(observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(shaPinningRequired)))
 	}
 	localOnly := func(shaPinningRequired bool) observation.Result {
-		return observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsLocalOnly, shaPinningRequired)}
+		return observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsLocalOnly), observation.Observed(shaPinningRequired)))
 	}
 	setBack := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{}}
 	stagingAll := observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll)
@@ -28,15 +28,15 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 	// stagingWith は、e の wait_timer を wait 分にした staging を一覧の全体とする観測。
 	stagingWith := func(e observation.Environment, wait int) observation.Result {
 		e.Protection.WaitTimer = observation.Observed(wait)
-		return observation.Result{Environments: environments(e)}
+		return observationtest.ResultOf(observationtest.Environments(e))
 	}
-	// general は、merge commit と rebase merge が有効で、ほかの General の設定と Secret scanning の2設定が無効のリポジトリの観測を、change で変えたもの。
-	general := func(change func(*observation.General)) observation.Result {
-		g := observedGeneral(observation.General{AllowMergeCommit: true, AllowRebaseMerge: true})
-		change(&g)
-		return observation.Result{General: g, SecretScanning: publicSecretScanning(false, false)}
+	// general は、merge commit と rebase merge が有効で、ほかの General の設定と Secret scanning の2設定が無効のリポジトリの観測を、changes で変えたもの。
+	general := func(changes ...observationtest.Option) observation.Result {
+		options := []observationtest.Option{boolSetting(setting.AllowMergeCommit, true), boolSetting(setting.AllowRebaseMerge, true)}
+		options = append(options, publicSecretScanning(false, false)...)
+		return observationtest.ResultOf(append(options, changes...)...)
 	}
-	swapped := func(g *observation.General) { g.AllowSquashMerge, g.AllowMergeCommit = true, false }
+	swapped := []observationtest.Option{boolSetting(setting.AllowSquashMerge, true), boolSetting(setting.AllowMergeCommit, false)}
 	cases := []struct {
 		name   string
 		change changeplan.LogicalChange
@@ -54,7 +54,7 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 		{
 			name:   "sha_pinning_required unavailable before the first update is not compared even if read before the second",
 			change: enableSelectedChange(),
-			before: []observation.Result{{ActionsPermissions: actionsDisabled()}, selectedWith(false, setBack)},
+			before: []observation.Result{observationtest.ResultOf(observationtest.ActionsDisabled()), selectedWith(false, setBack)},
 			after:  selectedWith(true, declaredCriteria),
 			want:   nil,
 		},
@@ -68,18 +68,16 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 		{
 			name:   "every bundled merge method is excluded from the comparison",
 			change: mergeMethodSwapChange(t),
-			before: []observation.Result{general(func(*observation.General) {})},
-			after:  general(swapped),
+			before: []observation.Result{general()},
+			after:  general(swapped...),
 			want:   nil,
 		},
 		{
 			name:   "settings not bundled at the same endpoint are compared",
 			change: mergeMethodSwapChange(t),
-			before: []observation.Result{general(func(*observation.General) {})},
-			after: general(func(g *observation.General) {
-				swapped(g)
-				g.AllowAutoMerge, g.AllowRebaseMerge, g.AllowUpdateBranch = true, false, true
-			}),
+			before: []observation.Result{general()},
+			after: general(append(slices.Clone(swapped),
+				boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.AllowRebaseMerge, false), boolSetting(setting.AllowUpdateBranch, true))...),
 			want: []unexpectedOutsideChange{
 				boolOutsideChange(setting.AllowAutoMerge, false, true),
 				boolOutsideChange(setting.AllowRebaseMerge, true, false),
@@ -100,12 +98,12 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			// Environment の PUT は、自分が変える方式を除いて、同じ更新エンドポイントの保護設定を比べる
 			name:   "mode change of an environment returns the changed protection but not the mode it changes",
 			change: modeChange(t, "staging", observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll), setting.DeploymentBranchPolicyProtectedBranches),
-			before: []observation.Result{{Environments: environments(observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll))}},
-			after: observation.Result{Environments: environments(func() observation.Environment {
+			before: []observation.Result{observationtest.ResultOf(observationtest.Environments(observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll)))},
+			after: observationtest.ResultOf(observationtest.Environments(func() observation.Environment {
 				e := observedEnvironment(7, "staging", setting.DeploymentBranchPolicyProtectedBranches)
 				e.Protection.AdminBypass = true
 				return e
-			}())},
+			}())),
 			want: []unexpectedOutsideChange{environmentBoolOutsideChange(t, "staging", setting.EnvironmentAdminBypass, false, true)},
 		},
 		{
@@ -120,10 +118,10 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			// 個別パターンは別の更新エンドポイントの設定で、方式の名前だけを比べる
 			name:   "reviewers update does not compare the patterns of the same mode",
 			change: reviewersChange(t, "staging", withReviewers(selectedStaging, false, 1), reviewerSet(2)),
-			before: []observation.Result{{Environments: environments(withReviewers(selectedEnvironment(7, "staging", []setting.DeploymentPattern{branchPattern("main")}, 10), false, 1))}},
-			after: observation.Result{Environments: environments(withReviewers(
+			before: []observation.Result{observationtest.ResultOf(observationtest.Environments(withReviewers(selectedEnvironment(7, "staging", []setting.DeploymentPattern{branchPattern("main")}, 10), false, 1)))},
+			after: observationtest.ResultOf(observationtest.Environments(withReviewers(
 				selectedEnvironment(7, "staging", []setting.DeploymentPattern{branchPattern("main"), branchPattern("release/*")}, 10, 11), false, 2,
-			))},
+			))),
 			want: nil,
 		},
 		{
@@ -140,15 +138,15 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 				change.SideEffectSettings = []setting.Unit{setting.RepositorySettingUnit(setting.RepositoryPushProtection)}
 				return change
 			}(),
-			before: []observation.Result{{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(true, true)}},
-			after:  observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(false, false)},
+			before: []observation.Result{observationtest.ResultOf(publicSecretScanning(true, true)...)},
+			after:  observationtest.ResultOf(publicSecretScanning(false, false)...),
 			want:   nil,
 		},
 		{
 			name:   "push protection not shown as a side effect of disabling secret scanning is compared",
 			change: singleUpdate(setting.SecretScanningEnabled, setting.BoolValue(false), append(basesOf(setting.SecretScanningEnabled, setting.BoolValue(true)), basesOf(setting.RepositoryPushProtection, setting.BoolValue(false))...)),
-			before: []observation.Result{{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(true, false)}},
-			after:  observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(false, true)},
+			before: []observation.Result{observationtest.ResultOf(publicSecretScanning(true, false)...)},
+			after:  observationtest.ResultOf(publicSecretScanning(false, true)...),
 			want:   []unexpectedOutsideChange{boolOutsideChange(setting.RepositoryPushProtection, false, true)},
 		},
 		{
@@ -162,26 +160,26 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			// 同じ一覧のほかの変数は、変数の更新エンドポイントの変更対象外の設定に当たらない
 			name:   "variable value change does not compare other variables of the same list",
 			change: variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
-			before: []observation.Result{{RepositoryVariables: variables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}, observation.Variable{Name: "OTHER", Value: "a"})}},
-			after: observation.Result{RepositoryVariables: variables(
+			before: []observation.Result{observationtest.ResultOf(observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}, observation.Variable{Name: "OTHER", Value: "a"}))},
+			after: observationtest.ResultOf(observationtest.RepositoryVariables(
 				observation.Variable{Name: "GO_VERSION", Value: "1.27"}, observation.Variable{Name: "OTHER", Value: "b"}, observation.Variable{Name: "ADDED", Value: "c"},
-			)},
+			)),
 			want: nil,
 		},
 		{
 			// 変数の更新エンドポイントは変数ごとに別で、Environment の保護設定もほかの変数も変えない
 			name: "environment variable value change does not compare the protection or other variables of the environment",
 			change: environmentVariableValueChange(t, "staging",
-				withVariables(stagingAll, observation.Variable{Name: "REGION", Value: "a"}), "REGION", "a", "b"),
-			before: []observation.Result{stagingWith(withVariables(stagingAll, observation.Variable{Name: "REGION", Value: "a"}, observation.Variable{Name: "OTHER", Value: "x"}), 30)},
-			after:  stagingWith(withVariables(stagingAll, observation.Variable{Name: "REGION", Value: "b"}, observation.Variable{Name: "OTHER", Value: "y"}), 10),
+				stagingAll.WithVariables(variables(observation.Variable{Name: "REGION", Value: "a"})), "REGION", "a", "b"),
+			before: []observation.Result{stagingWith(stagingAll.WithVariables(variables(observation.Variable{Name: "REGION", Value: "a"}, observation.Variable{Name: "OTHER", Value: "x"})), 30)},
+			after:  stagingWith(stagingAll.WithVariables(variables(observation.Variable{Name: "REGION", Value: "b"}, observation.Variable{Name: "OTHER", Value: "y"})), 10),
 			want:   nil,
 		},
 		{
 			name:   "environment variable creation does not compare the protection of the environment",
 			change: createdEnvironmentVariableChange(t, "staging", "REGION", "b"),
-			before: []observation.Result{stagingWith(withVariables(stagingAll), 30)},
-			after:  stagingWith(withVariables(stagingAll, observation.Variable{Name: "REGION", Value: "b"}), 10),
+			before: []observation.Result{stagingWith(stagingAll.WithVariables(variables()), 30)},
+			after:  stagingWith(stagingAll.WithVariables(variables(observation.Variable{Name: "REGION", Value: "b"})), 10),
 			want:   nil,
 		},
 		{
@@ -195,38 +193,37 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 			// Ruleset の更新エンドポイントは Ruleset の値だけを受け付けるため、同じ観測のほかの設定が変わっても比べない
 			name:   "ruleset creation compares no setting",
 			change: rulesetCreationChange(t, "protect"),
-			before: []observation.Result{general(func(*observation.General) {})},
-			after:  general(func(g *observation.General) { g.AllowAutoMerge = true }),
+			before: []observation.Result{general()},
+			after:  general(boolSetting(setting.AllowAutoMerge, true)),
 			want:   nil,
 		},
 		{
 			// 値の全体を置き換えるため、宛先の Ruleset の値は期待状態の確認が比べる
 			name:   "ruleset value update compares no setting",
 			change: rulesetValueUpdateChange(t, "protect"),
-			before: []observation.Result{withRulesets(general(func(*observation.General) {}), statusChecksRulesetObservation(false))},
-			after:  withRulesets(general(func(g *observation.General) { g.AllowAutoMerge = true }), statusChecksRulesetObservation(true)),
+			before: []observation.Result{general(observationtest.Rulesets(statusChecksRuleset(false)))},
+			after:  general(boolSetting(setting.AllowAutoMerge, true), observationtest.Rulesets(statusChecksRuleset(true))),
 			want:   nil,
 		},
 		{
 			// 削除は値を送らず、更新後に比べる値がない。消えた Ruleset の値を比べる実装は panic するか変化を返す
 			name:   "ruleset deletion compares no setting",
 			change: rulesetDeletionChange(t, "protect"),
-			before: []observation.Result{withRulesets(general(func(*observation.General) {}), statusChecksRulesetObservation(false))},
-			after: withRulesets(general(func(g *observation.General) { g.AllowAutoMerge = true }),
-				observation.Result{Rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})}}),
-			want: nil,
+			before: []observation.Result{general(observationtest.Rulesets(statusChecksRuleset(false)))},
+			after:  general(boolSetting(setting.AllowAutoMerge, true), observationtest.Rulesets()),
+			want:   nil,
 		},
 		{
 			// 削除は宛先の Environment の中の設定ごと消すと示しており、更新後に比べる値がない。
 			// 更新後にも同じ名前の Environment があり保護設定が違う観測にし、Environment の PUT と同じく比べる実装を失敗させる
 			name:   "environment deletion compares no setting even if the environment remains with other protection",
 			change: environmentDeletionChange(t, "production", deletableEnvironment(7, "production")),
-			before: []observation.Result{{Environments: environments(deletableEnvironment(7, "production"))}},
-			after: observation.Result{Environments: environments(func() observation.Environment {
+			before: []observation.Result{observationtest.ResultOf(observationtest.Environments(deletableEnvironment(7, "production")))},
+			after: observationtest.ResultOf(observationtest.Environments(func() observation.Environment {
 				e := deletableEnvironment(7, "production")
 				e.Protection.AdminBypass = false
 				return e
-			}())},
+			}())),
 			want: nil,
 		},
 	}
@@ -247,7 +244,7 @@ func TestOmittedItemChanges(t *testing.T) {
 	omitting := oidcSubjectChange().Operations[0]
 	declaring := omitting
 	declaring.Value = setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})
-	notReturned := observation.Result{OIDCSubject: &observation.OIDCSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)}}
+	notReturned := observationtest.ResultOf(observationtest.Unavailable(setting.OIDCSubject, observation.UnverifiableNotReturned))
 	cases := []struct {
 		name      string
 		operation changeplan.UpdateOperation
@@ -292,7 +289,7 @@ func TestOmittedItemChanges(t *testing.T) {
 			want:      nil,
 		},
 		{
-			// 省略できる項目を持たない種別の値でも観測を読むと、保持期間を読まない観測の nil の参照で止まる
+			// 省略できる項目を持たない種別の値でも観測を読むと、保持期間を読まない観測を引いて止まる
 			name:      "update of another setting returns nothing",
 			operation: retentionDaysChange().Operations[0],
 			before:    observation.Result{},
@@ -319,22 +316,32 @@ func statusChecksRulesetValue(doNotEnforceOnCreate bool) setting.Ruleset {
 	}
 }
 
-// statusChecksRulesetObservation は、protect を、do_not_enforce_on_create が doNotEnforceOnCreate の値として読んだ観測。
-func statusChecksRulesetObservation(doNotEnforceOnCreate bool) observation.Result {
-	ruleset := observation.InterpretedRuleset(42, "protect", statusChecksRulesetValue(doNotEnforceOnCreate))
-	return observation.Result{Rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{ruleset})}}
-}
-
-// withRulesets は、observed に、rulesets の Rulesets の観測を加える。
-func withRulesets(observed, rulesets observation.Result) observation.Result {
-	observed.Rulesets = rulesets.Rulesets
-	return observed
+// statusChecksRuleset は、protect を、do_not_enforce_on_create が doNotEnforceOnCreate の値として読んだ Ruleset の観測結果。
+func statusChecksRuleset(doNotEnforceOnCreate bool) observation.Ruleset {
+	return observation.InterpretedRuleset(42, "protect", statusChecksRulesetValue(doNotEnforceOnCreate))
 }
 
 // TestOutsideChangesAt は、論理的な設定変更が変えない設定を、管理範囲によらず比べる規則を確かめる。
 //
 //trace:checks INV-001 FR-012
 func TestOutsideChangesAt(t *testing.T) {
+	// publicGeneral は、Secret scanning の2設定が有効の公開リポジトリの観測を、options で変えたもの。
+	publicGeneral := func(options ...observationtest.Option) observation.Result {
+		return observationtest.ResultOf(append(publicSecretScanning(true, true), options...)...)
+	}
+	// workflowPermissions は、デフォルトのワークフロー権限が level で、Pull Request の承認を canApprove にする指定。
+	workflowPermissions := func(level setting.PermissionLevel, canApprove bool) []observationtest.Option {
+		return []observationtest.Option{
+			observationtest.Setting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(level)), boolSetting(setting.CanApprovePullRequestReviews, canApprove),
+		}
+	}
+	allowing := func(policy setting.AllowedActionsPolicy, shaPinningRequired bool) observation.Result {
+		return observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(shaPinningRequired)))
+	}
+	selecting := func(criteria setting.SelectedActionsCriteria) observation.Result {
+		return observationtest.ResultOf(observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false)))
+	}
+	actionsDisabled := observationtest.ResultOf(observationtest.ActionsDisabled())
 	cases := []struct {
 		name          string
 		change        changeplan.LogicalChange
@@ -346,19 +353,19 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "same settings have no change",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false)),
+			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false)),
 			want:     nil,
 		},
 		{
 			name:     "has_pull_requests change does not report its own setting but reports a different pull_request_creation_policy",
 			change:   singleUpdate(setting.HasPullRequests, setting.BoolValue(false), basesOf(setting.HasPullRequests, setting.BoolValue(true))),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(true, true)},
-			after: observation.Result{
-				General:        withPullRequestCreationPolicy(withHasPullRequests(observedGeneral(observation.General{}), false), setting.PullRequestCreationPolicyCollaboratorsOnly),
-				SecretScanning: publicSecretScanning(true, true),
-			},
+			before:   publicGeneral(),
+			after: publicGeneral(
+				boolSetting(setting.HasPullRequests, false),
+				observationtest.Setting(setting.PullRequestCreation, setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly)),
+			),
 			want: []unexpectedOutsideChange{outsideChange(
 				setting.RepositorySettingUnit(setting.PullRequestCreation),
 				observedOutside(setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyAll)),
@@ -369,94 +376,88 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "is_template change does not report its own setting",
 			change:   singleUpdate(setting.IsTemplate, setting.BoolValue(true), basesOf(setting.IsTemplate, setting.BoolValue(false))),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: withIsTemplate(observedGeneral(observation.General{}), true), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(),
+			after:    publicGeneral(boolSetting(setting.IsTemplate, true)),
 			want:     nil,
 		},
 		{
 			name:     "description change does not report its own setting but reports a different homepage",
 			change:   singleUpdate(setting.Description, setting.FreeFormValue("b"), basesOf(setting.Description, setting.FreeFormValue("a"))),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{Description: "a", Homepage: ""}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{Description: "b", Homepage: "x"}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(observationtest.Setting(setting.Description, setting.FreeFormValue("a")), observationtest.Setting(setting.Homepage, setting.FreeFormValue(""))),
+			after:    publicGeneral(observationtest.Setting(setting.Description, setting.FreeFormValue("b")), observationtest.Setting(setting.Homepage, setting.FreeFormValue("x"))),
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.Homepage), observedOutside(setting.FreeFormValue("")), observedOutside(setting.FreeFormValue("x")))},
 		},
 		{
 			name:     "general change reports a different default_branch",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{DefaultBranch: "main"}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{DefaultBranch: "release/v1"}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main"))),
+			after:    publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("release/v1"))),
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.DefaultBranch), observedOutside(setting.DefaultBranchValue("main")), observedOutside(setting.DefaultBranchValue("release/v1")))},
 		},
 		{
 			name:     "default_branch change does not report its own setting",
 			change:   defaultBranchChange("main", "develop"),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{DefaultBranch: "main"}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{DefaultBranch: "develop"}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main"))),
+			after:    publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("develop"))),
 			want:     nil,
 		},
 		{
 			name:     "workflow permissions change does not compare default_branch",
 			change:   defaultWorkflowPermissionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
-			before: observation.Result{
-				General:             observation.General{DefaultBranch: "main"},
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite)},
-			},
-			after: observation.Result{
-				General:             observation.General{DefaultBranch: "release/v1"},
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead)},
-			},
-			want: nil,
+			before:   observationtest.ResultOf(append(workflowPermissions(setting.PermissionWrite, false), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")))...),
+			after:    observationtest.ResultOf(append(workflowPermissions(setting.PermissionRead, false), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("release/v1")))...),
+			want:     nil,
 		},
 		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{DeleteBranchOnMerge: true}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(boolSetting(setting.DeleteBranchOnMerge, false)),
+			after:    publicGeneral(boolSetting(setting.DeleteBranchOnMerge, true)),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
 		},
 		{
 			name:     "allow_auto_merge change does not report its own setting",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
+			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, true)),
 			want:     nil,
 		},
 		{
 			name:     "delete_branch_on_merge change reports different allow_auto_merge with both values",
 			change:   deleteBranchOnMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
+			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, true)),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.AllowAutoMerge, false, true)},
 		},
 		{
 			name:     "delete_branch_on_merge change does not report its own setting",
 			change:   deleteBranchOnMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{DeleteBranchOnMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{DeleteBranchOnMerge: true}), SecretScanning: publicSecretScanning(true, true)},
+			before:   publicGeneral(boolSetting(setting.DeleteBranchOnMerge, false)),
+			after:    publicGeneral(boolSetting(setting.DeleteBranchOnMerge, true)),
 			want:     nil,
 		},
 		{
 			name:     "default_workflow_permissions change reports different can_approve_pull_request_reviews with both values",
 			change:   defaultWorkflowPermissionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
-			before:   observation.Result{WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false}},
-			after:    observation.Result{WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true}},
+			before:   observationtest.ResultOf(workflowPermissions(setting.PermissionWrite, false)...),
+			after:    observationtest.ResultOf(workflowPermissions(setting.PermissionRead, true)...),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
 		},
 		{
 			name:     "can_approve_pull_request_reviews change reports different default_workflow_permissions with both values",
 			change:   canApprovePullRequestReviewsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
-			before:   observation.Result{WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true}},
-			after:    observation.Result{WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false}},
+			before:   observationtest.ResultOf(workflowPermissions(setting.PermissionRead, true)...),
+			after:    observationtest.ResultOf(workflowPermissions(setting.PermissionWrite, false)...),
 			want: []unexpectedOutsideChange{outsideChange(
 				setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions),
 				observedOutside(setting.PermissionLevelValue(setting.PermissionRead)),
@@ -467,8 +468,8 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "general change reports different secret scanning settings at the same endpoint",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{}), SecretScanning: publicSecretScanning(false, false)},
+			before:   publicGeneral(),
+			after:    observationtest.ResultOf(publicSecretScanning(false, false)...),
 			want: []unexpectedOutsideChange{
 				boolOutsideChange(setting.SecretScanningEnabled, true, false),
 				boolOutsideChange(setting.RepositoryPushProtection, true, false),
@@ -478,8 +479,8 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "secret scanning change reports different general settings and the other secret scanning setting",
 			change:   singleUpdate(setting.RepositoryPushProtection, setting.BoolValue(false), basesOf(setting.RepositoryPushProtection, setting.BoolValue(true))),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before:   observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: false}), SecretScanning: publicSecretScanning(true, true)},
-			after:    observation.Result{General: observedGeneral(observation.General{AllowAutoMerge: true}), SecretScanning: publicSecretScanning(false, false)},
+			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
+			after:    observationtest.ResultOf(append(publicSecretScanning(false, false), boolSetting(setting.AllowAutoMerge, true))...),
 			want: []unexpectedOutsideChange{
 				boolOutsideChange(setting.AllowAutoMerge, false, true),
 				boolOutsideChange(setting.SecretScanningEnabled, true, false),
@@ -489,38 +490,24 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "workflow permissions change does not compare general settings",
 			change:   defaultWorkflowPermissionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
-			before: observation.Result{
-				General:             observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: false},
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite)},
-			},
-			after: observation.Result{
-				General:             observation.General{AllowAutoMerge: true, DeleteBranchOnMerge: true},
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead)},
-			},
-			want: nil,
+			before:   observationtest.ResultOf(append(workflowPermissions(setting.PermissionWrite, false), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false))...),
+			after:    observationtest.ResultOf(append(workflowPermissions(setting.PermissionRead, false), boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.DeleteBranchOnMerge, true))...),
+			want:     nil,
 		},
 		{
 			name:     "general change does not compare workflow permissions settings",
 			change:   allowAutoMergeChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
-			before: observation.Result{
-				General:             observedGeneral(observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: false}),
-				SecretScanning:      publicSecretScanning(true, true),
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false},
-			},
-			after: observation.Result{
-				General:             observedGeneral(observation.General{AllowAutoMerge: true, DeleteBranchOnMerge: false}),
-				SecretScanning:      publicSecretScanning(true, true),
-				WorkflowPermissions: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true},
-			},
-			want: nil,
+			before:   publicGeneral(append(workflowPermissions(setting.PermissionWrite, false), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false))...),
+			after:    publicGeneral(append(workflowPermissions(setting.PermissionRead, true), boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.DeleteBranchOnMerge, false))...),
+			want:     nil,
 		},
 		{
 			name:     "allowed_actions change reports different sha_pinning_required with both values",
 			change:   allowedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
-			after:    observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsLocalOnly, true)},
+			before:   allowing(setting.AllowedActionsAll, false),
+			after:    allowing(setting.AllowedActionsLocalOnly, true),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
 		},
 		{
@@ -528,24 +515,24 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "sha_pinning_required unavailable after the update is not reported",
 			change:   allowedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
-			after:    observation.Result{ActionsPermissions: actionsDisabled()},
+			before:   allowing(setting.AllowedActionsAll, false),
+			after:    actionsDisabled,
 			want:     nil,
 		},
 		{
 			name:     "sha_pinning_required unavailable before the update is not reported",
 			change:   allowedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsDisabled()},
-			after:    observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsLocalOnly, true)},
+			before:   actionsDisabled,
+			after:    allowing(setting.AllowedActionsLocalOnly, true),
 			want:     nil,
 		},
 		{
 			name:     "sha_pinning_required unavailable both before and after the update is not reported",
 			change:   allowedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsDisabled()},
-			after:    observation.Result{ActionsPermissions: actionsDisabled()},
+			before:   actionsDisabled,
+			after:    actionsDisabled,
 			want:     nil,
 		},
 		{
@@ -553,16 +540,17 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "allowed_actions of an unknown value before the update and observed after it is reported as unknown value",
 			change:   shaPinningRequiredChange(),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsWithUnknownPolicy(false)},
-			after:    observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
-			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.AllowedActions), unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)))},
+			before: observationtest.ResultOf(observationtest.ActionsAllowing(
+				observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue), observation.Observed(false))),
+			after: allowing(setting.AllowedActionsAll, true),
+			want:  []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.AllowedActions), unknownOutside(), observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)))},
 		},
 		{
 			name:     "selected_actions change does not compare allowed_actions or sha_pinning_required",
 			change:   selectedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.SelectedActions),
-			before:   observation.Result{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{})},
-			after:    observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
+			before:   selecting(setting.SelectedActionsCriteria{}),
+			after:    allowing(setting.AllowedActionsAll, true),
 			want:     nil,
 		},
 		{
@@ -570,16 +558,16 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "disabling actions does not report allowed_actions or sha_pinning_required unavailable after the update",
 			change:   enabledStateChange(false),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
-			after:    observation.Result{ActionsPermissions: actionsDisabled()},
+			before:   allowing(setting.AllowedActionsAll, true),
+			after:    actionsDisabled,
 			want:     nil,
 		},
 		{
 			name:     "disabling actions not reflected reports different sha_pinning_required with both values",
 			change:   enabledStateChange(false),
 			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
-			before:   observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, false)},
-			after:    observation.Result{ActionsPermissions: actionsEnabled(setting.AllowedActionsAll, true)},
+			before:   allowing(setting.AllowedActionsAll, false),
+			after:    allowing(setting.AllowedActionsAll, true),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
 		},
 		{
@@ -588,8 +576,8 @@ func TestOutsideChangesAt(t *testing.T) {
 			name:     "outside criteria differing only in the order of patterns are not reported",
 			change:   allowedActionsChange(),
 			endpoint: setting.UpdateEndpointOf(setting.SelectedActions),
-			before:   observation.Result{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{PatternsAllowed: []string{"a/*", "b/*"}})},
-			after:    observation.Result{ActionsPermissions: actionsSelected(setting.SelectedActionsCriteria{PatternsAllowed: []string{"b/*", "a/*"}})},
+			before:   selecting(setting.SelectedActionsCriteria{PatternsAllowed: []string{"a/*", "b/*"}}),
+			after:    selecting(setting.SelectedActionsCriteria{PatternsAllowed: []string{"b/*", "a/*"}}),
 			want:     nil,
 		},
 	}
@@ -630,10 +618,10 @@ func TestOutsideChangesAt_EnvironmentEndpoint(t *testing.T) {
 			// 方式は一覧の要素から読むため、個別パターンが観測不能でも比べる。値の全体で比べると、知らない値からの変化に見える
 			name: "mode is compared even if the deployment patterns before the update are unavailable",
 			before: func() observation.Result {
-				o := stagingObservedWith(setting.DeploymentBranchPolicySelected, base)
 				unknown := observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableUnknownValue)
-				o.Environments.Existing[0].DeploymentPatterns = &unknown
-				return o
+				e := observedEnvironment(7, "Staging", setting.DeploymentBranchPolicySelected).WithDeploymentPatterns(unknown)
+				e.Protection = base
+				return observationtest.ResultOf(observationtest.Environments(e))
 			}(),
 			after: observed(base),
 			want:  []unexpectedOutsideChange{modeOutsideChange(t, "staging", setting.DeploymentBranchPolicySelected, setting.DeploymentBranchPolicyAll)},
@@ -647,7 +635,7 @@ func TestOutsideChangesAt_EnvironmentEndpoint(t *testing.T) {
 		{
 			// 作成する Environment の、作成の直前の観測
 			name:   "absent before the update is not compared",
-			before: observation.Result{Environments: environments()},
+			before: observationtest.ResultOf(observationtest.Environments()),
 			after:  observed(base),
 			want:   nil,
 		},
@@ -721,7 +709,7 @@ func TestOutsideChangesAt_EnvironmentProtection(t *testing.T) {
 func stagingObservedWith(mode setting.DeploymentBranchPolicyMode, protection observation.EnvironmentProtection, others ...observation.Environment) observation.Result {
 	e := observedEnvironment(7, "Staging", mode)
 	e.Protection = protection
-	return observation.Result{Environments: environments(append(others, e)...)}
+	return observationtest.ResultOf(observationtest.Environments(append(others, e)...))
 }
 
 // TestObservedSettingChange_PanicsOnUndefinedPart は、観測する部分を足して比べ方を足し忘れた設定を、比べずに通さないことを確かめる。
@@ -773,35 +761,4 @@ func TestObservationChange(t *testing.T) {
 func reviewerSetWithLogin(id int64, login string) setting.ReviewerSet {
 	reviewer := setting.Reviewer{Type: setting.ReviewerUser, ID: id}
 	return setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{reviewer}, Logins: map[setting.Reviewer]string{reviewer: login}})
-}
-
-// observedGeneral は、g に GitHub の既定のマージメッセージと Web コミットのサインオフ必須の観測値を足した観測を返す。
-// 観測はこれらを必ず観測値か観測不能にするため、どれも持たない General は観測として生じない。
-func observedGeneral(g observation.General) observation.General {
-	g.SquashMergeCommitDefault = observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages})
-	g.MergeCommitDefault = observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})
-	g.WebCommitSignoffRequired = observation.Observed(false)
-	g.Topics = observation.Observed([]string{})
-	g.IsTemplate = observation.Observed(false)
-	g.HasPullRequests = observation.Observed(true)
-	g.PullRequestCreationPolicy = observation.Observed(setting.PullRequestCreationPolicyAll)
-	return g
-}
-
-// withIsTemplate は、g のテンプレートリポジトリの観測値を isTemplate にした観測を返す。
-func withIsTemplate(g observation.General, isTemplate bool) observation.General {
-	g.IsTemplate = observation.Observed(isTemplate)
-	return g
-}
-
-// withHasPullRequests は、g の Pull Request の有効状態の観測値を hasPullRequests にした観測を返す。
-func withHasPullRequests(g observation.General, hasPullRequests bool) observation.General {
-	g.HasPullRequests = observation.Observed(hasPullRequests)
-	return g
-}
-
-// withPullRequestCreationPolicy は、g の Pull Request の作成制限の観測値を policy にした観測を返す。
-func withPullRequestCreationPolicy(g observation.General, policy setting.PullRequestCreationPolicy) observation.General {
-	g.PullRequestCreationPolicy = observation.Observed(policy)
-	return g
 }
