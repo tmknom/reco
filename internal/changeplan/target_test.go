@@ -3,6 +3,7 @@ package changeplan
 import (
 	"errors"
 	"io/fs"
+	"reflect"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -117,6 +118,35 @@ func TestSelectTargets(t *testing.T) {
 			t.Errorf("selectTargets() error = %v, want %q", err, want)
 		}
 	})
+}
+
+// TestTargets_All は、選んだ対象リポジトリを設定宣言の並びで返し、それぞれがその宣言の名前と計画時の観測の範囲を返すことを確かめる。
+// 範囲に加えるものの規則は TestPlanScope が確かめるため、ここでは対象ごとに自分の宣言から範囲を作ることだけを確かめる。
+//
+//trace:checks FR-002 FR-004
+func TestTargets_All(t *testing.T) {
+	// 二つ目だけが workflow permissions を宣言し、範囲が対象ごとに異なる
+	const src = "repositories:\n" +
+		"  - name: owner/second\n    general:\n      allow_auto_merge: true\n" +
+		"  - name: owner/first\n    actions:\n      workflow_permissions:\n        default_workflow_permissions: read\n"
+	targets, err := LoadTargets(configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil)
+	if err != nil {
+		t.Fatalf("LoadTargets() error = %v", err)
+	}
+
+	got := targets.All()
+	if len(got) != len(targets.repositories) {
+		t.Fatalf("All() = %+v, want one target per declaration", got)
+	}
+	for i, target := range got {
+		declaration := targets.repositories[i]
+		if target.Reference() != declaration.Reference {
+			t.Errorf("All()[%d].Reference() = %v, want %v", i, target.Reference(), declaration.Reference)
+		}
+		if want := planScope(declaration.DesiredState); !reflect.DeepEqual(target.PlanScope(), want) {
+			t.Errorf("All()[%d].PlanScope() = %+v, want %+v", i, target.PlanScope(), want)
+		}
+	}
 }
 
 func repositoryDeclaration(t *testing.T, name string, desired bool) configuration.RepositoryDeclaration {

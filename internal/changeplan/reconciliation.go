@@ -95,7 +95,8 @@ func planOrderArea(key setting.Key) setting.Area {
 }
 
 // planScope は、計画時の観測の範囲を返す。管理範囲内の管理設定の単位から作る範囲に、計画の判断に要るものを加える。
-// reconcile と同じ管理設定の列挙から作るため、照合で引く設定とリポジトリリソースは必ず観測される。
+// reconcile と同じ管理設定の列挙から作るため、照合で引く設定とリポジトリリソースは必ずこの範囲に含まれる。
+// 照合はこの範囲で観測した観測結果を前提にし、範囲の外を引くと止まる。
 // 存在を宣言した Ruleset のどれかが required_deployments に Environment の名前を持つときは、Environments の領域を加える。
 // その名前の Environment が存在するかを適用可能性で判断するためで、environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
 // Actions の有効状態か Actions 許可ポリシーを宣言したときは、CodeQL Default setup の領域を加える。
@@ -130,7 +131,7 @@ func declaredDefaultBranch(desired configuration.DesiredState) string {
 }
 
 // environmentsDeclaredAbsent は、管理範囲内の管理設定のうち、存在しないことを期待値にした Environment の名前を、管理設定の列挙の並びで返す。
-// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (reconcileEnvironment) を作る Environment は必ず変数と Secret まで読まれる。
+// reconcile と同じ管理設定の列挙から決めるため、削除で失われるもの (reconcileEnvironment) を作る Environment は必ず変数と Secret まで読む範囲に含まれる。
 func environmentsDeclaredAbsent(desired configuration.DesiredState) []setting.EnvironmentName {
 	var names []setting.EnvironmentName
 	for _, managed := range desired.ManagedSettings() {

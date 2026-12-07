@@ -1,18 +1,13 @@
 package changeplan
 
 import (
-	"context"
-	"errors"
-	"net/http"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
-	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -132,27 +127,14 @@ func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 	}
 }
 
-//trace:checks FR-001 FR-002 FR-005
+//trace:checks FR-001 FR-005
 func TestGenerate(t *testing.T) {
-	file := func(files fstest.MapFS) configuration.File {
-		return configuration.File{Dir: files, Name: "reco.yaml", Path: "./reco.yaml"}
-	}
-	declared := fstest.MapFS{"reco.yaml": {Data: []byte(twoRepositoriesSource)}}
+	t.Run("repository plans follow the given order with the repository ID of each observation", func(t *testing.T) {
+		got := Generate(observedTargets(t, twoRepositoriesSource,
+			github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: true, DeleteBranchOnMerge: true}},
+			github.ObservationResult{RepositoryID: 2, General: github.General{AllowAutoMerge: true, DeleteBranchOnMerge: true}},
+		))
 
-	t.Run("no selection observes all declarations in the declared order", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/first":  githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowAutoMerge: true, DeleteBranchOnMerge: true}.JSON()),
-			"GET /repos/owner/second": githubtest.OK(githubtest.RepositoryBody{ID: 2, AllowAutoMerge: true, DeleteBranchOnMerge: true}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(declared), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/first", "GET /repos/owner/second"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		var targets []string
 		var ids []repository.ID
 		for _, r := range got.Repositories {
@@ -166,76 +148,9 @@ func TestGenerate(t *testing.T) {
 			t.Errorf("repository IDs = %v, want %v", ids, want)
 		}
 	})
-
-	t.Run("selected declaration is the only one observed and reconciled", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/second": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		sel := mustReference(t, "Owner/Second")
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(declared), &sel))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/second"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		want := []RepositoryPlan{{
-			Target:       mustReference(t, "owner/second"),
-			RepositoryID: 7,
-			Settings: []SettingPlan{
-				{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
-				{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
-			},
-		}}
-		if !reflect.DeepEqual(got.Repositories, want) {
-			t.Errorf("Repositories = %+v, want %+v", got.Repositories, want)
-		}
-	})
 }
 
-//trace:checks FR-008
-func TestGenerate_SecondObservationFailureStopsPlan(t *testing.T) {
-	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/first":  githubtest.OK(githubtest.RepositoryBody{ID: 1}.JSON()),
-		"GET /repos/owner/second": {Status: http.StatusForbidden},
-	}))
-	client := github.New("test-token", github.WithBaseURL(server.URL()))
-	const src = "repositories:\n" +
-		"  - name: owner/first\n    general:\n      allow_auto_merge: true\n" +
-		"  - name: owner/second\n    general:\n      allow_auto_merge: true\n" +
-		"  - name: owner/third\n    general:\n      allow_auto_merge: true\n"
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-
-	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-	if !errors.Is(err, github.ErrForbidden) {
-		t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
-	}
-	if errors.Is(err, ErrInvalidInput) {
-		t.Errorf("Generate() error = %v, want an observation failure that is not %v", err, ErrInvalidInput)
-	}
-	if err == nil || !strings.HasPrefix(err.Error(), "fetch repository owner/second") {
-		t.Errorf("Generate() error = %v, want it to start with %q", err, "fetch repository owner/second")
-	}
-	if !reflect.DeepEqual(got, Plan{}) {
-		t.Errorf("Generate() = %+v, want the zero plan", got)
-	}
-	if want := []string{"GET /repos/owner/first", "GET /repos/owner/second"}; !slices.Equal(server.RequestLines(), want) {
-		t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-	}
-}
-
-const workflowSource = `repositories:
-  - name: owner/repo
-    general:
-      allow_auto_merge: true
-    actions:
-      workflow_permissions:
-        default_workflow_permissions: read
-`
-
-// TestGenerate_DefaultBranch は、計画時の観測が宣言したデフォルトブランチの存在を読み、適用可能性の判断に渡すことを確かめる。
+// TestGenerate_DefaultBranch は、観測した宣言のデフォルトブランチの存在が、適用可能性の判断に渡ることを確かめる。
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_DefaultBranch(t *testing.T) {
@@ -244,16 +159,10 @@ func TestGenerate_DefaultBranch(t *testing.T) {
     general:
       default_branch: develop
 `
-	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/repo":                  githubtest.OK(githubtest.RepositoryBody{ID: 7, DefaultBranch: "main"}.JSON()),
-		"GET /repos/owner/repo/branches/develop": {Status: http.StatusNotFound, Body: `{"message": "Branch not found"}`},
+	got := Generate(observedTargets(t, src, github.ObservationResult{
+		RepositoryID: 7, General: github.General{DefaultBranch: "main"}, NamedBranch: &github.BranchExistence{Name: "develop", Exists: false},
 	}))
-	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, mustLoadTargets(t, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil))
-	if err != nil {
-		t.Fatalf("Generate() error = %v", err)
-	}
 	want := []SettingPlan{{
 		Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
 		Judgment: MismatchJudgment(NotApplicable(NotApplicableDeclaredBranchAbsent)),
@@ -276,15 +185,10 @@ func TestGenerate_MergeMethods(t *testing.T) {
       allow_squash_merge: false
       allow_merge_commit: false
 `
-	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, AllowSquashMerge: true, AllowMergeCommit: true}.JSON()),
+	got := Generate(observedTargets(t, src, github.ObservationResult{
+		RepositoryID: 7, General: github.General{AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: false},
 	}))
-	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, mustLoadTargets(t, configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil))
-	if err != nil {
-		t.Fatalf("Generate() error = %v", err)
-	}
 	disabled := func(key setting.Key) SettingPlan {
 		return SettingPlan{
 			Unit: setting.RepositorySettingUnit(key), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
@@ -302,39 +206,20 @@ func TestGenerate_MergeMethods(t *testing.T) {
 
 //trace:checks FR-004 FR-005
 func TestGenerate_ObservedAreas(t *testing.T) {
-	file := func(src string) configuration.File {
-		return configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	}
-	repositoryBody := githubtest.RepositoryBody{ID: 7}.JSON()
-
-	t.Run("general only sends only the repository GET", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/first": githubtest.OK(repositoryBody),
+	t.Run("observed workflow permissions are reconciled", func(t *testing.T) {
+		const src = `repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+    actions:
+      workflow_permissions:
+        default_workflow_permissions: read
+`
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID:        7,
+			WorkflowPermissions: &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: true},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(twoRepositoriesSource), new(mustReference(t, "owner/first")))); err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/first"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-	})
-
-	t.Run("declared workflow permissions are observed and reconciled", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                              githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions/workflow": githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "write", CanApprovePullRequestReviews: true}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(workflowSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/workflow"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{
 			{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
 			{
@@ -350,50 +235,20 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}
 	})
 
-	t.Run("each repository reads only the areas of its own management scope", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/first":                               githubtest.OK(repositoryBody),
-			"GET /repos/owner/second":                              githubtest.OK(repositoryBody),
-			"GET /repos/owner/second/actions/permissions/workflow": githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
-			"GET /repos/owner/third":                               githubtest.OK(repositoryBody),
+	type planned struct {
+		unit     string
+		judgment Judgment
+	}
+
+	t.Run("observed environments are planned with their applicability", func(t *testing.T) {
+		const src = "repositories:\n  - name: owner/repo\n    environments:\n      - name: production\n        deployment_branch_policy:\n          mode: protected_branches\n      - name: staging\n"
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7,
+			Environments: &github.Environments{Existing: []github.Environment{
+				{ID: 2, Name: "Staging", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+			}},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		const src = "repositories:\n" +
-			"  - name: owner/first\n    general:\n      allow_auto_merge: true\n" +
-			"  - name: owner/second\n    actions:\n      workflow_permissions:\n        default_workflow_permissions: read\n" +
-			"  - name: owner/third\n    general:\n      allow_auto_merge: true\n"
 
-		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil)); err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		want := []string{"GET /repos/owner/first", "GET /repos/owner/second", "GET /repos/owner/second/actions/permissions/workflow", "GET /repos/owner/third"}
-		if got := server.RequestLines(); !slices.Equal(got, want) {
-			t.Errorf("requests = %v, want %v", got, want)
-		}
-	})
-
-	const environmentsSource = "repositories:\n  - name: owner/repo\n    environments:\n      - name: production\n        deployment_branch_policy:\n          mode: protected_branches\n      - name: staging\n"
-
-	t.Run("declared environments are observed and planned with their applicability", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{
-				{ID: 2, Name: "Staging"},
-			}}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(environmentsSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		type planned struct {
-			unit     string
-			judgment Judgment
-		}
 		var plans []planned
 		for _, s := range got.Repositories[0].Settings {
 			plans = append(plans, planned{s.Unit.String(), s.Judgment})
@@ -408,34 +263,20 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}
 	})
 
-	t.Run("declared environment variables are read only from listed environments and planned after each environment", func(t *testing.T) {
+	t.Run("declared environment variables are planned after each environment", func(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    environments:\n" +
 			"      - name: production\n        variables:\n          - name: REGION\n            value: eu\n" +
 			"      - name: staging\n        variables:\n          - name: REGION\n            value: us\n"
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{
-				{ID: 2, Name: "production"},
-			}}.JSON()),
-			"GET /repos/owner/repo/environments/production/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{
-				{Name: "REGION", Value: "us"},
-			}}.JSON()),
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7,
+			Environments: &github.Environments{Existing: []github.Environment{
+				withVariables(
+					github.Environment{ID: 2, Name: "production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+					github.Variable{Name: "REGION", Value: "us"},
+				),
+			}},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		// 存在しない staging には変数の一覧を送らない
-		want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments", "GET /repos/owner/repo/environments/production/variables"}
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		type planned struct {
-			unit     string
-			judgment Judgment
-		}
 		var plans []planned
 		for _, s := range got.Repositories[0].Settings {
 			plans = append(plans, planned{s.Unit.String(), s.Judgment})
@@ -451,36 +292,22 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}
 	})
 
-	t.Run("environment declared absent is read with its variables and secrets and planned as a deletion with what it loses", func(t *testing.T) {
+	t.Run("environment declared absent is planned as a deletion with the variables and secrets it loses", func(t *testing.T) {
 		const src = "repositories:\n  - name: owner/repo\n    environments:\n" +
 			"      - name: legacy\n        state: absent\n" +
 			"      - name: staging\n"
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
-				{ID: 3, Name: "Legacy"}, {ID: 2, Name: "staging"},
-			}}.JSON()),
-			"GET /repos/owner/repo/environments/Legacy/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{
-				{Name: "REGION", Value: "eu"},
-			}}.JSON()),
-			"GET /repos/owner/repo/environments/Legacy/secrets": githubtest.OK(
-				`{"total_count": 1, "secrets": [{"name": "TOKEN", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-02T03:04:05Z"}]}`,
-			),
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7,
+			Environments: &github.Environments{Existing: []github.Environment{
+				readForDeletionLoss(
+					github.Environment{ID: 3, Name: "Legacy", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+					[]github.Variable{{Name: "REGION", Value: "eu"}},
+					github.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"},
+				),
+				{ID: 2, Name: "staging", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+			}},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		// 存在を宣言した staging には変数と Secret の一覧を送らない
-		want := []string{
-			"GET /repos/owner/repo", "GET /repos/owner/repo/environments",
-			"GET /repos/owner/repo/environments/Legacy/variables", "GET /repos/owner/repo/environments/Legacy/secrets",
-		}
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		settings := got.Repositories[0].Settings
 		if len(settings) != 2 || !settings[0].IsEnvironmentDeletion() || !reflect.DeepEqual(settings[0].Judgment, MismatchJudgment(Applicable())) || settings[1].Judgment.Result() != Match {
 			t.Fatalf("Settings = %+v, want an applicable deletion of legacy and a match of staging", settings)
@@ -499,113 +326,19 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		}
 	})
 
-	t.Run("undeclared environments are listed but their patterns and variables are not read", func(t *testing.T) {
-		const src = "repositories:\n  - name: owner/repo\n    environments:\n" +
-			"      - name: production\n        variables:\n          - name: REGION\n            value: eu\n"
-		selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
-				{ID: 1, Name: "undeclared", DeploymentBranchPolicy: selected},
-				{ID: 2, Name: "production", DeploymentBranchPolicy: selected},
-			}}.JSON()),
-			"GET /repos/owner/repo/environments/production/deployment-branch-policies": githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON()),
-			"GET /repos/owner/repo/environments/production/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{
-				{Name: "REGION", Value: "eu"},
-			}}.JSON()),
+	t.Run("declared repository variables are planned as a value update and a creation", func(t *testing.T) {
+		const src = "repositories:\n  - name: owner/repo\n    actions:\n      variables:\n        - name: GO_VERSION\n          value: \"1.27\"\n        - name: GO_ARCH\n          value: amd64\n"
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID:        7,
+			RepositoryVariables: &github.Variables{Existing: []github.Variable{{Name: "GO_VERSION", Value: "1.26"}, {Name: "UNDECLARED", Value: "u"}}},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		want := []string{
-			"GET /repos/owner/repo", "GET /repos/owner/repo/environments",
-			"GET /repos/owner/repo/environments/production/deployment-branch-policies", "GET /repos/owner/repo/environments/production/variables",
-		}
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		for _, s := range got.Repositories[0].Settings {
-			if s.Judgment.Result() != Match {
-				t.Errorf("%s result = %v, want %v", s.Unit, s.Judgment.Result(), Match)
-			}
-		}
-	})
-
-	t.Run("environments observation failure is returned without planning a creation", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":              githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/environments": {Status: http.StatusForbidden},
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(environmentsSource), nil))
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
-		}
-		if !reflect.DeepEqual(got, Plan{}) {
-			t.Errorf("Generate() = %+v, want the zero plan", got)
-		}
-	})
-
-	const variablesSource = "repositories:\n  - name: owner/repo\n    actions:\n      variables:\n        - name: GO_VERSION\n          value: \"1.27\"\n        - name: GO_ARCH\n          value: amd64\n"
-
-	t.Run("declared repository variables are observed and planned as a value update and a creation", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
-				{Name: "GO_VERSION", Value: "1.26"}, {Name: "UNDECLARED", Value: "u"},
-			}}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(variablesSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/variables"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{
 			{Unit: variableUnit(t, "GO_VERSION"), Observed: github.Observed(setting.VariableValue("1.26")), Desired: setting.VariableValue("1.27"), Judgment: MismatchJudgment(Applicable())},
 			{Unit: variableUnit(t, "GO_ARCH"), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("amd64"), Judgment: MismatchJudgment(Applicable())},
 		}
 		if !reflect.DeepEqual(got.Repositories[0].Settings, want) {
 			t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, want)
-		}
-	})
-
-	t.Run("repository variables observation failure is returned without planning a creation", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                   githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/variables": {Status: http.StatusForbidden},
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(variablesSource), nil))
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
-		}
-		if !reflect.DeepEqual(got, Plan{}) {
-			t.Errorf("Generate() = %+v, want the zero plan", got)
-		}
-	})
-
-	t.Run("workflow permissions observation failure is returned without a plan", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                              githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions/workflow": {Status: http.StatusForbidden},
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(workflowSource), nil))
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
-		}
-		if !reflect.DeepEqual(got, Plan{}) {
-			t.Errorf("Generate() = %+v, want the zero plan", got)
 		}
 	})
 }
@@ -630,13 +363,10 @@ const rulesetsSource = `repositories:
           - type: deletion
 `
 
-// TestGenerate_Rulesets は、入口が宣言した Ruleset の名前を観測の範囲に入れ、Ruleset の計画を照合と適用可能性まで生成することを確かめる。
+// TestGenerate_Rulesets は、宣言した Ruleset の観測結果から、Ruleset の計画を照合と適用可能性まで生成することを確かめる。
 //
 //trace:checks INV-001 FR-004 FR-005
 func TestGenerate_Rulesets(t *testing.T) {
-	file := func(src string) configuration.File {
-		return configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	}
 	type planned struct {
 		unit     string
 		judgment Judgment
@@ -648,27 +378,22 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 		return plans
 	}
+	observedRulesets := func(rulesets ...github.Ruleset) *github.Rulesets {
+		return &github.Rulesets{Existing: github.Observed(rulesets)}
+	}
+	// disabledProtect は、protectRuleset の施行状態を disabled にした値を返す。
+	disabledProtect := func() setting.Ruleset {
+		r := protectRuleset()
+		r.Enforcement = setting.RulesetEnforcementDisabled
+		return r
+	}
 
-	t.Run("declared ruleset is read in detail only for the same name and planned with its applicability", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, AllowAutoMerge: true}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{
-				{ID: 2, Name: "undeclared"}, {ID: 1, Name: "Protect"},
-			}.JSON()),
-			"GET /repos/owner/repo/rulesets/1": githubtest.OK(githubtest.RulesetBody{
-				ID: 1, Name: "Protect", Target: "branch", Enforcement: "disabled", Include: []string{"~DEFAULT_BRANCH"},
-				BypassActors: []githubtest.BypassActorBody{{ActorType: "RepositoryRole", ActorID: 5, BypassMode: "always"}}, Rules: []string{githubtest.DeletionRuleBody},
-			}.JSON()),
+	t.Run("declared ruleset is planned with its applicability against the same name", func(t *testing.T) {
+		got := Generate(observedTargets(t, rulesetsSource, github.ObservationResult{
+			RepositoryID: 7, General: github.General{AllowAutoMerge: true},
+			Rulesets: observedRulesets(github.InterpretedRuleset(1, "Protect", disabledProtect())),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(rulesetsSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/1"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []planned{
 			{"general.allow_auto_merge", MatchJudgment()},
 			{"rulesets.protect", MismatchJudgment(Applicable())},
@@ -682,25 +407,17 @@ func TestGenerate_Rulesets(t *testing.T) {
 		"        conditions:\n          ref_name:\n            include: [\"~DEFAULT_BRANCH\"]\n            exclude: []\n" +
 		"        bypass_actors: []\n        rules:\n          - type: required_deployments\n            parameters:\n              required_deployment_environments: [staging, production]\n"
 
-	t.Run("ruleset requiring environments reads only the environment list and is not applicable for an absent name", func(t *testing.T) {
-		selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
-				{ID: 1, Name: "staging", DeploymentBranchPolicy: selected}, {ID: 2, Name: "Production"},
-			}}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),
+	t.Run("ruleset requiring environments is not applicable for an absent name", func(t *testing.T) {
+		got := Generate(observedTargets(t, requiringStagingSource, github.ObservationResult{
+			RepositoryID: 7,
+			// 宣言していない Environment は観測の範囲の外のため、方式が selected でも個別パターンを持たない
+			Environments: &github.Environments{Existing: []github.Environment{
+				{ID: 1, Name: "staging", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicySelected), Protection: unprotected()},
+				{ID: 2, Name: "Production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()},
+			}},
+			Rulesets: observedRulesets(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(requiringStagingSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		// 宣言していない Environment の個別パターンは、方式が selected でも読まない
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments", "GET /repos/owner/repo/rulesets"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []planned{{"rulesets.protect", MismatchJudgment(NotApplicableEnvironmentsAbsent([]string{"production"}))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
@@ -708,19 +425,12 @@ func TestGenerate_Rulesets(t *testing.T) {
 	})
 
 	t.Run("environments created by the same plan are created before the ruleset that requires them", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":              githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/environments": githubtest.OK(githubtest.EnvironmentsBody{}.JSON()),
-			"GET /repos/owner/repo/rulesets":     githubtest.OK(githubtest.RulesetsBody{}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		// rulesets を environments より前に書いても、Environment の作成が先になる
 		src := requiringStagingSource + "    environments:\n      - name: staging\n      - name: production\n"
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7, Environments: &github.Environments{Existing: []github.Environment{}}, Rulesets: observedRulesets(),
+		}))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []planned{
 			{"environments.staging", MismatchJudgment(Applicable())},
 			{"environments.production", MismatchJudgment(Applicable())},
@@ -742,50 +452,33 @@ func TestGenerate_Rulesets(t *testing.T) {
 	})
 
 	t.Run("declared tag ruleset matches the same tag ruleset on GitHub", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":          githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 1, Name: "Tags"}}.JSON()),
-			"GET /repos/owner/repo/rulesets/1": githubtest.OK(githubtest.RulesetBody{
-				ID: 1, Name: "Tags", Target: "tag", Enforcement: "active", Include: []string{"~ALL"}, Exclude: []string{"refs/tags/wip/*"},
-				Rules: []string{githubtest.DeletionRuleBody},
-			}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: tags\n        target: tag\n        enforcement: active\n" +
 			"        conditions:\n          ref_name:\n            include: [\"~ALL\"]\n            exclude: [refs/tags/wip/*]\n" +
 			"        bypass_actors: []\n        rules:\n          - type: deletion\n"
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
+		tags := setting.Ruleset{
+			Target:       setting.RulesetTargetTag,
+			Enforcement:  setting.RulesetEnforcementActive,
+			Conditions:   setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"~ALL"}, Exclude: []string{"refs/tags/wip/*"}}},
+			BypassActors: []setting.BypassActor{},
+			Rules:        []setting.RulesetRule{setting.DeletionRule()},
 		}
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7, Rulesets: observedRulesets(github.InterpretedRuleset(1, "Tags", tags)),
+		}))
+
 		want := []planned{{"rulesets.tags", MatchJudgment()}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("ruleset declared absent is read in detail only for the same name and planned as a deletion", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{
-				{ID: 2, Name: "undeclared"}, {ID: 1, Name: "Legacy"},
-			}.JSON()),
-			"GET /repos/owner/repo/rulesets/1": githubtest.OK(githubtest.RulesetBody{
-				ID: 1, Name: "Legacy", Target: "branch", Enforcement: "disabled", Include: []string{"~DEFAULT_BRANCH"},
-				BypassActors: []githubtest.BypassActorBody{{ActorType: "RepositoryRole", ActorID: 5, BypassMode: "always"}}, Rules: []string{githubtest.DeletionRuleBody},
-			}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
+	const legacyAbsentSource = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "GET /repos/owner/repo/rulesets/1"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
+	t.Run("ruleset declared absent is planned as a deletion of the same name", func(t *testing.T) {
+		got := Generate(observedTargets(t, legacyAbsentSource, github.ObservationResult{
+			RepositoryID: 7, Rulesets: observedRulesets(github.InterpretedRuleset(1, "Legacy", disabledProtect())),
+		}))
+
 		want := []planned{{"rulesets.legacy", MismatchJudgment(Applicable())}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
@@ -793,21 +486,11 @@ func TestGenerate_Rulesets(t *testing.T) {
 	})
 
 	t.Run("ruleset declared absent with an unknown enforcement is not applicable because of the uninterpreted enforcement", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":          githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{{ID: 1, Name: "Legacy"}}.JSON()),
-			"GET /repos/owner/repo/rulesets/1": githubtest.OK(githubtest.RulesetBody{
-				ID: 1, Name: "Legacy", Target: "branch", Enforcement: "enforced", Include: []string{"~DEFAULT_BRANCH"},
-				BypassActors: []githubtest.BypassActorBody{{ActorType: "RepositoryRole", ActorID: 5, BypassMode: "always"}}, Rules: []string{githubtest.DeletionRuleBody},
-			}.JSON()),
+		parts := []github.UninterpretedPart{{Kind: github.UninterpretedEnforcement, Name: "enforced"}}
+		got := Generate(observedTargets(t, legacyAbsentSource, github.ObservationResult{
+			RepositoryID: 7, Rulesets: observedRulesets(github.UninterpretedRuleset(1, "Legacy", parts)),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: legacy\n        state: absent\n"
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		wantParts := []github.UninterpretedPart{{Kind: github.UninterpretedEnforcement, Name: "enforced"}}
 		want := []planned{{"rulesets.legacy", NotComparableJudgment(NotApplicableUninterpreted(wantParts))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
@@ -817,22 +500,16 @@ func TestGenerate_Rulesets(t *testing.T) {
 
 	// 判断の理由は Rulesets の設計の適用可能性と副作用にある
 	t.Run("ruleset allowing only a merge method the repository disables stays applicable without notes", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":          githubtest.OK(githubtest.RepositoryBody{ID: 7, AllowMergeCommit: true}.JSON()),
-			"GET /repos/owner/repo/rulesets": githubtest.OK(githubtest.RulesetsBody{}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: protect\n        target: branch\n        enforcement: active\n" +
 			"        conditions:\n          ref_name:\n            include: [\"~DEFAULT_BRANCH\"]\n            exclude: []\n        bypass_actors: []\n" +
 			"        rules:\n          - type: pull_request\n            parameters:\n              required_approving_review_count: 0\n" +
 			"              dismiss_stale_reviews_on_push: false\n              require_code_owner_review: false\n" +
 			"              require_last_push_approval: false\n              required_review_thread_resolution: false\n" +
 			"              allowed_merge_methods: [squash]\n              require_extra_approval_for_unattributed_changes: false\n"
+		got := Generate(observedTargets(t, src, github.ObservationResult{
+			RepositoryID: 7, General: github.General{AllowMergeCommit: true}, Rulesets: observedRulesets(),
+		}))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		settings := got.Repositories[0].Settings
 		if len(settings) != 1 {
 			t.Fatalf("settings = %+v, want only the ruleset plan", settings)
@@ -846,34 +523,11 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 	})
 
-	t.Run("repository without declared rulesets sends no ruleset request", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
+	t.Run("private repository makes the ruleset not applicable and plans the other settings", func(t *testing.T) {
+		got := Generate(observedTargets(t, rulesetsSource, github.ObservationResult{
+			RepositoryID: 7, Rulesets: &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		const src = "repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n"
 
-		if _, err := Generate(context.Background(), client, mustLoadTargets(t, file(src), nil)); err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-	})
-
-	t.Run("private repository sends no ruleset request and plans the other settings", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Private: true}.JSON()),
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file(rulesetsSource), nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []planned{
 			{"general.allow_auto_merge", MismatchJudgment(Applicable())},
 			{"rulesets.protect", NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository))},
@@ -884,40 +538,49 @@ func TestGenerate_Rulesets(t *testing.T) {
 	})
 }
 
-const actionsPermissionsSource = `repositories:
-  - name: owner/repo
-    actions:
-      permissions:
-        allowed_actions: all
-`
-
 //trace:checks FR-004 FR-005 FR-006 FR-007
 func TestGenerate_ActionsPermissions(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(actionsPermissionsSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	repositoryBody := githubtest.RepositoryBody{ID: 7}.JSON()
-	notConfiguredDefaultSetup := githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "not-configured"}.JSON())
+	source := func(permissions string) string {
+		return "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n" + permissions
+	}
+	// notConfiguredDefaultSetup は、Default setup が未構成の観測結果。未構成では state だけを読み、残りの項目は未構成を理由に観測不能になる。
+	notConfiguredDefaultSetup := func() *github.CodeScanningDefaultSetup {
+		return &github.CodeScanningDefaultSetup{
+			State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+			Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
+			QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
+			ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+		}
+	}
+	// disabledActions は、Actions が無効なリポジトリの Actions permissions の観測結果。無効のときは Actions の設定の値を読まない。
+	disabledActions := func() *github.ActionsPermissions {
+		return &github.ActionsPermissions{
+			AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableActionsDisabled),
+			SHAPinningRequired: github.Unavailable[bool](github.UnavailableActionsDisabled),
+			SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableActionsDisabled),
+		}
+	}
+	// unknownPolicy は、Actions が有効で、Actions 許可ポリシーが reco の知らない値の Actions permissions の観測結果。
+	unknownPolicy := func() *github.ActionsPermissions {
+		return &github.ActionsPermissions{
+			Enabled:            true,
+			AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableUnknownValue),
+			SHAPinningRequired: github.Observed(false),
+			SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableUnknownValue),
+		}
+	}
 
-	t.Run("declared policy is observed, judged applicable, and carries the side effect", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "selected"}.JSON()),
-			"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(githubtest.SelectedActionsBody{GitHubOwnedAllowed: true, PatternsAllowed: []string{"example/*"}}.JSON()),
-			"GET /repos/owner/repo/code-scanning/default-setup":          notConfiguredDefaultSetup,
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		wantPaths := []string{
-			"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions", "GET /repos/owner/repo/actions/permissions/selected-actions",
-			"GET /repos/owner/repo/code-scanning/default-setup",
-		}
-		if got := server.RequestLines(); !slices.Equal(got, wantPaths) {
-			t.Errorf("requests = %v, want %v", got, wantPaths)
-		}
+	t.Run("declared policy is judged applicable and carries the side effect", func(t *testing.T) {
 		criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"example/*"}}
+		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), github.ObservationResult{
+			RepositoryID: 7,
+			ActionsPermissions: &github.ActionsPermissions{
+				Enabled: true, AllowedActions: github.Observed(setting.AllowedActionsSelected), SHAPinningRequired: github.Observed(false),
+				SelectedActions: github.Observed(criteria),
+			},
+			CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
+		}))
+
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)),
 			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: MismatchJudgment(Applicable()),
@@ -932,18 +595,18 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("declared enabled false alone is reconciled and carries the side effect on the configured default setup", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()),
-			"GET /repos/owner/repo/code-scanning/default-setup": githubtest.OK(githubtest.CodeScanningDefaultSetupBody{State: "configured", Languages: []string{"go"}}.JSON()),
+		got := Generate(observedTargets(t, source("        enabled: false\n"), github.ObservationResult{
+			RepositoryID: 7,
+			ActionsPermissions: &github.ActionsPermissions{
+				Enabled: true, AllowedActions: github.Observed(setting.AllowedActionsAll), SHAPinningRequired: github.Observed(false),
+				SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
+			},
+			CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
+				State: github.Observed(setting.CodeScanningDefaultSetupConfigured), Languages: github.Observed([]string{"go"}),
+				QuerySuite: github.Observed(setting.CodeScanningQuerySuiteDefault), ThreatModel: github.Observed(setting.CodeScanningThreatModelRemote),
+			},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: false", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, enabledFile, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: MismatchJudgment(Applicable()),
 			SideEffects: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
@@ -957,18 +620,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("enabled true with a policy on disabled actions plans only the not-comparable policy", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsDisabledBody),
-			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
+		got := Generate(observedTargets(t, source("        enabled: true\n        allowed_actions: all\n"), github.ObservationResult{
+			RepositoryID: 7, ActionsPermissions: disabledActions(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		enabledFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        allowed_actions: all", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, enabledFile, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
 		}
@@ -978,17 +633,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required alone on disabled actions is judged not applicable with the reason", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), github.ObservationResult{
+			RepositoryID: 7, ActionsPermissions: disabledActions(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
 			Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
@@ -1002,18 +650,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("sha_pinning_required with enabled true on disabled actions is judged applicable with the enabling change", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsDisabledBody),
-			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
+		got := Generate(observedTargets(t, source("        enabled: true\n        sha_pinning_required: true\n"), github.ObservationResult{
+			RepositoryID: 7, ActionsPermissions: disabledActions(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "enabled: true\n        sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []SettingPlan{
 			{
 				Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
@@ -1029,18 +669,11 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 	})
 
-	t.Run("sha_pinning_required alone with an unknown policy is observed and judged applicable", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "future_policy"}.JSON()),
+	t.Run("sha_pinning_required alone with an unknown policy is judged applicable", func(t *testing.T) {
+		got := Generate(observedTargets(t, source("        sha_pinning_required: true\n"), github.ObservationResult{
+			RepositoryID: 7, ActionsPermissions: unknownPolicy(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-		shaFile := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(strings.Replace(actionsPermissionsSource, "allowed_actions: all", "sha_pinning_required: true", 1))}}, Name: "reco.yaml", Path: "./reco.yaml"}
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, shaFile, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
 		}}
@@ -1053,17 +686,10 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 	})
 
 	t.Run("declared policy of an unknown value is judged not applicable without a side effect", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                             githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions":         githubtest.OK(githubtest.ActionsPermissionsBody{AllowedActions: "future_policy"}.JSON()),
-			"GET /repos/owner/repo/code-scanning/default-setup": notConfiguredDefaultSetup,
+		got := Generate(observedTargets(t, source("        allowed_actions: all\n"), github.ObservationResult{
+			RepositoryID: 7, ActionsPermissions: unknownPolicy(), CodeScanningDefaultSetup: notConfiguredDefaultSetup(),
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue),
 			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: NotComparableJudgment(NotApplicable(NotApplicableUnknownValue)),
@@ -1073,22 +699,6 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got.Repositories[0].Settings, want) {
 			t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, want)
-		}
-	})
-
-	t.Run("actions permissions observation failure is returned without a plan", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
-			"GET /repos/owner/repo/actions/permissions": {Status: http.StatusForbidden},
-		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
-
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("Generate() error = %v, want %v", err, github.ErrForbidden)
-		}
-		if !reflect.DeepEqual(got, Plan{}) {
-			t.Errorf("Generate() = %+v, want the zero plan", got)
 		}
 	})
 }
@@ -1102,22 +712,11 @@ const actionsAccessSource = `repositories:
 
 //trace:checks FR-005 FR-006
 func TestGenerate_ActionsAccess(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(actionsAccessSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-
-	t.Run("private repository is observed and organization is reconciled as an applicable mismatch", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo":                            githubtest.OK(githubtest.RepositoryBody{ID: 7, Private: true}.JSON()),
-			"GET /repos/owner/repo/actions/permissions/access": githubtest.OK(githubtest.ActionsAccessBody{AccessLevel: "organization"}.JSON()),
+	t.Run("organization observed on a private repository is reconciled as an applicable mismatch", func(t *testing.T) {
+		got := Generate(observedTargets(t, actionsAccessSource, github.ObservationResult{
+			RepositoryID: 7, ActionsAccess: &github.ActionsAccess{AccessLevel: github.Observed(setting.AccessOrganization)},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/access"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.ActionsAccessLevel), Observed: github.Observed(setting.AccessLevelValue(setting.AccessOrganization)), Desired: setting.AccessLevelValue(setting.AccessNone),
 			Judgment: MismatchJudgment(Applicable()),
@@ -1140,22 +739,12 @@ const forkPullRequestApprovalSource = `repositories:
 
 //trace:checks FR-005 FR-006
 func TestGenerate_ForkPullRequestApproval(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(forkPullRequestApprovalSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-
-	t.Run("public repository reads only the approval policy and reconciles it as an applicable mismatch", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
+	t.Run("public repository reconciles the approval policy as an applicable mismatch", func(t *testing.T) {
+		got := Generate(observedTargets(t, forkPullRequestApprovalSource, github.ObservationResult{
+			RepositoryID:            7,
+			ForkPullRequestApproval: &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{{
 			Unit:     setting.RepositorySettingUnit(setting.ForkPullRequestApproval),
 			Observed: github.Observed(setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
@@ -1170,19 +759,12 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 		}
 	})
 
-	t.Run("private repository sends no read request and is not applicable", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Private: true}.JSON()),
+	t.Run("private repository is not applicable", func(t *testing.T) {
+		got := Generate(observedTargets(t, forkPullRequestApprovalSource, github.ObservationResult{
+			RepositoryID:            7,
+			ForkPullRequestApproval: &github.ForkPullRequestApproval{ApprovalPolicy: github.Unavailable[setting.ForkPullRequestApprovalPolicy](github.UnavailablePrivateRepository)},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{{
 			Unit:     setting.RepositorySettingUnit(setting.ForkPullRequestApproval),
 			Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
@@ -1211,30 +793,24 @@ const forkPullRequestsSource = `repositories:
 `
 
 // TestGenerate_PrivateForkPullRequestWorkflows は、承認ポリシーと実行条件を両方宣言したとき、
-// 公開範囲に合う側だけを読み、合わない側を適用不能にすることを確かめる。
+// 公開範囲に合う側を照合し、合わない側を適用不能にすることを確かめる。
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(forkPullRequestsSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
 	approval := setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors)
 	conditions := setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{
 		RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true, RequireApprovalForForkPullRequestWorkflows: true,
 	})
 
-	t.Run("private repository reads only the conditions and reconciles them as an applicable mismatch", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7, Private: true}.JSON()),
-			"GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos": githubtest.OK(githubtest.PrivateForkPullRequestWorkflowsBody{}.JSON()),
+	t.Run("private repository reconciles the conditions as an applicable mismatch", func(t *testing.T) {
+		got := Generate(observedTargets(t, forkPullRequestsSource, github.ObservationResult{
+			RepositoryID:            7,
+			ForkPullRequestApproval: &github.ForkPullRequestApproval{ApprovalPolicy: github.Unavailable[setting.ForkPullRequestApprovalPolicy](github.UnavailablePrivateRepository)},
+			PrivateForkPullRequestWorkflows: &github.PrivateForkPullRequestWorkflows{
+				Conditions: github.Observed(setting.PrivateForkPullRequestWorkflowConditions{}),
+			},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{
 			{
 				Unit: setting.RepositorySettingUnit(setting.ForkPullRequestApproval), Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
@@ -1254,20 +830,15 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 		}
 	})
 
-	t.Run("public repository sends no read request for the conditions and makes them not applicable", func(t *testing.T) {
-		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-			"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-			"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "all_external_contributors"}.JSON()),
+	t.Run("public repository makes the conditions not applicable", func(t *testing.T) {
+		got := Generate(observedTargets(t, forkPullRequestsSource, github.ObservationResult{
+			RepositoryID:            7,
+			ForkPullRequestApproval: &github.ForkPullRequestApproval{ApprovalPolicy: github.Observed(setting.ForkPullRequestApprovalAllExternalContributors)},
+			PrivateForkPullRequestWorkflows: &github.PrivateForkPullRequestWorkflows{
+				Conditions: github.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](github.UnavailablePublicRepository),
+			},
 		}))
-		client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-		got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-		if err != nil {
-			t.Fatalf("Generate() error = %v", err)
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
 		want := []SettingPlan{
 			{Unit: setting.RepositorySettingUnit(setting.ForkPullRequestApproval), Observed: github.Observed(approval), Desired: approval, Judgment: MatchJudgment()},
 			{
@@ -1294,25 +865,16 @@ const oidcSubjectSource = `repositories:
           - context
 `
 
-// TestGenerate_OIDCSubject は、oidc_subject の宣言が OIDC subject の領域だけを読ませ、不一致の計画が適用可能になり、
+// TestGenerate_OIDCSubject は、oidc_subject の不一致の計画が適用可能になり、
 // 論理的な設定変更が、省略した項目を除いた承認時に予定した値を持つ一つの更新操作になることを確かめる。
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_OIDCSubject(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(oidcSubjectSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/repo":                                githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-		"GET /repos/owner/repo/actions/oidc/customization/sub": githubtest.OK(githubtest.OIDCSubjectBody{UseDefault: true, UseImmutableSubject: true}.JSON()),
+	got := Generate(observedTargets(t, oidcSubjectSource, github.ObservationResult{
+		RepositoryID: 7,
+		OIDCSubject:  &github.OIDCSubject{Customization: github.Observed(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})},
 	}))
-	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-	if err != nil {
-		t.Fatalf("Generate() error = %v", err)
-	}
-	if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/oidc/customization/sub"}; !slices.Equal(server.RequestLines(), want) {
-		t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-	}
 	if len(got.Repositories) != 1 {
 		t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
 	}
@@ -1343,24 +905,14 @@ const retentionSource = `repositories:
         days: 120
 `
 
-// TestGenerate_RetentionDays は、保持日数の照合と適用可能性が、同じ読み取りで観測した上限を使うことを確かめる。
+// TestGenerate_RetentionDays は、保持日数の照合と適用可能性が、同じ観測結果の上限を使うことを確かめる。
 //
 //trace:checks FR-005 FR-006
 func TestGenerate_RetentionDays(t *testing.T) {
-	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(retentionSource)}}, Name: "reco.yaml", Path: "./reco.yaml"}
-	server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/repo": githubtest.OK(githubtest.RepositoryBody{ID: 7}.JSON()),
-		"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention": githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 90}.JSON()),
+	got := Generate(observedTargets(t, retentionSource, github.ObservationResult{
+		RepositoryID: 7, Retention: &github.Retention{Days: 90, MaximumAllowedDays: 90},
 	}))
-	client := github.New("test-token", github.WithBaseURL(server.URL()))
 
-	got, err := Generate(context.Background(), client, mustLoadTargets(t, file, nil))
-	if err != nil {
-		t.Fatalf("Generate() error = %v", err)
-	}
-	if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/artifact-and-log-retention"}; !slices.Equal(server.RequestLines(), want) {
-		t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-	}
 	want := []SettingPlan{{
 		Unit:     setting.RepositorySettingUnit(setting.RetentionDays),
 		Observed: github.Observed(setting.RetentionDaysValue(90)),
@@ -1375,11 +927,21 @@ func TestGenerate_RetentionDays(t *testing.T) {
 	}
 }
 
-func mustLoadTargets(t *testing.T, file configuration.File, selection *repository.Reference) Targets {
+// observedTargets は、設定宣言 source の全リポジトリを選んだ対象に、計画時の観測結果 observations を宣言の並びで添えて返す。
+func observedTargets(t *testing.T, source string, observations ...github.ObservationResult) []ObservedTarget {
 	t.Helper()
-	targets, err := LoadTargets(file, selection)
+	file := configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"}
+	targets, err := LoadTargets(file, nil)
 	if err != nil {
 		t.Fatalf("LoadTargets() error = %v", err)
 	}
-	return targets
+	all := targets.All()
+	if len(all) != len(observations) {
+		t.Fatalf("observedTargets() got %d observations for %d targets", len(observations), len(all))
+	}
+	observed := make([]ObservedTarget, len(all))
+	for i, target := range all {
+		observed[i] = target.WithObservation(observations[i])
+	}
+	return observed
 }
