@@ -1,0 +1,244 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion, non_fast_forward, pull_request (required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: true, allowed_merge_methods: [squash, rebase], require_extra_approval_for_unattributed_changes: true)]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [
+                {
+                  "actor_type": "RepositoryRole",
+                  "actor_id": 5,
+                  "bypass_mode": "always"
+                }
+              ],
+              "rules": [
+                {
+                  "type": "deletion"
+                },
+                {
+                  "type": "non_fast_forward"
+                },
+                {
+                  "type": "pull_request",
+                  "parameters": {
+                    "required_approving_review_count": 1,
+                    "dismiss_stale_reviews_on_push": true,
+                    "require_code_owner_review": false,
+                    "require_last_push_approval": false,
+                    "required_review_thread_resolution": true,
+                    "allowed_merge_methods": [
+                      "squash",
+                      "rebase"
+                    ],
+                    "require_extra_approval_for_unattributed_changes": true
+                  }
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion, non_fast_forward, pull_request (required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: true, allowed_merge_methods: [squash, rebase], require_extra_approval_for_unattributed_changes: true)]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+DELETE /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [
+                {
+                  "actor_type": "RepositoryRole",
+                  "actor_id": 5,
+                  "bypass_mode": "always"
+                }
+              ],
+              "rules": [
+                {
+                  "type": "deletion"
+                },
+                {
+                  "type": "non_fast_forward"
+                },
+                {
+                  "type": "pull_request",
+                  "parameters": {
+                    "required_approving_review_count": 1,
+                    "dismiss_stale_reviews_on_push": true,
+                    "require_code_owner_review": false,
+                    "require_last_push_approval": false,
+                    "required_review_thread_resolution": true,
+                    "allowed_merge_methods": [
+                      "squash",
+                      "rebase"
+                    ],
+                    "require_extra_approval_for_unattributed_changes": true
+                  }
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "rulesets",
+              "ruleset": "protect-main"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion, non_fast_forward, pull_request (required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: true, allowed_merge_methods: [squash, rebase], require_extra_approval_for_unattributed_changes: true)]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+DELETE /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

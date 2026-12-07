@@ -1,0 +1,229 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
+    Side effect: GitHub discards the current query_suite of the default setup (default)
+    Side effect: GitHub discards the current threat_model of the default setup (remote)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "default_setup_resumable",
+            "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "configured"
+          },
+          "desired": {
+            "value": "not-configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_languages_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.languages"
+              },
+              "current": {
+                "value": [
+                  "actions",
+                  "javascript-typescript"
+                ]
+              }
+            },
+            {
+              "kind": "default_setup_query_suite_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.query_suite"
+              },
+              "current": {
+                "value": "default"
+              }
+            },
+            {
+              "kind": "default_setup_threat_model_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.threat_model"
+              },
+              "current": {
+                "value": "remote"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
+    Side effect: GitHub discards the current query_suite of the default setup (default)
+    Side effect: GitHub discards the current threat_model of the default setup (remote)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "default_setup_resumable",
+            "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "configured"
+          },
+          "desired": {
+            "value": "not-configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_languages_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.languages"
+              },
+              "current": {
+                "value": [
+                  "actions",
+                  "javascript-typescript"
+                ]
+              }
+            },
+            {
+              "kind": "default_setup_query_suite_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.query_suite"
+              },
+              "current": {
+                "value": "default"
+              }
+            },
+            {
+              "kind": "default_setup_threat_model_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.threat_model"
+              },
+              "current": {
+                "value": "remote"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
+    Side effect: GitHub discards the current query_suite of the default setup (default)
+    Side effect: GitHub discards the current threat_model of the default setup (remote)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup

@@ -1,0 +1,634 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub may also disable dependabot_security_updates (reco does not know its current value)
+  security.secret_scanning: true -> false
+    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (GitHub did not return the value)
+    Side effect: GitHub discards the current query_suite of the default setup (reco does not know its current value)
+    Side effect: GitHub discards the current threat_model of the default setup (GitHub did not return the value)
+
+Repository: owner/second
+  actions.permissions.enabled: true -> false
+    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub may also discard prevent_self_review (GitHub did not return its current value)
+
+Repository: owner/third
+  actions.permissions.allowed_actions: selected -> all
+    Side effect: GitHub discards the current selected_actions (GitHub did not return the value)
+
+Plan: 3 repositories to update, 6 changes
+Repositories checked: 3
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second/environments?per_page=100&page=1
+GET /repos/owner/second/code-scanning/default-setup
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/third/actions/permissions/selected-actions
+GET /repos/owner/third/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_disabled"
+            },
+            {
+              "kind": "dependabot_security_updates_disabled",
+              "setting": {
+                "key": "security.dependabot_security_updates"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "push_protection_disabled",
+              "setting": {
+                "key": "security.secret_scanning_push_protection"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "configured"
+          },
+          "desired": {
+            "value": "not-configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_languages_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.languages"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            },
+            {
+              "kind": "default_setup_query_suite_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.query_suite"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            },
+            {
+              "kind": "default_setup_threat_model_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.threat_model"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_treated_as_not_configured",
+              "setting": {
+                "key": "security.code_scanning_default_setup.state"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "desired": {
+            "value": []
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "prevent_self_review_discarded",
+              "setting": {
+                "key": "environments.prevent_self_review",
+                "environment": "production"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "actions.permissions.allowed_actions",
+          "current": {
+            "value": "selected"
+          },
+          "desired": {
+            "value": "all"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "selected_actions_discarded",
+              "setting": {
+                "key": "actions.permissions.selected_actions"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second/environments?per_page=100&page=1
+GET /repos/owner/second/code-scanning/default-setup
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/third/actions/permissions/selected-actions
+GET /repos/owner/third/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub may also disable dependabot_security_updates (reco does not know its current value)
+  security.secret_scanning: true -> false
+    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (GitHub did not return the value)
+    Side effect: GitHub discards the current query_suite of the default setup (reco does not know its current value)
+    Side effect: GitHub discards the current threat_model of the default setup (GitHub did not return the value)
+
+Repository: owner/second
+  actions.permissions.enabled: true -> false
+    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub may also discard prevent_self_review (GitHub did not return its current value)
+
+Repository: owner/third
+  actions.permissions.allowed_actions: selected -> all
+    Side effect: GitHub discards the current selected_actions (GitHub did not return the value)
+
+Plan: 3 repositories to update, 6 changes
+Repositories checked: 3
+
+Applying changes...
+  owner/repo
+    security.dependabot_alerts: failed
+      Update request: rejected
+      Desired state: not checked
+    security.secret_scanning: not attempted
+      Stopped: a preceding change did not complete
+    security.code_scanning_default_setup.state: not attempted
+      Stopped: a preceding change did not complete
+  owner/second: not attempted
+    Stopped: a preceding repository did not complete
+  owner/third: not attempted
+    Stopped: a preceding repository did not complete
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change security.dependabot_alerts failed: update dependabot alerts owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second/environments?per_page=100&page=1
+GET /repos/owner/second/code-scanning/default-setup
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/third/actions/permissions/selected-actions
+GET /repos/owner/third/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+DELETE /repos/owner/repo/vulnerability-alerts
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.dependabot_alerts",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "dependency_graph_disabled"
+            },
+            {
+              "kind": "dependabot_security_updates_disabled",
+              "setting": {
+                "key": "security.dependabot_security_updates"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "security.secret_scanning",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "push_protection_disabled",
+              "setting": {
+                "key": "security.secret_scanning_push_protection"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "security.code_scanning_default_setup.state",
+          "current": {
+            "value": "configured"
+          },
+          "desired": {
+            "value": "not-configured"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_languages_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.languages"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            },
+            {
+              "kind": "default_setup_query_suite_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.query_suite"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            },
+            {
+              "kind": "default_setup_threat_model_discarded",
+              "setting": {
+                "key": "security.code_scanning_default_setup.threat_model"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.dependabot_alerts"
+            }
+          ],
+          "result": "failed",
+          "reason": "update_rejected",
+          "cause": "unprocessable"
+        },
+        {
+          "settings": [
+            {
+              "key": "security.secret_scanning"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_change_not_completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "security.code_scanning_default_setup.state"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_change_not_completed"
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "default_setup_treated_as_not_configured",
+              "setting": {
+                "key": "security.code_scanning_default_setup.state"
+              },
+              "current": {
+                "unavailable_reason": "unknown_value"
+              }
+            }
+          ],
+          "notes": []
+        },
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "desired": {
+            "value": []
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "prevent_self_review_discarded",
+              "setting": {
+                "key": "environments.prevent_self_review",
+                "environment": "production"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "not_attempted",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.enabled"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_repository_not_completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.reviewers",
+              "environment": "production"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_repository_not_completed"
+        }
+      ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "actions.permissions.allowed_actions",
+          "current": {
+            "value": "selected"
+          },
+          "desired": {
+            "value": "all"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "selected_actions_discarded",
+              "setting": {
+                "key": "actions.permissions.selected_actions"
+              },
+              "current": {
+                "unavailable_reason": "not_returned"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "not_attempted",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.allowed_actions"
+            }
+          ],
+          "result": "not_attempted",
+          "reason": "preceding_repository_not_completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.dependabot_alerts: true -> false
+    Side effect: GitHub also disables the dependency graph
+    Side effect: GitHub may also disable dependabot_security_updates (reco does not know its current value)
+  security.secret_scanning: true -> false
+    Side effect: GitHub may also disable secret_scanning_push_protection (reco does not know its current value)
+  security.code_scanning_default_setup.state: configured -> not-configured
+    Side effect: GitHub discards the current languages of the default setup (GitHub did not return the value)
+    Side effect: GitHub discards the current query_suite of the default setup (reco does not know its current value)
+    Side effect: GitHub discards the current threat_model of the default setup (GitHub did not return the value)
+
+Repository: owner/second
+  actions.permissions.enabled: true -> false
+    Side effect: GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (reco does not know its current state)
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub may also discard prevent_self_review (GitHub did not return its current value)
+
+Repository: owner/third
+  actions.permissions.allowed_actions: selected -> all
+    Side effect: GitHub discards the current selected_actions (GitHub did not return the value)
+
+Plan: 3 repositories to update, 6 changes
+Repositories checked: 3
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change security.dependabot_alerts failed: update dependabot alerts owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second/environments?per_page=100&page=1
+GET /repos/owner/second/code-scanning/default-setup
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/third/actions/permissions/selected-actions
+GET /repos/owner/third/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+DELETE /repos/owner/repo/vulnerability-alerts

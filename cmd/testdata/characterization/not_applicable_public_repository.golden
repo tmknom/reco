@@ -1,0 +1,170 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.access.access_level: (public repository) -> user
+    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+  actions.fork_pr_workflows_private_repos:
+    (public repository)
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
+    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.access.access_level",
+          "current": {
+            "unavailable_reason": "public_repository"
+          },
+          "desired": {
+            "value": "user"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "public_repository",
+            "message": "the repository is public; remove access, which applies only to private repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.fork_pr_workflows_private_repos",
+          "current": {
+            "unavailable_reason": "public_repository"
+          },
+          "desired": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": true,
+              "send_write_tokens_to_workflows": false,
+              "send_secrets_and_variables": false,
+              "require_approval_for_fork_pr_workflows": true
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "public_repository",
+            "message": "the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.access.access_level: (public repository) -> user
+    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+  actions.fork_pr_workflows_private_repos:
+    (public repository)
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
+    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.access.access_level",
+          "current": {
+            "unavailable_reason": "public_repository"
+          },
+          "desired": {
+            "value": "user"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "public_repository",
+            "message": "the repository is public; remove access, which applies only to private repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.fork_pr_workflows_private_repos",
+          "current": {
+            "unavailable_reason": "public_repository"
+          },
+          "desired": {
+            "value": {
+              "run_workflows_from_fork_pull_requests": true,
+              "send_write_tokens_to_workflows": false,
+              "send_secrets_and_variables": false,
+              "require_approval_for_fork_pr_workflows": true
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "public_repository",
+            "message": "the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.access.access_level: (public repository) -> user
+    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+  actions.fork_pr_workflows_private_repos:
+    (public repository)
+    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
+    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo

@@ -1,0 +1,130 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: unknown
+    Desired state: matches (update outcome still unknown)
+
+Note: No automatic retry was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_auto_merge":true}
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.allow_auto_merge"
+            }
+          ],
+          "result": "failed",
+          "reason": "update_outcome_unknown",
+          "cause": "unexpected_response"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_auto_merge":true}
+GET /repos/owner/repo

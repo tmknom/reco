@@ -1,0 +1,459 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.GO_VERSION: "1.26" -> "1.27"
+  actions.variables.DEPLOY_REGION: absent -> "ap-northeast-1"
+  rulesets.protect-main:
+    Rules to add: [non_fast_forward]
+  rulesets.protect-tags: absent -> present
+    target: tag
+    enforcement: disabled
+    include: ["refs/tags/v*"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion]
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.variables",
+          "variable": "GO_VERSION",
+          "current": {
+            "existence": "present",
+            "value": "1.26"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "1.27"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.variables",
+          "variable": "DEPLOY_REGION",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "ap-northeast-1"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                },
+                {
+                  "type": "non_fast_forward"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-tags",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "tag",
+              "enforcement": "disabled",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "refs/tags/v*"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [
+                {
+                  "actor_type": "RepositoryRole",
+                  "actor_id": 5,
+                  "bypass_mode": "always"
+                }
+              ],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.GO_VERSION: "1.26" -> "1.27"
+  actions.variables.DEPLOY_REGION: absent -> "ap-northeast-1"
+  rulesets.protect-main:
+    Rules to add: [non_fast_forward]
+  rulesets.protect-tags: absent -> present
+    target: tag
+    enforcement: disabled
+    include: ["refs/tags/v*"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion]
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+PATCH /repos/owner/repo/actions/variables/GO_VERSION {"value":"1.27"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+POST /repos/owner/repo/actions/variables {"name":"DEPLOY_REGION","value":"ap-northeast-1"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+PUT /repos/owner/repo/rulesets/42 {"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"}],"target":"branch"}
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+POST /repos/owner/repo/rulesets {"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/v*"]}},"enforcement":"disabled","name":"protect-tags","rules":[{"type":"deletion"}],"target":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/43
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.variables",
+          "variable": "GO_VERSION",
+          "current": {
+            "existence": "present",
+            "value": "1.26"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "1.27"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.variables",
+          "variable": "DEPLOY_REGION",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "ap-northeast-1"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                },
+                {
+                  "type": "non_fast_forward"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-tags",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "tag",
+              "enforcement": "disabled",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "refs/tags/v*"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [
+                {
+                  "actor_type": "RepositoryRole",
+                  "actor_id": 5,
+                  "bypass_mode": "always"
+                }
+              ],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.variables",
+              "variable": "GO_VERSION"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "actions.variables",
+              "variable": "DEPLOY_REGION"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "rulesets",
+              "ruleset": "protect-main"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "rulesets",
+              "ruleset": "protect-tags"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.GO_VERSION: "1.26" -> "1.27"
+  actions.variables.DEPLOY_REGION: absent -> "ap-northeast-1"
+  rulesets.protect-main:
+    Rules to add: [non_fast_forward]
+  rulesets.protect-tags: absent -> present
+    target: tag
+    enforcement: disabled
+    include: ["refs/tags/v*"]
+    exclude: []
+    bypass_actors: [RepositoryRole 5 always]
+    rules: [deletion]
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+PATCH /repos/owner/repo/actions/variables/GO_VERSION {"value":"1.27"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+POST /repos/owner/repo/actions/variables {"name":"DEPLOY_REGION","value":"ap-northeast-1"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+PUT /repos/owner/repo/rulesets/42 {"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"}],"target":"branch"}
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+POST /repos/owner/repo/rulesets {"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["refs/tags/v*"]}},"enforcement":"disabled","name":"protect-tags","rules":[{"type":"deletion"}],"target":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/43

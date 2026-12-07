@@ -1,0 +1,387 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)
+
+Repository: owner/second
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
+
+Repository: owner/third
+  actions.permissions.allowed_actions: (GitHub Actions disabled) -> all (enables GitHub Actions)
+    Resumed settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)
+    Side effect: GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)
+
+Plan: 3 repositories to update, 4 changes
+Repositories checked: 3
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.permissions.sha_pinning_required",
+          "current": {
+            "unavailable_reason": "actions_disabled"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "actions.permissions.allowed_actions",
+          "current": {
+            "unavailable_reason": "actions_disabled"
+          },
+          "desired": {
+            "value": "all",
+            "implied_settings": [
+              {
+                "key": "actions.permissions.enabled",
+                "value": true
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "selected_actions_discarded",
+              "setting": {
+                "key": "actions.permissions.selected_actions"
+              },
+              "current": {
+                "unavailable_reason": "actions_disabled"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)
+
+Repository: owner/second
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
+
+Repository: owner/third
+  actions.permissions.allowed_actions: (GitHub Actions disabled) -> all (enables GitHub Actions)
+    Resumed settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)
+    Side effect: GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)
+
+Plan: 3 repositories to update, 4 changes
+Repositories checked: 3
+
+Applying changes...
+  owner/repo: completed
+  owner/second: completed
+  owner/third: completed
+
+Apply complete.
+Repositories completed: 3
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+PUT /repos/owner/repo/actions/permissions {"enabled":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+PUT /repos/owner/second/actions/permissions {"enabled":true}
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+PUT /repos/owner/second/actions/permissions {"enabled":true,"sha_pinning_required":true}
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+PUT /repos/owner/third/actions/permissions {"allowed_actions":"all","enabled":true}
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.enabled"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "actions.permissions.enabled",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "actions.permissions.sha_pinning_required",
+          "current": {
+            "unavailable_reason": "actions_disabled"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.enabled"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.sha_pinning_required"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "actions.permissions.allowed_actions",
+          "current": {
+            "unavailable_reason": "actions_disabled"
+          },
+          "desired": {
+            "value": "all",
+            "implied_settings": [
+              {
+                "key": "actions.permissions.enabled",
+                "value": true
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "selected_actions_discarded",
+              "setting": {
+                "key": "actions.permissions.selected_actions"
+              },
+              "current": {
+                "unavailable_reason": "actions_disabled"
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.permissions.allowed_actions"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)
+
+Repository: owner/second
+  actions.permissions.enabled: false -> true
+    Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
+  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
+
+Repository: owner/third
+  actions.permissions.allowed_actions: (GitHub Actions disabled) -> all (enables GitHub Actions)
+    Resumed settings: GitHub Actions resumes with sha_pinning_required kept from before it was disabled (reco cannot read it while GitHub Actions is disabled)
+    Side effect: GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (reco cannot read them while GitHub Actions is disabled)
+
+Plan: 3 repositories to update, 4 changes
+Repositories checked: 3
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+PUT /repos/owner/repo/actions/permissions {"enabled":true}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+PUT /repos/owner/second/actions/permissions {"enabled":true}
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+PUT /repos/owner/second/actions/permissions {"enabled":true,"sha_pinning_required":true}
+GET /repos/owner/second
+GET /repos/owner/second/actions/permissions
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions
+PUT /repos/owner/third/actions/permissions {"allowed_actions":"all","enabled":true}
+GET /repos/owner/third
+GET /repos/owner/third/actions/permissions

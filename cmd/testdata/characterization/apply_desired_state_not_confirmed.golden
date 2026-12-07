@@ -1,0 +1,137 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: read -> write
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.workflow_permissions.default_workflow_permissions",
+          "current": {
+            "value": "read"
+          },
+          "desired": {
+            "value": "write"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: read -> write
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: not confirmed (GitHub returned a value that reco does not know)
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded; Desired state: not confirmed (GitHub returned a value that reco does not know)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+PUT /repos/owner/repo/actions/permissions/workflow {"default_workflow_permissions":"write"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.workflow_permissions.default_workflow_permissions",
+          "current": {
+            "value": "read"
+          },
+          "desired": {
+            "value": "write"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.workflow_permissions.default_workflow_permissions"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_not_confirmed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: read -> write
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded; Desired state: not confirmed (GitHub returned a value that reco does not know)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+PUT /repos/owner/repo/actions/permissions/workflow {"default_workflow_permissions":"write"}
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow

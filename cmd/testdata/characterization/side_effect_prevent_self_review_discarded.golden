@@ -1,0 +1,180 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub also discards prevent_self_review, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "desired": {
+            "value": []
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "prevent_self_review_discarded",
+              "setting": {
+                "key": "environments.prevent_self_review",
+                "environment": "production"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub also discards prevent_self_review, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/production {"reviewers":[]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              }
+            ]
+          },
+          "desired": {
+            "value": []
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [
+            {
+              "kind": "prevent_self_review_discarded",
+              "setting": {
+                "key": "environments.prevent_self_review",
+                "environment": "production"
+              },
+              "current": {
+                "value": true
+              }
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments.reviewers",
+              "environment": "production"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    [User 583231]
+    -> []
+    Reviewers to remove: [User 583231]
+    Side effect: GitHub also discards prevent_self_review, which is currently true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/production {"reviewers":[]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1

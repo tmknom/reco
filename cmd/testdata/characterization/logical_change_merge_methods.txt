@@ -1,0 +1,15 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_merge_commit: false
+      allow_squash_merge: true
+-- GET /repos/owner/repo --
+200
+@repository {"allow_squash_merge": false, "allow_rebase_merge": false}
+-- PATCH /repos/owner/repo --
+200
+@repository {"allow_merge_commit": false, "allow_rebase_merge": false}
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+200
+@repository {"allow_merge_commit": false, "allow_rebase_merge": false}

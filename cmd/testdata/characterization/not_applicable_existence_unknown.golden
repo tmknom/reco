@@ -1,0 +1,260 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: (existence unknown) -> present
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  environments.production.can_admins_bypass: (existence unknown) -> false
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  rulesets.protect-main: (existence unknown) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: environments.production.can_admins_bypass is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.can_admins_bypass",
+          "environment": "production",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: environments.production.can_admins_bypass is not applicable; owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: (existence unknown) -> present
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  environments.production.can_admins_bypass: (existence unknown) -> false
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  rulesets.protect-main: (existence unknown) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: environments.production.can_admins_bypass is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "existence": "present"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.can_admins_bypass",
+          "environment": "production",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "unavailable_reason": "existence_unknown"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "existence_unknown",
+            "message": "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: (existence unknown) -> present
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  environments.production.can_admins_bypass: (existence unknown) -> false
+    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+  rulesets.protect-main: (existence unknown) -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: environments.production.can_admins_bypass is not applicable; owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

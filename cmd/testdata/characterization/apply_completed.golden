@@ -1,0 +1,140 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 2
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": []
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 2
+
+Applying changes...
+  owner/repo: no change needed
+  owner/second: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+GET /repos/owner/second
+PATCH /repos/owner/second {"allow_auto_merge":true}
+GET /repos/owner/second
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [],
+      "result": "no_change_needed",
+      "logical_changes": []
+    },
+    {
+      "name": "owner/second",
+      "changes": [
+        {
+          "key": "general.allow_auto_merge",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.allow_auto_merge"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/second
+  general.allow_auto_merge: false -> true
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 2
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/second
+GET /repos/owner/second
+PATCH /repos/owner/second {"allow_auto_merge":true}
+GET /repos/owner/second

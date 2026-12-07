@@ -1,0 +1,14 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+500
+{"message": "Server Error"}
+-- PATCH /repos/owner/repo --
+200
+@repository {"allow_auto_merge": true}

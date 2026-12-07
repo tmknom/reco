@@ -1,0 +1,21 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      code_scanning_default_setup:
+        state: configured
+        languages: ["actions", "go"]
+        query_suite: extended
+        threat_model: remote_and_local
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_not_configured
+-- PATCH /repos/owner/repo/code-scanning/default-setup --
+202
+{"run_id": 1, "run_url": "https://api.github.com/repos/owner/repo/actions/runs/1"}
+-- GET /repos/owner/repo/code-scanning/default-setup after PATCH /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_configured {"languages": ["actions", "go"], "query_suite": "extended", "threat_model": "remote_and_local"}

@@ -1,0 +1,43 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      secret_scanning: true
+      secret_scanning_push_protection: true
+  - name: owner/second
+    security:
+      dependabot_alerts: false
+      dependabot_security_updates: false
+-- GET /repos/owner/repo --
+200
+@repository {"security_and_analysis": {"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "disabled"}}}
+-- PATCH /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+200
+@repository {"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "disabled"}}}
+-- GET /repos/owner/repo after PATCH /repos/owner/repo #2 --
+200
+@repository
+-- GET /repos/owner/second --
+200
+@repository {"id": 2}
+-- GET /repos/owner/second/vulnerability-alerts --
+204
+
+-- GET /repos/owner/second/automated-security-fixes --
+200
+@automated_security_fixes
+-- DELETE /repos/owner/second/automated-security-fixes --
+204
+
+-- GET /repos/owner/second/automated-security-fixes after DELETE /repos/owner/second/automated-security-fixes --
+200
+@automated_security_fixes {"enabled": false}
+-- DELETE /repos/owner/second/vulnerability-alerts --
+204
+
+-- GET /repos/owner/second/vulnerability-alerts after DELETE /repos/owner/second/vulnerability-alerts --
+404
+{"message": "Vulnerability alerts are disabled."}

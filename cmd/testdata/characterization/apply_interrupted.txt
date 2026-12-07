@@ -1,0 +1,16 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+    actions:
+      workflow_permissions:
+        default_workflow_permissions: write
+-- interrupt --
+PATCH /repos/owner/repo
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/permissions/workflow --
+200
+@workflow_permissions

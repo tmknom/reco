@@ -1,0 +1,412 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.deployment_branch_policy:
+    selected [branch "main", branch "release/*"]
+    -> selected [branch "main", tag "v*"]
+    Patterns to remove: [branch "release/*"]
+    Patterns to add: [tag "v*"]
+  environments.production.variables.REGION: "ap-northeast-1" -> "us-west-2"
+  environments.production.variables.LEGACY: "1" -> absent
+  environments.qa.deployment_branch_policy: all -> protected_branches
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/qa/variables?per_page=30&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "production",
+          "current": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "branch",
+                  "name": "release/*"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "tag",
+                  "name": "v*"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "production",
+          "variable": "REGION",
+          "current": {
+            "existence": "present",
+            "value": "ap-northeast-1"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "us-west-2"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "production",
+          "variable": "LEGACY",
+          "current": {
+            "existence": "present",
+            "value": "1"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "qa",
+          "current": {
+            "value": {
+              "mode": "all"
+            }
+          },
+          "desired": {
+            "value": {
+              "mode": "protected_branches"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/qa/variables?per_page=30&page=1
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.deployment_branch_policy:
+    selected [branch "main", branch "release/*"]
+    -> selected [branch "main", tag "v*"]
+    Patterns to remove: [branch "release/*"]
+    Patterns to add: [tag "v*"]
+  environments.production.variables.REGION: "ap-northeast-1" -> "us-west-2"
+  environments.production.variables.LEGACY: "1" -> absent
+  environments.qa.deployment_branch_policy: all -> protected_branches
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/qa/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production/deployment-branch-policies/12
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/production/deployment-branch-policies {"name":"v*","type":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+PATCH /repos/owner/repo/environments/production/variables/REGION {"value":"us-west-2"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+DELETE /repos/owner/repo/environments/production/variables/LEGACY
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/qa {"deployment_branch_policy":{"custom_branch_policies":false,"protected_branches":true}}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "production",
+          "current": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "branch",
+                  "name": "release/*"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "value": {
+              "mode": "selected",
+              "patterns": [
+                {
+                  "type": "branch",
+                  "name": "main"
+                },
+                {
+                  "type": "tag",
+                  "name": "v*"
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "production",
+          "variable": "REGION",
+          "current": {
+            "existence": "present",
+            "value": "ap-northeast-1"
+          },
+          "desired": {
+            "existence": "present",
+            "value": "us-west-2"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.variables",
+          "environment": "production",
+          "variable": "LEGACY",
+          "current": {
+            "existence": "present",
+            "value": "1"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments.deployment_branch_policy",
+          "environment": "qa",
+          "current": {
+            "value": {
+              "mode": "all"
+            }
+          },
+          "desired": {
+            "value": {
+              "mode": "protected_branches"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments.deployment_branch_policy",
+              "environment": "production"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.variables",
+              "environment": "production",
+              "variable": "REGION"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.variables",
+              "environment": "production",
+              "variable": "LEGACY"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "environments.deployment_branch_policy",
+              "environment": "qa"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.deployment_branch_policy:
+    selected [branch "main", branch "release/*"]
+    -> selected [branch "main", tag "v*"]
+    Patterns to remove: [branch "release/*"]
+    Patterns to add: [tag "v*"]
+  environments.production.variables.REGION: "ap-northeast-1" -> "us-west-2"
+  environments.production.variables.LEGACY: "1" -> absent
+  environments.qa.deployment_branch_policy: all -> protected_branches
+
+Plan: 1 repository to update, 4 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/qa/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production/deployment-branch-policies/12
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+POST /repos/owner/repo/environments/production/deployment-branch-policies {"name":"v*","type":"tag"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+PATCH /repos/owner/repo/environments/production/variables/REGION {"value":"us-west-2"}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+DELETE /repos/owner/repo/environments/production/variables/LEGACY
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/deployment-branch-policies?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/qa {"deployment_branch_policy":{"custom_branch_policies":false,"protected_branches":true}}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1

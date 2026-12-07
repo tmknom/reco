@@ -1,0 +1,73 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      variables:
+        - name: GO_VERSION
+          value: "1.27"
+        - name: DEPLOY_REGION
+          value: ap-northeast-1
+    rulesets:
+      - name: protect-main
+        target: branch
+        enforcement: active
+        conditions:
+          ref_name:
+            include: ["~DEFAULT_BRANCH"]
+            exclude: []
+        bypass_actors: []
+        rules:
+          - type: deletion
+          - type: non_fast_forward
+      - name: protect-tags
+        target: tag
+        enforcement: disabled
+        conditions:
+          ref_name:
+            include: ["refs/tags/v*"]
+            exclude: []
+        bypass_actors:
+          - actor_type: RepositoryRole
+            actor_id: 5
+            bypass_mode: always
+        rules:
+          - type: deletion
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/variables --
+200
+@variables {"total_count": 1, "variables": [{"name": "GO_VERSION", "value": "1.26"}]}
+-- PATCH /repos/owner/repo/actions/variables/GO_VERSION --
+204
+
+-- GET /repos/owner/repo/actions/variables after PATCH /repos/owner/repo/actions/variables/GO_VERSION --
+200
+@variables {"total_count": 1, "variables": [{"name": "GO_VERSION", "value": "1.27"}]}
+-- POST /repos/owner/repo/actions/variables --
+201
+{}
+-- GET /repos/owner/repo/actions/variables after POST /repos/owner/repo/actions/variables --
+200
+@variables {"total_count": 2, "variables": [{"name": "DEPLOY_REGION", "value": "ap-northeast-1"}, {"name": "GO_VERSION", "value": "1.27"}]}
+-- GET /repos/owner/repo/rulesets --
+200
+[{"id": 42, "name": "protect-main"}]
+-- GET /repos/owner/repo/rulesets/42 --
+200
+@ruleset
+-- PUT /repos/owner/repo/rulesets/42 --
+200
+@ruleset {"rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}
+-- GET /repos/owner/repo/rulesets/42 after PUT /repos/owner/repo/rulesets/42 --
+200
+@ruleset {"rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}
+-- POST /repos/owner/repo/rulesets --
+201
+{"id": 43, "name": "protect-tags", "target": "tag", "enforcement": "disabled", "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}, "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}], "rules": [{"type": "deletion"}]}
+-- GET /repos/owner/repo/rulesets after POST /repos/owner/repo/rulesets --
+200
+[{"id": 42, "name": "protect-main"}, {"id": 43, "name": "protect-tags"}]
+-- GET /repos/owner/repo/rulesets/43 --
+200
+{"id": 43, "name": "protect-tags", "target": "tag", "enforcement": "disabled", "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}, "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}], "rules": [{"type": "deletion"}]}

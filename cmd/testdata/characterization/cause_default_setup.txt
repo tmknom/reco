@@ -1,0 +1,16 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      code_scanning_default_setup:
+        state: configured
+        query_suite: extended
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_configured
+-- PATCH /repos/owner/repo/code-scanning/default-setup --
+202
+{"run_id": 1, "run_url": "https://api.github.com/repos/owner/repo/actions/runs/1"}

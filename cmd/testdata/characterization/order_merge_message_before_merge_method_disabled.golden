@@ -1,0 +1,188 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.squash_merge_commit:
+    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_squash_merge",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.squash_merge_commit",
+          "current": {
+            "value": {
+              "title": "COMMIT_OR_PR_TITLE",
+              "message": "COMMIT_MESSAGES"
+            }
+          },
+          "desired": {
+            "value": {
+              "title": "PR_TITLE",
+              "message": "PR_BODY"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.squash_merge_commit:
+    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"squash_merge_commit_message":"PR_BODY","squash_merge_commit_title":"PR_TITLE"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_squash_merge":false}
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_squash_merge",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.squash_merge_commit",
+          "current": {
+            "value": {
+              "title": "COMMIT_OR_PR_TITLE",
+              "message": "COMMIT_MESSAGES"
+            }
+          },
+          "desired": {
+            "value": {
+              "title": "PR_TITLE",
+              "message": "PR_BODY"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.squash_merge_commit"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "general.allow_squash_merge"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.squash_merge_commit:
+    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 2 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"squash_merge_commit_message":"PR_BODY","squash_merge_commit_title":"PR_TITLE"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_squash_merge":false}
+GET /repos/owner/repo

@@ -1,0 +1,25 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    rulesets:
+      - name: protect-main
+        target: branch
+        enforcement: active
+        conditions:
+          ref_name:
+            include: ["~DEFAULT_BRANCH"]
+            exclude: []
+        bypass_actors: []
+        rules:
+          - type: required_deployments
+            parameters:
+              required_deployment_environments: ["staging"]
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments
+-- GET /repos/owner/repo/rulesets --
+200
+@rulesets

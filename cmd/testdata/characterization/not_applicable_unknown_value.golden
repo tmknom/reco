@@ -1,0 +1,218 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
+    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+  security.dependabot_security_updates: (unknown value) -> true
+    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.workflow_permissions.default_workflow_permissions",
+          "current": {
+            "unavailable_reason": "unknown_value"
+          },
+          "desired": {
+            "value": "read"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.dependabot_security_updates",
+          "current": {
+            "unavailable_reason": "unknown_value"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
+    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+  security.dependabot_security_updates: (unknown value) -> true
+    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.workflow_permissions.default_workflow_permissions",
+          "current": {
+            "unavailable_reason": "unknown_value"
+          },
+          "desired": {
+            "value": "read"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "security.dependabot_security_updates",
+          "current": {
+            "unavailable_reason": "unknown_value"
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "unknown_value",
+            "message": "GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
+    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+  environments.production: present -> absent
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+  security.dependabot_security_updates: (unknown value) -> true
+    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/permissions/workflow
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/vulnerability-alerts
+GET /repos/owner/repo/automated-security-fixes

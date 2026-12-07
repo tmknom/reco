@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      workflow_permissions:
+        default_workflow_permissions: write
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/permissions/workflow --
+200
+@workflow_permissions
+-- GET /repos/owner/repo/actions/permissions/workflow after PUT /repos/owner/repo/actions/permissions/workflow --
+200
+@workflow_permissions {"default_workflow_permissions": "admin"}
+-- PUT /repos/owner/repo/actions/permissions/workflow --
+204
+

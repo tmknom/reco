@@ -1,0 +1,190 @@
+=== reco plan ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: absent -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [required_deployments (required_deployment_environments: ["staging"])]
+    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco plan --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "required_deployments",
+                  "parameters": {
+                    "required_deployment_environments": [
+                      "staging"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "deployment_environments_absent",
+            "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: rulesets.protect-main is not applicable"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: absent -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [required_deployments (required_deployment_environments: ["staging"])]
+    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+--- stderr ---
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "not_applicable",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "absent"
+          },
+          "desired": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "required_deployments",
+                  "parameters": {
+                    "required_deployment_environments": [
+                      "staging"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "applicability": {
+            "state": "not_applicable",
+            "reason": "deployment_environments_absent",
+            "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: absent -> present
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [required_deployments (required_deployment_environments: ["staging"])]
+    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Plan cannot be applied.
+{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: rulesets.protect-main is not applicable; no changes made"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

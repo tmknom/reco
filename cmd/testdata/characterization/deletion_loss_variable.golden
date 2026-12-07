@@ -1,0 +1,138 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.LEGACY_FLAG: "enabled" -> absent
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.variables",
+          "variable": "LEGACY_FLAG",
+          "current": {
+            "existence": "present",
+            "value": "enabled"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.LEGACY_FLAG: "enabled" -> absent
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+DELETE /repos/owner/repo/actions/variables/LEGACY_FLAG
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "actions.variables",
+          "variable": "LEGACY_FLAG",
+          "current": {
+            "existence": "present",
+            "value": "enabled"
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "actions.variables",
+              "variable": "LEGACY_FLAG"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  actions.variables.LEGACY_FLAG: "enabled" -> absent
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1
+DELETE /repos/owner/repo/actions/variables/LEGACY_FLAG
+GET /repos/owner/repo
+GET /repos/owner/repo/actions/variables?per_page=30&page=1

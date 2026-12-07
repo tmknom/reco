@@ -1,0 +1,58 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      dependabot_alerts: false
+      secret_scanning: false
+      code_scanning_default_setup:
+        state: not-configured
+  - name: owner/second
+    actions:
+      permissions:
+        enabled: false
+    environments:
+      - name: production
+        reviewers: []
+  - name: owner/third
+    actions:
+      permissions:
+        allowed_actions: all
+-- GET /repos/owner/repo --
+200
+@repository {"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "paused"}}}
+-- GET /repos/owner/repo/vulnerability-alerts --
+204
+
+-- GET /repos/owner/repo/automated-security-fixes --
+200
+@automated_security_fixes {"enabled": false, "paused": true}
+-- GET /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_configured -threat_model -languages {"query_suite": "experimental"}
+-- GET /repos/owner/second --
+200
+@repository {"id": 2}
+-- GET /repos/owner/second/actions/permissions --
+200
+@actions_permissions
+-- GET /repos/owner/second/code-scanning/default-setup --
+200
+@default_setup_configured {"state": "pending"}
+-- GET /repos/owner/second/environments --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [{"id": 7, "type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"id": 583231}}]}], "deployment_branch_policy": null}]}
+-- GET /repos/owner/third --
+200
+@repository {"id": 3}
+-- GET /repos/owner/third/actions/permissions --
+200
+@actions_permissions {"allowed_actions": "selected"}
+-- GET /repos/owner/third/actions/permissions/selected-actions --
+200
+@selected_actions -patterns_allowed
+-- GET /repos/owner/third/code-scanning/default-setup --
+200
+@default_setup_not_configured
+-- DELETE /repos/owner/repo/vulnerability-alerts --
+422
+{"message": "Validation Failed", "status": "422"}
