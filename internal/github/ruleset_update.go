@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -23,7 +24,7 @@ func (c *Client) CreateRuleset(ctx context.Context, reference repository.Referen
 // UpdateRulesetValue は、reference のリポジトリの、ID が id の Ruleset の値を value にする PUT を一度だけ送る。再送はしない。
 // 宛先は呼び出し側が承認時に予定した ID で、name は本文に入れず、エラーの文言にだけ使う。
 // 応答の本文の扱いは CreateRuleset と同じで、更新の契約を確かめるためだけに読む。
-func (c *Client) UpdateRulesetValue(ctx context.Context, reference repository.Reference, id RulesetID, name setting.RulesetName, value setting.Ruleset) (UpdateOutcome, error) {
+func (c *Client) UpdateRulesetValue(ctx context.Context, reference repository.Reference, id observation.RulesetID, name setting.RulesetName, value setting.Ruleset) (UpdateOutcome, error) {
 	status, data, err := c.send(ctx, http.MethodPut, c.rulesetURL(reference, id), encodeRulesetValueUpdate(name, value), http.StatusOK)
 	if err == nil {
 		_, err = decodeRuleset(data)
@@ -33,7 +34,7 @@ func (c *Client) UpdateRulesetValue(ctx context.Context, reference repository.Re
 
 // DeleteRuleset は、reference のリポジトリの、ID が id の Ruleset を削除する DELETE を一度だけ送る。再送はしない。
 // 宛先は呼び出し側が承認時に予定した ID で、name はエラーの文言にだけ使う。
-func (c *Client) DeleteRuleset(ctx context.Context, reference repository.Reference, id RulesetID, name setting.RulesetName) (UpdateOutcome, error) {
+func (c *Client) DeleteRuleset(ctx context.Context, reference repository.Reference, id observation.RulesetID, name setting.RulesetName) (UpdateOutcome, error) {
 	status, _, err := c.send(ctx, http.MethodDelete, c.rulesetURL(reference, id), nil, http.StatusNoContent)
 	return describeUpdateOutcome(fmt.Sprintf("delete ruleset %q", name.String()), reference, status, err)
 }

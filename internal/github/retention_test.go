@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -16,11 +17,11 @@ func TestDecodeRetention(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want Retention
+		want observation.Retention
 	}{
-		{name: "days and maximum_allowed_days are read in place", body: `{"days": 30, "maximum_allowed_days": 400}`, want: Retention{Days: 30, MaximumAllowedDays: 400}},
-		{name: "days over the maximum is read as observed", body: `{"days": 90, "maximum_allowed_days": 30}`, want: Retention{Days: 90, MaximumAllowedDays: 30}},
-		{name: "maximum_allowed_days of 1 is the smallest maximum read", body: `{"days": 1, "maximum_allowed_days": 1}`, want: Retention{Days: 1, MaximumAllowedDays: 1}},
+		{name: "days and maximum_allowed_days are read in place", body: `{"days": 30, "maximum_allowed_days": 400}`, want: observation.Retention{Days: 30, MaximumAllowedDays: 400}},
+		{name: "days over the maximum is read as observed", body: `{"days": 90, "maximum_allowed_days": 30}`, want: observation.Retention{Days: 90, MaximumAllowedDays: 30}},
+		{name: "maximum_allowed_days of 1 is the smallest maximum read", body: `{"days": 1, "maximum_allowed_days": 1}`, want: observation.Retention{Days: 1, MaximumAllowedDays: 1}},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,8 +46,8 @@ func TestDecodeRetention(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeRetention([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeRetention() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeRetention() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeRetention() error = %q, want it to contain %q", err, tc.errContains)
@@ -72,11 +73,11 @@ func TestObserveRetention(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRetention))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRetention))
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			want := &Retention{Days: 30, MaximumAllowedDays: 400}
+			want := &observation.Retention{Days: 30, MaximumAllowedDays: 400}
 			if !reflect.DeepEqual(observed.Retention, want) {
 				t.Errorf("Observe().Retention = %+v, want %+v", observed.Retention, want)
 			}
@@ -92,8 +93,8 @@ func TestObserveRetention(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: ErrRedirect},
-		{name: "missing days is unexpected response", response: githubtest.OK(`{"maximum_allowed_days": 400}`), want: ErrUnexpectedResponse},
+		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: observation.ErrRedirect},
+		{name: "missing days is unexpected response", response: githubtest.OK(`{"maximum_allowed_days": 400}`), want: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,12 +104,12 @@ func TestObserveRetention(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRetention))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRetention))
 			const wantFetch = "fetch retention owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})

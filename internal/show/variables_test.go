@@ -4,24 +4,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks FR-004 QR-002
 func TestWriteRepositoryVariables(t *testing.T) {
 	cases := []struct {
 		name      string
-		variables github.Variables
+		variables observation.Variables
 		want      string
 	}{
 		{
 			name:      "no variables shows none as a comment on the key",
-			variables: github.Variables{Existing: []github.Variable{}},
+			variables: observation.Variables{Existing: []observation.Variable{}},
 			want:      "      # variables: none\n",
 		},
 		{
 			name:      "variables are shown as keys under actions",
-			variables: github.Variables{Existing: []github.Variable{{Name: "RELEASE", Value: "1.27"}}},
+			variables: observation.Variables{Existing: []observation.Variable{{Name: "RELEASE", Value: "1.27"}}},
 			want:      "      variables:\n        - name: \"RELEASE\"\n          value: \"1.27\"\n",
 		},
 	}
@@ -40,17 +40,17 @@ func TestWriteRepositoryVariables(t *testing.T) {
 func TestWriteEnvironmentVariables(t *testing.T) {
 	cases := []struct {
 		name      string
-		variables github.Variables
+		variables observation.Variables
 		want      string
 	}{
 		{
 			name:      "no variables shows none as a comment on the key",
-			variables: github.Variables{Existing: []github.Variable{}},
+			variables: observation.Variables{Existing: []observation.Variable{}},
 			want:      "        # variables: none\n",
 		},
 		{
 			name:      "variables are shown as keys under the environment",
-			variables: github.Variables{Existing: []github.Variable{{Name: "REGION", Value: "eu"}}},
+			variables: observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}},
 			want:      "        variables:\n          - name: \"REGION\"\n            value: \"eu\"\n",
 		},
 	}
@@ -70,12 +70,12 @@ func TestWriteVariableLines(t *testing.T) {
 	longValue := strings.Repeat("a", 48_000)
 	cases := []struct {
 		name      string
-		variables github.Variables
+		variables observation.Variables
 		want      string
 	}{
 		{
 			name: "variables are shown in the given order with quoted names and values after the prefix",
-			variables: github.Variables{Existing: []github.Variable{
+			variables: observation.Variables{Existing: []observation.Variable{
 				{Name: "RELEASE", Value: "1.27"},
 				{Name: "APP", Value: "true"},
 			}},
@@ -85,12 +85,12 @@ func TestWriteVariableLines(t *testing.T) {
 		},
 		{
 			name:      "an empty value is shown as an empty string",
-			variables: github.Variables{Existing: []github.Variable{{Name: "EMPTY", Value: ""}}},
+			variables: observation.Variables{Existing: []observation.Variable{{Name: "EMPTY", Value: ""}}},
 			want:      "> variables:\n>   - name: \"EMPTY\"\n>     value: \"\"\n",
 		},
 		{
 			name:      "a long value is shown without truncation",
-			variables: github.Variables{Existing: []github.Variable{{Name: "LONG", Value: longValue}}},
+			variables: observation.Variables{Existing: []observation.Variable{{Name: "LONG", Value: longValue}}},
 			want:      "> variables:\n>   - name: \"LONG\"\n>     value: \"" + longValue + "\"\n",
 		},
 	}

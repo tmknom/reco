@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -17,23 +18,23 @@ func TestDecodeWorkflowPermissions(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want WorkflowPermissions
+		want observation.WorkflowPermissions
 	}{
 		{
 			name: "read and true are read",
 			body: `{"default_workflow_permissions": "read", "can_approve_pull_request_reviews": true}`,
-			want: WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: true},
+			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true},
 		},
 		{
 			name: "write and false are read",
 			body: `{"default_workflow_permissions": "write", "can_approve_pull_request_reviews": false}`,
-			want: WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false},
+			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false},
 		},
 		{
 			// GitHub が列挙に値を足しても、その設定だけを観測不能にし、同じ応答のほかの設定は観測値を持つ
 			name: "unknown default_workflow_permissions is unavailable as an unknown value while can_approve_pull_request_reviews is read",
 			body: `{"default_workflow_permissions": "admin", "can_approve_pull_request_reviews": true}`,
-			want: WorkflowPermissions{DefaultWorkflowPermissions: Unavailable[setting.PermissionLevel](UnavailableUnknownValue), CanApprovePullRequestReviews: true},
+			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Unavailable[setting.PermissionLevel](observation.UnverifiableUnknownValue), CanApprovePullRequestReviews: true},
 		},
 	}
 	for _, tc := range successes {
@@ -83,8 +84,8 @@ func TestDecodeWorkflowPermissions(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeWorkflowPermissions([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeWorkflowPermissions() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeWorkflowPermissions() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.errContains {
 				if !strings.Contains(err.Error(), s) {
@@ -116,38 +117,38 @@ func TestObserveWorkflowPermissionsFailure(t *testing.T) {
 		{
 			name:     "401 is unauthorized",
 			workflow: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, bodyMarker, http.StatusUnauthorized) },
-			want:     ErrUnauthorized,
+			want:     observation.ErrUnauthorized,
 		},
 		{
 			name:     "403 is forbidden",
 			workflow: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, bodyMarker, http.StatusForbidden) },
-			want:     ErrForbidden,
+			want:     observation.ErrForbidden,
 		},
 		{
 			name:     "404 is not found",
 			workflow: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, bodyMarker, http.StatusNotFound) },
-			want:     ErrNotFound,
+			want:     observation.ErrNotFound,
 		},
 		{
 			name: "429 is rate limited",
 			workflow: func(w http.ResponseWriter, _ *http.Request) {
 				http.Error(w, bodyMarker, http.StatusTooManyRequests)
 			},
-			want: ErrRateLimited,
+			want: observation.ErrRateLimited,
 		},
 		{
 			name: "301 is redirect and is not followed",
 			workflow: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusMovedPermanently)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "200 without can_approve_pull_request_reviews is unexpected response",
 			workflow: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"default_workflow_permissions": "read"}`))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -159,11 +160,11 @@ func TestObserveWorkflowPermissionsFailure(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(repositoryBody))
 			})
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value without the observed General", observed)
 			}
 			msg := err.Error()
@@ -187,9 +188,9 @@ func TestObserveWorkflowPermissionsFailure(t *testing.T) {
 			paths = append(paths, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		})
-		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions))
-		if !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "fetch repository owner/repo") {
-			t.Errorf("Observe() error = %v, want %v from fetch repository owner/repo", err, ErrNotFound)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions))
+		if !errors.Is(err, observation.ErrNotFound) || !strings.Contains(err.Error(), "fetch repository owner/repo") {
+			t.Errorf("Observe() error = %v, want %v from fetch repository owner/repo", err, observation.ErrNotFound)
 		}
 		if len(paths) != 1 || paths[0] != repositoryPath {
 			t.Errorf("got request paths %v, want only %s", paths, repositoryPath)

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -49,11 +49,11 @@ func TestIdentifierOf(t *testing.T) {
 
 func TestEnvironmentSettingIdentifier(t *testing.T) {
 	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
-	observed := github.Environment{
+	observed := observation.Environment{
 		Name:                       "Prod.v2",
-		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
-		Protection: github.EnvironmentProtection{
-			WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: github.Observed(false),
+		DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: observation.EnvironmentProtection{
+			WaitTimer: observation.Observed(0), ReviewerSet: observation.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: observation.Observed(false),
 		},
 	}
 	// 変数と Ruleset の名前のフィールドを出さないことまで確かめるため、出力の全体を比べる
@@ -71,11 +71,11 @@ func TestEnvironmentSettingIdentifier_NameWithSpecialCharacters(t *testing.T) {
 	// GitHub が返した名前は、区切りに見える文字、引用符、制御文字、ASCII 以外の文字を含み得る。末尾の3バイトは U+3042 の UTF-8
 	const name = "a.b/c d\"e\u0001\xe3\x81\x82"
 	identifier := jsonoutputtest.Strict(t, schemaPath, definitionRoot("identifier"))
-	observed := github.Environment{
+	observed := observation.Environment{
 		Name:                       name,
-		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
-		Protection: github.EnvironmentProtection{
-			WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: github.Observed(false),
+		DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: observation.EnvironmentProtection{
+			WaitTimer: observation.Observed(0), ReviewerSet: observation.Observed(setting.ReviewerSetOf(nil)), PreventSelfReview: observation.Observed(false),
 		},
 	}
 	s := observed.Settings()[0]

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -19,7 +20,7 @@ type unreadElements struct {
 // deploymentPatternWithID は、読めた一つの個別パターンと、GitHub がそれに付けた ID の組。
 type deploymentPatternWithID struct {
 	pattern setting.DeploymentPattern
-	id      DeploymentPatternID
+	id      observation.DeploymentPatternID
 }
 
 // environmentPayload は欠落と null を検出するため、取得契約が必須とする項目をポインタで受ける。
@@ -35,27 +36,27 @@ type environmentPayload struct {
 // decodeEnvironment は Environment の一覧の要素を観測結果に変換する。個別パターンは別の要求で読むため、持たない状態で返す。
 // 必須の項目が一つでも欠ければ、既定値で補わず契約外の応答とする。
 // deployment_branch_policy と protection_rules の欠落は、そのフィールドから読む設定だけを、値が返らなかったことを理由とする観測不能にする。
-func decodeEnvironment(data json.RawMessage) (Environment, error) {
+func decodeEnvironment(data json.RawMessage) (observation.Environment, error) {
 	p, fields, err := decodePayload[environmentPayload](data)
 	if err != nil {
-		return Environment{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.Environment{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("id", p.ID), required("name", p.Name), required("can_admins_bypass", p.CanAdminsBypass)); err != nil {
-		return Environment{}, err
+		return observation.Environment{}, err
 	}
 	if *p.Name == "" {
-		return Environment{}, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)
+		return observation.Environment{}, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
 	}
 	mode, err := decodeDeploymentBranchPolicyMode(p.DeploymentBranchPolicy)
 	if err != nil {
-		return Environment{}, err
+		return observation.Environment{}, err
 	}
 	protection, uninterpreted, err := decodeEnvironmentProtection(p.ProtectionRules, *p.CanAdminsBypass)
 	if err != nil {
-		return Environment{}, err
+		return observation.Environment{}, err
 	}
-	return Environment{
-		ID:                           EnvironmentID(*p.ID),
+	return observation.Environment{
+		ID:                           observation.EnvironmentID(*p.ID),
 		Name:                         *p.Name,
 		DeploymentBranchPolicyMode:   mode,
 		Protection:                   protection,
@@ -72,15 +73,15 @@ type deploymentBranchPolicyPayload struct {
 // decodeDeploymentBranchPolicyMode は deployment_branch_policy の値から、デプロイ元制限の方式の観測結果を決める。
 // 欠落は値が返らなかったことを理由とする観測不能にし、null は all と読む。
 // 両方が同じ値の組は GitHub が更新で受け付けないため、契約外の応答とする。
-func decodeDeploymentBranchPolicyMode(raw json.RawMessage) (SettingObservation[setting.DeploymentBranchPolicyMode], error) {
+func decodeDeploymentBranchPolicyMode(raw json.RawMessage) (observation.SettingObservation[setting.DeploymentBranchPolicyMode], error) {
 	if raw == nil {
-		return Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned), nil
+		return observation.Unavailable[setting.DeploymentBranchPolicyMode](observation.UnverifiableNotReturned), nil
 	}
 	mode, err := decodeReturnedDeploymentBranchPolicyMode(raw)
 	if err != nil {
-		return SettingObservation[setting.DeploymentBranchPolicyMode]{}, err
+		return observation.SettingObservation[setting.DeploymentBranchPolicyMode]{}, err
 	}
-	return Observed(mode), nil
+	return observation.Observed(mode), nil
 }
 
 // decodeReturnedDeploymentBranchPolicyMode は、返った deployment_branch_policy の値から方式を決める。
@@ -90,7 +91,7 @@ func decodeReturnedDeploymentBranchPolicyMode(raw json.RawMessage) (setting.Depl
 	}
 	p, fields, err := decodePayload[deploymentBranchPolicyPayload](raw)
 	if err != nil {
-		return "", fmt.Errorf("%w: deployment_branch_policy: %w", ErrUnexpectedResponse, err)
+		return "", fmt.Errorf("%w: deployment_branch_policy: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "deployment_branch_policy.",
 		required("protected_branches", p.ProtectedBranches), required("custom_branch_policies", p.CustomBranchPolicies),
@@ -103,7 +104,7 @@ func decodeReturnedDeploymentBranchPolicyMode(raw json.RawMessage) (setting.Depl
 	case !*p.ProtectedBranches && *p.CustomBranchPolicies:
 		return setting.DeploymentBranchPolicySelected, nil
 	}
-	return "", fmt.Errorf("%w: unsupported value: deployment_branch_policy", ErrUnexpectedResponse)
+	return "", fmt.Errorf("%w: unsupported value: deployment_branch_policy", observation.ErrUnexpectedResponse)
 }
 
 // protectionRulePayload は欠落と null を検出するため、type をポインタで受け、公式の仕様が省略を許す値を json.RawMessage で受ける。
@@ -139,63 +140,63 @@ type reviewerAccountPayload struct {
 // required_reviewers の保護ルールがなければ、担当者の集合を空集合の観測値、自己承認の禁止を偽とする。
 // GitHub は担当者をすべて外すと保護ルールごと値をなくし、担当者だけを設定し直すと自己承認の禁止を偽で作るため。
 // 担当者のいない保護ルールは、自己承認の禁止を偽とみなさず保護ルールが持つ値にする。GitHub はこの保護ルールに真を残し、担当者を戻すと真のまま戻すため。
-func decodeEnvironmentProtection(raw json.RawMessage, canAdminsBypass bool) (EnvironmentProtection, []UninterpretedPart, error) {
+func decodeEnvironmentProtection(raw json.RawMessage, canAdminsBypass bool) (observation.EnvironmentProtection, []observation.UninterpretedPart, error) {
 	rules, returned, err := optionalValue[[]json.RawMessage]("protection_rules", raw)
 	if err != nil {
-		return EnvironmentProtection{}, nil, err
+		return observation.EnvironmentProtection{}, nil, err
 	}
 	if !returned {
-		return EnvironmentProtection{
-			WaitTimer:         Unavailable[int](UnavailableNotReturned),
-			ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
-			PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+		return observation.EnvironmentProtection{
+			WaitTimer:         observation.Unavailable[int](observation.UnverifiableNotReturned),
+			ReviewerSet:       observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned),
+			PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 			AdminBypass:       canAdminsBypass,
 		}, nil, nil
 	}
-	protection := EnvironmentProtection{
-		WaitTimer:         Observed(0),
-		ReviewerSet:       Observed(setting.ReviewerSetOfRule(nil)),
-		PreventSelfReview: Observed(false),
+	protection := observation.EnvironmentProtection{
+		WaitTimer:         observation.Observed(0),
+		ReviewerSet:       observation.Observed(setting.ReviewerSetOfRule(nil)),
+		PreventSelfReview: observation.Observed(false),
 		AdminBypass:       canAdminsBypass,
 	}
-	var uninterpreted []UninterpretedPart
+	var uninterpreted []observation.UninterpretedPart
 	var hasWaitTimer, hasRequiredReviewers bool
 	for _, raw := range rules {
 		rule, fields, err := decodePayload[protectionRulePayload](raw)
 		if err != nil {
-			return EnvironmentProtection{}, nil, fmt.Errorf("%w: protection_rules: %w", ErrUnexpectedResponse, err)
+			return observation.EnvironmentProtection{}, nil, fmt.Errorf("%w: protection_rules: %w", observation.ErrUnexpectedResponse, err)
 		}
 		if err := requireFields(fields, "protection_rules.", required("type", rule.Type)); err != nil {
-			return EnvironmentProtection{}, nil, err
+			return observation.EnvironmentProtection{}, nil, err
 		}
 		switch *rule.Type {
 		case "wait_timer":
 			minutes, returned, err := optionalValue[int]("protection_rules.wait_timer", rule.WaitTimer)
 			if err != nil {
-				return EnvironmentProtection{}, nil, err
+				return observation.EnvironmentProtection{}, nil, err
 			}
 			if hasWaitTimer {
-				return EnvironmentProtection{}, nil, fmt.Errorf("%w: duplicate protection rule: wait_timer", ErrUnexpectedResponse)
+				return observation.EnvironmentProtection{}, nil, fmt.Errorf("%w: duplicate protection rule: wait_timer", observation.ErrUnexpectedResponse)
 			}
 			hasWaitTimer = true
-			protection.WaitTimer = Unavailable[int](UnavailableNotReturned)
+			protection.WaitTimer = observation.Unavailable[int](observation.UnverifiableNotReturned)
 			if returned {
-				protection.WaitTimer = Observed(minutes)
+				protection.WaitTimer = observation.Observed(minutes)
 			}
 		case "required_reviewers":
 			reviewerSet, preventSelfReview, err := decodeRequiredReviewers(rule)
 			if err != nil {
-				return EnvironmentProtection{}, nil, err
+				return observation.EnvironmentProtection{}, nil, err
 			}
 			if hasRequiredReviewers {
-				return EnvironmentProtection{}, nil, fmt.Errorf("%w: duplicate protection rule: required_reviewers", ErrUnexpectedResponse)
+				return observation.EnvironmentProtection{}, nil, fmt.Errorf("%w: duplicate protection rule: required_reviewers", observation.ErrUnexpectedResponse)
 			}
 			hasRequiredReviewers = true
 			protection.ReviewerSet = reviewerSet
 			protection.PreventSelfReview = preventSelfReview
 		case "branch_policy":
 		default:
-			part := UninterpretedPart{Kind: UninterpretedProtectionRuleType, Name: *rule.Type}
+			part := observation.UninterpretedPart{Kind: observation.UninterpretedProtectionRuleType, Name: *rule.Type}
 			if !slices.Contains(uninterpreted, part) {
 				uninterpreted = append(uninterpreted, part)
 			}
@@ -210,28 +211,28 @@ func decodeEnvironmentProtection(raw json.RawMessage, canAdminsBypass bool) (Env
 // 知らない種類の担当者と、type がないか type が既知で reviewer がない担当者を、読めなかった要素として unreadElements で理由を一つに決める。
 // reviewer の形は担当者の種類ごとに違い得るため、知らない種類と type のない担当者の取得契約は type だけとする。
 // 一部の担当者を除いた残りを観測値にすると、照合と変更前提がその担当者を見落とすため。
-func decodeRequiredReviewers(rule protectionRulePayload) (SettingObservation[setting.ReviewerSet], SettingObservation[bool], error) {
+func decodeRequiredReviewers(rule protectionRulePayload) (observation.SettingObservation[setting.ReviewerSet], observation.SettingObservation[bool], error) {
 	elements, reviewersReturned, err := optionalValue[[]*reviewerPayload]("protection_rules.reviewers", rule.Reviewers)
 	if err != nil {
-		return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
+		return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, err
 	}
 	preventSelfReview, err := optionalBoolObservation("protection_rules.prevent_self_review", rule.PreventSelfReview)
 	if err != nil {
-		return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
+		return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, err
 	}
 	if !reviewersReturned {
-		return Unavailable[setting.ReviewerSet](UnavailableNotReturned), preventSelfReview, nil
+		return observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned), preventSelfReview, nil
 	}
 	reviewers := make([]setting.Reviewer, len(elements))
 	var logins map[setting.Reviewer]string
 	var unread unreadElements
 	for i, r := range elements {
 		if r == nil {
-			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, fmt.Errorf("%w: unsupported value: protection_rules.reviewers", ErrUnexpectedResponse)
+			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, fmt.Errorf("%w: unsupported value: protection_rules.reviewers", observation.ErrUnexpectedResponse)
 		}
 		typeName, typeReturned, err := optionalValue[string]("protection_rules.reviewers.type", r.Type)
 		if err != nil {
-			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
+			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, err
 		}
 		if !typeReturned {
 			unread.markNotReturned()
@@ -244,7 +245,7 @@ func decodeRequiredReviewers(rule protectionRulePayload) (SettingObservation[set
 		}
 		account, accountReturned, err := optionalValue[reviewerAccountPayload]("protection_rules.reviewers.reviewer", r.Reviewer)
 		if err != nil {
-			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
+			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, err
 		}
 		if !accountReturned {
 			unread.markNotReturned()
@@ -252,7 +253,7 @@ func decodeRequiredReviewers(rule protectionRulePayload) (SettingObservation[set
 		}
 		id, err := decodeRequired[int64](account.ID, "protection_rules.reviewers.reviewer.id")
 		if err != nil {
-			return SettingObservation[setting.ReviewerSet]{}, SettingObservation[bool]{}, err
+			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, err
 		}
 		reviewers[i] = setting.Reviewer{Type: reviewerType, ID: id}
 		// login は表示にだけ使うため、欠落や形の不一致は失敗にせず持たない
@@ -264,9 +265,9 @@ func decodeRequiredReviewers(rule protectionRulePayload) (SettingObservation[set
 		}
 	}
 	if reason, ok := unread.reason(); ok {
-		return Unavailable[setting.ReviewerSet](reason), preventSelfReview, nil
+		return observation.Unavailable[setting.ReviewerSet](reason), preventSelfReview, nil
 	}
-	return Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: reviewers, Logins: logins})), preventSelfReview, nil
+	return observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: reviewers, Logins: logins})), preventSelfReview, nil
 }
 
 // isLogin は s が、表示の行にそのまま書ける login の形かを返す。
@@ -288,18 +289,18 @@ func isLogin(s string) bool {
 // 同じ種類と名前の個別パターンが二つ以上あれば失敗する。ID の対応が黙って上書きされ、取り除く要求の宛先を誤らせるため。
 // すべての要素を取得契約と照らしたうえで、読めない個別パターンが一つでもあれば観測不能にし、理由を unreadElements で一つに決める。
 // 読めない個別パターンを除いた残りを観測値にすると、照合と変更前提がその個別パターンを見落とすため。
-func decodeDeploymentPatterns(items []json.RawMessage) (SettingObservation[DeploymentPatterns], error) {
+func decodeDeploymentPatterns(items []json.RawMessage) (observation.SettingObservation[observation.DeploymentPatterns], error) {
 	patterns := make([]setting.DeploymentPattern, 0, len(items))
-	ids := make(map[setting.DeploymentPattern]DeploymentPatternID, len(items))
+	ids := make(map[setting.DeploymentPattern]observation.DeploymentPatternID, len(items))
 	var unread unreadElements
 	for _, item := range items {
-		observation, err := decodeDeploymentPattern(item)
+		observed, err := decodeDeploymentPattern(item)
 		if err != nil {
-			return SettingObservation[DeploymentPatterns]{}, err
+			return observation.SettingObservation[observation.DeploymentPatterns]{}, err
 		}
-		read, ok := observation.Value()
+		read, ok := observed.Value()
 		if !ok {
-			if observation.HasUnknownValue() {
+			if observed.HasUnknownValue() {
 				unread.markUnknownValue()
 			} else {
 				unread.markNotReturned()
@@ -307,15 +308,15 @@ func decodeDeploymentPatterns(items []json.RawMessage) (SettingObservation[Deplo
 			continue
 		}
 		if _, duplicate := ids[read.pattern]; duplicate {
-			return SettingObservation[DeploymentPatterns]{}, fmt.Errorf("%w: duplicate deployment pattern", ErrUnexpectedResponse)
+			return observation.SettingObservation[observation.DeploymentPatterns]{}, fmt.Errorf("%w: duplicate deployment pattern", observation.ErrUnexpectedResponse)
 		}
 		patterns = append(patterns, read.pattern)
 		ids[read.pattern] = read.id
 	}
 	if reason, ok := unread.reason(); ok {
-		return Unavailable[DeploymentPatterns](reason), nil
+		return observation.Unavailable[observation.DeploymentPatterns](reason), nil
 	}
-	return Observed(DeploymentPatterns{Existing: patterns, IDs: ids}), nil
+	return observation.Observed(observation.DeploymentPatterns{Existing: patterns, IDs: ids}), nil
 }
 
 // deploymentPatternPayload は、公式の仕様が省略を許す各フィールドを、欠落と null を区別するため json.RawMessage で受ける。
@@ -329,34 +330,34 @@ type deploymentPatternPayload struct {
 // name は空文字列でもそのまま値にする。type は GitHub が値を足し得る列挙として読み、知らない値なら失敗にせず、値が知らない値であることを理由とする観測不能にする。
 // そうでなく、id、name、type のどれかが欠ければ、値が返らなかったことを理由とする観測不能にする。id は値に含めないが、取り除く要求の宛先に要るため。
 // null と型の違う値は省略ではないため、type が知らない値でも契約外の応答とする。
-func decodeDeploymentPattern(data json.RawMessage) (SettingObservation[deploymentPatternWithID], error) {
+func decodeDeploymentPattern(data json.RawMessage) (observation.SettingObservation[deploymentPatternWithID], error) {
 	var p *deploymentPatternPayload
 	if err := json.Unmarshal(data, &p); err != nil {
-		return SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if p == nil {
-		return SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: unsupported value: branch_policies", ErrUnexpectedResponse)
+		return observation.SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: unsupported value: branch_policies", observation.ErrUnexpectedResponse)
 	}
 	id, idReturned, err := optionalValue[int64]("id", p.ID)
 	if err != nil {
-		return SettingObservation[deploymentPatternWithID]{}, err
+		return observation.SettingObservation[deploymentPatternWithID]{}, err
 	}
 	name, nameReturned, err := optionalValue[string]("name", p.Name)
 	if err != nil {
-		return SettingObservation[deploymentPatternWithID]{}, err
+		return observation.SettingObservation[deploymentPatternWithID]{}, err
 	}
 	typeName, typeReturned, err := optionalValue[string]("type", p.Type)
 	if err != nil {
-		return SettingObservation[deploymentPatternWithID]{}, err
+		return observation.SettingObservation[deploymentPatternWithID]{}, err
 	}
 	patternType, known := setting.ParseDeploymentPatternType(typeName)
 	switch {
 	case typeReturned && !known:
-		return Unavailable[deploymentPatternWithID](UnavailableUnknownValue), nil
+		return observation.Unavailable[deploymentPatternWithID](observation.UnverifiableUnknownValue), nil
 	case !idReturned || !nameReturned || !typeReturned:
-		return Unavailable[deploymentPatternWithID](UnavailableNotReturned), nil
+		return observation.Unavailable[deploymentPatternWithID](observation.UnverifiableNotReturned), nil
 	}
-	return Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: patternType, Name: name}, id: DeploymentPatternID(id)}), nil
+	return observation.Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: patternType, Name: name}, id: observation.DeploymentPatternID(id)}), nil
 }
 
 // markUnknownValue は、知らない値のために読めなかった要素があったことを記録する。
@@ -370,12 +371,12 @@ func (u *unreadElements) markNotReturned() {
 }
 
 // reason は、読めなかった要素があればその設定の観測不能の理由と真を返し、なければ偽を返す。
-func (u unreadElements) reason() (UnavailableReason, bool) {
+func (u unreadElements) reason() (observation.UnavailableReason, bool) {
 	switch {
 	case u.unknownValue:
-		return UnavailableUnknownValue, true
+		return observation.UnverifiableUnknownValue, true
 	case u.notReturned:
-		return UnavailableNotReturned, true
+		return observation.UnverifiableNotReturned, true
 	}
-	return 0, false
+	return nil, false
 }

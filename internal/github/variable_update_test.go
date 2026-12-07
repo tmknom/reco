@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks INV-001 FR-011
@@ -176,11 +178,11 @@ func TestRepositoryVariableUpdateOutcome(t *testing.T) {
 		wantErr     error
 		wantPrefix  string
 	}{
-		{name: "creation 409 is rejected", send: create, status: http.StatusConflict, wantOutcome: UpdateRejected, wantErr: ErrConflict, wantPrefix: `create repository variable "GO_VERSION" example/project-a: `},
+		{name: "creation 409 is rejected", send: create, status: http.StatusConflict, wantOutcome: UpdateRejected, wantErr: observation.ErrConflict, wantPrefix: `create repository variable "GO_VERSION" example/project-a: `},
 		{name: "creation 200 is outcome unknown", send: create, status: http.StatusOK, wantOutcome: UpdateUnknown, wantPrefix: `create repository variable "GO_VERSION" example/project-a: `},
-		{name: "value update 404 is rejected", send: update, status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: ErrNotFound, wantPrefix: `update repository variable "GO_VERSION" example/project-a: `},
+		{name: "value update 404 is rejected", send: update, status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: observation.ErrNotFound, wantPrefix: `update repository variable "GO_VERSION" example/project-a: `},
 		{name: "value update 200 is outcome unknown", send: update, status: http.StatusOK, wantOutcome: UpdateUnknown, wantPrefix: `update repository variable "GO_VERSION" example/project-a: `},
-		{name: "deletion 404 is rejected", send: remove, status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: ErrNotFound, wantPrefix: `delete repository variable "GO_VERSION" example/project-a: `},
+		{name: "deletion 404 is rejected", send: remove, status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: observation.ErrNotFound, wantPrefix: `delete repository variable "GO_VERSION" example/project-a: `},
 		{name: "deletion 200 is outcome unknown", send: remove, status: http.StatusOK, wantOutcome: UpdateUnknown, wantPrefix: `delete repository variable "GO_VERSION" example/project-a: `},
 	}
 	for _, tc := range cases {

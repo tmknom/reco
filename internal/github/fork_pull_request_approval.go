@@ -5,30 +5,26 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// ForkPullRequestApproval は Fork Pull Request ワークフローの承認のうち、reco が観測する設定である。
-type ForkPullRequestApproval struct {
-	ApprovalPolicy SettingObservation[setting.ForkPullRequestApprovalPolicy]
-}
-
 // observeForkPullRequestApproval は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ承認ポリシーを読み取る。
 // 公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
-func (c *Client) observeForkPullRequestApproval(ctx context.Context, reference repository.Reference, private bool) (ForkPullRequestApproval, error) {
-	if reason, unavailable := unavailableInPrivateRepository(private); unavailable {
-		return ForkPullRequestApproval{ApprovalPolicy: Unavailable[setting.ForkPullRequestApprovalPolicy](reason)}, nil
+func (c *Client) observeForkPullRequestApproval(ctx context.Context, reference repository.Reference, private bool) (observation.ForkPullRequestApproval, error) {
+	if reason, unavailable := observation.UnavailableInPrivateRepository(private); unavailable {
+		return observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.forkPullRequestApprovalURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return ForkPullRequestApproval{}, err
+		return observation.ForkPullRequestApproval{}, err
 	}
 	policy, err := decodeForkPullRequestApproval(body)
 	if err != nil {
-		return ForkPullRequestApproval{}, err
+		return observation.ForkPullRequestApproval{}, err
 	}
-	return ForkPullRequestApproval{ApprovalPolicy: policy}, nil
+	return observation.ForkPullRequestApproval{ApprovalPolicy: policy}, nil
 }
 
 // forkPullRequestApprovalPayload は欠落と null を検出するため、フィールドをポインタで受ける。
@@ -38,13 +34,13 @@ type forkPullRequestApprovalPayload struct {
 
 // decodeForkPullRequestApproval は承認ポリシーの応答本文を観測結果に変換する。
 // approval_policy は GitHub が値を足し得る列挙として読み、知らない値なら観測不能にする。
-func decodeForkPullRequestApproval(data []byte) (SettingObservation[setting.ForkPullRequestApprovalPolicy], error) {
+func decodeForkPullRequestApproval(data []byte) (observation.SettingObservation[setting.ForkPullRequestApprovalPolicy], error) {
 	p, fields, err := decodePayload[forkPullRequestApprovalPayload](data)
 	if err != nil {
-		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("approval_policy", p.ApprovalPolicy)); err != nil {
-		return SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, err
+		return observation.SettingObservation[setting.ForkPullRequestApprovalPolicy]{}, err
 	}
-	return enumObservation(*p.ApprovalPolicy, setting.ParseForkPullRequestApprovalPolicy), nil
+	return observation.OfEnum(*p.ApprovalPolicy, setting.ParseForkPullRequestApprovalPolicy), nil
 }

@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -78,9 +78,12 @@ func TestSchema_KeysOfEachDefinitionCoverEveryKeyOnce(t *testing.T) {
 
 func TestSchema_EnumerationsMatchGo(t *testing.T) {
 	defs := decodeSchema(t, jsonoutputtest.Document(t, schemaPath)).Defs
-	reasons := make([]string, 0, len(github.UnavailableReasons()))
-	for _, reason := range github.UnavailableReasons() {
+	var reasons []string
+	for _, reason := range observation.UnverifiableReasons() {
 		reasons = append(reasons, UnavailableReason(reason))
+	}
+	for _, condition := range observation.RetrievalConditions() {
+		reasons = append(reasons, UnavailableReason(condition))
 	}
 	keys := make([]string, 0, len(setting.Keys()))
 	for _, key := range setting.Keys() {

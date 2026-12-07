@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -170,28 +169,28 @@ func (o UpdateOperation) CreatesEnvironment() bool {
 	return invariant.UnhandledCase[bool](o.Kind)
 }
 
-// Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、github.UpdateEndpoint の値として表しているときだけ、それと真を返す。
+// Endpoint は、この更新操作が更新要求を送る更新エンドポイントを、setting.UpdateEndpoint の値として表しているときだけ、それと真を返す。
 // 値として表すのは、リポジトリ設定の更新エンドポイントと、Environment の PUT と個別パターンを加える・取り除く更新エンドポイントである。
 // 変数、Ruleset、Environment の削除の更新エンドポイントは値として表さず偽を返す。そこで reco が観測するのは宛先のリポジトリリソースとそれに属するものだけで、
 // 論理的な設定変更が変えるか、削除で失われると示したものであり、変更対象外の設定を決めるために引く必要がないため。
 // 更新要求を持たない設定は UpdateEndpointOf で止まる。
-func (o UpdateOperation) Endpoint() (github.UpdateEndpoint, bool) {
+func (o UpdateOperation) Endpoint() (setting.UpdateEndpoint, bool) {
 	switch o.Kind {
 	case SettingUpdate, MergeMethodsUpdate, DefaultSetupUpdate:
-		return github.UpdateEndpointOf(o.Unit.Key()), true
+		return setting.UpdateEndpointOf(o.Unit.Key()), true
 	case EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
 		ReviewerSetUpdate, PreventSelfReviewUpdate, WaitTimerUpdate, AdminBypassUpdate:
-		return github.EnvironmentEndpoint(o.Unit.Environment()), true
+		return setting.EnvironmentEndpoint(o.Unit.Environment()), true
 	case DeploymentPatternAddition:
-		return github.DeploymentPatternAdditionEndpoint(o.Unit.Environment()), true
+		return setting.DeploymentPatternAdditionEndpoint(o.Unit.Environment()), true
 	case DeploymentPatternRemoval:
-		return github.DeploymentPatternRemovalEndpoint(o.Unit.Environment()), true
+		return setting.DeploymentPatternRemovalEndpoint(o.Unit.Environment()), true
 	case RepositoryVariableCreation, RepositoryVariableValueUpdate, RepositoryVariableDeletion,
 		EnvironmentVariableCreation, EnvironmentVariableValueUpdate, EnvironmentVariableDeletion,
 		RulesetCreation, RulesetValueUpdate, RulesetDeletion, EnvironmentDeletion:
-		return github.UpdateEndpoint{}, false
+		return setting.UpdateEndpoint{}, false
 	}
-	return invariant.UnhandledCase[github.UpdateEndpoint](o.Kind), false
+	return invariant.UnhandledCase[setting.UpdateEndpoint](o.Kind), false
 }
 
 // RepositoryChanges は、一つの対象リポジトリのリポジトリの計画と、その論理的な設定変更の実行順の並び。承認の対象を対象リポジトリごとに分けたもの。

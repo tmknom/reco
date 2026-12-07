@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -33,7 +33,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "a variable to create is absent",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
@@ -41,7 +41,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "a variable to delete is present with the value it loses",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present", "value": "us"}`,
@@ -49,7 +49,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "an environment to delete is present with the settings it loses",
 			s: changeplan.SettingPlan{
-				Unit: environment, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
+				Unit: environment, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
 				Judgment:                changeplan.MismatchJudgment(changeplan.Applicable()),
 				EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue},
 			},
@@ -58,7 +58,7 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "an environment to delete whose lost settings reco cannot show is present without settings",
 			s: changeplan.SettingPlan{
-				Unit: environment, Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
+				Unit: environment, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableUnknownValue)),
 			},
 			want: `{"existence": "present"}`,
@@ -66,8 +66,8 @@ func TestCurrentOf(t *testing.T) {
 		{
 			name: "a ruleset with uninterpreted parts is present with the reason",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "main"), Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), Desired: setting.Absent(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})),
+				Unit: rulesetUnit(t, "main"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), Desired: setting.Absent(),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: `{"existence": "present", "unavailable_reason": "uninterpreted_parts"}`,
 		},
@@ -145,7 +145,7 @@ func environmentDeletion(t *testing.T, deletedValue setting.EnvironmentDeletedVa
 	t.Helper()
 	return changeplan.SettingPlan{
 		Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
-		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
+		Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
 		Judgment:                changeplan.MismatchJudgment(changeplan.Applicable()),
 		EnvironmentDeletionLoss: &changeplan.EnvironmentDeletionLoss{DeletedValue: deletedValue},
 	}

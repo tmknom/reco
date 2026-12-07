@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -82,14 +83,14 @@ func (c *Client) AddDeploymentPattern(ctx context.Context, reference repository.
 	}
 	if status == http.StatusSeeOther {
 		// classifyFailure のリポジトリの名前の変更の案内は、この応答の原因と異なり、利用者を誤らせる
-		err = fmt.Errorf("%w (HTTP %d): GitHub returns this when the pattern already exists", ErrRedirect, status)
+		err = fmt.Errorf("%w (HTTP %d): GitHub returns this when the pattern already exists", observation.ErrRedirect, status)
 	}
 	return describeUpdateOutcome(fmt.Sprintf("add deployment pattern %s %q to environment %q", pattern.Type, pattern.Name, d.name), reference, status, err)
 }
 
 // RemoveDeploymentPattern は、reference のリポジトリの宛先 d の Environment から、ID が id の個別パターン pattern を取り除く DELETE を、本文なしで一度だけ送る。再送はしない。
 // pattern は error で取り除く要素を示すためだけに使う。ID だけでは、どの種類と名前の要素かが分からないため。
-func (c *Client) RemoveDeploymentPattern(ctx context.Context, reference repository.Reference, d EnvironmentDestination, pattern setting.DeploymentPattern, id DeploymentPatternID) (UpdateOutcome, error) {
+func (c *Client) RemoveDeploymentPattern(ctx context.Context, reference repository.Reference, d EnvironmentDestination, pattern setting.DeploymentPattern, id observation.DeploymentPatternID) (UpdateOutcome, error) {
 	u := deploymentBranchPolicyURL(c.destinationURL(reference, d), id)
 	status, _, err := c.send(ctx, http.MethodDelete, u, nil, http.StatusNoContent)
 	return describeUpdateOutcome(fmt.Sprintf("remove deployment pattern %s %q (id %d) from environment %q", pattern.Type, pattern.Name, id, d.name), reference, status, err)

@@ -14,6 +14,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -154,7 +155,7 @@ func TestStatusBeforeExecution(t *testing.T) {
 func TestLogicalChangeJSONOf(t *testing.T) {
 	single := allowAutoMergeChange()
 	allowAutoMerge := []jsonoutput.Identifier{jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
-	errForbidden := fmt.Errorf("update owner/repo: %w", github.ErrForbidden)
+	errForbidden := fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)
 	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})}}
 	mismatched := completedRecord(single)
 	mismatched.confirmation = confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})
@@ -219,7 +220,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 //trace:checks FR-013
 func TestExecutedRepositories(t *testing.T) {
 	single := allowAutoMergeChange()
-	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update: %w", github.ErrForbidden)})}}
+	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update: %w", observation.ErrForbidden)})}}
 	// 更新操作が成功したのに期待状態を確かめていない記録は、完了でないのに完了を妨げた事実がなく、実行が作らない
 	broken := completedRecord(single)
 	broken.confirmation = desiredStateConfirmation{}
@@ -302,7 +303,7 @@ func TestResultAfterExecution(t *testing.T) {
 			name: "a change not completed is not_completed with its error",
 			record: changeRecord{
 				change:     allowAutoMergeChange(),
-				operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update owner/repo: %w", github.ErrForbidden)})},
+				operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)})},
 			},
 			wantStatus: jsonoutput.StatusNotCompleted, wantErr: "change general.allow_auto_merge failed",
 		},

@@ -7,7 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -15,11 +15,11 @@ import (
 func TestWriteGeneral(t *testing.T) {
 	// withTrailingSettings は、homepage より後ろに書く設定を観測値にする。
 	// 行の書き方は各 write 関数のテストが確かめ、ここでは書く位置だけを確かめる。
-	withTrailingSettings := func(g github.General) github.General {
-		g.Topics = github.Observed([]string{})
-		g.IsTemplate = github.Observed(false)
-		g.HasPullRequests = github.Observed(true)
-		g.PullRequestCreationPolicy = github.Observed(setting.PullRequestCreationPolicyAll)
+	withTrailingSettings := func(g observation.General) observation.General {
+		g.Topics = observation.Observed([]string{})
+		g.IsTemplate = observation.Observed(false)
+		g.HasPullRequests = observation.Observed(true)
+		g.PullRequestCreationPolicy = observation.Observed(setting.PullRequestCreationPolicyAll)
 		g.DefaultBranch = "main"
 		return g
 	}
@@ -30,16 +30,16 @@ func TestWriteGeneral(t *testing.T) {
 		"      default_branch: \"main\"\n"
 	cases := []struct {
 		name    string
-		general github.General
+		general observation.General
 		want    string
 	}{
 		{
 			name: "every general setting is shown as a value in the order of the configuration",
-			general: github.General{
+			general: observation.General{
 				DeleteBranchOnMerge: true, AllowAutoMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
-				SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
-				MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: github.Observed(false),
+				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
+				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: observation.Observed(false),
 				Description: "Repository Configurator", Homepage: "https://example.com/",
 			},
 			want: "    general:\n" +
@@ -64,11 +64,11 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "opposite values are shown as observed",
-			general: github.General{
+			general: observation.General{
 				DeleteBranchOnMerge: false, AllowAutoMerge: true, AllowSquashMerge: false, AllowMergeCommit: true, AllowRebaseMerge: false, AllowUpdateBranch: true,
-				SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
-				MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
-				HasIssues:                false, HasProjects: true, HasWiki: false, WebCommitSignoffRequired: github.Observed(true),
+				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
+				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
+				HasIssues:                false, HasProjects: true, HasWiki: false, WebCommitSignoffRequired: observation.Observed(true),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -92,12 +92,12 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "unknown squash merge message is shown as unavailable on its own line",
-			general: github.General{
+			general: observation.General{
 				AllowSquashMerge:         true,
-				SquashMergeCommitDefault: github.Unavailable[setting.SquashMergeCommitDefault](github.UnavailableUnknownValue),
-				MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+				SquashMergeCommitDefault: observation.Unavailable[setting.SquashMergeCommitDefault](observation.UnverifiableUnknownValue),
+				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
 				HasIssues:                true, HasProjects: true, HasWiki: true,
-				WebCommitSignoffRequired: github.Observed(true),
+				WebCommitSignoffRequired: observation.Observed(true),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -119,11 +119,11 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "unknown merge commit message is shown as unavailable",
-			general: github.General{
+			general: observation.General{
 				AllowMergeCommit:         true,
-				SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
-				MergeCommitDefault:       github.Unavailable[setting.MergeCommitDefault](github.UnavailableUnknownValue),
-				WebCommitSignoffRequired: github.Observed(false),
+				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
+				MergeCommitDefault:       observation.Unavailable[setting.MergeCommitDefault](observation.UnverifiableUnknownValue),
+				WebCommitSignoffRequired: observation.Observed(false),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -160,10 +160,10 @@ func TestWriteGeneral(t *testing.T) {
 				t.Error("writeGeneral() did not panic for a merge message unavailable because the repository is private")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, withTrailingSettings(github.General{
-			SquashMergeCommitDefault: github.Unavailable[setting.SquashMergeCommitDefault](github.UnavailablePrivateRepository),
-			MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-			WebCommitSignoffRequired: github.Observed(false),
+		writeGeneral(&strings.Builder{}, withTrailingSettings(observation.General{
+			SquashMergeCommitDefault: observation.Unavailable[setting.SquashMergeCommitDefault](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+			WebCommitSignoffRequired: observation.Observed(false),
 		}))
 	})
 }
@@ -172,13 +172,13 @@ func TestWriteGeneral(t *testing.T) {
 func TestWriteOptionalBool(t *testing.T) {
 	cases := []struct {
 		name     string
-		observed github.SettingObservation[bool]
+		observed observation.SettingObservation[bool]
 		want     string
 	}{
-		{name: "observed value is shown as a value line", observed: github.Observed(true), want: "      is_template: true\n"},
+		{name: "observed value is shown as a value line", observed: observation.Observed(true), want: "      is_template: true\n"},
 		{
 			name:     "value not returned is unavailable as a comment",
-			observed: github.Unavailable[bool](github.UnavailableNotReturned),
+			observed: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 			want:     "      # is_template: unavailable (GitHub did not return the value)\n",
 		},
 	}
@@ -199,7 +199,7 @@ func TestWriteOptionalBool(t *testing.T) {
 				t.Error("writeOptionalBool() did not panic")
 			}
 		}()
-		writeOptionalBool(&strings.Builder{}, "is_template", github.Unavailable[bool](github.UnavailableUnknownValue))
+		writeOptionalBool(&strings.Builder{}, "is_template", observation.Unavailable[bool](observation.UnverifiableUnknownValue))
 	})
 }
 
@@ -207,22 +207,22 @@ func TestWriteOptionalBool(t *testing.T) {
 func TestWriteTopics(t *testing.T) {
 	cases := []struct {
 		name   string
-		topics github.SettingObservation[[]string]
+		topics observation.SettingObservation[[]string]
 		want   string
 	}{
 		{
 			name:   "topics are shown as a sequence of quoted names in the returned order",
-			topics: github.Observed([]string{"github", "cli"}),
+			topics: observation.Observed([]string{"github", "cli"}),
 			want:   "      topics:\n        - \"github\"\n        - \"cli\"\n",
 		},
 		{
 			name:   "empty topics are shown as an empty sequence",
-			topics: github.Observed([]string{}),
+			topics: observation.Observed([]string{}),
 			want:   "      topics: []\n",
 		},
 		{
 			name:   "topics not returned are unavailable as a comment",
-			topics: github.Unavailable[[]string](github.UnavailableNotReturned),
+			topics: observation.Unavailable[[]string](observation.UnverifiableNotReturned),
 			want:   "      # topics: unavailable (GitHub did not return the value)\n",
 		},
 	}
@@ -243,7 +243,7 @@ func TestWriteTopics(t *testing.T) {
 				t.Error("writeTopics() did not panic")
 			}
 		}()
-		writeTopics(&strings.Builder{}, github.Unavailable[[]string](github.UnavailableUnknownValue))
+		writeTopics(&strings.Builder{}, observation.Unavailable[[]string](observation.UnverifiableUnknownValue))
 	})
 }
 
@@ -254,7 +254,7 @@ func TestWriteTopics_TextReadsBack(t *testing.T) {
 	// 改行のあとにキーを模した行を続ける
 	names := []string{"a\n      is_template: false", "b"}
 	var b strings.Builder
-	writeTopics(&b, github.Observed(names))
+	writeTopics(&b, observation.Observed(names))
 	if lines := strings.Count(b.String(), "\n"); lines != 3 {
 		t.Errorf("writeTopics() wrote %d lines, want 3:\n%s", lines, b.String())
 	}
@@ -274,22 +274,22 @@ func TestWriteTopics_TextReadsBack(t *testing.T) {
 func TestWritePullRequestCreationPolicy(t *testing.T) {
 	cases := []struct {
 		name     string
-		observed github.SettingObservation[setting.PullRequestCreationPolicy]
+		observed observation.SettingObservation[setting.PullRequestCreationPolicy]
 		want     string
 	}{
 		{
 			name:     "observed policy is shown as a value line",
-			observed: github.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
+			observed: observation.Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
 			want:     "      pull_request_creation_policy: collaborators_only\n",
 		},
 		{
 			name:     "policy not returned is unavailable as a comment",
-			observed: github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableNotReturned),
+			observed: observation.Unavailable[setting.PullRequestCreationPolicy](observation.UnverifiableNotReturned),
 			want:     "      # pull_request_creation_policy: unavailable (GitHub did not return the value)\n",
 		},
 		{
 			name:     "unknown policy is unavailable as a comment",
-			observed: github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailableUnknownValue),
+			observed: observation.Unavailable[setting.PullRequestCreationPolicy](observation.UnverifiableUnknownValue),
 			want:     "      # pull_request_creation_policy: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 	}
@@ -310,7 +310,7 @@ func TestWritePullRequestCreationPolicy(t *testing.T) {
 				t.Error("writePullRequestCreationPolicy() did not panic")
 			}
 		}()
-		writePullRequestCreationPolicy(&strings.Builder{}, github.Unavailable[setting.PullRequestCreationPolicy](github.UnavailablePrivateRepository))
+		writePullRequestCreationPolicy(&strings.Builder{}, observation.Unavailable[setting.PullRequestCreationPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	})
 }
 
@@ -318,18 +318,18 @@ func TestWritePullRequestCreationPolicy(t *testing.T) {
 //
 //trace:checks FR-004 QR-002
 func TestWriteGeneral_TextReadsBack(t *testing.T) {
-	g := github.General{
-		SquashMergeCommitDefault: github.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
-		MergeCommitDefault:       github.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-		WebCommitSignoffRequired: github.Observed(false),
+	g := observation.General{
+		SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
+		MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+		WebCommitSignoffRequired: observation.Observed(false),
 		// 先頭の空白、引用符、#、:、改行。改行のあとにキーを模した行を続ける
 		Description: " a \"b\" #c: d\nhas_issues: true",
 		// GitHub が Homepage にそのまま保存する U+0000、タブ、改行と、4バイトの文字
 		Homepage:                  "h\x00\t\nx\U0001F600",
-		Topics:                    github.Observed([]string{}),
-		IsTemplate:                github.Observed(false),
-		HasPullRequests:           github.Observed(true),
-		PullRequestCreationPolicy: github.Observed(setting.PullRequestCreationPolicyAll),
+		Topics:                    observation.Observed([]string{}),
+		IsTemplate:                observation.Observed(false),
+		HasPullRequests:           observation.Observed(true),
+		PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
 		// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
 		DefaultBranch: "#hotfix/v1.0",
 	}

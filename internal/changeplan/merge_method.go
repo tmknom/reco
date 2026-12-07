@@ -4,15 +4,15 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // mergeMethodsLeftDisabled は、照合した管理設定 s がマージ方式の確認済みの差分で、同じリポジトリの照合した管理設定 settings (s を含む) と
 // 計画時の観測結果 observed から求めた更新後のマージ方式の値がすべて無効になるとき、無効のまま残るマージ方式を YAML 設定仕様の表の並びで返す (General の設計の適用可能性と副作用)。
 // 当たらなければ nil を返す。有効にする差分は、s 自身の期待値が有効のため当たらない。
-func mergeMethodsLeftDisabled(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) []setting.Key {
+func mergeMethodsLeftDisabled(s reconciledSetting, settings []reconciledSetting, observed observation.Result) []setting.Key {
 	if !slices.Contains(setting.MergeMethods(), s.Unit.Key()) || s.Result != Mismatch {
 		return nil
 	}

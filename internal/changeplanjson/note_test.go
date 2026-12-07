@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -26,7 +26,7 @@ func TestNotesOf(t *testing.T) {
 		{
 			name: "a planned change without notes has none",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `[]`,
@@ -34,7 +34,7 @@ func TestNotesOf(t *testing.T) {
 		{
 			name: "sending write tokens and secrets to fork workflows has both notes in the order of the display",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows), Observed: github.Observed(conditions(false, false, false)), Desired: conditions(true, true, true),
+				Unit: setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows), Observed: observation.Observed(conditions(false, false, false)), Desired: conditions(true, true, true),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `[{"kind": "write_tokens_sent_to_fork_workflows"}, {"kind": "secrets_and_variables_sent_to_fork_workflows"}]`,

@@ -3,8 +3,8 @@ package changeplan
 import (
 	"slices"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -18,7 +18,7 @@ type Applicability struct {
 	unmanagedSettings  []setting.Key
 	maximumAllowed     int
 	absentEnvironments []string
-	uninterpretedParts []github.UninterpretedPart
+	uninterpretedParts []observation.UninterpretedPart
 }
 
 // NotApplicableReason は、変更予定が適用不能である理由。文言は表示が決める。
@@ -116,7 +116,7 @@ func NotApplicableEnvironmentsAbsent(environments []string) Applicability {
 
 // NotApplicableUninterpreted は、値か削除で失われる中の設定が、解釈しなかったもの parts を含むことによる適用不能の判断を返す。
 // 解釈しなかったもののない判断は、何を示せないのかを表示が示せないため止まる。
-func NotApplicableUninterpreted(parts []github.UninterpretedPart) Applicability {
+func NotApplicableUninterpreted(parts []observation.UninterpretedPart) Applicability {
 	if len(parts) == 0 {
 		return invariant.Violated[Applicability]("changeplan: uninterpreted parts without any part")
 	}
@@ -149,14 +149,14 @@ func (a Applicability) AbsentEnvironments() []string {
 }
 
 // UninterpretedParts は、適用不能の理由に添える、解釈しなかったものを観測の並びで返す。伴わなければ nil を返す。
-func (a Applicability) UninterpretedParts() []github.UninterpretedPart {
+func (a Applicability) UninterpretedParts() []observation.UninterpretedPart {
 	return slices.Clone(a.uninterpretedParts)
 }
 
 // judge は、照合した管理設定 s を、照合結果と、変更予定であればその適用可能性の判断にする。
 // 適用可能性は、s の観測結果と、同じリポジトリの照合した管理設定 settings の期待値と、
 // 計画時の観測結果 observed (同じ設定の領域の未管理設定の値) から、変更予定を安全に適用できるかを判断したもの。
-func judge(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) Judgment {
+func judge(s reconciledSetting, settings []reconciledSetting, observed observation.Result) Judgment {
 	switch s.Result {
 	case Match:
 		return MatchJudgment()
@@ -170,7 +170,7 @@ func judge(s reconciledSetting, settings []reconciledSetting, observed github.Ob
 
 // mismatchApplicability は、不一致の変更予定 s の適用可能性を、設定ごとの設計の更新方式に従って判断する。
 // 前提の設定を持つ依存する設定と、削除で失われる値の全体を示せない Environment の削除を除いて、追加の条件なしに適用できる。
-func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) Applicability {
+func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result) Applicability {
 	// 削除は Environment の中の設定をすべて消すため、失われる値の全体を承認の前に示せなければ適用しない。同じリポジトリのほかの宣言では解消しない
 	if a, ok := unshowableDeletedValue(s); ok {
 		return a
@@ -214,75 +214,117 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 // notComparableApplicability は、比較不能の変更予定 s の適用可能性を、観測不能の理由ごとに判断する。
 // 知らない値と値が返らなかったことは設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、ほかの理由は設定ごとの設計の遷移表に挙がる設定に限って判断する。
 // 遷移表にない組を適用可能として黙って通さないよう止まる。
-func notComparableApplicability(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) Applicability {
-	key := s.Unit.Key()
+func notComparableApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result) Applicability {
 	reason := s.Observed.UnavailableReason()
+	switch reason := reason.(type) {
+	case observation.UnverifiableReason:
+		if a, ok := unverifiableApplicability(s, reason); ok {
+			return a
+		}
+	case observation.UpperSettingStateCondition:
+		if a, ok := upperSettingStateApplicability(s, settings, observed, reason.Upper()); ok {
+			return a
+		}
+	case observation.VisibilityCondition:
+		if a, ok := visibilityApplicability(s, reason.Visibility()); ok {
+			return a
+		}
+	case observation.ParentExistenceCondition:
+		if a, ok := parentExistenceApplicability(s, settings, observed, reason.Parent()); ok {
+			return a
+		}
+	}
+	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %v", s.Unit.String(), reason)
+}
+
+// unverifiableApplicability は、値を確かめられない理由 reason で比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
+func unverifiableApplicability(s reconciledSetting, reason observation.UnverifiableReason) (Applicability, bool) {
+	key := s.Unit.Key()
 	switch reason {
-	case github.UnavailableExistenceUnknown:
+	case observation.UnverifiableExistenceUnknown:
 		if key.HasEnvironmentName() || key == setting.RulesetResource {
 			// 作成すれば、GitHub が同じとみなす既存のリポジトリリソースを変え得る。存在しないことの宣言は、存在するかを確かめられず、存在するなら消える値を承認の前に示せない。同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicableExistenceUnknown)
+			return NotApplicable(NotApplicableExistenceUnknown), true
 		}
-	case github.UnavailableUninterpretedParts:
+	case observation.UnverifiableUninterpretedParts:
 		if key == setting.RulesetResource {
 			// 期待値に変える更新は解釈しない部分も置き換え、削除は解釈しない部分も消し、reco が承認の前に示せない値を変えるか失わせる。同じリポジトリのほかの宣言では解消しない
-			return NotApplicableUninterpreted(s.UninterpretedParts)
+			return NotApplicableUninterpreted(s.UninterpretedParts), true
 		}
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		// 置き換えで失われる値の意味を、reco が承認の前に示せない。設定によらず、同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableUnknownValue)
-	case github.UnavailableNotReturned:
+		return NotApplicable(NotApplicableUnknownValue), true
+	case observation.UnverifiableNotReturned:
 		// 更新のあとの観測でも値が返らなければ、期待状態に一致したかを確かめられない。設定によらず、同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableNotReturned)
-	case github.UnavailableEnvironmentAbsent:
-		if key.HasEnvironmentName() && key != setting.EnvironmentResource {
-			// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
-			if !createsEnvironment(settings, s.Unit.Environment()) {
-				return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String())
-			}
-			if key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
-				return NotApplicable(NotApplicableNoReviewers)
-			}
-			return Applicable()
-		}
-	case github.UnavailableActionsDisabled:
+		return NotApplicable(NotApplicableNotReturned), true
+	}
+	return Applicability{}, false
+}
+
+// upperSettingStateApplicability は、上位の設定 upper がその設定の値を返す状態にないために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
+// 上位の設定は、setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。
+func upperSettingStateApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, upper setting.Key) (Applicability, bool) {
+	key := s.Unit.Key()
+	if upper == setting.ActionsEnabled {
 		if key == setting.AllowedActions || key == setting.SelectedActions {
 			if resumesDefaultSetupAgainstNotConfigured(s, settings, observed) {
-				return NotApplicable(NotApplicableDefaultSetupResumable)
+				return NotApplicable(NotApplicableDefaultSetupResumable), true
 			}
-			return Applicable()
+			return Applicable(), true
 		}
 		if key == setting.SHAPinningRequired {
 			if expectsActionsEnabled(settings) {
-				return Applicable()
+				return Applicable(), true
 			}
-			return NotApplicable(NotApplicableActionsDisabled)
+			return NotApplicable(NotApplicableActionsDisabled), true
 		}
-	case github.UnavailableNotInUse:
-		if key == setting.SelectedActions {
-			return Applicable()
+	}
+	if upper == setting.AllowedActions && key == setting.SelectedActions {
+		return Applicable(), true
+	}
+	if upper == setting.DefaultSetupState && slices.Contains(setting.DefaultSetupSettingsUnderState(), key) {
+		// reco は宣言なしに Default setup を構成しない。GitHub も未構成のリポジトリへの3設定だけの更新を拒否する
+		if expectsDefaultSetupConfigured(settings) {
+			return Applicable(), true
 		}
-	case github.UnavailablePublicRepository:
+		return NotApplicable(NotApplicableDefaultSetupNotConfigured), true
+	}
+	return Applicability{}, false
+}
+
+// visibilityApplicability は、リポジトリが公開範囲 visibility であるために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
+func visibilityApplicability(s reconciledSetting, visibility observation.Visibility) (Applicability, bool) {
+	key := s.Unit.Key()
+	switch visibility {
+	case observation.VisibilityPublic:
 		if key == setting.ActionsAccessLevel || key == setting.PrivateForkPullRequestWorkflows {
 			// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicablePublicRepository)
+			return NotApplicable(NotApplicablePublicRepository), true
 		}
-	case github.UnavailableDefaultSetupNotConfigured:
-		if slices.Contains(setting.DefaultSetupSettingsUnderState(), key) {
-			// reco は宣言なしに Default setup を構成しない。GitHub も未構成のリポジトリへの3設定だけの更新を拒否する
-			if expectsDefaultSetupConfigured(settings) {
-				return Applicable()
-			}
-			return NotApplicable(NotApplicableDefaultSetupNotConfigured)
-		}
-	case github.UnavailablePrivateRepository:
+	case observation.VisibilityPrivate:
 		if key.Area() == setting.AreaSecretScanning || key == setting.PrivateVulnerabilityReportingEnabled || key == setting.RulesetResource ||
 			key == setting.ForkPullRequestApproval || key.Area() == setting.AreaCodeScanningDefaultSetup {
 			// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicablePrivateRepository)
+			return NotApplicable(NotApplicablePrivateRepository), true
 		}
 	}
-	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %d", s.Unit.String(), int(reason))
+	return Applicability{}, false
+}
+
+// parentExistenceApplicability は、属する先のリポジトリリソース (種類 parent) が存在しないために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
+func parentExistenceApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, parent setting.Key) (Applicability, bool) {
+	key := s.Unit.Key()
+	if parent == setting.EnvironmentResource && key.HasEnvironmentName() && key != setting.EnvironmentResource {
+		// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
+		if !createsEnvironment(settings, s.Unit.Environment()) {
+			return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String()), true
+		}
+		if key == setting.EnvironmentPreventSelfReview && !preventSelfReviewReachable(s, settings, observed) {
+			return NotApplicable(NotApplicableNoReviewers), true
+		}
+		return Applicable(), true
+	}
+	return Applicability{}, false
 }
 
 // unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、
@@ -295,31 +337,31 @@ func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
 		return Applicability{}, false
 	}
 	switch reason := s.DeletedValueUnavailableReason; reason {
-	case github.UnavailableUninterpretedParts:
+	case observation.UnverifiableUninterpretedParts:
 		return NotApplicableUninterpreted(s.UninterpretedParts), true
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		return NotApplicable(NotApplicableUnknownValue), true
-	case github.UnavailableNotReturned:
+	case observation.UnverifiableNotReturned:
 		return NotApplicable(NotApplicableNotReturned), true
 	default:
-		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %d", s.Unit.String(), int(reason)), true
+		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %v", s.Unit.String(), reason), true
 	}
 }
 
 // secretScanningNotEnabledReason は、push protection を有効にする時点で有効と見込めない Secret scanning の計画時の観測結果 enabled から、適用不能の理由を返す。
 // 無効と観測したときだけ無効を理由にし、知らない値と返らなかった値は、有効にする宣言を誤って勧めないよう、確かめられなかったことを理由にする (Security の設計の適用可能性と副作用)。
 // push protection を観測できたリポジトリで、Secret scanning がほかの理由で観測不能になる形は、同じ取得から生じないため止まる。
-func secretScanningNotEnabledReason(enabled github.SettingObservation[setting.Value]) NotApplicableReason {
+func secretScanningNotEnabledReason(enabled observation.SettingObservation[setting.Value]) NotApplicableReason {
 	if _, ok := enabled.Value(); ok {
 		return NotApplicableSecretScanningDisabled
 	}
 	switch reason := enabled.UnavailableReason(); reason {
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		return NotApplicableSecretScanningUnknown
-	case github.UnavailableNotReturned:
+	case observation.UnverifiableNotReturned:
 		return NotApplicableSecretScanningNotReturned
 	default:
-		return invariant.Violated[NotApplicableReason]("changeplan: secret scanning is unavailable for an unexpected reason %d", int(reason))
+		return invariant.Violated[NotApplicableReason]("changeplan: secret scanning is unavailable for an unexpected reason %v", reason)
 	}
 }
 
@@ -341,7 +383,7 @@ func expectsDefaultSetupConfigured(settings []reconciledSetting) bool {
 // resumesDefaultSetupAgainstNotConfigured は、s が Actions を有効にする変更予定で、照合した管理設定 settings の期待状態が CodeQL Default setup の未構成を含み、
 // 計画時の観測結果 observed からそのリポジトリの Default setup を観測する (公開リポジトリである) かを返す (Actions の設計の適用可能性と副作用)。
 // 非公開リポジトリでは、状態の宣言そのものが公開範囲で適用不能になるため、偽を返す。
-func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
+func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []reconciledSetting, observed observation.Result) bool {
 	if !enablesActions(s) {
 		return false
 	}
@@ -359,7 +401,7 @@ func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []rec
 // 宣言していない担当者の集合が知らない値で観測不能なら、担当者がいる。観測不能になるのは、知らない種類の担当者が一人以上いるときに限るため。
 // 値が返らずに観測不能なら、担当者の有無は分からないが到達できるとする (Environments の設計の適用可能性と副作用)。
 // ほかに担当者の集合を観測できないのは作成する Environment だけで、そのときの担当者は作成直後の値 (担当者がいない) とする。
-func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
+func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSetting, observed observation.Result) bool {
 	reviewersUnit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, s.Unit.Environment())
 	reviewers, declared := reconciledSettingOf(settings, reviewersUnit)
 	atUpdate := reviewers.Desired
@@ -367,7 +409,7 @@ func preventSelfReviewReachable(s reconciledSetting, settings []reconciledSettin
 		observedReviewers := observed.Setting(reviewersUnit)
 		current, ok := observedReviewers.Value()
 		if !ok {
-			if reason := observedReviewers.UnavailableReason(); reason == github.UnavailableUnknownValue || reason == github.UnavailableNotReturned {
+			if reason := observedReviewers.UnavailableReason(); reason == observation.UnverifiableUnknownValue || reason == observation.UnverifiableNotReturned {
 				return true
 			}
 			current = createdValueOf(setting.EnvironmentReviewerSet)
@@ -391,7 +433,7 @@ func createsEnvironment(settings []reconciledSetting, name setting.EnvironmentNa
 // 更新の時点に存在しない見込みの名前を、宣言の並びで返す。ほかの変更予定と、すべて存在する見込みのときは nil を返す。
 // observed は、名前を持つ required_deployments を宣言したリポジトリでは Environments の領域を読んでいる (planScope)。
 // 存在するとみなす名前と比べ方は、Rulesets の設計の適用可能性と副作用に従う。
-func deploymentEnvironmentsAbsentAtUpdate(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) []string {
+func deploymentEnvironmentsAbsentAtUpdate(s reconciledSetting, settings []reconciledSetting, observed observation.Result) []string {
 	if s.Unit.Key() != setting.RulesetResource || isDeletion(s.Result, s.Desired) {
 		return nil
 	}
@@ -411,7 +453,7 @@ func deploymentEnvironmentsAbsentAtUpdate(s reconciledSetting, settings []reconc
 
 // environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。
 // 名前の数は reco が制御しない観測値のため、引くたびに走査しないよう集合で返す。
-func environmentNamesAtUpdate(settings []reconciledSetting, observed github.ObservationResult) map[string]struct{} {
+func environmentNamesAtUpdate(settings []reconciledSetting, observed observation.Result) map[string]struct{} {
 	names := make(map[string]struct{}, len(observed.Environments.Existing))
 	for _, e := range observed.Environments.Existing {
 		names[e.Name] = struct{}{}
@@ -434,7 +476,7 @@ func environmentNamesAtUpdate(settings []reconciledSetting, observed github.Obse
 // enabledAtUpdate は、ある設定を更新する時点で、その更新に有効でなければならない設定 required (前提の設定か、対応するマージ方式) が有効と見込めるかを返す。
 // 計画時に有効か、同じ変更計画が required を有効にするときに限る。計画時に有効で同じ変更計画が無効にするときも真を返す。
 // そのときは実行順で、無効にする変更より先に更新するため。期待値どうしは互いの状態を含まないため、更新する設定の期待値からは決めない。
-func enabledAtUpdate(required setting.Key, settings []reconciledSetting, observed github.ObservationResult) bool {
+func enabledAtUpdate(required setting.Key, settings []reconciledSetting, observed observation.Result) bool {
 	if v, ok := observed.Setting(setting.RepositorySettingUnit(required)).Value(); ok && v.Bool() {
 		return true
 	}

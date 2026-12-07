@@ -4,21 +4,21 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-007
 func TestResumedSettings(t *testing.T) {
 	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
-		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
 	}
-	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
+	disabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
 	shaPinningRequired := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable}
 	localOnly := setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)
 	enablingPolicy := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: disabled, Desired: localOnly, Result: NotComparable}
 	policyMismatch := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly, Result: Mismatch,
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly, Result: Mismatch,
 	}
 	cases := []struct {
 		name       string
@@ -50,7 +50,7 @@ func TestResumedSettings(t *testing.T) {
 		{name: "enabled already true has no resumed settings", reconciled: enabled(true, true, Match), settings: []reconciledSetting{enabled(true, true, Match)}},
 		{
 			name:       "another setting from false to true has no resumed settings",
-			reconciled: reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			reconciled: reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
 		},
 	}
 	for _, tc := range cases {
@@ -67,27 +67,27 @@ func TestResumedSettings(t *testing.T) {
 //
 //trace:checks FR-007
 func TestResumesDefaultSetup(t *testing.T) {
-	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
-		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
+	observedState := func(state observation.SettingObservation[setting.CodeScanningDefaultSetupState]) observation.Result {
+		return observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{State: state}}
 	}
-	public := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
-	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	public := observedState(observation.Observed(setting.CodeScanningDefaultSetupNotConfigured))
+	private := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
-		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
 	}
 	enablingPolicy := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)),
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: NotComparable,
 	}
 	declaredState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
 		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Match,
 	}
 	cases := []struct {
 		name       string
 		reconciled reconciledSetting
 		declared   []reconciledSetting
-		observed   github.ObservationResult
+		observed   observation.Result
 		want       bool
 	}{
 		{name: "reenabling actions on a public repository resumes the default setup", reconciled: enabled(false, true, Mismatch), observed: public, want: true},

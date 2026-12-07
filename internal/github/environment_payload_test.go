@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -57,27 +58,27 @@ func TestDecodeEnvironment(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want Environment
+		want observation.Environment
 	}{
 		{
 			name: "null policy and no rules is all without protection",
 			body: environmentJSON(nil),
-			want: Environment{ID: 161088068, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
+			want: observation.Environment{ID: 161088068, Name: "production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
 		},
 		{
 			name: "actual shape with unread fields is read",
 			body: actualShape,
-			want: Environment{
+			want: observation.Environment{
 				ID:                         161088068,
 				Name:                       "Prod/Eu",
-				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected),
-				Protection: EnvironmentProtection{
-					WaitTimer: Observed(30),
-					ReviewerSet: Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{
+				DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected),
+				Protection: observation.EnvironmentProtection{
+					WaitTimer: observation.Observed(30),
+					ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{
 						Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 583231}, {Type: setting.ReviewerTeam, ID: 42}},
 						Logins:    map[setting.Reviewer]string{{Type: setting.ReviewerUser, ID: 583231}: "octocat"},
 					})),
-					PreventSelfReview: Observed(true),
+					PreventSelfReview: observation.Observed(true),
 					AdminBypass:       true,
 				},
 			},
@@ -85,37 +86,37 @@ func TestDecodeEnvironment(t *testing.T) {
 		{
 			name: "rules of unknown types are kept as uninterpreted protection rules",
 			body: environmentJSON(map[string]string{"protection_rules": `[{"type": "custom_rule"}, {"type": "wait_timer", "wait_timer": 5}]`}),
-			want: Environment{
+			want: observation.Environment{
 				ID:                           161088068,
 				Name:                         "production",
-				DeploymentBranchPolicyMode:   Observed(setting.DeploymentBranchPolicyAll),
-				Protection:                   EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)},
-				UninterpretedProtectionRules: []UninterpretedPart{{Kind: UninterpretedProtectionRuleType, Name: "custom_rule"}},
+				DeploymentBranchPolicyMode:   observation.Observed(setting.DeploymentBranchPolicyAll),
+				Protection:                   observation.EnvironmentProtection{WaitTimer: observation.Observed(5), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: observation.Observed(false)},
+				UninterpretedProtectionRules: []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: "custom_rule"}},
 			},
 		},
 		{
 			// 方式が分からないだけで、保護設定は読む。欠落を all と読むと、方式の変更を誤って示すため
 			name: "missing deployment_branch_policy makes only the mode not returned",
 			body: environmentJSON(map[string]string{"deployment_branch_policy": "", "protection_rules": `[{"type": "wait_timer", "wait_timer": 5}]`}),
-			want: Environment{
+			want: observation.Environment{
 				ID:                         161088068,
 				Name:                       "production",
-				DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned),
-				Protection:                 EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false)},
+				DeploymentBranchPolicyMode: observation.Unavailable[setting.DeploymentBranchPolicyMode](observation.UnverifiableNotReturned),
+				Protection:                 observation.EnvironmentProtection{WaitTimer: observation.Observed(5), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: observation.Observed(false)},
 			},
 		},
 		{
 			// 欠落を [] と読むと、空集合、false、0 の観測値になり、失われる値を少なく示すため
 			name: "missing protection_rules makes the three protection settings not returned and keeps the admin bypass and the mode",
 			body: environmentJSON(map[string]string{"protection_rules": "", "can_admins_bypass": "true", "deployment_branch_policy": `{"protected_branches": true, "custom_branch_policies": false}`}),
-			want: Environment{
+			want: observation.Environment{
 				ID:                         161088068,
 				Name:                       "production",
-				DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches),
-				Protection: EnvironmentProtection{
-					WaitTimer:         Unavailable[int](UnavailableNotReturned),
-					ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
-					PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+				DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyProtectedBranches),
+				Protection: observation.EnvironmentProtection{
+					WaitTimer:         observation.Unavailable[int](observation.UnverifiableNotReturned),
+					ReviewerSet:       observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned),
+					PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 					AdminBypass:       true,
 				},
 			},
@@ -159,8 +160,8 @@ func TestDecodeEnvironment(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeEnvironment(json.RawMessage(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeEnvironment() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeEnvironment() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.contains {
 				if !strings.Contains(err.Error(), s) {
@@ -176,12 +177,12 @@ func TestDecodeDeploymentBranchPolicyMode(t *testing.T) {
 	successes := []struct {
 		name string
 		raw  json.RawMessage
-		want SettingObservation[setting.DeploymentBranchPolicyMode]
+		want observation.SettingObservation[setting.DeploymentBranchPolicyMode]
 	}{
-		{name: "absent is not returned", raw: nil, want: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned)},
-		{name: "null is all", raw: json.RawMessage(`null`), want: Observed(setting.DeploymentBranchPolicyAll)},
-		{name: "protected_branches true and custom_branch_policies false is protected_branches", raw: json.RawMessage(`{"protected_branches": true, "custom_branch_policies": false}`), want: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
-		{name: "protected_branches false and custom_branch_policies true is selected", raw: json.RawMessage(`{"protected_branches": false, "custom_branch_policies": true}`), want: Observed(setting.DeploymentBranchPolicySelected)},
+		{name: "absent is not returned", raw: nil, want: observation.Unavailable[setting.DeploymentBranchPolicyMode](observation.UnverifiableNotReturned)},
+		{name: "null is all", raw: json.RawMessage(`null`), want: observation.Observed(setting.DeploymentBranchPolicyAll)},
+		{name: "protected_branches true and custom_branch_policies false is protected_branches", raw: json.RawMessage(`{"protected_branches": true, "custom_branch_policies": false}`), want: observation.Observed(setting.DeploymentBranchPolicyProtectedBranches)},
+		{name: "protected_branches false and custom_branch_policies true is selected", raw: json.RawMessage(`{"protected_branches": false, "custom_branch_policies": true}`), want: observation.Observed(setting.DeploymentBranchPolicySelected)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -215,8 +216,8 @@ func TestDecodeDeploymentBranchPolicyMode(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeDeploymentBranchPolicyMode(json.RawMessage(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeDeploymentBranchPolicyMode() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeDeploymentBranchPolicyMode() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.contains {
 				if !strings.Contains(err.Error(), s) {
@@ -241,35 +242,35 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 	// unprotected は、保護ルールがないときの保護設定。担当者の集合は空集合、自己承認の禁止は偽、待機時間は 0 の観測値。
 	unprotected := unprotectedEnvironment()
 	// withRule は、自己承認の禁止 preventSelfReview と、担当者 reviewers と login logins を持つ required_reviewers の保護ルールだけを持つ保護設定。
-	withRule := func(preventSelfReview bool, reviewers []setting.Reviewer, logins map[setting.Reviewer]string) EnvironmentProtection {
-		return EnvironmentProtection{
-			WaitTimer:         Observed(0),
-			ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: reviewers, Logins: logins})),
-			PreventSelfReview: Observed(preventSelfReview),
+	withRule := func(preventSelfReview bool, reviewers []setting.Reviewer, logins map[setting.Reviewer]string) observation.EnvironmentProtection {
+		return observation.EnvironmentProtection{
+			WaitTimer:         observation.Observed(0),
+			ReviewerSet:       observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: reviewers, Logins: logins})),
+			PreventSelfReview: observation.Observed(preventSelfReview),
 		}
 	}
 	// withWaitTimer は、p の待機時間を minutes 分にした保護設定。
-	withWaitTimer := func(p EnvironmentProtection, minutes int) EnvironmentProtection {
-		p.WaitTimer = Observed(minutes)
+	withWaitTimer := func(p observation.EnvironmentProtection, minutes int) observation.EnvironmentProtection {
+		p.WaitTimer = observation.Observed(minutes)
 		return p
 	}
 	// withReviewerSet は、p の担当者の集合を o にした保護設定。
-	withReviewerSet := func(p EnvironmentProtection, o SettingObservation[setting.ReviewerSet]) EnvironmentProtection {
+	withReviewerSet := func(p observation.EnvironmentProtection, o observation.SettingObservation[setting.ReviewerSet]) observation.EnvironmentProtection {
 		p.ReviewerSet = o
 		return p
 	}
-	notReturnedReviewers := Unavailable[setting.ReviewerSet](UnavailableNotReturned)
-	unknownReviewers := Unavailable[setting.ReviewerSet](UnavailableUnknownValue)
+	notReturnedReviewers := observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned)
+	unknownReviewers := observation.Unavailable[setting.ReviewerSet](observation.UnverifiableUnknownValue)
 	// requiredReviewers は、自己承認の禁止を真にした、担当者の要素 elements を持つ required_reviewers の保護ルール。
 	requiredReviewers := func(elements string) string {
 		return `{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [` + elements + `]}`
 	}
 	// unknownRule は、type のほかのフィールドを持たない、reco が種類を知らない保護ルール。
 	unknownRule := func(ruleType string) string { return fmt.Sprintf(`{"type": %q}`, ruleType) }
-	uninterpreted := func(ruleTypes ...string) []UninterpretedPart {
-		parts := make([]UninterpretedPart, len(ruleTypes))
+	uninterpreted := func(ruleTypes ...string) []observation.UninterpretedPart {
+		parts := make([]observation.UninterpretedPart, len(ruleTypes))
 		for i, ruleType := range ruleTypes {
-			parts[i] = UninterpretedPart{Kind: UninterpretedProtectionRuleType, Name: ruleType}
+			parts[i] = observation.UninterpretedPart{Kind: observation.UninterpretedProtectionRuleType, Name: ruleType}
 		}
 		return parts
 	}
@@ -277,14 +278,14 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		name            string
 		rules           []string
 		canAdminsBypass bool
-		want            EnvironmentProtection
+		want            observation.EnvironmentProtection
 		// wantUninterpreted は、解釈しなかった保護ルール。nil は一つもないこと。
-		wantUninterpreted []UninterpretedPart
+		wantUninterpreted []observation.UninterpretedPart
 	}{
 		{name: "no rules is an empty reviewer set without prevent_self_review", rules: nil, want: unprotected},
 		{
 			name: "can_admins_bypass is carried over", rules: nil, canAdminsBypass: true,
-			want: EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: Observed(false), AdminBypass: true},
+			want: observation.EnvironmentProtection{WaitTimer: observation.Observed(0), ReviewerSet: unprotected.ReviewerSet, PreventSelfReview: observation.Observed(false), AdminBypass: true},
 		},
 		{name: "wait_timer rule is the wait timer", rules: []string{waitTimerRule}, want: withWaitTimer(unprotected, 30)},
 		{name: "wait_timer 0 is a wait timer of 0", rules: []string{`{"type": "wait_timer", "wait_timer": 0}`}, want: unprotected},
@@ -328,7 +329,7 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 				`{"type": "required_reviewers", "prevent_self_review": true, "reviewers": [{"type": "User", "reviewer": {"id": 1}}, {"type": "Bot", "reviewer": {"id": 9}}]}`,
 				waitTimerRule,
 			},
-			want: EnvironmentProtection{WaitTimer: Observed(30), ReviewerSet: unknownReviewers, PreventSelfReview: Observed(true)},
+			want: observation.EnvironmentProtection{WaitTimer: observation.Observed(30), ReviewerSet: unknownReviewers, PreventSelfReview: observation.Observed(true)},
 		},
 		{
 			name:  "a single reviewer of an unknown type makes the reviewer set unavailable rather than a rule without reviewers",
@@ -345,10 +346,10 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 			// 待機時間を 0 と読むと、保護ルールのない Environment と区別できなくなるため
 			name:  "wait_timer rule without wait_timer makes only the wait timer not returned",
 			rules: []string{reviewersRule, `{"type": "wait_timer"}`},
-			want: EnvironmentProtection{
-				WaitTimer:         Unavailable[int](UnavailableNotReturned),
-				ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1, team2}})),
-				PreventSelfReview: Observed(true),
+			want: observation.EnvironmentProtection{
+				WaitTimer:         observation.Unavailable[int](observation.UnverifiableNotReturned),
+				ReviewerSet:       observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1, team2}})),
+				PreventSelfReview: observation.Observed(true),
 			},
 		},
 		{
@@ -360,16 +361,16 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 			// 自己承認の禁止を false と読むと、削除や担当者を外す変更が失う true を示さないため
 			name:  "required_reviewers rule without prevent_self_review makes only prevent_self_review not returned",
 			rules: []string{`{"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"id": 1}}]}`},
-			want: EnvironmentProtection{
-				WaitTimer:         Observed(0),
-				ReviewerSet:       Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}})),
-				PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+			want: observation.EnvironmentProtection{
+				WaitTimer:         observation.Observed(0),
+				ReviewerSet:       observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}})),
+				PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 			},
 		},
 		{
 			name:  "required_reviewers rule without either makes both not returned",
 			rules: []string{`{"type": "required_reviewers"}`},
-			want:  EnvironmentProtection{WaitTimer: Observed(0), ReviewerSet: notReturnedReviewers, PreventSelfReview: Unavailable[bool](UnavailableNotReturned)},
+			want:  observation.EnvironmentProtection{WaitTimer: observation.Observed(0), ReviewerSet: notReturnedReviewers, PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
 		},
 		{
 			// reviewer の形は種類で決まるため、type のない要素の reviewer は id がなくても確かめない
@@ -435,10 +436,10 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 		if err != nil {
 			t.Fatalf("decodeEnvironmentProtection() error = %v", err)
 		}
-		want := EnvironmentProtection{
-			WaitTimer:         Unavailable[int](UnavailableNotReturned),
-			ReviewerSet:       Unavailable[setting.ReviewerSet](UnavailableNotReturned),
-			PreventSelfReview: Unavailable[bool](UnavailableNotReturned),
+		want := observation.EnvironmentProtection{
+			WaitTimer:         observation.Unavailable[int](observation.UnverifiableNotReturned),
+			ReviewerSet:       observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned),
+			PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 			AdminBypass:       true,
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -495,8 +496,8 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := decodeEnvironmentProtection(toRules(waitTimerRule, tc.body), false)
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeEnvironmentProtection() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeEnvironmentProtection() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.contains {
 				if !strings.Contains(err.Error(), s) {
@@ -524,8 +525,8 @@ func TestDecodeEnvironmentProtection(t *testing.T) {
 	for _, tc := range duplicates {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := decodeEnvironmentProtection(toRules(tc.rule, tc.rule), false)
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeEnvironmentProtection() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeEnvironmentProtection() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.contains {
 				if !strings.Contains(err.Error(), s) {
@@ -541,32 +542,32 @@ func TestDecodeDeploymentPattern(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want SettingObservation[deploymentPatternWithID]
+		want observation.SettingObservation[deploymentPatternWithID]
 	}{
 		{
 			name: "branch pattern is read with its id",
 			body: `{"id": 11, "node_id": "x", "name": "release/*", "type": "branch"}`,
-			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"}, id: 11}),
+			want: observation.Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"}, id: 11}),
 		},
 		{
 			name: "tag pattern is read with its id",
 			body: `{"id": 12, "name": "v*", "type": "tag"}`,
-			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, id: 12}),
+			want: observation.Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, id: 12}),
 		},
 		{
 			name: "empty name is kept as it is",
 			body: `{"id": 13, "name": "", "type": "branch"}`,
-			want: Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch}, id: 13}),
+			want: observation.Observed(deploymentPatternWithID{pattern: setting.DeploymentPattern{Type: setting.DeploymentPatternBranch}, id: 13}),
 		},
 		// GitHub が列挙に値を足しても失敗にせず、知らない値にする
-		{name: "unknown type is an unknown value", body: `{"id": 14, "name": "a", "type": "commit"}`, want: Unavailable[deploymentPatternWithID](UnavailableUnknownValue)},
+		{name: "unknown type is an unknown value", body: `{"id": 14, "name": "a", "type": "commit"}`, want: observation.Unavailable[deploymentPatternWithID](observation.UnverifiableUnknownValue)},
 		// id は取り除く要求の宛先に要るため、値に含めなくても欠ければ読めない
-		{name: "missing id is not returned", body: `{"name": "a", "type": "branch"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
+		{name: "missing id is not returned", body: `{"name": "a", "type": "branch"}`, want: observation.Unavailable[deploymentPatternWithID](observation.UnverifiableNotReturned)},
 		// 欠けた name を空文字列のパターンにしない
-		{name: "missing name is not returned", body: `{"id": 1, "type": "branch"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
-		{name: "missing type is not returned", body: `{"id": 1, "name": "a"}`, want: Unavailable[deploymentPatternWithID](UnavailableNotReturned)},
+		{name: "missing name is not returned", body: `{"id": 1, "type": "branch"}`, want: observation.Unavailable[deploymentPatternWithID](observation.UnverifiableNotReturned)},
+		{name: "missing type is not returned", body: `{"id": 1, "name": "a"}`, want: observation.Unavailable[deploymentPatternWithID](observation.UnverifiableNotReturned)},
 		// 知らない値は確かな事実のため、返らなかったことより優先する
-		{name: "unknown type without id is an unknown value", body: `{"name": "a", "type": "commit"}`, want: Unavailable[deploymentPatternWithID](UnavailableUnknownValue)},
+		{name: "unknown type without id is an unknown value", body: `{"name": "a", "type": "commit"}`, want: observation.Unavailable[deploymentPatternWithID](observation.UnverifiableUnknownValue)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -599,8 +600,8 @@ func TestDecodeDeploymentPattern(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeDeploymentPattern(json.RawMessage(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeDeploymentPattern() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeDeploymentPattern() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			for _, s := range tc.contains {
 				if !strings.Contains(err.Error(), s) {
@@ -625,43 +626,43 @@ func TestDecodeDeploymentPatterns(t *testing.T) {
 	successes := []struct {
 		name  string
 		items []json.RawMessage
-		want  SettingObservation[DeploymentPatterns]
+		want  observation.SettingObservation[observation.DeploymentPatterns]
 	}{
 		{
 			name:  "patterns are kept in the list order with their ids",
 			items: toItems(`{"id": 2, "name": "v*", "type": "tag"}`, `{"id": 1, "name": "main", "type": "branch"}`),
-			want: Observed(DeploymentPatterns{
+			want: observation.Observed(observation.DeploymentPatterns{
 				Existing: []setting.DeploymentPattern{versionTag, mainBranch},
-				IDs:      map[setting.DeploymentPattern]DeploymentPatternID{versionTag: 2, mainBranch: 1},
+				IDs:      map[setting.DeploymentPattern]observation.DeploymentPatternID{versionTag: 2, mainBranch: 1},
 			}),
 		},
 		{
 			name:  "empty list is an empty set of patterns",
 			items: toItems(),
-			want:  Observed(DeploymentPatterns{Existing: []setting.DeploymentPattern{}, IDs: map[setting.DeploymentPattern]DeploymentPatternID{}}),
+			want:  observation.Observed(observation.DeploymentPatterns{Existing: []setting.DeploymentPattern{}, IDs: map[setting.DeploymentPattern]observation.DeploymentPatternID{}}),
 		},
 		{
 			// 知らない種類の個別パターンを除いた残りを観測値にすると、照合と変更前提がその個別パターンを見落とすため
 			name:  "a pattern of an unknown type makes the patterns unavailable as an unknown value",
 			items: toItems(`{"id": 1, "name": "main", "type": "branch"}`, `{"id": 3, "name": "abc", "type": "commit"}`),
-			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
+			want:  observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableUnknownValue),
 		},
 		{
 			// 欠けた要素を除いた残りを観測値にすると、照合と変更前提がその個別パターンを見落とすため
 			name:  "a pattern without a field makes the patterns not returned",
 			items: toItems(`{"id": 1, "name": "main", "type": "branch"}`, `{"id": 3, "type": "tag"}`),
-			want:  Unavailable[DeploymentPatterns](UnavailableNotReturned),
+			want:  observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableNotReturned),
 		},
 		{
 			// 知らない値は確かな事実のため、返らなかったことより優先する。要素の並びで理由を変えない
 			name:  "a pattern without a field before a pattern of an unknown type makes the patterns an unknown value",
 			items: toItems(`{"id": 3, "type": "tag"}`, `{"id": 4, "name": "abc", "type": "commit"}`),
-			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
+			want:  observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableUnknownValue),
 		},
 		{
 			name:  "a pattern of an unknown type before a pattern without a field makes the patterns an unknown value",
 			items: toItems(`{"id": 4, "name": "abc", "type": "commit"}`, `{"id": 3, "type": "tag"}`),
-			want:  Unavailable[DeploymentPatterns](UnavailableUnknownValue),
+			want:  observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableUnknownValue),
 		},
 	}
 	for _, tc := range successes {
@@ -701,8 +702,8 @@ func TestDecodeDeploymentPatterns(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeDeploymentPatterns(tc.items)
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeDeploymentPatterns() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeDeploymentPatterns() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.contains) {
 				t.Errorf("decodeDeploymentPatterns() error = %q, want it to contain %q", err, tc.contains)

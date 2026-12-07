@@ -20,6 +20,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -140,8 +141,8 @@ func TestRun(t *testing.T) {
 		files := fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}
 
 		err := Run(context.Background(), newConfig(files, &out, server.URL()))
-		if !errors.Is(err, github.ErrNotFound) {
-			t.Errorf("Run() error = %v, want %v", err, github.ErrNotFound)
+		if !errors.Is(err, observation.ErrNotFound) {
+			t.Errorf("Run() error = %v, want %v", err, observation.ErrNotFound)
 		}
 		if out.Len() != 0 {
 			t.Errorf("got Out %q, want empty", out.String())
@@ -161,7 +162,7 @@ func TestPresentPlan(t *testing.T) {
 
 	t.Run("write failure of a plan that is not applicable returns both the write failure and the reason", func(t *testing.T) {
 		notApplicable := changeplan.SettingPlan{
-			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
 			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 		}
 		failing := cfg
@@ -176,7 +177,7 @@ func TestPresentPlan(t *testing.T) {
 	// 表示はできるが、論理的な設定変更を導くと対になるポリシーの変更予定がなく panic する
 	t.Run("planned change that cannot form a logical change panics", func(t *testing.T) {
 		criteria := changeplan.SettingPlan{
-			Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: github.Unavailable[setting.Value](github.UnavailableNotInUse),
+			Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.AllowedActions)),
 			Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true}), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		}
 		defer func() {
@@ -295,8 +296,8 @@ func TestRunJSON(t *testing.T) {
 			GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
 		}
 
-		if err := RunJSON(context.Background(), cfg); !errors.Is(err, github.ErrNotFound) {
-			t.Errorf("RunJSON() error = %v, want %v", err, github.ErrNotFound)
+		if err := RunJSON(context.Background(), cfg); !errors.Is(err, observation.ErrNotFound) {
+			t.Errorf("RunJSON() error = %v, want %v", err, observation.ErrNotFound)
 		}
 		if out.Len() != 0 {
 			t.Errorf("got Out %q, want empty", out.String())

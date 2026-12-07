@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -13,55 +13,55 @@ import (
 func TestSideEffects(t *testing.T) {
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"example/*"}}
 	policyValue := setting.AllowedActionsPolicyValue
-	notInUse := func(policy setting.AllowedActionsPolicy) github.ObservationResult {
-		return github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-			Enabled: true, AllowedActions: github.Observed(policy), SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
+	notInUse := func(policy setting.AllowedActionsPolicy) observation.Result {
+		return observation.Result{ActionsPermissions: &observation.ActionsPermissions{
+			Enabled: true, AllowedActions: observation.Observed(policy), SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 		}}
 	}
-	selected := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-		Enabled: true, AllowedActions: github.Observed(setting.AllowedActionsSelected), SelectedActions: github.Observed(criteria),
+	selected := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
+		Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SelectedActions: observation.Observed(criteria),
 	}}
 	selectedOnPrivateRepository := selected
-	selectedOnPrivateRepository.CodeScanningDefaultSetup = &github.CodeScanningDefaultSetup{State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository)}
-	disabled := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-		AllowedActions:  github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableActionsDisabled),
-		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableActionsDisabled),
+	selectedOnPrivateRepository.CodeScanningDefaultSetup = &observation.CodeScanningDefaultSetup{State: observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+	disabled := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
+		AllowedActions:  observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
+		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 	}}
-	unknownPolicy := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-		Enabled: true, AllowedActions: github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableUnknownValue),
-		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableUnknownValue),
+	unknownPolicy := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
+		Enabled: true, AllowedActions: observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
+		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
 	}}
-	notReturnedPolicy := github.ObservationResult{ActionsPermissions: &github.ActionsPermissions{
-		Enabled: true, AllowedActions: github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableNotReturned),
-		SelectedActions: github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotReturned),
+	notReturnedPolicy := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
+		Enabled: true, AllowedActions: observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned),
+		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableNotReturned),
 	}}
 	// policyPlan は、observed を計画時に観測して期待値を desired とした、照合した Actions 許可ポリシーを作る。
-	policyPlan := func(observed github.ObservationResult, desired setting.AllowedActionsPolicy) reconciledSetting {
+	policyPlan := func(observed observation.Result, desired setting.AllowedActionsPolicy) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed.Setting(setting.RepositorySettingUnit(setting.AllowedActions)), policyValue(desired))
 	}
 	cases := []struct {
 		name       string
 		reconciled reconciledSetting
-		observed   github.ObservationResult
+		observed   observation.Result
 		want       []SideEffect
 	}{
 		{
 			name:       "selected to all discards the observed criteria",
 			reconciled: policyPlan(selected, setting.AllowedActionsAll),
 			observed:   selected,
-			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		},
 		{
 			name:       "selected to local_only discards the observed criteria",
 			reconciled: policyPlan(selected, setting.AllowedActionsLocalOnly),
 			observed:   selected,
-			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		},
 		{
 			name:       "disabled to all may discard the criteria that cannot be observed",
 			reconciled: policyPlan(disabled, setting.AllowedActionsAll),
 			observed:   disabled,
-			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)}},
+			want:       []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))}},
 		},
 		{
 			name:       "unknown policy to all has no side effect because the change is not applicable",
@@ -113,17 +113,17 @@ func TestSideEffects(t *testing.T) {
 
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_DependabotAlerts(t *testing.T) {
-	observation := func(alerts bool, updates setting.DependabotSecurityUpdatesState) github.ObservationResult {
-		return github.ObservationResult{Dependabot: &github.Dependabot{Alerts: alerts, SecurityUpdates: github.Observed(updates)}}
+	observationOf := func(alerts bool, updates setting.DependabotSecurityUpdatesState) observation.Result {
+		return observation.Result{Dependabot: &observation.Dependabot{Alerts: alerts, SecurityUpdates: observation.Observed(updates)}}
 	}
-	updatesValue := func(state setting.DependabotSecurityUpdatesState) github.SettingObservation[setting.Value] {
-		return github.Observed(setting.DependabotSecurityUpdatesValue(state))
+	updatesValue := func(state setting.DependabotSecurityUpdatesState) observation.SettingObservation[setting.Value] {
+		return observation.Observed(setting.DependabotSecurityUpdatesValue(state))
 	}
-	unknownUpdates := github.ObservationResult{Dependabot: &github.Dependabot{Alerts: true, SecurityUpdates: github.Unavailable[setting.DependabotSecurityUpdatesState](github.UnavailableUnknownValue)}}
+	unknownUpdates := observation.Result{Dependabot: &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}}
 	graphDisabled := SideEffect{Kind: SideEffectDependencyGraphDisabled}
 	cases := []struct {
 		name     string
-		observed github.ObservationResult
+		observed observation.Result
 		desired  bool
 		// declaresUpdates は、同じリポジトリで dependabot_security_updates を false と宣言するか。
 		declaresUpdates bool
@@ -132,40 +132,40 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 	}{
 		{
 			name:     "enabling alerts enables the dependency graph",
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled),
+			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
 			desired:  true,
 			want:     []SideEffect{{Kind: SideEffectDependencyGraphEnabled}},
 		},
 		{
 			name:     "disabling alerts disables the dependency graph and the undeclared enabled security updates",
-			observed: observation(true, setting.DependabotSecurityUpdatesEnabled),
+			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
 			want:     []SideEffect{graphDisabled, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: updatesValue(setting.DependabotSecurityUpdatesEnabled)}},
 		},
 		{
 			name:           "disabling alerts keeps the undeclared disabled security updates as a setting expected unaffected",
-			observed:       observation(true, setting.DependabotSecurityUpdatesDisabled),
+			observed:       observationOf(true, setting.DependabotSecurityUpdatesDisabled),
 			want:           []SideEffect{graphDisabled},
 			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DependabotSecurityUpdates, Observed: updatesValue(setting.DependabotSecurityUpdatesDisabled)}},
 		},
 		{
 			name:     "disabling alerts may disable the undeclared security updates of an unknown value",
 			observed: unknownUpdates,
-			want:     []SideEffect{graphDisabled, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			want:     []SideEffect{graphDisabled, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
 		},
 		{
 			name:            "disabling alerts leaves declared security updates to the plan",
-			observed:        observation(true, setting.DependabotSecurityUpdatesEnabled),
+			observed:        observationOf(true, setting.DependabotSecurityUpdatesEnabled),
 			declaresUpdates: true,
 			want:            []SideEffect{graphDisabled},
 		},
 		{
 			name:     "matched enabled alerts have neither",
-			observed: observation(true, setting.DependabotSecurityUpdatesEnabled),
+			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
 			desired:  true,
 		},
 		{
 			name:     "matched disabled alerts have neither because nothing is updated",
-			observed: observation(false, setting.DependabotSecurityUpdatesDisabled),
+			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
 		},
 	}
 	for _, tc := range cases {
@@ -185,22 +185,22 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_SecretScanning(t *testing.T) {
-	public := func(enabled, pushProtection bool) github.ObservationResult {
-		return github.ObservationResult{SecretScanning: &github.SecretScanning{Enabled: github.Observed(enabled), PushProtection: github.Observed(pushProtection)}}
+	public := func(enabled, pushProtection bool) observation.Result {
+		return observation.Result{SecretScanning: &observation.SecretScanning{Enabled: observation.Observed(enabled), PushProtection: observation.Observed(pushProtection)}}
 	}
-	private := github.ObservationResult{SecretScanning: &github.SecretScanning{
-		Enabled:        github.Unavailable[bool](github.UnavailablePrivateRepository),
-		PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
+	private := observation.Result{SecretScanning: &observation.SecretScanning{
+		Enabled:        observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 	}}
-	unknownPushProtection := github.ObservationResult{SecretScanning: &github.SecretScanning{
-		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableUnknownValue),
+	unknownPushProtection := observation.Result{SecretScanning: &observation.SecretScanning{
+		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.UnverifiableUnknownValue),
 	}}
-	pushProtectionNotReturned := github.ObservationResult{SecretScanning: &github.SecretScanning{
-		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailableNotReturned),
+	pushProtectionNotReturned := observation.Result{SecretScanning: &observation.SecretScanning{
+		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 	}}
 	cases := []struct {
 		name     string
-		observed github.ObservationResult
+		observed observation.Result
 		desired  bool
 		// declaresPushProtection は、同じリポジトリで secret_scanning_push_protection を false と宣言するか。
 		declaresPushProtection bool
@@ -210,12 +210,12 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 		{
 			name:     "disabling secret scanning disables the undeclared enabled push protection",
 			observed: public(true, true),
-			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: github.Observed(setting.BoolValue(true))}},
+			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: observation.Observed(setting.BoolValue(true))}},
 		},
 		{
 			name:           "disabling secret scanning keeps the undeclared disabled push protection as a setting expected unaffected",
 			observed:       public(true, false),
-			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.RepositoryPushProtection, Observed: github.Observed(setting.BoolValue(false))}},
+			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.RepositoryPushProtection, Observed: observation.Observed(setting.BoolValue(false))}},
 		},
 		{
 			name:                   "disabling secret scanning leaves declared push protection to the plan",
@@ -225,7 +225,7 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 		{
 			name:     "disabling secret scanning may disable the undeclared push protection of an unknown value",
 			observed: unknownPushProtection,
-			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
 		},
 		{
 			name:                   "disabling secret scanning leaves declared push protection of an unknown value to the plan",
@@ -235,7 +235,7 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 		{
 			name:     "disabling secret scanning may disable the undeclared push protection not returned",
 			observed: pushProtectionNotReturned,
-			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			want:     []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
 		},
 		{
 			name:     "enabling secret scanning has neither",
@@ -267,45 +267,45 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	unit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)
 	octocat := setting.Reviewer{Type: setting.ReviewerUser, ID: 583231}
-	protection := func(preventSelfReview bool, reviewers ...setting.Reviewer) github.EnvironmentProtection {
+	protection := func(preventSelfReview bool, reviewers ...setting.Reviewer) observation.EnvironmentProtection {
 		return protectedByRule(setting.RequiredReviewers{Reviewers: reviewers}, preventSelfReview)
 	}
-	observation := func(protection github.EnvironmentProtection) github.ObservationResult {
-		return github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{{Name: "production", Protection: protection}}}}
+	observationOf := func(protection observation.EnvironmentProtection) observation.Result {
+		return observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{{Name: "production", Protection: protection}}}}
 	}
-	absent := github.ObservationResult{Environments: &github.Environments{}}
-	preventSelfReviewNotReturned := github.EnvironmentProtection{
-		WaitTimer: github.Observed(0), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}})),
-		PreventSelfReview: github.Unavailable[bool](github.UnavailableNotReturned),
+	absent := observation.Result{Environments: &observation.Environments{}}
+	preventSelfReviewNotReturned := observation.EnvironmentProtection{
+		WaitTimer: observation.Observed(0), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}})),
+		PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
 	}
 	none := setting.ReviewerSetValue(setting.ReviewerSetOf(nil))
 	one := setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{octocat}))
-	preventSelfReviewDiscarded := []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Observed(setting.BoolValue(true))}}
-	preventSelfReviewUnaffected := []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: github.Observed(setting.BoolValue(false))}}
+	preventSelfReviewDiscarded := []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: observation.Observed(setting.BoolValue(true))}}
+	preventSelfReviewUnaffected := []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: observation.Observed(setting.BoolValue(false))}}
 	declaredPreventSelfReview := func(t *testing.T, environment string) reconciledSetting {
 		return reconciledSetting{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, environment)), Desired: setting.BoolValue(false)}
 	}
 	cases := []struct {
 		name           string
-		observed       github.ObservationResult
+		observed       observation.Result
 		desired        setting.Value
 		others         func(t *testing.T) []reconciledSetting
 		want           []SideEffect
 		wantUnaffected []SettingExpectedUnaffected
 	}{
-		{name: "removing every reviewer discards prevent_self_review that is true", observed: observation(protection(true, octocat)), desired: none, want: preventSelfReviewDiscarded},
+		{name: "removing every reviewer discards prevent_self_review that is true", observed: observationOf(protection(true, octocat)), desired: none, want: preventSelfReviewDiscarded},
 		{
-			name: "removing every reviewer expects prevent_self_review that is false to stay unaffected", observed: observation(protection(false, octocat)), desired: none,
+			name: "removing every reviewer expects prevent_self_review that is false to stay unaffected", observed: observationOf(protection(false, octocat)), desired: none,
 			wantUnaffected: preventSelfReviewUnaffected,
 		},
 		{
-			name: "removing every reviewer with prevent_self_review declared in the same environment is a change of a managed setting, not a side effect", observed: observation(protection(true, octocat)), desired: none,
+			name: "removing every reviewer with prevent_self_review declared in the same environment is a change of a managed setting, not a side effect", observed: observationOf(protection(true, octocat)), desired: none,
 			others: func(t *testing.T) []reconciledSetting {
 				return []reconciledSetting{declaredPreventSelfReview(t, "Production")}
 			},
 		},
 		{
-			name: "prevent_self_review declared in another environment does not stop the side effect", observed: observation(protection(true, octocat)), desired: none,
+			name: "prevent_self_review declared in another environment does not stop the side effect", observed: observationOf(protection(true, octocat)), desired: none,
 			others: func(t *testing.T) []reconciledSetting {
 				return []reconciledSetting{declaredPreventSelfReview(t, "staging")}
 			},
@@ -313,12 +313,12 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 		},
 		{
 			// 値を観測できないことは、失われないことを意味しない
-			name: "removing every reviewer may discard prevent_self_review that was not returned", observed: observation(preventSelfReviewNotReturned), desired: none,
-			want: []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			name: "removing every reviewer may discard prevent_self_review that was not returned", observed: observationOf(preventSelfReviewNotReturned), desired: none,
+			want: []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
 		},
-		{name: "keeping a reviewer has no side effect when prevent_self_review is true", observed: observation(protection(true, octocat)), desired: one},
-		{name: "emptying a protection rule without reviewers discards prevent_self_review that is true", observed: observation(protection(true)), desired: none, want: preventSelfReviewDiscarded},
-		{name: "environment without a protection rule matches no reviewers and has no side effect", observed: observation(unprotected()), desired: none},
+		{name: "keeping a reviewer has no side effect when prevent_self_review is true", observed: observationOf(protection(true, octocat)), desired: one},
+		{name: "emptying a protection rule without reviewers discards prevent_self_review that is true", observed: observationOf(protection(true)), desired: none, want: preventSelfReviewDiscarded},
+		{name: "environment without a protection rule matches no reviewers and has no side effect", observed: observationOf(unprotected()), desired: none},
 		{name: "absent environment has no side effect", observed: absent, desired: none},
 	}
 	for _, tc := range cases {
@@ -337,8 +337,8 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 
 	t.Run("prevent_self_review unavailable for a reason other than not returned panics", func(t *testing.T) {
 		unknown := preventSelfReviewNotReturned
-		unknown.PreventSelfReview = github.Unavailable[bool](github.UnavailableUnknownValue)
-		observed := observation(unknown)
+		unknown.PreventSelfReview = observation.Unavailable[bool](observation.UnverifiableUnknownValue)
+		observed := observationOf(unknown)
 		reconciled := newReconciledSetting(unit, observed.Setting(unit), none)
 		defer func() {
 			if recover() == nil {
@@ -355,11 +355,11 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 //trace:checks FR-007 INV-001
 func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	unit := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
-	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
-	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
+	variables := []observation.Variable{{Name: "REGION", Value: "eu"}}
+	secrets := []observation.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	variablesDeleted, secretsDeleted := SideEffect{Kind: SideEffectEnvironmentVariablesDeleted}, SideEffect{Kind: SideEffectEnvironmentSecretsDeleted}
 	deletion := func(loss *EnvironmentDeletionLoss) reconciledSetting {
-		return reconciledSetting{Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
+		return reconciledSetting{Unit: unit, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), Result: Mismatch, EnvironmentDeletionLoss: loss}
 	}
 	cases := []struct {
 		name       string
@@ -369,12 +369,12 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 		{name: "deletion losing only variables deletes the variables", reconciled: deletion(&EnvironmentDeletionLoss{Variables: variables}), want: []SideEffect{variablesDeleted}},
 		{name: "deletion losing only secrets deletes the secrets", reconciled: deletion(&EnvironmentDeletionLoss{Secrets: secrets}), want: []SideEffect{secretsDeleted}},
 		{name: "deletion losing both deletes the variables and then the secrets", reconciled: deletion(&EnvironmentDeletionLoss{Variables: variables, Secrets: secrets}), want: []SideEffect{variablesDeleted, secretsDeleted}},
-		{name: "deletion losing neither has no side effect", reconciled: deletion(&EnvironmentDeletionLoss{Variables: []github.Variable{}, Secrets: []github.EnvironmentSecret{}})},
+		{name: "deletion losing neither has no side effect", reconciled: deletion(&EnvironmentDeletionLoss{Variables: []observation.Variable{}, Secrets: []observation.EnvironmentSecret{}})},
 		{name: "deletion that is not applicable has no loss and no side effect", reconciled: deletion(nil)},
 	}
 	// 変数と Secret を読んだ観測を渡し、副作用を観測からではなく計画の EnvironmentDeletionLoss から決めることを確かめる
-	observed := github.ObservationResult{Environments: &github.Environments{Existing: []github.Environment{
-		readForDeletionLoss(github.Environment{Name: "production", Protection: unprotected()}, variables, secrets...),
+	observed := observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{
+		readForDeletionLoss(observation.Environment{Name: "production", Protection: unprotected()}, variables, secrets...),
 	}}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -387,8 +387,8 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 }
 
 func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
-	observed := github.ObservationResult{SecretScanning: &github.SecretScanning{
-		Enabled: github.Observed(true), PushProtection: github.Unavailable[bool](github.UnavailablePrivateRepository),
+	observed := observation.Result{SecretScanning: &observation.SecretScanning{
+		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 	}}
 	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)), setting.BoolValue(false))
 	defer func() {
@@ -401,13 +401,13 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 
 // TestSideEffects_PolicyUnavailableForAnotherReasonPanics は、Actions 許可ポリシーの観測が作らない理由の観測不能を、副作用の有無のどちらにも倒さずに止めることを確かめる。
 func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
-	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), github.Unavailable[setting.Value](github.UnavailablePublicRepository), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
+	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)), setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
 	defer func() {
 		if recover() == nil {
 			t.Error("sideEffects() did not panic for the policy unavailable because the repository is public")
 		}
 	}()
-	sideEffects(reconciled, github.ObservationResult{}, []reconciledSetting{reconciled})
+	sideEffects(reconciled, observation.Result{}, []reconciledSetting{reconciled})
 }
 
 // TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
@@ -415,35 +415,35 @@ func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
 //
 //trace:checks FR-007 INV-001
 func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
-	configured := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
-		State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
-		Languages:   github.Observed([]string{"go", "actions"}),
-		QuerySuite:  github.Observed(setting.CodeScanningQuerySuiteExtended),
-		ThreatModel: github.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+	configured := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
+		State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+		Languages:   observation.Observed([]string{"go", "actions"}),
+		QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteExtended),
+		ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
 	}}
-	unknownQuerySuite := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
-		State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
-		Languages:   github.Observed([]string{"go"}),
-		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue),
-		ThreatModel: github.Observed(setting.CodeScanningThreatModelRemote),
+	unknownQuerySuite := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
+		State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+		Languages:   observation.Observed([]string{"go"}),
+		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue),
+		ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 	}}
-	notConfigured := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
-		State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-		Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
-		QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
-		ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+	notConfigured := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
+		State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
+		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
+		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
 	}}
-	private := github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{
-		State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
+	private := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
+		State: observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 	}}
-	statePlan := func(observed github.ObservationResult, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
+	statePlan := func(observed observation.Result, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
 		unit := setting.RepositorySettingUnit(setting.DefaultSetupState)
 		return newReconciledSetting(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
 	}
 	cases := []struct {
 		name       string
 		reconciled reconciledSetting
-		observed   github.ObservationResult
+		observed   observation.Result
 		want       []SideEffect
 	}{
 		{
@@ -451,9 +451,9 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 			reconciled: statePlan(configured, setting.CodeScanningDefaultSetupNotConfigured),
 			observed:   configured,
 			want: []SideEffect{
-				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
-				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
-				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
+				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: observation.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
+				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observation.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
+				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observation.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
 			},
 		},
 		{
@@ -461,9 +461,9 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 			reconciled: statePlan(unknownQuerySuite, setting.CodeScanningDefaultSetupNotConfigured),
 			observed:   unknownQuerySuite,
 			want: []SideEffect{
-				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: github.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))},
-				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)},
-				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: github.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote))},
+				{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: observation.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))},
+				{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)},
+				{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: observation.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote))},
 			},
 		},
 		{
@@ -494,45 +494,45 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 //
 //trace:checks FR-007
 func TestSideEffects_ActionsEnabled(t *testing.T) {
-	observedState := func(state github.SettingObservation[setting.CodeScanningDefaultSetupState]) github.ObservationResult {
-		return github.ObservationResult{CodeScanningDefaultSetup: &github.CodeScanningDefaultSetup{State: state}}
+	observedState := func(state observation.SettingObservation[setting.CodeScanningDefaultSetupState]) observation.Result {
+		return observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{State: state}}
 	}
-	configured := observedState(github.Observed(setting.CodeScanningDefaultSetupConfigured))
-	notConfigured := observedState(github.Observed(setting.CodeScanningDefaultSetupNotConfigured))
-	unknown := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue))
-	notReturned := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableNotReturned))
-	private := observedState(github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository))
+	configured := observedState(observation.Observed(setting.CodeScanningDefaultSetupConfigured))
+	notConfigured := observedState(observation.Observed(setting.CodeScanningDefaultSetupNotConfigured))
+	unknown := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableUnknownValue))
+	notReturned := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableNotReturned))
+	private := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	enabled := func(observed, desired bool) reconciledSetting {
 		unit := setting.RepositorySettingUnit(setting.ActionsEnabled)
-		return newReconciledSetting(unit, github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(unit, observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	declaredState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
 		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Mismatch,
 	}
 	cases := []struct {
 		name           string
 		reconciled     reconciledSetting
-		observed       github.ObservationResult
+		observed       observation.Result
 		declared       []reconciledSetting
 		want           []SideEffect
 		wantUnaffected []SettingExpectedUnaffected
 	}{
 		{
 			name: "disabling actions treats the configured default setup as not configured", reconciled: enabled(true, false), observed: configured,
-			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
 		},
 		{
 			name: "disabling actions may treat the default setup of an unknown state as not configured", reconciled: enabled(true, false), observed: unknown,
-			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableUnknownValue)}},
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
 		},
 		{
 			name: "disabling actions may treat the default setup whose state was not returned as not configured", reconciled: enabled(true, false), observed: notReturned,
-			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: github.Unavailable[setting.Value](github.UnavailableNotReturned)}},
+			want: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
 		},
 		{
 			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", reconciled: enabled(true, false), observed: notConfigured,
-			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: github.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))}},
+			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))}},
 		},
 		{name: "disabling actions on a private repository has neither because reco does not observe the default setup", reconciled: enabled(true, false), observed: private},
 		{name: "disabling actions leaves the declared default setup state to the plan", reconciled: enabled(true, false), observed: configured, declared: []reconciledSetting{declaredState}},

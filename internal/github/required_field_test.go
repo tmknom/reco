@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks FR-004 QR-002
@@ -69,7 +71,7 @@ func TestRequireFields(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := requireFields(fields, "p.", tc.items...)
-			if !errors.Is(err, ErrUnexpectedResponse) || err.Error() != tc.want {
+			if !errors.Is(err, observation.ErrUnexpectedResponse) || err.Error() != tc.want {
 				t.Errorf("requireFields(%s) error = %v, want %q", tc.object, err, tc.want)
 			}
 		})
@@ -95,7 +97,7 @@ func TestRequireKeys(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			err := requireKeys(object, "p.", tc.key)
-			if !errors.Is(err, ErrUnexpectedResponse) || err.Error() != tc.want {
+			if !errors.Is(err, observation.ErrUnexpectedResponse) || err.Error() != tc.want {
 				t.Errorf("requireKeys(%s) error = %v, want %q", tc.key, err, tc.want)
 			}
 		})
@@ -127,7 +129,7 @@ func TestDecodeRequired(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeRequired[int64](tc.raw, "p.id")
-			if !errors.Is(err, ErrUnexpectedResponse) || err.Error() != tc.want {
+			if !errors.Is(err, observation.ErrUnexpectedResponse) || err.Error() != tc.want {
 				t.Errorf("decodeRequired(%s) error = %v, want %q", tc.raw, err, tc.want)
 			}
 		})

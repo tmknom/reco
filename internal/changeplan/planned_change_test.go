@@ -3,7 +3,7 @@ package changeplan
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -11,26 +11,26 @@ import (
 //
 //trace:checks FR-007
 func TestIsConfirmedCreation(t *testing.T) {
-	absent := github.Observed(setting.Absent())
+	absent := observation.Observed(setting.Absent())
 	disabled := protectRuleset()
 	disabled.Enforcement = setting.RulesetEnforcementDisabled
 	cases := []struct {
 		name     string
 		result   ReconciliationResult
-		observed github.SettingObservation[setting.Value]
+		observed observation.SettingObservation[setting.Value]
 		want     bool
 	}{
 		{name: "mismatch of an absent environment is a creation", result: Mismatch, observed: absent, want: true},
 		{
 			name:     "mismatch of an existing ruleset is a value change, not a creation",
 			result:   Mismatch,
-			observed: github.Observed(setting.RulesetValue(disabled)),
+			observed: observation.Observed(setting.RulesetValue(disabled)),
 		},
 		{name: "variable declared absent and observed absent is not a creation", result: Match, observed: absent},
 		{
 			name:     "environment whose existence cannot be determined is not a creation",
 			result:   NotComparable,
-			observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
+			observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown),
 		},
 	}
 	for _, tc := range cases {
@@ -45,7 +45,7 @@ func TestIsConfirmedCreation(t *testing.T) {
 //trace:checks FR-007
 func TestIsEnvironmentCreation(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	absent := github.Observed(setting.Absent())
+	absent := observation.Observed(setting.Absent())
 	cases := []struct {
 		name string
 		unit setting.Unit
@@ -119,35 +119,35 @@ func TestEnablesActionsByPolicy(t *testing.T) {
 		name     string
 		unit     setting.Unit
 		result   ReconciliationResult
-		observed github.SettingObservation[setting.Value]
+		observed observation.SettingObservation[setting.Value]
 		want     bool
 	}{
 		{
 			name:     "allowed_actions unavailable because actions is disabled enables actions",
 			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   NotComparable,
-			observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+			observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)),
 			want:     true,
 		},
 		{
 			name:     "allowed_actions with an observed policy does not enable actions",
 			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   Mismatch,
-			observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
+			observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
 			want:     false,
 		},
 		{
 			name:     "allowed_actions unavailable for another reason does not enable actions",
 			unit:     setting.RepositorySettingUnit(setting.AllowedActions),
 			result:   NotComparable,
-			observed: github.Unavailable[setting.Value](github.UnavailableNotInUse),
+			observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.AllowedActions)),
 			want:     false,
 		},
 		{
 			name:     "selected_actions unavailable because actions is disabled does not enable actions",
 			unit:     setting.RepositorySettingUnit(setting.SelectedActions),
 			result:   NotComparable,
-			observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled),
+			observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)),
 			want:     false,
 		},
 	}

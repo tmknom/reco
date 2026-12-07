@@ -636,7 +636,7 @@ reco は注記で事実を示し、どの種類で適用を止めるかは受け
 | `update_rejected` | GitHub が更新要求を拒否した | `failed` | あり |
 | `update_outcome_unknown` | 更新要求の成否が分からない | `failed` | あり |
 | `desired_state_mismatched` | 更新後に、期待値と異なる値か、存在しないはずのリポジトリリソースを観測した | `failed` | なし |
-| `desired_state_not_in_effect` | 更新後に、期待値と比べる設定が、取得条件か属する先の不在のため観測不能だった | `failed` | なし |
+| `desired_state_not_in_effect` | 更新後に、期待値と比べる設定が、取得条件（属する先のリポジトリリソースが存在することを含む）が成り立たないため観測不能だった | `failed` | なし |
 | `desired_state_not_confirmed` | 更新後に、期待値と比べる設定を reco が確かめられなかった | `failed` | なし |
 | `unexpected_change` | 変更対象外の設定の予期しない変化を観測した | `failed` | なし |
 | `interrupted` | 実行の中止を求められた | `not_attempted`、`failed` | なし |

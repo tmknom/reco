@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -23,7 +23,7 @@ type outsideSetting struct {
 }
 
 // outsideObservation は、予期しない変化とした設定の、一つの観測の時点の観測結果。観測値か、知らない値のどちらか。
-// ほかの理由の観測不能を含む組は変化にならず記録に現れないため、理由を持つ観測結果の型 (github.SettingObservation) を使わない。
+// ほかの理由の観測不能を含む組は変化にならず記録に現れないため、理由を持つ観測結果の型 (observation.SettingObservation) を使わない。
 type outsideObservation struct {
 	value    outsideValue
 	observed bool
@@ -42,9 +42,9 @@ type outsideValue struct {
 // ドメインモデルの観測の時点の定めに従い、更新エンドポイントごとに、それへ送った最初の更新操作の直前と比べる。
 // 更新エンドポイントを引けない更新操作 (changeplan.UpdateOperation.Endpoint) は、そこで観測するものが変更対象外の設定にならないため比べない。
 // 比べる範囲はアーキテクチャ設計の未管理設定を保全する更新方式と、設定ごとの設計の更新方式に従う。
-func unexpectedOutsideChanges(change changeplan.LogicalChange, before []github.ObservationResult, after github.ObservationResult) []unexpectedOutsideChange {
+func unexpectedOutsideChanges(change changeplan.LogicalChange, before []observation.Result, after observation.Result) []unexpectedOutsideChange {
 	var changes []unexpectedOutsideChange
-	var compared []github.UpdateEndpoint
+	var compared []setting.UpdateEndpoint
 	for i, b := range before {
 		operation := change.Operations[i]
 		endpoint, ok := operation.Endpoint()
@@ -62,7 +62,7 @@ func unexpectedOutsideChanges(change changeplan.LogicalChange, before []github.O
 // 更新直前と更新後の観測値の差を、endpoint で観測する設定の並びで返す。
 // 観測は設定の領域の単位で読むが、同じ設定の領域でも別の更新エンドポイントの設定は更新操作の影響を受けないため比べない。
 // 片方でも観測不能な設定の比べ方は observationChange に従う。
-func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, before, after github.ObservationResult) []unexpectedOutsideChange {
+func outsideChangesAt(endpoint setting.UpdateEndpoint, excluded []setting.Unit, before, after observation.Result) []unexpectedOutsideChange {
 	var changes []unexpectedOutsideChange
 	for _, observed := range endpoint.ObservedSettings() {
 		unit := observed.Unit()
@@ -78,12 +78,12 @@ func outsideChangesAt(endpoint github.UpdateEndpoint, excluded []setting.Unit, b
 
 // observedSettingChange は、更新エンドポイントで観測する設定 observed の、更新直前 before と更新後 after の観測結果を、観測する部分で比べる。
 // デプロイ元制限の方式は、個別パターンの観測の可否によらず読めるため、値の全体の観測結果からではなく方式の観測結果から比べる。
-func observedSettingChange(observed github.EndpointObservedSetting, before, after github.ObservationResult) (outsideObservation, outsideObservation, bool) {
+func observedSettingChange(observed setting.EndpointObservedSetting, before, after observation.Result) (outsideObservation, outsideObservation, bool) {
 	unit := observed.Unit()
 	switch observed.Part() {
-	case github.ObservedWholeValue:
+	case setting.ObservedWholeValue:
 		return observationChange(before.Setting(unit), after.Setting(unit), setting.Value.Equal, settingOutsideValue)
-	case github.ObservedDeploymentBranchPolicyMode:
+	case setting.ObservedDeploymentBranchPolicyMode:
 		return observationChange(
 			before.Environments.Lookup(unit.Environment()).DeploymentBranchPolicyMode(), after.Environments.Lookup(unit.Environment()).DeploymentBranchPolicyMode(),
 			func(a, b setting.DeploymentBranchPolicyMode) bool { return a == b }, modeOutsideValue,
@@ -96,7 +96,7 @@ func observedSettingChange(observed github.EndpointObservedSetting, before, afte
 // 省略した項目は更新要求で送らず GitHub が保持する値に任せるため、期待状態の確認は比べない。そのため、更新操作の影響を受けていない保証をここで与える。
 // 値が宣言した項目は、期待状態の確認が比べるため返さない。
 // どちらかの観測で値が返らなければ比べず、省略した項目を GitHub が保持した確認結果を保全の根拠にする (Actions の設計の更新方式)。
-func omittedItemChanges(operation changeplan.UpdateOperation, before, after github.ObservationResult) []unexpectedOutsideChange {
+func omittedItemChanges(operation changeplan.UpdateOperation, before, after observation.Result) []unexpectedOutsideChange {
 	omitted := operation.Value.OmittedItems()
 	if len(omitted) == 0 {
 		return nil
@@ -124,7 +124,7 @@ func omittedItemChanges(operation changeplan.UpdateOperation, before, after gith
 // 両方が観測値なら equal で比べ、value で比べた値に写す。片方が知らない値で、もう片方が観測値なら、知らない値は reco の知るどの値とも異なり、値が変わったことは確かなため変化とする。
 // 上位の設定から理由を引き継いだ観測不能は、その設定の値が知らない値とは限らないため、比べる設定に含めない。
 // それ以外の観測不能を含む組は、比べる値がなく変化としない。知らない値どうしも、同じ値かを判断できないため比べない。
-func observationChange[T any](before, after github.SettingObservation[T], equal func(T, T) bool, value func(T) outsideValue) (outsideObservation, outsideObservation, bool) {
+func observationChange[T any](before, after observation.SettingObservation[T], equal func(T, T) bool, value func(T) outsideValue) (outsideObservation, outsideObservation, bool) {
 	b, beforeOK := before.Value()
 	a, afterOK := after.Value()
 	switch {

@@ -15,9 +15,9 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -193,7 +193,7 @@ func TestShow_ObservationFailure(t *testing.T) {
 	if len(records) != 1 || records[0]["msg"] != "command failed" {
 		t.Fatalf("got ERROR records %v, want one command failed record", records)
 	}
-	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "owner/repo") || !strings.Contains(msg, github.ErrUnauthorized.Error()) {
+	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "owner/repo") || !strings.Contains(msg, observation.ErrUnauthorized.Error()) {
 		t.Errorf("got error %q, want it to contain the target and the authentication failure", msg)
 	}
 	if got := server.Requests(); len(got) != 1 || !strings.Contains(got[0].Authorization, ghEnvValue) {

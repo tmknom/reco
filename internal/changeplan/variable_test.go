@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -69,12 +69,12 @@ func TestVariableOperationOf(t *testing.T) {
 		name        string
 		unit        setting.Unit
 		desired     setting.Value
-		anticipated github.SettingObservation[setting.Value]
+		anticipated observation.SettingObservation[setting.Value]
 	}{
-		{name: "not comparable anticipated value panics", unit: repositoryUnit, desired: desired, anticipated: github.Unavailable[setting.Value](github.UnavailableActionsDisabled)},
-		{name: "not comparable anticipated value of a declared absence panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent)},
-		{name: "declared absence of an absent variable panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: github.Observed(setting.Absent())},
-		{name: "unit other than a variable panics", unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), desired: desired, anticipated: github.Observed(setting.Absent())},
+		{name: "not comparable anticipated value panics", unit: repositoryUnit, desired: desired, anticipated: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))},
+		{name: "not comparable anticipated value of a declared absence panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource))},
+		{name: "declared absence of an absent variable panics", unit: repositoryUnit, desired: setting.Absent(), anticipated: observation.Observed(setting.Absent())},
+		{name: "unit other than a variable panics", unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), desired: desired, anticipated: observation.Observed(setting.Absent())},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {

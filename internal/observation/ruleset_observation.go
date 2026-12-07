@@ -1,4 +1,4 @@
-package github
+package observation
 
 import (
 	"github.com/tmknom/reco/internal/invariant"
@@ -22,7 +22,7 @@ func (o RulesetObservation) SettingObservation() SettingObservation[setting.Valu
 		if value, ok := o.existing.Value(); ok {
 			return Observed(setting.RulesetValue(value))
 		}
-		return Unavailable[setting.Value](UnavailableUninterpretedParts)
+		return Unavailable[setting.Value](UnverifiableUninterpretedParts)
 	case resourceAbsent:
 		return Observed(setting.Absent())
 	case resourceUnavailable:

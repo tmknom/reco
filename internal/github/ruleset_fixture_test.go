@@ -27,19 +27,6 @@ func interpretedRulesetValue() setting.Ruleset {
 	}
 }
 
-// existingRulesetObservation、absentRulesetObservation、unavailableRulesetObservation は、Rulesets.Lookup を通さずに状態を決めて作る Ruleset の観測結果。
-func existingRulesetObservation(ruleset Ruleset) RulesetObservation {
-	return RulesetObservation{resourceObservation[Ruleset]{state: resourceExisting, existing: ruleset}}
-}
-
-func absentRulesetObservation() RulesetObservation {
-	return RulesetObservation{resourceObservation[Ruleset]{state: resourceAbsent}}
-}
-
-func unavailableRulesetObservation(reason UnavailableReason) RulesetObservation {
-	return RulesetObservation{resourceObservation[Ruleset]{state: resourceUnavailable, reason: reason}}
-}
-
 // rulesetDetail は、Ruleset の取得の応答のうち受理される基準の本文を change で変えて返す。
 // 基準は、値に含めるすべての部分と、reco が読まないトップレベルのフィールドを持つ。
 // rules は deletion、pull_request、non_fast_forward、required_status_checks の順で、bypass_actors は RepositoryRole の一つだけを持つ。

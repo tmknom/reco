@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -361,31 +362,31 @@ func TestDecodeRulesetInterpreted(t *testing.T) {
 func TestDecodeRulesetUninterpreted(t *testing.T) {
 	pullRequest, deletion := setting.RulesetRulePullRequest, setting.RulesetRuleDeletion
 	nonFastForward, statusChecks := setting.RulesetRuleNonFastForward, setting.RulesetRuleRequiredStatusChecks
-	parameter := func(name string) UninterpretedPart {
-		return UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: pullRequest, Name: name}
+	parameter := func(name string) observation.UninterpretedPart {
+		return observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: pullRequest, Name: name}
 	}
-	statusChecksParameter := func(name string) UninterpretedPart {
-		return UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: statusChecks, Name: name}
+	statusChecksParameter := func(name string) observation.UninterpretedPart {
+		return observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: statusChecks, Name: name}
 	}
 	cases := []struct {
 		name   string
 		change func(body map[string]any)
-		want   []UninterpretedPart
+		want   []observation.UninterpretedPart
 	}{
 		{
 			name:   "missing target is a field not returned",
 			change: func(b map[string]any) { delete(b, "target") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "target"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "target"}},
 		},
 		{
 			name:   "missing conditions is a field not returned",
 			change: func(b map[string]any) { delete(b, "conditions") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions"}},
 		},
 		{
 			name:   "missing rules is a field not returned",
 			change: func(b map[string]any) { delete(b, "rules") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "rules"}},
 		},
 		{
 			name: "a missing field is placed at its own position among the other uninterpreted parts",
@@ -396,57 +397,57 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				b["bypass_actors"] = []any{map[string]any{"actor_type": "OrganizationAdmin"}}
 				delete(b, "rules")
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedFieldNotReturned, Name: "target"},
-				{Kind: UninterpretedEnforcement, Name: "enforced"},
-				{Kind: UninterpretedFieldNotReturned, Name: "conditions"},
-				{Kind: UninterpretedBypassActorType, Name: "OrganizationAdmin"},
-				{Kind: UninterpretedFieldNotReturned, Name: "rules"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "target"},
+				{Kind: observation.UninterpretedEnforcement, Name: "enforced"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions"},
+				{Kind: observation.UninterpretedBypassActorType, Name: "OrganizationAdmin"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "rules"},
 			},
 		},
 		{
 			name:   "missing actor_id of a repository role is a field not returned",
 			change: func(b map[string]any) { delete(bypassActor(b, 0), "actor_id") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"}},
 		},
 		{
 			name:   "missing bypass_mode is a field not returned",
 			change: func(b map[string]any) { delete(bypassActor(b, 0), "bypass_mode") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"}},
 		},
 		{
 			name:   "missing include is a field not returned",
 			change: func(b map[string]any) { delete(refName(b), "include") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"}},
 		},
 		{
 			name:   "missing exclude is a field not returned",
 			change: func(b map[string]any) { delete(refName(b), "exclude") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"}},
 		},
 		{
 			name:   "missing parameters of pull_request is a field not returned",
 			change: func(b map[string]any) { delete(rulesetRule(b, 1), "parameters") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "rules.parameters"}},
 		},
 		{
 			name:   "missing parameters of required_status_checks is a field not returned",
 			change: func(b map[string]any) { delete(rulesetRule(b, 3), "parameters") },
-			want:   []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "rules.parameters"}},
 		},
 		{
 			name: "missing parameters of required_deployments is a field not returned",
 			change: func(b map[string]any) {
 				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "required_deployments"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "rules.parameters"}},
 		},
 		{
 			name: "missing parameters of code_scanning is a field not returned",
 			change: func(b map[string]any) {
 				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "code_scanning"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: "rules.parameters"}},
 		},
 		{
 			name: "missing fields in an element are placed before its unread keys",
@@ -458,13 +459,13 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				delete(bypassActor(b, 0), "bypass_mode")
 				bypassActor(b, 0)["actor_name"] = "maintain"
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"},
-				{Kind: UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"},
-				{Kind: UninterpretedConditionsKey, Name: "ref_name.match"},
-				{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"},
-				{Kind: UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"},
-				{Kind: UninterpretedBypassActorKey, Name: "actor_name"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions.ref_name.include"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "conditions.ref_name.exclude"},
+				{Kind: observation.UninterpretedConditionsKey, Name: "ref_name.match"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "bypass_actors.actor_id"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "bypass_actors.bypass_mode"},
+				{Kind: observation.UninterpretedBypassActorKey, Name: "actor_name"},
 			},
 		},
 		{
@@ -473,158 +474,158 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				delete(rulesetRule(b, 1), "parameters")
 				rulesetRule(b, 1)["x"] = 1
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleKey, Rule: pullRequest, Name: "x"},
-				{Kind: UninterpretedFieldNotReturned, Name: "rules.parameters"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleKey, Rule: pullRequest, Name: "x"},
+				{Kind: observation.UninterpretedFieldNotReturned, Name: "rules.parameters"},
 			},
 		},
 		{
 			name:   "target other than branch and tag is uninterpreted",
 			change: func(b map[string]any) { b["target"] = "push" },
-			want:   []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: "push"}},
 		},
 		{
 			// GitHub が値を足し得る列挙で、足された値の意味を reco は知らないため、失敗にせず解釈しない部分にする
 			name:   "enforcement other than disabled, active, and evaluate is uninterpreted",
 			change: func(b map[string]any) { b["enforcement"] = "enforced" },
-			want:   []UninterpretedPart{{Kind: UninterpretedEnforcement, Name: "enforced"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedEnforcement, Name: "enforced"}},
 		},
 		{
 			name:   "conditions key other than ref_name is uninterpreted by its name",
 			change: func(b map[string]any) { b["conditions"].(map[string]any)["repository_name"] = map[string]any{} },
-			want:   []UninterpretedPart{{Kind: UninterpretedConditionsKey, Name: "repository_name"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedConditionsKey, Name: "repository_name"}},
 		},
 		{
 			name:   "ref_name key other than include and exclude is uninterpreted under ref_name",
 			change: func(b map[string]any) { refName(b)["match"] = "exact" },
-			want:   []UninterpretedPart{{Kind: UninterpretedConditionsKey, Name: "ref_name.match"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedConditionsKey, Name: "ref_name.match"}},
 		},
 		{
 			name: "unhandled actor type is uninterpreted without checking the other fields of the element",
 			change: func(b map[string]any) {
 				b["bypass_actors"] = []any{map[string]any{"actor_type": "OrganizationAdmin", "actor_id": "x", "extra": 1}}
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedBypassActorType, Name: "OrganizationAdmin"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedBypassActorType, Name: "OrganizationAdmin"}},
 		},
 		{
 			name:   "unhandled bypass mode is uninterpreted",
 			change: func(b map[string]any) { bypassActor(b, 0)["bypass_mode"] = "sometimes" },
-			want:   []UninterpretedPart{{Kind: UninterpretedBypassMode, Name: "sometimes"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedBypassMode, Name: "sometimes"}},
 		},
 		{
 			name:   "unread bypass actor key is uninterpreted",
 			change: func(b map[string]any) { bypassActor(b, 0)["actor_name"] = "maintain" },
-			want:   []UninterpretedPart{{Kind: UninterpretedBypassActorKey, Name: "actor_name"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedBypassActorKey, Name: "actor_name"}},
 		},
 		{
 			name: "unhandled rule type is uninterpreted without checking the other fields of the element",
 			change: func(b map[string]any) {
 				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "workflows", "parameters": "x"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}},
 		},
 		{
 			name:   "unread pull request rule key is uninterpreted with the rule type",
 			change: func(b map[string]any) { rulesetRule(b, 1)["ruleset_source"] = "x" },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: pullRequest, Name: "ruleset_source"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: pullRequest, Name: "ruleset_source"}},
 		},
 		{
 			name:   "unread deletion rule key is uninterpreted with the rule type",
 			change: func(b map[string]any) { rulesetRule(b, 0)["ruleset_source"] = "x" },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: deletion, Name: "ruleset_source"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: deletion, Name: "ruleset_source"}},
 		},
 		{
 			name:   "empty parameters of deletion are uninterpreted as a rule key",
 			change: func(b map[string]any) { rulesetRule(b, 0)["parameters"] = map[string]any{} },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: deletion, Name: "parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: deletion, Name: "parameters"}},
 		},
 		{
 			name:   "null parameters of deletion are uninterpreted as a rule key",
 			change: func(b map[string]any) { rulesetRule(b, 0)["parameters"] = nil },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: deletion, Name: "parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: deletion, Name: "parameters"}},
 		},
 		{
 			name:   "empty parameters of non_fast_forward are uninterpreted as a rule key",
 			change: func(b map[string]any) { rulesetRule(b, 2)["parameters"] = map[string]any{} },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: nonFastForward, Name: "parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: nonFastForward, Name: "parameters"}},
 		},
 		{
 			name:   "null parameters of non_fast_forward are uninterpreted as a rule key",
 			change: func(b map[string]any) { rulesetRule(b, 2)["parameters"] = nil },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: nonFastForward, Name: "parameters"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: nonFastForward, Name: "parameters"}},
 		},
 		{
 			name: "empty parameters of required_signatures are uninterpreted as a rule key",
 			change: func(b map[string]any) {
 				b["rules"] = []any{map[string]any{"type": "required_signatures", "parameters": map[string]any{}}}
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredSignatures, Name: "parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredSignatures, Name: "parameters"}},
 		},
 		{
 			name: "null parameters of required_linear_history are uninterpreted as a rule key",
 			change: func(b map[string]any) {
 				b["rules"] = []any{map[string]any{"type": "required_linear_history", "parameters": nil}}
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredLinearHistory, Name: "parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredLinearHistory, Name: "parameters"}},
 		},
 		{
 			name: "empty parameters of creation are uninterpreted as a rule key",
 			change: func(b map[string]any) {
 				b["rules"] = []any{map[string]any{"type": "creation", "parameters": map[string]any{}}}
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleCreation, Name: "parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleCreation, Name: "parameters"}},
 		},
 		{
 			name: "update_allows_fetch_and_merge of update is uninterpreted as a rule key",
 			change: func(b map[string]any) {
 				b["rules"] = []any{map[string]any{"type": "update", "parameters": map[string]any{"update_allows_fetch_and_merge": true}}}
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleUpdate, Name: "parameters"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleUpdate, Name: "parameters"}},
 		},
 		{
 			name:   "unread required_status_checks rule key is uninterpreted with the rule type",
 			change: func(b map[string]any) { rulesetRule(b, 3)["ruleset_source"] = "x" },
-			want:   []UninterpretedPart{{Kind: UninterpretedRuleKey, Rule: statusChecks, Name: "ruleset_source"}},
+			want:   []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleKey, Rule: statusChecks, Name: "ruleset_source"}},
 		},
 		{
 			name:   "missing do_not_enforce_on_create is uninterpreted",
 			change: func(b map[string]any) { delete(statusChecksParameters(b), "do_not_enforce_on_create") },
-			want:   []UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
 		},
 		{
 			name:   "null do_not_enforce_on_create is uninterpreted",
 			change: func(b map[string]any) { statusChecksParameters(b)["do_not_enforce_on_create"] = nil },
-			want:   []UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
 		},
 		{
 			name:   "non-boolean do_not_enforce_on_create is uninterpreted",
 			change: func(b map[string]any) { statusChecksParameters(b)["do_not_enforce_on_create"] = "false" },
-			want:   []UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("do_not_enforce_on_create")},
 		},
 		{
 			name:   "null integration_id is uninterpreted",
 			change: func(b map[string]any) { statusCheck(b, 0)["integration_id"] = nil },
-			want:   []UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
 		},
 		{
 			name:   "zero integration_id is uninterpreted",
 			change: func(b map[string]any) { statusCheck(b, 1)["integration_id"] = 0 },
-			want:   []UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
 		},
 		{
 			name:   "string integration_id is uninterpreted",
 			change: func(b map[string]any) { statusCheck(b, 1)["integration_id"] = "15368" },
-			want:   []UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("required_status_checks.integration_id")},
 		},
 		{
 			name:   "unread status check key is uninterpreted under required_status_checks",
 			change: func(b map[string]any) { statusCheck(b, 0)["app_slug"] = "x" },
-			want:   []UninterpretedPart{statusChecksParameter("required_status_checks.app_slug")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("required_status_checks.app_slug")},
 		},
 		{
 			name:   "unread required_status_checks parameter is uninterpreted",
 			change: func(b map[string]any) { statusChecksParameters(b)["enforce_on_merge_queue"] = true },
-			want:   []UninterpretedPart{statusChecksParameter("enforce_on_merge_queue")},
+			want:   []observation.UninterpretedPart{statusChecksParameter("enforce_on_merge_queue")},
 		},
 		{
 			name: "required_status_checks parts are ordered by checked values before unread keys",
@@ -634,8 +635,8 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				statusCheck(b, 1)["integration_id"], statusCheck(b, 1)["b_key"] = nil, 1
 				rulesetRule(b, 3)["x"] = 1
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleKey, Rule: statusChecks, Name: "x"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleKey, Rule: statusChecks, Name: "x"},
 				statusChecksParameter("do_not_enforce_on_create"),
 				statusChecksParameter("required_status_checks.integration_id"),
 				statusChecksParameter("required_status_checks.b_key"),
@@ -648,7 +649,7 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			change: func(b map[string]any) {
 				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{"staging"}, "wait_for_success": true})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "wait_for_success"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "wait_for_success"}},
 		},
 		{
 			name: "unread required_deployments rule key is uninterpreted before its parameters",
@@ -656,9 +657,9 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				appendRequiredDeploymentsRule(b, map[string]any{"required_deployment_environments": []any{}, "a_key": 1})
 				rulesetRule(b, 4)["ruleset_source"] = "x"
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredDeployments, Name: "ruleset_source"},
-				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "a_key"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleRequiredDeployments, Name: "ruleset_source"},
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: "a_key"},
 			},
 		},
 		{
@@ -666,14 +667,14 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			change: func(b map[string]any) {
 				appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "warnings", "security_alerts_threshold": "high_or_higher"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"}},
 		},
 		{
 			name: "undefined security alerts threshold is uninterpreted",
 			change: func(b map[string]any) {
 				appendCodeScanningRule(b, map[string]any{"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": "High_or_higher"})
 			},
-			want: []UninterpretedPart{{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"}},
+			want: []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"}},
 		},
 		{
 			name: "unread code scanning tool key is uninterpreted after its thresholds",
@@ -681,10 +682,10 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				tool := map[string]any{"tool": "CodeQL", "alerts_threshold": "warnings", "security_alerts_threshold": "high", "category": "/language:go"}
 				appendCodeScanningRule(b, tool)
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"},
-				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"},
-				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.category"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.alerts_threshold"},
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.security_alerts_threshold"},
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "code_scanning_tools.category"},
 			},
 		},
 		{
@@ -694,58 +695,58 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				rulesetRule(b, 4)["parameters"].(map[string]any)["a_key"] = 1
 				rulesetRule(b, 4)["ruleset_source"] = "x"
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleKey, Rule: setting.RulesetRuleCodeScanning, Name: "ruleset_source"},
-				{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "a_key"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleCodeScanning, Name: "ruleset_source"},
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: "a_key"},
 			},
 		},
 		{
 			name:   "empty allowed merge methods are uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["allowed_merge_methods"] = []any{} },
-			want:   []UninterpretedPart{parameter("allowed_merge_methods")},
+			want:   []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name: "allowed merge methods with an undefined method are uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["allowed_merge_methods"] = []any{"merge", "squash", "rebase", "fast_forward"}
 			},
-			want: []UninterpretedPart{parameter("allowed_merge_methods")},
+			want: []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name:   "missing allowed merge methods are uninterpreted",
 			change: func(b map[string]any) { delete(pullRequestParameters(b), "allowed_merge_methods") },
-			want:   []UninterpretedPart{parameter("allowed_merge_methods")},
+			want:   []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name:   "null allowed merge methods are uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["allowed_merge_methods"] = nil },
-			want:   []UninterpretedPart{parameter("allowed_merge_methods")},
+			want:   []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name:   "allowed merge methods that are not an array are uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["allowed_merge_methods"] = "merge" },
-			want:   []UninterpretedPart{parameter("allowed_merge_methods")},
+			want:   []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name: "allowed merge methods with a null element are uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["allowed_merge_methods"] = []any{"merge", "squash", "rebase", nil}
 			},
-			want: []UninterpretedPart{parameter("allowed_merge_methods")},
+			want: []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name: "allowed merge methods with a non-string element are uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["allowed_merge_methods"] = []any{"merge", "squash", "rebase", 1}
 			},
-			want: []UninterpretedPart{parameter("allowed_merge_methods")},
+			want: []observation.UninterpretedPart{parameter("allowed_merge_methods")},
 		},
 		{
 			name: "null extra approval for unattributed changes is uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["require_extra_approval_for_unattributed_changes"] = nil
 			},
-			want: []UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
+			want: []observation.UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
 		},
 		{
 			name: "uninterpreted pull request parameters are ordered as the checked ones, then unread keys by name",
@@ -754,7 +755,7 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				p["z_key"], p["a_key"], p["required_reviewers"] = 1, 1, nil
 				p["require_extra_approval_for_unattributed_changes"], p["allowed_merge_methods"] = nil, nil
 			},
-			want: []UninterpretedPart{
+			want: []observation.UninterpretedPart{
 				parameter("allowed_merge_methods"),
 				parameter("require_extra_approval_for_unattributed_changes"),
 				parameter("required_reviewers"),
@@ -767,46 +768,46 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			change: func(b map[string]any) {
 				delete(pullRequestParameters(b), "require_extra_approval_for_unattributed_changes")
 			},
-			want: []UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
+			want: []observation.UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
 		},
 		{
 			name: "non-boolean extra approval for unattributed changes is uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["require_extra_approval_for_unattributed_changes"] = "true"
 			},
-			want: []UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
+			want: []observation.UninterpretedPart{parameter("require_extra_approval_for_unattributed_changes")},
 		},
 		{
 			name: "non-empty required reviewers are uninterpreted",
 			change: func(b map[string]any) {
 				pullRequestParameters(b)["required_reviewers"] = []any{map[string]any{"reviewer_id": 1}}
 			},
-			want: []UninterpretedPart{parameter("required_reviewers")},
+			want: []observation.UninterpretedPart{parameter("required_reviewers")},
 		},
 		{
 			name:   "missing required reviewers are uninterpreted",
 			change: func(b map[string]any) { delete(pullRequestParameters(b), "required_reviewers") },
-			want:   []UninterpretedPart{parameter("required_reviewers")},
+			want:   []observation.UninterpretedPart{parameter("required_reviewers")},
 		},
 		{
 			name:   "null required reviewers are uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["required_reviewers"] = nil },
-			want:   []UninterpretedPart{parameter("required_reviewers")},
+			want:   []observation.UninterpretedPart{parameter("required_reviewers")},
 		},
 		{
 			name:   "required reviewers that are not an array are uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["required_reviewers"] = map[string]any{} },
-			want:   []UninterpretedPart{parameter("required_reviewers")},
+			want:   []observation.UninterpretedPart{parameter("required_reviewers")},
 		},
 		{
 			name:   "dismissal restriction is uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["dismissal_restriction"] = map[string]any{} },
-			want:   []UninterpretedPart{parameter("dismissal_restriction")},
+			want:   []observation.UninterpretedPart{parameter("dismissal_restriction")},
 		},
 		{
 			name:   "unread pull request parameter is uninterpreted",
 			change: func(b map[string]any) { pullRequestParameters(b)["automatic_copilot_code_review_enabled"] = false },
-			want:   []UninterpretedPart{parameter("automatic_copilot_code_review_enabled")},
+			want:   []observation.UninterpretedPart{parameter("automatic_copilot_code_review_enabled")},
 		},
 		{
 			name: "uninterpreted parts are ordered target, enforcement, conditions, bypass actors, rules even when target is uninterpreted",
@@ -817,12 +818,12 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				bypassActor(b, 0)["bypass_mode"] = "sometimes"
 				b["rules"] = append(b["rules"].([]any), map[string]any{"type": "file_path_restriction"})
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedTarget, Name: "push"},
-				{Kind: UninterpretedEnforcement, Name: "enforced"},
-				{Kind: UninterpretedConditionsKey, Name: "ref_name.match"},
-				{Kind: UninterpretedBypassMode, Name: "sometimes"},
-				{Kind: UninterpretedRuleType, Name: "file_path_restriction"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedTarget, Name: "push"},
+				{Kind: observation.UninterpretedEnforcement, Name: "enforced"},
+				{Kind: observation.UninterpretedConditionsKey, Name: "ref_name.match"},
+				{Kind: observation.UninterpretedBypassMode, Name: "sometimes"},
+				{Kind: observation.UninterpretedRuleType, Name: "file_path_restriction"},
 			},
 		},
 		{
@@ -830,10 +831,10 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 			change: func(b map[string]any) {
 				b["rules"] = []any{map[string]any{"type": "workflows"}, map[string]any{"type": "file_path_restriction"}, map[string]any{"type": "merge_queue"}}
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedRuleType, Name: "workflows"},
-				{Kind: UninterpretedRuleType, Name: "file_path_restriction"},
-				{Kind: UninterpretedRuleType, Name: "merge_queue"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleType, Name: "workflows"},
+				{Kind: observation.UninterpretedRuleType, Name: "file_path_restriction"},
+				{Kind: observation.UninterpretedRuleType, Name: "merge_queue"},
 			},
 		},
 		{
@@ -845,9 +846,9 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 					map[string]any{"actor_type": "OrganizationAdmin", "actor_id": 2, "bypass_mode": "always"},
 				}
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedBypassActorType, Name: "OrganizationAdmin"},
-				{Kind: UninterpretedBypassActorType, Name: "EnterpriseOwner"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedBypassActorType, Name: "OrganizationAdmin"},
+				{Kind: observation.UninterpretedBypassActorType, Name: "EnterpriseOwner"},
 			},
 		},
 		{
@@ -859,11 +860,11 @@ func TestDecodeRulesetUninterpreted(t *testing.T) {
 				rulesetRule(b, 1)["x"] = 1
 				pullRequestParameters(b)["x"] = 1
 			},
-			want: []UninterpretedPart{
-				{Kind: UninterpretedConditionsKey, Name: "x"},
-				{Kind: UninterpretedBypassActorKey, Name: "x"},
-				{Kind: UninterpretedRuleKey, Rule: deletion, Name: "x"},
-				{Kind: UninterpretedRuleKey, Rule: pullRequest, Name: "x"},
+			want: []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedConditionsKey, Name: "x"},
+				{Kind: observation.UninterpretedBypassActorKey, Name: "x"},
+				{Kind: observation.UninterpretedRuleKey, Rule: deletion, Name: "x"},
+				{Kind: observation.UninterpretedRuleKey, Rule: pullRequest, Name: "x"},
 				parameter("x"),
 			},
 		},
@@ -1006,8 +1007,8 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name+" is unexpected response", func(t *testing.T) {
 			_, err := decodeRuleset(tc.body)
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeRuleset() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeRuleset() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeRuleset() error = %q, want it to contain %q", err, tc.errContains)
@@ -1021,8 +1022,8 @@ func TestDecodeRulesetUnexpectedResponse(t *testing.T) {
 //trace:checks QR-002
 func TestDecodeRulesetMissingBypassActors(t *testing.T) {
 	_, err := decodeRuleset(rulesetDetail(t, func(b map[string]any) { delete(b, "bypass_actors") }))
-	if !errors.Is(err, ErrUnexpectedResponse) {
-		t.Fatalf("decodeRuleset() error = %v, want %v", err, ErrUnexpectedResponse)
+	if !errors.Is(err, observation.ErrUnexpectedResponse) {
+		t.Fatalf("decodeRuleset() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 	}
 	if want := "missing fields: bypass_actors"; !strings.Contains(err.Error(), want) {
 		t.Errorf("decodeRuleset() error = %q, want it to contain %q", err, want)
@@ -1070,8 +1071,8 @@ func TestDecodeRulesetSummaries(t *testing.T) {
 				items[i] = json.RawMessage(item)
 			}
 			got, err := decodeRulesetSummaries(items)
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeRulesetSummaries() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeRulesetSummaries() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if got != nil {
 				t.Errorf("decodeRulesetSummaries() = %+v, want none on failure", got)

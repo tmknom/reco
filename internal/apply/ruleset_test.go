@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -51,7 +52,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 		wantPrecond  preconditionOutcome
 		wantUpdate   github.UpdateOutcome
 		wantDesired  confirmationOutcome
-		wantReason   github.UnavailableReason
+		wantReason   observation.UnavailableReason
 		wantResult   changeResult
 	}{
 		{
@@ -109,7 +110,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 			wantPrecond:  preconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
 			wantDesired:  desiredStateUnavailable,
-			wantReason:   github.UnavailableUninterpretedParts,
+			wantReason:   observation.UnverifiableUninterpretedParts,
 			wantResult:   failed,
 		},
 		{

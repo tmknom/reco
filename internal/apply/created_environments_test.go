@@ -3,7 +3,7 @@ package apply
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -12,19 +12,19 @@ import (
 //trace:checks INV-004 FR-010
 func TestCreatedEnvironments_Add(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
-	observedWith := func(existing ...github.Environment) github.ObservationResult {
-		return github.ObservationResult{RepositoryID: 1, Environments: environments(existing...)}
+	observedWith := func(existing ...observation.Environment) observation.Result {
+		return observation.Result{RepositoryID: 1, Environments: environments(existing...)}
 	}
 	cases := []struct {
 		name   string
 		add    func(c *createdEnvironments)
-		wantID github.EnvironmentID
+		wantID observation.EnvironmentID
 		want   bool
 	}{
 		{
 			name: "creation without a later update holds the environment read after the update",
 			add: func(c *createdEnvironments) {
-				c.add(creationChange(t, "production"), []github.ObservationResult{observedWith()}, observedWith(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)))
+				c.add(creationChange(t, "production"), []observation.Result{observedWith()}, observedWith(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)))
 			},
 			wantID: 8, want: true,
 		},
@@ -33,7 +33,7 @@ func TestCreatedEnvironments_Add(t *testing.T) {
 			name: "creation with later updates holds the environment read before the first update after the creation, not the one read after the change",
 			add: func(c *createdEnvironments) {
 				creation := creationWithPatternsChange(t, "production", selectedPolicy(branchPattern("main")))
-				before := []github.ObservationResult{observedWith(), observedWith(selectedEnvironment(8, "production", nil))}
+				before := []observation.Result{observedWith(), observedWith(selectedEnvironment(8, "production", nil))}
 				c.add(creation, before, observedWith(selectedEnvironment(9, "production", nil)))
 			},
 			wantID: 8, want: true,
@@ -42,7 +42,7 @@ func TestCreatedEnvironments_Add(t *testing.T) {
 			name: "change without a creation holds nothing",
 			add: func(c *createdEnvironments) {
 				approved := observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)
-				c.add(modeChange(t, "production", approved, setting.DeploymentBranchPolicyProtectedBranches), []github.ObservationResult{observedWith(approved)}, observedWith(approved))
+				c.add(modeChange(t, "production", approved, setting.DeploymentBranchPolicyProtectedBranches), []observation.Result{observedWith(approved)}, observedWith(approved))
 			},
 		},
 	}
@@ -64,6 +64,6 @@ func TestCreatedEnvironments_Add(t *testing.T) {
 			}
 		}()
 		var created createdEnvironments
-		created.add(creationChange(t, "production"), []github.ObservationResult{observedWith()}, observedWith())
+		created.add(creationChange(t, "production"), []observation.Result{observedWith()}, observedWith())
 	})
 }

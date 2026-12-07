@@ -3,7 +3,7 @@ package changeplan
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks INV-004
@@ -11,7 +11,7 @@ func TestRulesetIdentityBasis(t *testing.T) {
 	cases := []struct {
 		name      string
 		identity  RulesetIdentityBasis
-		wantID    github.RulesetID
+		wantID    observation.RulesetID
 		wantHasID bool
 	}{
 		{name: "observed identity has its ID", identity: ObservedRulesetIdentityBasis(42), wantID: 42, wantHasID: true},

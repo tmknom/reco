@@ -5,7 +5,7 @@
 package jsonoutput
 
 import (
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -29,7 +29,7 @@ func IdentifierOf(unit setting.Unit) Identifier {
 }
 
 // EnvironmentSettingIdentifier は、Environment の中の設定の観測結果 s の識別を、GitHub が返した綴りの Environment の名前で返す。
-func EnvironmentSettingIdentifier(s github.EnvironmentSetting) Identifier {
+func EnvironmentSettingIdentifier(s observation.EnvironmentSetting) Identifier {
 	name := s.EnvironmentName()
 	return Identifier{Key: string(s.Key()), Environment: &name}
 }

@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -30,7 +30,7 @@ func TestEncodeValue(t *testing.T) {
 			out := struct {
 				Identifier
 				Observation
-			}{IdentifierOf(sampleUnit(t, tc.key)), ObservationOf(tc.key, github.Observed(tc.value))}
+			}{IdentifierOf(sampleUnit(t, tc.key)), ObservationOf(tc.key, observation.Observed(tc.value))}
 			if err := validateOutput(t, element, out); err != nil {
 				t.Errorf("the output does not conform to the schema: %v", err)
 			}
@@ -64,7 +64,7 @@ func TestEncodeValue_FalsyValues(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := json.Marshal(ObservationOf(tc.key, github.Observed(tc.value)))
+			data, err := json.Marshal(ObservationOf(tc.key, observation.Observed(tc.value)))
 			if err != nil {
 				t.Fatal(err)
 			}

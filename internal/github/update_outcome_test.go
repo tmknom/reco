@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks FR-013
@@ -43,8 +45,8 @@ func TestDescribeUpdateOutcome(t *testing.T) {
 		want        UpdateOutcome
 		wantUnknown bool
 	}{
-		{name: "403 is rejected without the unknown outcome", status: 403, err: ErrForbidden, want: UpdateRejected},
-		{name: "500 is unknown and says so", status: 500, err: ErrUnexpectedResponse, want: UpdateUnknown, wantUnknown: true},
+		{name: "403 is rejected without the unknown outcome", status: 403, err: observation.ErrForbidden, want: UpdateRejected},
+		{name: "500 is unknown and says so", status: 500, err: observation.ErrUnexpectedResponse, want: UpdateUnknown, wantUnknown: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

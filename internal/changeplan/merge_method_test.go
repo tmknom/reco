@@ -6,17 +6,17 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-006 INV-001
 func TestMergeMethodsLeftDisabled(t *testing.T) {
 	plan := func(key setting.Key, observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(key), github.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
-	observation := func(squash, mergeCommit, rebase bool) github.ObservationResult {
-		return github.ObservationResult{General: github.General{AllowSquashMerge: squash, AllowMergeCommit: mergeCommit, AllowRebaseMerge: rebase}}
+	observationOf := func(squash, mergeCommit, rebase bool) observation.Result {
+		return observation.Result{General: observation.General{AllowSquashMerge: squash, AllowMergeCommit: mergeCommit, AllowRebaseMerge: rebase}}
 	}
 	disableSquash := plan(setting.AllowSquashMerge, true, false)
 	disableMergeCommit := plan(setting.AllowMergeCommit, true, false)
@@ -25,70 +25,70 @@ func TestMergeMethodsLeftDisabled(t *testing.T) {
 		in   reconciledSetting
 		// settings は、in と同じリポジトリの計画に並ぶ照合した管理設定。in を含む。
 		settings []reconciledSetting
-		observed github.ObservationResult
+		observed observation.Result
 		want     []setting.Key
 	}{
 		{
 			name:     "disabling two with the undeclared one enabled leaves a merge method enabled",
 			in:       disableSquash,
 			settings: []reconciledSetting{disableSquash, disableMergeCommit},
-			observed: observation(true, true, true),
+			observed: observationOf(true, true, true),
 			want:     nil,
 		},
 		{
 			name:     "disabling two with the undeclared one disabled returns the undeclared one",
 			in:       disableMergeCommit,
 			settings: []reconciledSetting{disableSquash, disableMergeCommit},
-			observed: observation(true, true, false),
+			observed: observationOf(true, true, false),
 			want:     []setting.Key{setting.AllowRebaseMerge},
 		},
 		{
 			name:     "disabling one with the two undeclared disabled returns both in the configuration order",
 			in:       plan(setting.AllowRebaseMerge, true, false),
 			settings: []reconciledSetting{plan(setting.AllowRebaseMerge, true, false)},
-			observed: observation(false, false, true),
+			observed: observationOf(false, false, true),
 			want:     []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit},
 		},
 		{
 			name:     "disabling side of a swap counts the declared true and is not left disabled",
 			in:       disableMergeCommit,
 			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, true), disableMergeCommit},
-			observed: observation(false, true, false),
+			observed: observationOf(false, true, false),
 			want:     nil,
 		},
 		{
 			name:     "enabling side of a swap is not judged",
 			in:       plan(setting.AllowSquashMerge, false, true),
 			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, true), disableMergeCommit},
-			observed: observation(false, true, false),
+			observed: observationOf(false, true, false),
 			want:     nil,
 		},
 		{
 			name:     "matching merge method declared false is not judged",
 			in:       plan(setting.AllowSquashMerge, false, false),
 			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, false), disableMergeCommit},
-			observed: observation(false, true, false),
+			observed: observationOf(false, true, false),
 			want:     nil,
 		},
 		{
 			name:     "declared matching merge method is not counted as left disabled",
 			in:       disableMergeCommit,
 			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, false), disableMergeCommit},
-			observed: observation(false, true, false),
+			observed: observationOf(false, true, false),
 			want:     []setting.Key{setting.AllowRebaseMerge},
 		},
 		{
 			name:     "allow_update_branch change is not judged",
 			in:       plan(setting.AllowUpdateBranch, true, false),
 			settings: []reconciledSetting{plan(setting.AllowUpdateBranch, true, false)},
-			observed: observation(false, false, false),
+			observed: observationOf(false, false, false),
 			want:     nil,
 		},
 		{
 			name:     "allow_update_branch declared true does not count as a merge method left enabled",
 			in:       disableMergeCommit,
 			settings: []reconciledSetting{disableSquash, disableMergeCommit, plan(setting.AllowUpdateBranch, false, true)},
-			observed: observation(true, true, false),
+			observed: observationOf(true, true, false),
 			want:     []setting.Key{setting.AllowRebaseMerge},
 		},
 	}
@@ -108,7 +108,7 @@ func TestMergeMethodsLeftDisabled(t *testing.T) {
 			}
 		}()
 		settings := []reconciledSetting{disableSquash, disableMergeCommit, plan(setting.AllowRebaseMerge, false, false)}
-		mergeMethodsLeftDisabled(disableSquash, settings, observation(true, true, false))
+		mergeMethodsLeftDisabled(disableSquash, settings, observationOf(true, true, false))
 	})
 }
 
@@ -121,7 +121,7 @@ func TestMergeMethodsChange(t *testing.T) {
 		if observed == desired {
 			judgment = MatchJudgment()
 		}
-		return SettingPlan{Unit: setting.RepositorySettingUnit(key), Observed: github.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: judgment}
+		return SettingPlan{Unit: setting.RepositorySettingUnit(key), Observed: observation.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Judgment: judgment}
 	}
 	desired := func(key setting.Key, value bool) configuration.ManagedSetting {
 		return configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.BoolValue(value)}

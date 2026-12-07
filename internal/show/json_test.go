@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -40,7 +40,7 @@ func TestObservationJSON_Settings(t *testing.T) {
 func TestObservationJSON_EnvironmentSettings(t *testing.T) {
 	observed := publicObservationOfAllAreas()
 	// 名前の順でない並びと大文字を含む綴りにし、並べ替えと綴りの書き換えを検出する
-	observed.Environments = &github.Environments{Existing: []github.Environment{
+	observed.Environments = &observation.Environments{Existing: []observation.Environment{
 		environmentWithWaitTimer("staging", 5, false),
 		environmentWithWaitTimer("Production", 30, true),
 	}}
@@ -77,9 +77,9 @@ func TestObservationJSON_EnvironmentSettings(t *testing.T) {
 func TestObservationJSON_CoversEveryKey(t *testing.T) {
 	// Ruleset の一覧を確かめられる公開リポジトリにし、Ruleset の要素まで出ることを確かめる
 	observed := publicObservationOfAllAreas()
-	observed.RepositoryVariables = &github.Variables{Existing: []github.Variable{{Name: "GO_VERSION", Value: "1.27"}}}
-	observed.Environments = &github.Environments{Existing: []github.Environment{environmentWithWaitTimer("staging", 0, false)}}
-	observed.Rulesets = &github.Rulesets{Existing: github.Observed([]github.Ruleset{github.InterpretedRuleset(10, "main", setting.Ruleset{
+	observed.RepositoryVariables = &observation.Variables{Existing: []observation.Variable{{Name: "GO_VERSION", Value: "1.27"}}}
+	observed.Environments = &observation.Environments{Existing: []observation.Environment{environmentWithWaitTimer("staging", 0, false)}}
+	observed.Rulesets = &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{observation.InterpretedRuleset(10, "main", setting.Ruleset{
 		Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 	})})}
 
@@ -102,15 +102,15 @@ func TestObservationJSON_CoversEveryKey(t *testing.T) {
 func TestObservationJSON_UnavailableSettings(t *testing.T) {
 	cases := []struct {
 		name    string
-		actions *github.ActionsPermissions
+		actions *observation.ActionsPermissions
 		want    string
 	}{
 		{
 			name: "disabled actions shows the policy, the criteria, and sha_pinning_required as actions_disabled",
-			actions: &github.ActionsPermissions{
-				AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableActionsDisabled),
-				SHAPinningRequired: github.Unavailable[bool](github.UnavailableActionsDisabled),
-				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableActionsDisabled),
+			actions: &observation.ActionsPermissions{
+				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
+				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
 			want: `[
 				{"key": "actions.permissions.enabled", "value": false},
@@ -121,11 +121,11 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 		},
 		{
 			name: "the all policy shows the criteria as not_in_use",
-			actions: &github.ActionsPermissions{
+			actions: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     github.Observed(setting.AllowedActionsAll),
-				SHAPinningRequired: github.Observed(false),
-				SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableNotInUse),
+				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: observation.Observed(false),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 			},
 			want: `[
 				{"key": "actions.permissions.enabled", "value": true},
@@ -156,22 +156,22 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 func TestObservationJSON_Resources(t *testing.T) {
 	staging := environmentWithWaitTimer("staging", 0, false)
 	production := environmentWithWaitTimer("Production", 0, false)
-	production.Variables = &github.Variables{Existing: []github.Variable{{Name: "REGION", Value: "eu"}}}
+	production.Variables = &observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}}
 	cases := []struct {
 		name string
 		// base は、ケースが前提にする公開範囲の基準。Ruleset の一覧を確かめられるかが公開範囲で決まるため、ケースごとに選ぶ
-		base         github.ObservationResult
-		variables    *github.Variables
-		environments *github.Environments
-		rulesets     *github.Rulesets
+		base         observation.Result
+		variables    *observation.Variables
+		environments *observation.Environments
+		rulesets     *observation.Rulesets
 		want         string
 	}{
 		{
 			name:         "empty lists are items [] in the order of variables, environments, and rulesets",
 			base:         publicObservationOfAllAreas(),
-			variables:    &github.Variables{},
-			environments: &github.Environments{},
-			rulesets:     &github.Rulesets{Existing: github.Observed([]github.Ruleset{})},
+			variables:    &observation.Variables{},
+			environments: &observation.Environments{},
+			rulesets:     &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})},
 			want: `[
 				{"key": "actions.variables", "items": []},
 				{"key": "environments", "items": []},
@@ -181,9 +181,9 @@ func TestObservationJSON_Resources(t *testing.T) {
 		{
 			name:         "the unavailable ruleset list has only the reason without items",
 			base:         privateObservationOfAllAreas(),
-			variables:    &github.Variables{},
-			environments: &github.Environments{},
-			rulesets:     &github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
+			variables:    &observation.Variables{},
+			environments: &observation.Environments{},
+			rulesets:     &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 			want: `[
 				{"key": "actions.variables", "items": []},
 				{"key": "environments", "items": []},
@@ -193,14 +193,14 @@ func TestObservationJSON_Resources(t *testing.T) {
 		{
 			name:         "existing resources are items in the GitHub order and environment variables are grouped per environment",
 			base:         publicObservationOfAllAreas(),
-			variables:    &github.Variables{Existing: []github.Variable{{Name: "GO_VERSION", Value: "1.27"}, {Name: "APP", Value: ""}}},
-			environments: &github.Environments{Existing: []github.Environment{staging, production}},
-			rulesets: &github.Rulesets{Existing: github.Observed([]github.Ruleset{
-				github.InterpretedRuleset(10, "main", setting.Ruleset{
+			variables:    &observation.Variables{Existing: []observation.Variable{{Name: "GO_VERSION", Value: "1.27"}, {Name: "APP", Value: ""}}},
+			environments: &observation.Environments{Existing: []observation.Environment{staging, production}},
+			rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+				observation.InterpretedRuleset(10, "main", setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Rules: []setting.RulesetRule{setting.DeletionRule()},
 				}),
-				github.UninterpretedRuleset(11, "strict-review", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}}),
+				observation.UninterpretedRuleset(11, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
 			})},
 			want: `[
 				{"key": "actions.variables", "items": [{"variable": "GO_VERSION", "value": "1.27"}, {"variable": "APP", "value": ""}]},
@@ -233,10 +233,10 @@ func TestObservationJSON_Resources(t *testing.T) {
 func TestObservationJSON_DoesNotExposeUninterpretedNames(t *testing.T) {
 	observed := publicObservationOfAllAreas()
 	environment := environmentWithWaitTimer("staging", 0, false)
-	environment.UninterpretedProtectionRules = []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: uninterpretedMarker}}
-	observed.Environments = &github.Environments{Existing: []github.Environment{environment}}
-	observed.Rulesets = &github.Rulesets{Existing: github.Observed([]github.Ruleset{
-		github.UninterpretedRuleset(11, "strict-review", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: uninterpretedMarker}}),
+	environment.UninterpretedProtectionRules = []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: uninterpretedMarker}}
+	observed.Environments = &observation.Environments{Existing: []observation.Environment{environment}}
+	observed.Rulesets = &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+		observation.UninterpretedRuleset(11, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: uninterpretedMarker}}),
 	})}
 
 	var out bytes.Buffer
@@ -253,14 +253,14 @@ func TestObservationJSON_DoesNotExposeUninterpretedNames(t *testing.T) {
 }
 
 // environmentWithWaitTimer は、保護ルールとして待機時間 waitTimer 分と管理者による迂回 adminBypass だけを持ち、Environment Variable のない Environment を返す。
-func environmentWithWaitTimer(name string, waitTimer int, adminBypass bool) github.Environment {
-	return github.Environment{
+func environmentWithWaitTimer(name string, waitTimer int, adminBypass bool) observation.Environment {
+	return observation.Environment{
 		Name:                       name,
-		DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll),
-		Protection: github.EnvironmentProtection{
-			WaitTimer: github.Observed(waitTimer), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false), AdminBypass: adminBypass,
+		DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll),
+		Protection: observation.EnvironmentProtection{
+			WaitTimer: observation.Observed(waitTimer), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: observation.Observed(false), AdminBypass: adminBypass,
 		},
-		Variables: &github.Variables{},
+		Variables: &observation.Variables{},
 	}
 }
 

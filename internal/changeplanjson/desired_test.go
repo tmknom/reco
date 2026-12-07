@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -23,7 +23,7 @@ func TestDesiredOf(t *testing.T) {
 		{
 			name: "a setting has only the value",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": false}`,
@@ -31,7 +31,7 @@ func TestDesiredOf(t *testing.T) {
 		{
 			name: "an existing variable has the existence and the value",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentVariableUnit(production, region), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue(""),
+				Unit: setting.EnvironmentVariableUnit(production, region), Observed: observation.Observed(setting.Absent()), Desired: setting.VariableValue(""),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present", "value": ""}`,
@@ -39,7 +39,7 @@ func TestDesiredOf(t *testing.T) {
 		{
 			name: "an existing environment has only the existence",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentUnit(production), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+				Unit: setting.EnvironmentUnit(production), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "present"}`,
@@ -47,7 +47,7 @@ func TestDesiredOf(t *testing.T) {
 		{
 			name: "an absent variable has only the existence",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
@@ -55,7 +55,7 @@ func TestDesiredOf(t *testing.T) {
 		{
 			name: "an absent variable of an absent environment has only the existence",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentVariableUnit(production, region), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent), Desired: setting.Absent(),
+				Unit: setting.EnvironmentVariableUnit(production, region), Observed: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource)), Desired: setting.Absent(),
 				Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 			},
 			want: `{"existence": "absent"}`,
@@ -88,7 +88,7 @@ func TestDesiredOf_ImpliedSettings(t *testing.T) {
 		{
 			name: "the policy of a repository whose actions are disabled enables actions",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: localOnly,
+				Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: localOnly,
 				Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": "local_only", "implied_settings": [{"key": "actions.permissions.enabled", "value": true}]}`,
@@ -96,7 +96,7 @@ func TestDesiredOf_ImpliedSettings(t *testing.T) {
 		{
 			name: "the policy of a repository whose actions are enabled does not imply a setting",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: github.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly,
+				Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly,
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: `{"value": "local_only"}`,

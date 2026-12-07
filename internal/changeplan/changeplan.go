@@ -4,8 +4,8 @@ package changeplan
 import (
 	"slices"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -35,7 +35,7 @@ type SettingPlan struct {
 	// Observed は計画時の設定の観測結果。リポジトリリソースそのものの計画では、存在の観測結果である。
 	// 観測不能のときだけ比較不能になり、その理由が比較できない理由になる。
 	// 省略しても GitHub が値を保持する項目を省略した管理設定では、その項目を除いた値である。
-	Observed github.SettingObservation[setting.Value]
+	Observed observation.SettingObservation[setting.Value]
 	// EnvironmentIdentityBasis は、Environment そのものの計画で、計画時に存在を観測した Environment の ID。承認されると変更前提の同一性の基準になる。
 	// ほかの計画と、存在しない Environment の計画ではゼロ値。
 	EnvironmentIdentityBasis EnvironmentIdentityBasis
@@ -143,7 +143,7 @@ func generateRepositoryPlan(target ObservedTarget) RepositoryPlan {
 
 // planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。
 // settings は s と同じリポジトリの照合した管理設定で、observed は計画時の観測結果である。
-func planSetting(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) SettingPlan {
+func planSetting(s reconciledSetting, settings []reconciledSetting, observed observation.Result) SettingPlan {
 	effects, unaffected := sideEffects(s, observed, settings)
 	return SettingPlan{
 		Unit: s.Unit, Observed: s.Observed, EnvironmentIdentityBasis: s.EnvironmentIdentityBasis, RulesetIdentityBasis: s.RulesetIdentityBasis, Desired: s.Desired,

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -15,24 +15,24 @@ import (
 func TestEnvironmentDeletionLossOf(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	unit := setting.EnvironmentUnit(production)
-	existing := github.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: github.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
-	variables := []github.Variable{{Name: "REGION", Value: "eu"}}
-	secrets := []github.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
+	existing := observation.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
+	variables := []observation.Variable{{Name: "REGION", Value: "eu"}}
+	secrets := []observation.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
 	deletedValue := setting.EnvironmentDeletedValue{
 		DeploymentBranchPolicy: setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll),
 		ReviewerSet:            setting.ReviewerSetOfRule(nil),
 	}
-	unknownRules := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}}
+	unknownRules := []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: "custom"}}
 	withUnknownRule := existing
 	withUnknownRule.UninterpretedProtectionRules = unknownRules
 	waitTimerNotReturned := existing
-	waitTimerNotReturned.Protection.WaitTimer = github.Unavailable[int](github.UnavailableNotReturned)
+	waitTimerNotReturned.Protection.WaitTimer = observation.Unavailable[int](observation.UnverifiableNotReturned)
 	cases := []struct {
 		name        string
-		environment github.Environment
+		environment observation.Environment
 		want        *EnvironmentDeletionLoss
-		wantReason  github.UnavailableReason
-		wantRules   []github.UninterpretedPart
+		wantReason  observation.UnavailableReason
+		wantRules   []observation.UninterpretedPart
 	}{
 		{
 			name:        "environment whose deleted value can be shown has the deleted value, variables, and secrets",
@@ -42,13 +42,13 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 		{
 			name:        "environment with an unknown protection rule has only the reason and the protection rule",
 			environment: readForDeletionLoss(withUnknownRule, variables, secrets...),
-			wantReason:  github.UnavailableUninterpretedParts,
+			wantReason:  observation.UnverifiableUninterpretedParts,
 			wantRules:   unknownRules,
 		},
 		{
 			name:        "environment whose wait timer was not returned has only the reason",
 			environment: readForDeletionLoss(waitTimerNotReturned, variables, secrets...),
-			wantReason:  github.UnavailableNotReturned,
+			wantReason:  observation.UnverifiableNotReturned,
 		},
 	}
 	for _, tc := range cases {
@@ -61,13 +61,13 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 	}
 
 	// 読んでいない変数か Secret を、ない一覧として示さない
-	notRead := func(e github.Environment) github.Environment {
-		e.Secrets = &github.EnvironmentSecrets{}
+	notRead := func(e observation.Environment) observation.Environment {
+		e.Secrets = &observation.EnvironmentSecrets{}
 		return e
 	}(existing)
 	panics := []struct {
 		name        string
-		environment github.Environment
+		environment observation.Environment
 	}{
 		{name: "environment without its variables read panics", environment: notRead},
 		{name: "environment without its secrets read panics", environment: withVariables(existing)},
@@ -89,12 +89,12 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 func TestSettingPlan_SideEffectEnvironmentDeletionLoss(t *testing.T) {
 	loss := EnvironmentDeletionLoss{
 		DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 5},
-		Variables:    []github.Variable{{Name: "REGION", Value: "eu"}},
-		Secrets:      []github.EnvironmentSecret{{Name: "TOKEN"}},
+		Variables:    []observation.Variable{{Name: "REGION", Value: "eu"}},
+		Secrets:      []observation.EnvironmentSecret{{Name: "TOKEN"}},
 	}
 	plan := SettingPlan{
 		Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
-		Observed: github.Observed(setting.Present()), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable()),
+		Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable()),
 	}
 
 	t.Run("plan with the deletion loss returns it", func(t *testing.T) {

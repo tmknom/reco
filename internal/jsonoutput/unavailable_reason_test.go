@@ -3,40 +3,55 @@ package jsonoutput
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks QR-002
 func TestUnavailableReason(t *testing.T) {
 	cases := []struct {
-		reason github.UnavailableReason
+		reason observation.UnavailableReason
 		want   string
 	}{
-		{reason: github.UnavailableActionsDisabled, want: "actions_disabled"},
-		{reason: github.UnavailableDefaultSetupNotConfigured, want: "default_setup_not_configured"},
-		{reason: github.UnavailableNotInUse, want: "not_in_use"},
-		{reason: github.UnavailablePublicRepository, want: "public_repository"},
-		{reason: github.UnavailablePrivateRepository, want: "private_repository"},
-		{reason: github.UnavailableEnvironmentAbsent, want: "environment_absent"},
-		{reason: github.UnavailableExistenceUnknown, want: "existence_unknown"},
-		{reason: github.UnavailableUninterpretedParts, want: "uninterpreted_parts"},
-		{reason: github.UnavailableUnknownValue, want: "unknown_value"},
-		{reason: github.UnavailableNotReturned, want: "not_returned"},
+		{reason: observation.UpperSettingState(setting.ActionsEnabled), want: "actions_disabled"},
+		{reason: observation.UpperSettingState(setting.DefaultSetupState), want: "default_setup_not_configured"},
+		{reason: observation.UpperSettingState(setting.AllowedActions), want: "not_in_use"},
+		{reason: observation.RepositoryVisibility(observation.VisibilityPublic), want: "public_repository"},
+		{reason: observation.RepositoryVisibility(observation.VisibilityPrivate), want: "private_repository"},
+		{reason: observation.ParentExistence(setting.EnvironmentResource), want: "environment_absent"},
+		{reason: observation.UnverifiableExistenceUnknown, want: "existence_unknown"},
+		{reason: observation.UnverifiableUninterpretedParts, want: "uninterpreted_parts"},
+		{reason: observation.UnverifiableUnknownValue, want: "unknown_value"},
+		{reason: observation.UnverifiableNotReturned, want: "not_returned"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {
 			if got := UnavailableReason(tc.reason); got != tc.want {
-				t.Errorf("UnavailableReason(%d) = %q, want %q", tc.reason, got, tc.want)
+				t.Errorf("UnavailableReason(%v) = %q, want %q", tc.reason, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestUnavailableReason_UndefinedReasonPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("UnavailableReason() did not panic")
-		}
-	}()
-	UnavailableReason(github.UnavailableReason(0))
+func TestUnavailableReason_ReasonWithoutWordPanics(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason observation.UnavailableReason
+	}{
+		{name: "nil reason", reason: nil},
+		{name: "undefined unverifiable reason", reason: observation.UnverifiableReason(0)},
+		{name: "zero upper setting state condition", reason: observation.UpperSettingStateCondition{}},
+		{name: "zero visibility condition", reason: observation.VisibilityCondition{}},
+		{name: "zero parent existence condition", reason: observation.ParentExistenceCondition{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("UnavailableReason() did not panic")
+				}
+			}()
+			UnavailableReason(tc.reason)
+		})
+	}
 }

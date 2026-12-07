@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -455,6 +457,95 @@ func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
 	}
 }
 
+// TestUpdateRequestsMatchUpdateEndpoints は、設定を変える更新要求の宛先を変えて setting.UpdateEndpointOf の対応を直し忘れると
+// 失敗するよう、二つの設定が同じパスへ送ることと、同じ更新エンドポイントに対応することの一致を、リポジトリ設定のすべての組で確かめる。
+// メソッドは同じ更新エンドポイントでも有効にする PUT と無効にする DELETE で違い得るため、パスで比べる。
+//
+//trace:checks INV-001 FR-012
+func TestUpdateRequestsMatchUpdateEndpoints(t *testing.T) {
+	values := map[setting.Key]setting.Value{
+		setting.DeleteBranchOnMerge: setting.BoolValue(true),
+		setting.AllowAutoMerge:      setting.BoolValue(true),
+		setting.AllowSquashMerge:    setting.BoolValue(true),
+		setting.AllowMergeCommit:    setting.BoolValue(true),
+		setting.AllowRebaseMerge:    setting.BoolValue(true),
+		setting.AllowUpdateBranch:   setting.BoolValue(true),
+		setting.SquashMergeCommit: setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{
+			Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages,
+		}),
+		setting.MergeCommit:                  setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+		setting.HasIssues:                    setting.BoolValue(false),
+		setting.HasProjects:                  setting.BoolValue(true),
+		setting.HasWiki:                      setting.BoolValue(false),
+		setting.WebCommitSignoffRequired:     setting.BoolValue(true),
+		setting.Description:                  setting.FreeFormValue("description"),
+		setting.Homepage:                     setting.FreeFormValue("https://example.com/"),
+		setting.Topics:                       setting.TopicsValue([]string{"go", "cli"}),
+		setting.IsTemplate:                   setting.BoolValue(true),
+		setting.HasPullRequests:              setting.BoolValue(false),
+		setting.PullRequestCreation:          setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly),
+		setting.DefaultBranch:                setting.DefaultBranchValue("main"),
+		setting.ActionsEnabled:               setting.BoolValue(false),
+		setting.AllowedActions:               setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
+		setting.SelectedActions:              setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*"}}),
+		setting.SHAPinningRequired:           setting.BoolValue(true),
+		setting.DefaultWorkflowPermissions:   setting.PermissionLevelValue(setting.PermissionRead),
+		setting.CanApprovePullRequestReviews: setting.BoolValue(false),
+		setting.ActionsAccessLevel:           setting.AccessLevelValue(setting.AccessUser),
+		setting.ForkPullRequestApproval:      setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
+		setting.PrivateForkPullRequestWorkflows: setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{
+			RunWorkflowsFromForkPullRequests: true,
+		}),
+		setting.RetentionDays:                        setting.RetentionDaysValue(30),
+		setting.OIDCSubject:                          setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}),
+		setting.DependabotAlerts:                     setting.BoolValue(true),
+		setting.DependabotSecurityUpdates:            setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled),
+		setting.SecretScanningEnabled:                setting.BoolValue(true),
+		setting.RepositoryPushProtection:             setting.BoolValue(true),
+		setting.PrivateVulnerabilityReportingEnabled: setting.BoolValue(true),
+		setting.DefaultSetupState:                    setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
+		setting.DefaultSetupLanguages:                setting.CodeScanningLanguagesValue([]string{"go"}),
+		setting.DefaultSetupQuerySuite:               setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
+		setting.DefaultSetupThreatModel:              setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal),
+	}
+	defaultSetup := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
+
+	keys := setting.RepositorySettingUnits()
+	paths := make(map[setting.Key]string, len(keys))
+	for _, key := range keys {
+		value, ok := values[key]
+		if !ok {
+			t.Fatalf("no value for %s, want one to send its update request", key)
+		}
+		// 応答は成否を問わず、送った要求の宛先だけを見る
+		s := githubtest.NewServer(t, githubtest.Response{Status: http.StatusNoContent})
+		c := New(testToken, WithBaseURL(s.URL()))
+		switch {
+		case slices.Contains(setting.MergeMethods(), key):
+			_, _ = c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]bool{key: value.Bool()})
+		case slices.Contains(defaultSetup, key):
+			_, _ = c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]setting.Value{key: value})
+		default:
+			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, value)
+		}
+		requests := s.Requests()
+		if len(requests) != 1 {
+			t.Fatalf("%s sent %d requests, want 1", key, len(requests))
+		}
+		paths[key] = requests[0].Path
+	}
+
+	for _, a := range keys {
+		for _, b := range keys {
+			samePath := paths[a] == paths[b]
+			sameEndpoint := setting.UpdateEndpointOf(a).Same(setting.UpdateEndpointOf(b))
+			if samePath != sameEndpoint {
+				t.Errorf("%s (%s) and %s (%s): same path = %t, same update endpoint = %t, want them equal", a, paths[a], b, paths[b], samePath, sameEndpoint)
+			}
+		}
+	}
+}
+
 // TestClientUpdateSettingSecretScanningIgnoresSecurityAndAnalysisInResponse は、Secret scanning の更新の 200 の本文が
 // security_and_analysis を含まなくても成功とし、本文でこの項目を確かめないことを確かめる (GitHub API 通信の設計の更新の契約)。
 //
@@ -587,8 +678,8 @@ func TestClientUpdateSettingEnablementOutcome(t *testing.T) {
 		wantErr     error
 	}{
 		{name: "204 is succeeded", status: http.StatusNoContent, wantOutcome: UpdateSucceeded},
-		{name: "200 is outcome unknown", status: http.StatusOK, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "422 is rejected", status: http.StatusUnprocessableEntity, wantOutcome: UpdateRejected, wantErr: ErrUnprocessable},
+		{name: "200 is outcome unknown", status: http.StatusOK, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "422 is rejected", status: http.StatusUnprocessableEntity, wantOutcome: UpdateRejected, wantErr: observation.ErrUnprocessable},
 	}
 	for _, k := range keys {
 		for _, tc := range cases {
@@ -643,10 +734,10 @@ func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
 			wantOutcome: UpdateSucceeded,
 		},
 		{name: "202 with a body that is not JSON is succeeded", status: http.StatusAccepted, body: "accepted", wantOutcome: UpdateSucceeded},
-		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
 		{
 			name: "409 is rejected as a conflict", status: http.StatusConflict, body: `{"message":"Configuration update already in progress."}`,
-			wantOutcome: UpdateRejected, wantErr: ErrConflict,
+			wantOutcome: UpdateRejected, wantErr: observation.ErrConflict,
 		},
 	}
 	for _, tc := range cases {
@@ -695,15 +786,15 @@ func TestUpdateTopicsOutcome(t *testing.T) {
 	}{
 		{name: "200 with names is succeeded", status: http.StatusOK, body: `{"names":["cli","go"]}`, wantOutcome: UpdateSucceeded},
 		{name: "200 with empty names is succeeded", status: http.StatusOK, body: `{"names":[]}`, wantOutcome: UpdateSucceeded},
-		{name: "200 without names is outcome unknown", status: http.StatusOK, body: `{}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 with null names is outcome unknown", status: http.StatusOK, body: `{"names":null}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 with a null name is outcome unknown", status: http.StatusOK, body: `{"names":["go",null]}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 with names that are not an array is outcome unknown", status: http.StatusOK, body: `{"names":"go"}`, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 with a body that is not JSON is outcome unknown", status: http.StatusOK, body: "ok", wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "200 without names is outcome unknown", status: http.StatusOK, body: `{}`, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 with null names is outcome unknown", status: http.StatusOK, body: `{"names":null}`, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 with a null name is outcome unknown", status: http.StatusOK, body: `{"names":["go",null]}`, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 with names that are not an array is outcome unknown", status: http.StatusOK, body: `{"names":"go"}`, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 with a body that is not JSON is outcome unknown", status: http.StatusOK, body: "ok", wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "204 is outcome unknown", status: http.StatusNoContent, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
 		{
 			name: "422 is rejected", status: http.StatusUnprocessableEntity, body: `{"message":"Validation Failed"}`,
-			wantOutcome: UpdateRejected, wantErr: ErrUnprocessable,
+			wantOutcome: UpdateRejected, wantErr: observation.ErrUnprocessable,
 		},
 	}
 	for _, tc := range cases {
@@ -751,7 +842,7 @@ func TestDecodeTopicsUpdateResponse(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := decodeTopicsUpdateResponse([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) || !strings.Contains(err.Error(), tc.errContains) {
+			if !errors.Is(err, observation.ErrUnexpectedResponse) || !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeTopicsUpdateResponse(%s) error = %v, want it to contain %q", tc.body, err, tc.errContains)
 			}
 		})
@@ -820,8 +911,8 @@ func TestUpdateRepositoryBoolRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), "allow_auto_merge", true)
-	if outcome != UpdateRejected || !errors.Is(err, ErrUnprocessable) {
-		t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
+		t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if n := received.Load(); n != 1 {
 		t.Errorf("server received %d requests, want 1", n)
@@ -853,21 +944,21 @@ func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusFound)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "307 is redirect and is not followed",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusTemporaryRedirect)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "connection closed without a response is communication failure",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				closeConnection(t, w)
 			},
-			want: ErrCommunicationFailure,
+			want: observation.ErrCommunicationFailure,
 		},
 		{
 			name: "200 cut off in the body is communication failure",
@@ -877,14 +968,14 @@ func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
 				w.(http.Flusher).Flush()
 				closeConnection(t, w)
 			},
-			want: ErrCommunicationFailure,
+			want: observation.ErrCommunicationFailure,
 		},
 		{
 			name: "200 without required fields is unexpected response",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{}`))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -1005,10 +1096,10 @@ func TestUpdateWorkflowPermissionsRejected(t *testing.T) {
 		status int
 		want   error
 	}{
-		{name: "403 is rejected as forbidden", status: http.StatusForbidden, want: ErrForbidden},
-		{name: "404 is rejected as not found", status: http.StatusNotFound, want: ErrNotFound},
-		{name: "409 is rejected as conflict", status: http.StatusConflict, want: ErrConflict},
-		{name: "422 is rejected as unprocessable", status: http.StatusUnprocessableEntity, want: ErrUnprocessable},
+		{name: "403 is rejected as forbidden", status: http.StatusForbidden, want: observation.ErrForbidden},
+		{name: "404 is rejected as not found", status: http.StatusNotFound, want: observation.ErrNotFound},
+		{name: "409 is rejected as conflict", status: http.StatusConflict, want: observation.ErrConflict},
+		{name: "422 is rejected as unprocessable", status: http.StatusUnprocessableEntity, want: observation.ErrUnprocessable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1055,14 +1146,14 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"default_workflow_permissions":"read","note":"` + bodyMarker + `"}`))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "202 is unexpected response",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusAccepted)
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 		{
 			// send は GetBody を設定しないため、本文付きの 307 には CheckRedirect がなくても net/http が追従しない。追従しないことの検出は 302 が担う
@@ -1070,21 +1161,21 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusFound)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "307 is redirect and is not followed",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusTemporaryRedirect)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "connection closed without a response is communication failure",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				closeConnection(t, w)
 			},
-			want: ErrCommunicationFailure,
+			want: observation.ErrCommunicationFailure,
 		},
 		{
 			name: "500 is unexpected response",
@@ -1092,7 +1183,7 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(bodyMarker))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -1252,8 +1343,8 @@ func TestUpdateAllowedActionsRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateAllowedActions(t.Context(), mustReference(t, "owner/repo"), setting.AllowedActionsAll)
-	if outcome != UpdateRejected || !errors.Is(err, ErrForbidden) {
-		t.Fatalf("updateAllowedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrForbidden)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrForbidden) {
+		t.Fatalf("updateAllowedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrForbidden)
 	}
 	if !strings.HasPrefix(err.Error(), "update actions permissions owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1274,8 +1365,8 @@ func TestUpdateAccessLevelRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateAccessLevel(t.Context(), mustReference(t, "owner/repo"), setting.AccessNone)
-	if outcome != UpdateRejected || !errors.Is(err, ErrUnprocessable) {
-		t.Fatalf("updateAccessLevel() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
+		t.Fatalf("updateAccessLevel() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update actions access owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1296,8 +1387,8 @@ func TestUpdateForkPullRequestApprovalPolicyRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateForkPullRequestApprovalPolicy(t.Context(), mustReference(t, "owner/repo"), setting.ForkPullRequestApprovalFirstTimeContributors)
-	if outcome != UpdateRejected || !errors.Is(err, ErrUnprocessable) {
-		t.Fatalf("updateForkPullRequestApprovalPolicy() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
+		t.Fatalf("updateForkPullRequestApprovalPolicy() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update fork pull request approval owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1318,8 +1409,8 @@ func TestUpdateRetentionDaysRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateRetentionDays(t.Context(), mustReference(t, "owner/repo"), 120)
-	if outcome != UpdateRejected || !errors.Is(err, ErrConflict) {
-		t.Fatalf("updateRetentionDays() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrConflict)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrConflict) {
+		t.Fatalf("updateRetentionDays() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
 	}
 	if !strings.HasPrefix(err.Error(), "update retention owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1406,8 +1497,8 @@ func TestUpdatePrivateForkPullRequestWorkflowConditionsRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updatePrivateForkPullRequestWorkflowConditions(t.Context(), mustReference(t, "owner/repo"), setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true})
-	if outcome != UpdateRejected || !errors.Is(err, ErrUnprocessable) {
-		t.Fatalf("updatePrivateForkPullRequestWorkflowConditions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrUnprocessable)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
+		t.Fatalf("updatePrivateForkPullRequestWorkflowConditions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update private fork pull request workflows owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1519,8 +1610,8 @@ func TestUpdateSelectedActionsRejected(t *testing.T) {
 	})
 
 	outcome, err := c.updateSelectedActions(t.Context(), mustReference(t, "owner/repo"), setting.SelectedActionsCriteria{GitHubOwnedAllowed: true})
-	if outcome != UpdateRejected || !errors.Is(err, ErrConflict) {
-		t.Fatalf("updateSelectedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, ErrConflict)
+	if outcome != UpdateRejected || !errors.Is(err, observation.ErrConflict) {
+		t.Fatalf("updateSelectedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
 	}
 	if !strings.HasPrefix(err.Error(), "update selected actions owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1612,8 +1703,8 @@ func TestUpdateOIDCSubjectCustomization(t *testing.T) {
 	}{
 		{name: "201 with an empty object is success", status: http.StatusCreated, body: "{}", want: UpdateSucceeded},
 		{name: "201 with another body is success", status: http.StatusCreated, body: "not json", want: UpdateSucceeded},
-		{name: "204 is outcome unknown", status: http.StatusNoContent, want: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 is outcome unknown", status: http.StatusOK, body: "{}", want: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "204 is outcome unknown", status: http.StatusNoContent, want: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 is outcome unknown", status: http.StatusOK, body: "{}", want: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -21,7 +21,7 @@ const (
 
 // ReconcileSetting は、一つの管理設定の期待値 desired と設定の観測結果 observed を照合する。観測不能なら Equal に渡さずに比較不能とする。
 // 計画時の照合と、更新後の観測での期待状態の確認が、同じ判定を使うため公開する。
-func ReconcileSetting(desired setting.Value, observed github.SettingObservation[setting.Value]) ReconciliationResult {
+func ReconcileSetting(desired setting.Value, observed observation.SettingObservation[setting.Value]) ReconciliationResult {
 	v, ok := observed.Value()
 	if !ok {
 		return NotComparable
@@ -37,7 +37,7 @@ func ReconcileSetting(desired setting.Value, observed github.SettingObservation[
 // 並びは設定の領域の並び (YAML 設定仕様の章の並び) で、同じ領域の中では管理設定の列挙の並び (configuration.DesiredState.ManagedSettings) である。
 // Environment Variable は、設定の領域の並びではなく、属する Environment の計画の直後に宣言の並びで置く (planOrderArea)。
 // 宣言に名前のない Repository Variable、Environment、Environment Variable、Ruleset は、観測結果にあっても計画に現れない。
-func reconcile(desired configuration.DesiredState, observed github.ObservationResult) []reconciledSetting {
+func reconcile(desired configuration.DesiredState, observed observation.Result) []reconciledSetting {
 	var settings []reconciledSetting
 	for _, managed := range desired.ManagedSettings() {
 		switch managed.Unit.Key() {
@@ -58,7 +58,7 @@ func reconcile(desired configuration.DesiredState, observed github.ObservationRe
 // reconcileRuleset は、Ruleset そのものの管理設定 managed を、その名前で一度だけ引いた観測結果 lookup と照合する。
 // 観測結果、ID の基準、解釈しなかったものを同じ引き当てから読み、互いに食い違わないようにする。
 // 解釈しない部分を含む Ruleset も、存在すれば ID の基準を持つ。解釈しなかったものは、値が解釈しない部分を含むときだけ持つ。
-func reconcileRuleset(managed configuration.ManagedSetting, lookup github.RulesetObservation) reconciledSetting {
+func reconcileRuleset(managed configuration.ManagedSetting, lookup observation.RulesetObservation) reconciledSetting {
 	reconciled := newReconciledSetting(managed.Unit, lookup.SettingObservation(), managed.Desired)
 	if ruleset, ok := lookup.Existing(); ok {
 		reconciled.RulesetIdentityBasis = ObservedRulesetIdentityBasis(ruleset.ID)
@@ -71,7 +71,7 @@ func reconcileRuleset(managed configuration.ManagedSetting, lookup github.Rulese
 // 観測結果、ID の基準、削除で失われるものか解釈しなかったものを同じ引き当てから読み、互いに食い違わないようにする。
 // 存在すれば ID の基準を持つ。削除で失われるものか解釈しなかったものは、存在しないことを宣言したときだけ、どちらか一方を持つ。
 // 存在の宣言の照合と更新は知らない種類の保護ルールに触れないため、存在の宣言では解釈しなかったものを持たない。
-func reconcileEnvironment(managed configuration.ManagedSetting, lookup github.EnvironmentObservation) reconciledSetting {
+func reconcileEnvironment(managed configuration.ManagedSetting, lookup observation.EnvironmentObservation) reconciledSetting {
 	reconciled := newReconciledSetting(managed.Unit, lookup.SettingObservation(), managed.Desired)
 	environment, ok := lookup.Existing()
 	if !ok {
@@ -102,12 +102,12 @@ func planOrderArea(key setting.Key) setting.Area {
 // Actions の有効状態か Actions 許可ポリシーを宣言したときは、CodeQL Default setup の領域を加える。
 // Actions を無効にする変更予定の副作用と、有効にする変更予定の再開する設定を判断するためで、code_scanning_default_setup を宣言していなくても読む (Actions の設計の観測)。
 // 存在しないことを宣言した Environment は削除で失われるものまで読み、宣言したデフォルトブランチは存在を読む。
-func planScope(desired configuration.DesiredState) github.ObservationScope {
+func planScope(desired configuration.DesiredState) observation.Scope {
 	var units []setting.Unit
 	for _, managed := range desired.ManagedSettings() {
 		units = append(units, managed.Unit)
 	}
-	scope := github.ScopeOf(units)
+	scope := observation.ScopeOf(units)
 	if slices.ContainsFunc(desired.Rulesets, requiresDeploymentEnvironments) {
 		scope = scope.WithAreas(setting.AreaEnvironments)
 	}

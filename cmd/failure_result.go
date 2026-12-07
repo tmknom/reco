@@ -8,8 +8,8 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 // writeFailureResultOnError は、JSON モードの利用者の操作 run を、ctx と結果を書く先 stdout を渡して実行する。
@@ -43,7 +43,7 @@ func (r *resultWriter) Write(p []byte) (int, error) {
 // failureDetail は、ctx で実行した利用者の操作が結果を作れずに返した err を、JSON 表示仕様の失敗の分類にする。
 // 中断は、err ではなく ctx が中断されたかで、ほかの分類より先に判定する。中断で終わった要求は通信の失敗を包み、
 // 中断と同時に起きた gh の失敗は中断を包まないが、どちらも利用者が止めた実行で、再試行すべき失敗や認証情報の問題と取り違えさせないため。
-// 観測操作の失敗は、失敗したリポジトリを運ぶ github.ObservationError と、失敗の種類の両方を包むときに限る。
+// 観測操作の失敗は、失敗したリポジトリを運ぶ observation.Failure と、失敗の種類の両方を包むときに限る。
 // 片方だけでは cause か repository の一方を示せず、受け手が cause で再試行を決めるため、分類できない失敗として扱う。
 func failureDetail(ctx context.Context, err error) jsonoutput.ErrorDetail {
 	detail := jsonoutput.ErrorDetail{Message: err.Error()}
@@ -63,7 +63,7 @@ func failureDetail(ctx context.Context, err error) jsonoutput.ErrorDetail {
 		detail.Code = jsonoutput.ErrorCodePresentationFailed
 		return detail
 	}
-	observationErr, isObservationErr := errors.AsType[*github.ObservationError](err)
+	observationErr, isObservationErr := errors.AsType[*observation.Failure](err)
 	if cause, ok := jsonoutput.CauseOf(err); ok && isObservationErr {
 		detail.Code = jsonoutput.ErrorCodeObservationFailed
 		detail.Cause = cause

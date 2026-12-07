@@ -40,8 +40,8 @@ func sideEffectsOf(s changeplan.SettingPlan) []sideEffect {
 func sideEffectOf(s changeplan.SettingPlan, effect changeplan.SideEffect) sideEffect {
 	e := sideEffect{Kind: sideEffectKindWord(effect.Kind)}
 	if unit, ok := s.SideEffectSetting(effect); ok {
-		identifier, observation := jsonoutput.IdentifierOf(unit), jsonoutput.ObservationOf(unit.Key(), effect.Observed)
-		e.Setting, e.Current = &identifier, &observation
+		identifier, current := jsonoutput.IdentifierOf(unit), jsonoutput.ObservationOf(unit.Key(), effect.Observed)
+		e.Setting, e.Current = &identifier, &current
 	}
 	if effect.Kind == changeplan.SideEffectEnvironmentVariablesDeleted {
 		for _, v := range s.SideEffectEnvironmentDeletionLoss().Variables {

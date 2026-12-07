@@ -11,13 +11,14 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 QR-002
 func TestDependabotAlertsEnabled(t *testing.T) {
-	notFound := fmt.Errorf("%w: status 404", ErrNotFound)
-	forbidden := fmt.Errorf("%w: status 403", ErrForbidden)
+	notFound := fmt.Errorf("%w: status 404", observation.ErrNotFound)
+	forbidden := fmt.Errorf("%w: status 403", observation.ErrForbidden)
 	successes := []struct {
 		name  string
 		err   error
@@ -59,12 +60,12 @@ func TestDecodeAutomatedSecurityFixes(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want SettingObservation[setting.DependabotSecurityUpdatesState]
+		want observation.SettingObservation[setting.DependabotSecurityUpdatesState]
 	}{
-		{name: "enabled and not paused is enabled", body: `{"enabled": true, "paused": false}`, want: Observed(setting.DependabotSecurityUpdatesEnabled)},
-		{name: "enabled and paused is paused", body: `{"enabled": true, "paused": true}`, want: Observed(setting.DependabotSecurityUpdatesPaused)},
-		{name: "disabled and not paused is disabled", body: `{"enabled": false, "paused": false}`, want: Observed(setting.DependabotSecurityUpdatesDisabled)},
-		{name: "disabled and paused is unavailable as an unknown value", body: `{"enabled": false, "paused": true}`, want: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)},
+		{name: "enabled and not paused is enabled", body: `{"enabled": true, "paused": false}`, want: observation.Observed(setting.DependabotSecurityUpdatesEnabled)},
+		{name: "enabled and paused is paused", body: `{"enabled": true, "paused": true}`, want: observation.Observed(setting.DependabotSecurityUpdatesPaused)},
+		{name: "disabled and not paused is disabled", body: `{"enabled": false, "paused": false}`, want: observation.Observed(setting.DependabotSecurityUpdatesDisabled)},
+		{name: "disabled and paused is unavailable as an unknown value", body: `{"enabled": false, "paused": true}`, want: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,8 +89,8 @@ func TestDecodeAutomatedSecurityFixes(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeAutomatedSecurityFixes([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeAutomatedSecurityFixes() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeAutomatedSecurityFixes() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeAutomatedSecurityFixes() error = %q, want it to contain %q", err, tc.errContains)
@@ -117,11 +118,11 @@ func TestObserveDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaDependabot, setting.AreaEnvironments))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaDependabot, setting.AreaEnvironments))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesEnabled)}
+		want := &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesEnabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
@@ -144,11 +145,11 @@ func TestObserveDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaDependabot))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &Dependabot{Alerts: false, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)}
+		want := &observation.Dependabot{Alerts: false, SecurityUpdates: observation.Observed(setting.DependabotSecurityUpdatesDisabled)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
@@ -162,11 +163,11 @@ func TestObserveDependabot(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaDependabot))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &Dependabot{Alerts: false, SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)}
+		want := &observation.Dependabot{Alerts: false, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}
 		if !reflect.DeepEqual(observed.Dependabot, want) {
 			t.Errorf("Observe().Dependabot = %+v, want %+v", observed.Dependabot, want)
 		}
@@ -186,7 +187,7 @@ func TestObserveDependabot(t *testing.T) {
 			routes: map[string]githubtest.Response{
 				"GET " + vulnerabilityAlertsPath: {Status: http.StatusNotFound},
 			},
-			want:      ErrNotFound,
+			want:      observation.ErrNotFound,
 			wantFetch: "fetch dependabot alerts owner/repo",
 			wantLines: []string{"GET " + repositoryPath, "GET " + vulnerabilityAlertsPath},
 		},
@@ -197,7 +198,7 @@ func TestObserveDependabot(t *testing.T) {
 				"GET " + vulnerabilityAlertsPath:    {Status: http.StatusNoContent},
 				"GET " + automatedSecurityFixesPath: {Status: http.StatusNotFound},
 			},
-			want:      ErrNotFound,
+			want:      observation.ErrNotFound,
 			wantFetch: "fetch dependabot security updates owner/repo",
 			wantLines: []string{"GET " + repositoryPath, "GET " + vulnerabilityAlertsPath, "GET " + automatedSecurityFixesPath},
 		},
@@ -208,11 +209,11 @@ func TestObserveDependabot(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, tc.routes))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaDependabot))
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), tc.wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, tc.wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			if got := s.RequestLines(); !reflect.DeepEqual(got, tc.wantLines) {
@@ -236,9 +237,9 @@ func TestObserveDependabot(t *testing.T) {
 			_, _ = w.Write([]byte(repositoryBody))
 		})
 
-		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaDependabot))
-		if !errors.Is(err, ErrRedirect) {
-			t.Fatalf("Observe() error = %v, want %v", err, ErrRedirect)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaDependabot))
+		if !errors.Is(err, observation.ErrRedirect) {
+			t.Fatalf("Observe() error = %v, want %v", err, observation.ErrRedirect)
 		}
 		for _, secret := range []string{testToken, location} {
 			if strings.Contains(err.Error(), secret) {

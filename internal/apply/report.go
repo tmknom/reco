@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -354,7 +355,7 @@ func observationFailureText(f executionFailure) string {
 	if event.kind == blockingInterrupted {
 		return "not confirmed (interrupted)"
 	}
-	if errors.Is(event.requestFailure, github.ErrArchivedRepository) {
+	if errors.Is(event.requestFailure, observation.ErrArchivedRepository) {
 		return "not confirmed (the repository is archived)"
 	}
 	return "not confirmed (read failed)"
@@ -421,51 +422,68 @@ func unavailableConfirmationText(c desiredStateConfirmation) string {
 // notInEffectText は、設定が効いていないことが確定した確認失敗の表示を返す。
 // 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに止まる。
 func notInEffectText(u unavailableManagedSetting) string {
-	switch u.reason {
-	case github.UnavailableActionsDisabled:
-		return "not in effect (GitHub Actions is disabled)"
-	case github.UnavailableNotInUse:
-		return `not in effect (allowed_actions is not "selected")`
-	case github.UnavailablePublicRepository:
-		return "not in effect (the repository is public)"
-	case github.UnavailableEnvironmentAbsent:
-		return "not in effect (the environment does not exist)"
-	case github.UnavailablePrivateRepository:
-		return "not in effect (the repository is private)"
-	case github.UnavailableDefaultSetupNotConfigured:
-		return "not in effect (default setup not configured)"
-	case github.UnavailableUninterpretedParts:
-		// 削除した名前の Ruleset が残っていた場合で、値は比べられなくても、存在することで削除が効いていないと分かる
-		if u.unit.Key() == setting.RulesetResource {
-			return "not in effect (the ruleset contains parts that reco does not interpret)"
+	switch reason := u.reason.(type) {
+	case observation.UnverifiableReason:
+		switch reason {
+		case observation.UnverifiableUninterpretedParts:
+			// 削除した名前の Ruleset が残っていた場合で、値は比べられなくても、存在することで削除が効いていないと分かる
+			if u.unit.Key() == setting.RulesetResource {
+				return "not in effect (the ruleset contains parts that reco does not interpret)"
+			}
+		case observation.UnverifiableExistenceUnknown, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
 		}
-	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+	case observation.UpperSettingStateCondition:
+		// setting.Key の switch にすると exhaustive がすべての設定の case を求めるため、if で比べる。
+		upper := reason.Upper()
+		if upper == setting.ActionsEnabled {
+			return "not in effect (GitHub Actions is disabled)"
+		}
+		if upper == setting.AllowedActions {
+			return `not in effect (allowed_actions is not "selected")`
+		}
+		if upper == setting.DefaultSetupState {
+			return "not in effect (default setup not configured)"
+		}
+	case observation.VisibilityCondition:
+		switch reason.Visibility() {
+		case observation.VisibilityPublic:
+			return "not in effect (the repository is public)"
+		case observation.VisibilityPrivate:
+			return "not in effect (the repository is private)"
+		}
+	case observation.ParentExistenceCondition:
+		if reason.Parent() == setting.EnvironmentResource {
+			return "not in effect (the environment does not exist)"
+		}
 	}
-	return invariant.Violated[string]("apply: no not-in-effect text for unavailable reason %d of %s", int(u.reason), u.unit.String())
+	return invariant.Violated[string]("apply: no not-in-effect text for unavailable reason %v of %s", u.reason, u.unit.String())
 }
 
 // notConfirmedText は、reco が確かめられなかった確認失敗の表示を返す。観測が作らない組は既定の文言で埋めずに止まる。
 func notConfirmedText(u unavailableManagedSetting) string {
-	switch u.reason {
-	case github.UnavailableExistenceUnknown:
-		switch {
-		case u.unit.Key() == setting.RulesetResource:
-			return "not confirmed (ruleset existence unknown)"
-		case u.unit.Key().HasEnvironmentName():
-			return "not confirmed (environment existence unknown)"
+	switch reason := u.reason.(type) {
+	case observation.UnverifiableReason:
+		switch reason {
+		case observation.UnverifiableExistenceUnknown:
+			switch {
+			case u.unit.Key() == setting.RulesetResource:
+				return "not confirmed (ruleset existence unknown)"
+			case u.unit.Key().HasEnvironmentName():
+				return "not confirmed (environment existence unknown)"
+			}
+		case observation.UnverifiableUninterpretedParts:
+			if u.unit.Key() == setting.RulesetResource {
+				return "not confirmed (the ruleset contains parts that reco does not interpret)"
+			}
+		case observation.UnverifiableUnknownValue:
+			return "not confirmed (GitHub returned a value that reco does not know)"
+		case observation.UnverifiableNotReturned:
+			return "not confirmed (GitHub did not return the value)"
 		}
-	case github.UnavailableUninterpretedParts:
-		if u.unit.Key() == setting.RulesetResource {
-			return "not confirmed (the ruleset contains parts that reco does not interpret)"
-		}
-	case github.UnavailableUnknownValue:
-		return "not confirmed (GitHub returned a value that reco does not know)"
-	case github.UnavailableNotReturned:
-		return "not confirmed (GitHub did not return the value)"
-	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
-		github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured:
+	case observation.UpperSettingStateCondition, observation.VisibilityCondition, observation.ParentExistenceCondition:
+		// 取得条件による観測不能は効いていないことが確定するため、確かめられなかった確認失敗にならない
 	}
-	return invariant.Violated[string]("apply: no not-confirmed text for unavailable reason %d of %s", int(u.reason), u.unit.String())
+	return invariant.Violated[string]("apply: no not-confirmed text for unavailable reason %v of %s", u.reason, u.unit.String())
 }
 
 func writeDetails(b *strings.Builder, indent string, lines []string) {

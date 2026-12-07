@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 const (
@@ -79,7 +81,7 @@ func (c *Client) sendWithBodyLimit(ctx context.Context, method string, u *url.UR
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %w", ErrCommunicationFailure, err)
+		return 0, nil, fmt.Errorf("%w: %w", observation.ErrCommunicationFailure, err)
 	}
 	// 読み取りだけの応答本文で、Close の失敗は読み取った結果に影響しない
 	defer func() { _ = resp.Body.Close() }()
@@ -99,10 +101,10 @@ func (c *Client) sendWithBodyLimit(ctx context.Context, method string, u *url.UR
 func readResponseBody(r io.Reader, maxBytes int) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, int64(maxBytes)+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCommunicationFailure, err)
+		return nil, fmt.Errorf("%w: %w", observation.ErrCommunicationFailure, err)
 	}
 	if len(data) > maxBytes {
-		return nil, fmt.Errorf("%w: body exceeds %d bytes", ErrUnexpectedResponse, maxBytes)
+		return nil, fmt.Errorf("%w: body exceeds %d bytes", observation.ErrUnexpectedResponse, maxBytes)
 	}
 	return data, nil
 }

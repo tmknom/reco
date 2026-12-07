@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 const (
@@ -55,24 +57,24 @@ func (c *Client) listAll(ctx context.Context, u *url.URL, paging listPaging) ([]
 			return items, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: list not complete after %d pages", ErrUnexpectedResponse, paging.maxPages)
+	return nil, fmt.Errorf("%w: list not complete after %d pages", observation.ErrUnexpectedResponse, paging.maxPages)
 }
 
 // listProgress は、1ページを読んだあとに、全件を読み終えたかを返す。
 // 全件数は1ページ目の total_count で、読んでいるあいだに変わった一覧は、ページの境目で要素を読み落とし得るため失敗とする。
 func listProgress(firstTotal, pageTotal, readBefore, pageItems int) (complete bool, err error) {
 	if pageTotal != firstTotal {
-		return false, fmt.Errorf("%w: total_count changed from %d to %d while reading the list", ErrUnexpectedResponse, firstTotal, pageTotal)
+		return false, fmt.Errorf("%w: total_count changed from %d to %d while reading the list", observation.ErrUnexpectedResponse, firstTotal, pageTotal)
 	}
 	read := readBefore + pageItems
 	if read > pageTotal {
-		return false, fmt.Errorf("%w: read %d items, more than total_count %d", ErrUnexpectedResponse, read, pageTotal)
+		return false, fmt.Errorf("%w: read %d items, more than total_count %d", observation.ErrUnexpectedResponse, read, pageTotal)
 	}
 	if read == pageTotal {
 		return true, nil
 	}
 	if pageItems == 0 {
-		return false, fmt.Errorf("%w: empty page after %d of %d items", ErrUnexpectedResponse, readBefore, pageTotal)
+		return false, fmt.Errorf("%w: empty page after %d of %d items", observation.ErrUnexpectedResponse, readBefore, pageTotal)
 	}
 	return false, nil
 }
@@ -82,16 +84,16 @@ func listProgress(firstTotal, pageTotal, readBefore, pageItems int) (complete bo
 func decodeListPage(data []byte, itemsField string) (total int, items []json.RawMessage, err error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return 0, nil, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return 0, nil, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireKeys(fields, "", "total_count", itemsField); err != nil {
 		return 0, nil, err
 	}
 	if err := json.Unmarshal(fields["total_count"], &total); err != nil {
-		return 0, nil, fmt.Errorf("%w: total_count: %w", ErrUnexpectedResponse, err)
+		return 0, nil, fmt.Errorf("%w: total_count: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := json.Unmarshal(fields[itemsField], &items); err != nil {
-		return 0, nil, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, itemsField, err)
+		return 0, nil, fmt.Errorf("%w: %s: %w", observation.ErrUnexpectedResponse, itemsField, err)
 	}
 	return total, items, nil
 }
@@ -113,7 +115,7 @@ func (c *Client) listSinglePage(ctx context.Context, u *url.URL) ([]json.RawMess
 		return nil, err
 	}
 	if len(items) >= listPerPage {
-		return nil, fmt.Errorf("%w: list not complete after 1 page", ErrUnexpectedResponse)
+		return nil, fmt.Errorf("%w: list not complete after 1 page", observation.ErrUnexpectedResponse)
 	}
 	return items, nil
 }
@@ -123,10 +125,10 @@ func (c *Client) listSinglePage(ctx context.Context, u *url.URL) ([]json.RawMess
 func decodeArrayPage(data []byte) ([]json.RawMessage, error) {
 	var items *[]json.RawMessage
 	if err := json.Unmarshal(data, &items); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return nil, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if items == nil {
-		return nil, fmt.Errorf("%w: the list is not an array", ErrUnexpectedResponse)
+		return nil, fmt.Errorf("%w: the list is not an array", observation.ErrUnexpectedResponse)
 	}
 	return *items, nil
 }

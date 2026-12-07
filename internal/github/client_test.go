@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 func TestNew(t *testing.T) {
@@ -58,11 +60,11 @@ func TestSendWithBodyLimitNormalStatuses(t *testing.T) {
 		wantErr        error
 	}{
 		{name: "200 for a 200 request returns the body", normalStatuses: []int{http.StatusOK}, status: http.StatusOK, wantData: sendTestBody},
-		{name: "204 for a 200 request is unexpected response", normalStatuses: []int{http.StatusOK}, status: http.StatusNoContent, wantErr: ErrUnexpectedResponse},
+		{name: "204 for a 200 request is unexpected response", normalStatuses: []int{http.StatusOK}, status: http.StatusNoContent, wantErr: observation.ErrUnexpectedResponse},
 		{name: "204 for a 204 request succeeds", normalStatuses: []int{http.StatusNoContent}, status: http.StatusNoContent},
-		{name: "200 for a 204 request is unexpected response", normalStatuses: []int{http.StatusNoContent}, status: http.StatusOK, wantErr: ErrUnexpectedResponse},
+		{name: "200 for a 204 request is unexpected response", normalStatuses: []int{http.StatusNoContent}, status: http.StatusOK, wantErr: observation.ErrUnexpectedResponse},
 		{name: "202 for a 200 or 202 request returns the body", normalStatuses: []int{http.StatusOK, http.StatusAccepted}, status: http.StatusAccepted, wantData: sendTestBody},
-		{name: "201 for a 200 or 202 request is unexpected response", normalStatuses: []int{http.StatusOK, http.StatusAccepted}, status: http.StatusCreated, wantErr: ErrUnexpectedResponse},
+		{name: "201 for a 200 or 202 request is unexpected response", normalStatuses: []int{http.StatusOK, http.StatusAccepted}, status: http.StatusCreated, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,8 +168,8 @@ func TestSendWithBodyLimitConnectionReuseAfterFailure(t *testing.T) {
 			c := New(testToken, WithBaseURL(u))
 			target := c.repositoryURL(mustReference(t, "owner/repo"))
 
-			if _, _, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, target, nil, []int{http.StatusOK}, limit); !errors.Is(err, ErrNotFound) {
-				t.Fatalf("first sendWithBodyLimit() error = %v, want %v", err, ErrNotFound)
+			if _, _, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, target, nil, []int{http.StatusOK}, limit); !errors.Is(err, observation.ErrNotFound) {
+				t.Fatalf("first sendWithBodyLimit() error = %v, want %v", err, observation.ErrNotFound)
 			}
 			if _, _, err := c.sendWithBodyLimit(t.Context(), http.MethodGet, target, nil, []int{http.StatusOK}, limit); err != nil {
 				t.Fatalf("second sendWithBodyLimit() error = %v", err)
@@ -188,7 +190,7 @@ func TestReadResponseBody(t *testing.T) {
 		wantErr error
 	}{
 		{name: "body at the given limit is read", size: limit},
-		{name: "body over the given limit is unexpected response", size: limit + 1, wantErr: ErrUnexpectedResponse},
+		{name: "body over the given limit is unexpected response", size: limit + 1, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,8 +214,8 @@ func TestReadResponseBody(t *testing.T) {
 	t.Run("read failure is communication failure", func(t *testing.T) {
 		readErr := errors.New("connection reset")
 		_, err := readResponseBody(iotest.ErrReader(readErr), maxResponseBytes)
-		if !errors.Is(err, ErrCommunicationFailure) || !errors.Is(err, readErr) {
-			t.Errorf("readResponseBody() error = %v, want %v wrapping %v", err, ErrCommunicationFailure, readErr)
+		if !errors.Is(err, observation.ErrCommunicationFailure) || !errors.Is(err, readErr) {
+			t.Errorf("readResponseBody() error = %v, want %v wrapping %v", err, observation.ErrCommunicationFailure, readErr)
 		}
 	})
 }

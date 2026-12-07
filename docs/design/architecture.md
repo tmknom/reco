@@ -28,6 +28,7 @@ flowchart TB
     EXECUTION[Change Execution]
     CFG[Configuration]
     REC[Reconciliation]
+    OBS[Observation]
     ACCESS[GitHub Access]
     GH[(GitHub REST API)]
 
@@ -42,7 +43,11 @@ flowchart TB
     APPLY -->|取得| ACCESS
     PLANNING --> CFG
     PLANNING --> REC
+    PLANNING -->|観測結果を読む| OBS
+    EXECUTION -->|観測結果を読む| OBS
+    SHOW -->|観測結果を読む| OBS
     EXECUTION -->|取得・更新| ACCESS
+    ACCESS -->|観測結果を作る| OBS
     ACCESS --> GH
 ```
 
@@ -58,9 +63,10 @@ flowchart TB
 | Change Execution | 承認済み計画に従う各更新直前の前提確認、逐次更新、更新後の再観測と期待状態・変更対象外の設定の確認、停止と結果の判定 | 承認内容や管理範囲を黙って変更しない |
 | Configuration | YAML 全体の解析・入力検証、設定宣言への変換 | GitHub 上の実在性・権限確認を行わない |
 | Reconciliation | 管理範囲内の期待状態と観測結果の意味的な比較 | API 通信、適用可能性・更新順序の判断を行わない |
-| GitHub Access | GitHub API 通信、リポジトリと設定の観測、GitHub への要求への変換、応答・取得制約・失敗の解釈 | CLI の規則、管理範囲や変更可否の判断を行わない |
+| Observation | 観測結果のモデル（設定の観測結果、観測不能の理由、リポジトリリソースの観測結果、観測の範囲、観測操作の失敗の種類）と、確かめていないことを推測しない認識の規則 | HTTP、JSON、エンドポイントを知らない。管理範囲を知らない |
+| GitHub Access | GitHub API 通信、応答から観測結果への翻訳、GitHub への要求への変換、応答・取得制約・失敗の解釈 | CLI の規則、管理範囲や変更可否の判断を行わない |
 
-`GitHub Access` の取得機能は `Plan`・`Apply`・`Show` と `Change Execution` が利用します。一方、更新機能へ進む経路は `Apply` から `Change Execution` を経るものに限定します。`Configuration` と `Reconciliation` は HTTP や GitHub API の応答形式に依存せず、`GitHub Access` は YAML の階層を照合規則として利用しません。
+`GitHub Access` の取得機能は `Plan`・`Apply`・`Show` と `Change Execution` が利用します。一方、更新機能へ進む経路は `Apply` から `Change Execution` を経るものに限定します。`Configuration`、`Reconciliation`、`Observation` は HTTP や GitHub API の応答形式に依存せず、`GitHub Access` は YAML の階層を照合規則として利用しません。
 
 ### 2.2 対象の同一性・認証・信頼境界
 
@@ -96,9 +102,11 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 - 選択した全対象の計画時の観測の手続きは、利用者の操作の package の外の一つの package に置き、Plan と Apply が使う。観測の順序と、観測操作の失敗で打ち切る扱い（4.1節）を、二つの利用者の操作で同じにするため。Change Planning に置かないのは、計画の判断を GitHub との通信から切り離し、観測結果を値として受け取るだけにするため
 - Change Execution は Apply と同じ package に置く。承認済み計画を実行する経路を Apply に限定し、ほかの利用者の操作から更新機能へ進む依存を作らないため
 - すべての文脈が共有する語（[ドメインモデル](domain.md) 4.9節。設定とリポジトリリソースの識別、設定の値、GitHub が設定のあいだに定める関係）は、どの文脈の package にも依存しない package に置き、文脈ごとの判断を持ち込まない。複数の文脈（宣言と観測、宣言と計画）が同じ定義を使い、片方だけが変わることを防ぐため。リポジトリリソースの存在も設定の値と同じ型で表し、reco が観測するが宣言を受け付けない設定の値もここに置く。管理の単位は、設定の識別とリポジトリリソースの名前の組で識別し、名前を識別の文字列に埋め込まない。名前は `.` を含み得るため、埋め込むと別の管理の単位を区別できなくなる。リポジトリリソースの名前は、宣言で受け付ける名前の形に限った型で表す。観測の文脈は GitHub が返した名前を文字列のまま持ち、宣言の名前と同じかをこの型の判定で決める
+- どの設定がどの更新エンドポイントで変わり、その更新エンドポイントがどの設定に影響し得るかも、GitHub が設定のあいだに定める関係として、すべての文脈が共有する語の package に置く。計画が論理的な設定変更の形を確かめるために、Apply が変更対象外の設定を決めるために、同じ対応を使うため
+- 観測結果のモデルと、確かめていないことを推測しない認識の規則（2.1節の Observation）は、GitHub と通信する package と別の package に置き、GitHub Access がそのモデルへ翻訳する。一つの package にすると、計画と表示が GitHub の応答の形と同じ場所で定義された型で判断することになり、応答の形の変化と認識の規則の変化を分けて扱えないため。認識の規則を HTTP のスタブなしに確かめられず、計画が GitHub と通信しないことを package の依存で検査できないためでもある。観測操作の失敗の種類は GitHub への要求の失敗の種類でもあるが、観測結果の package に置く。失敗を示す側（JSON の失敗結果と CLI）が、GitHub Access に依存せずに種類を判定できるようにするため
 - 管理範囲の列挙は、宣言の文脈の package に置く。照合と、計画時の観測の範囲の選択が、同じ列挙から管理設定を決めるため
 - 変更計画の表示（リポジトリごとの節、変更予定の行、`Side effect:`、集計）は、利用者の操作の package の外の一つの package に置く。Plan と Apply が同じ変更予定を別々の形で示すことを防ぐため。この package は変更計画に依存するため、Show からは使わない
-- JSON の出力のうち、設定の識別、設定の値、観測結果の表現は、利用者の操作の package の外の一つの package に置く。Show、Plan、Apply が、同じ設定と同じ観測結果を別々の形で示すことを防ぐため。この package は、すべての文脈が共有する語と、観測と GitHub への要求の文脈にだけ依存し、変更計画には依存しない。Show が使うためである
+- JSON の出力のうち、設定の識別、設定の値、観測結果の表現は、利用者の操作の package の外の一つの package に置く。Show、Plan、Apply が、同じ設定と同じ観測結果を別々の形で示すことを防ぐため。この package は、すべての文脈が共有する語と、現在状態の文脈にだけ依存し、変更計画にも GitHub Access にも依存しない。Show が使うためである
 - 同じ package に、どのコマンドの JSON にも共通する枠（版、`status`、失敗結果、GitHub への要求の失敗の種類の語）と、JSON の書き出しを置く。三つのコマンドが同じ枠を別々の形で書くことを防ぐため。コマンドごとの結果の構造（`show` の設定とリポジトリリソースの並べ方、`apply` の承認と変更結果など）は、利用者の操作の package に置く。コマンドごとの規定に従って別々に変わるため。`apply` の変更結果は Change Execution の記録から導くため、記録を Apply の package の外へ出さない
 - 変更計画の JSON の表現（リポジトリごとの変更予定、期待値、適用可能性、副作用、注記）は、設定の識別と観測結果の JSON の表現とも、利用者の操作の package とも別の package に置く。前者は Show が使うため変更計画に依存できず、後者に置くと、変更計画を示す利用者の操作ごとに表現が分かれ得るため（変更計画の表示を一つの package に置くのと同じ理由）。この package は変更計画と、設定の識別と観測結果の JSON の表現に依存し、適用不能の理由の文を変更計画の表示から借りる。文言は表示が決めるためである。変更計画に依存するため、Show からは使わない。表示の文字列を解析し直さず、変更計画から直接導く
 - 出力形式の選択は CLI が解釈し、利用者の操作の package には形式ごとの入口関数を置いて CLI が選ぶ。Change Planning と Change Execution には出力形式を渡さない。出力形式が判断を変えないことを、依存の形で保つため。結果を作れなかったときの失敗結果は、エラーの1行を書くのと同じ CLI が書く。失敗の分類が、利用者の操作をまたいで同じ規則になるようにするため
@@ -112,13 +120,14 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 | 文脈（ドメインモデル 4.9節） | 領域（2.1節） | package |
 |---|---|---|
 | 宣言 | Configuration | `internal/configuration` |
-| 観測と GitHub への要求 | GitHub Access | `internal/github` |
+| 現在状態 | Observation | `internal/observation` |
+| GitHub 連携 | GitHub Access | `internal/github` |
 | 計画 | Change Planning（Reconciliation を含む） | `internal/changeplan` |
 | 承認と実行 | Apply のうち承認の要求、Change Execution | `internal/apply`（承認方法の選択の解釈と承認の入出力は `cmd`） |
 | すべての文脈が共有する語 | なし | `internal/setting`、`internal/repository` |
 | どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/planobservation`、`internal/changeplandisplay`、`internal/jsonoutput`、`internal/changeplanjson` |
 
-package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Apply に限れません。GitHub へ更新要求を送るメソッドを、それを定める GitHub Access のほかには `internal/apply` だけが直接呼ぶことは、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。Change Planning が GitHub と通信しないことは、`internal/changeplan` が GitHub Access のクライアントを作らずそのメソッドも呼ばないことを同じ forbidigo 規則で、テストを含めて HTTP と GitHub のスタブを使わないことを depguard 規則で検査して保ちます。package の依存で禁止しないのは、Change Planning が観測結果の型を GitHub Access から借りているためです。
+package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Apply に限れません。GitHub へ更新要求を送るメソッドを、それを定める GitHub Access のほかには `internal/apply` だけが直接呼ぶことは、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。Change Planning が GitHub と通信しないことは、`internal/changeplan` がテストを含めて GitHub Access（GitHub のスタブを含む）と HTTP に依存しないことを depguard 規則で検査して保ちます。Observation が GitHub の形を知らないことは、`internal/observation` が HTTP と、すべての文脈が共有する語と `internal/invariant` のほかの reco の package に依存しないことを、同じ depguard 規則で検査します。
 
 プログラムの不変条件の破れで処理を止めるのは `internal/invariant` の関数に限り、ほかの package が `panic` を直接呼ばないことも、同じ forbidigo 規則で検査します。列挙の網羅と、型で表せずに残った不変条件の破れを関数の名前で区別し、後者の呼び出しを、型で表せていない不変条件として数えられるようにするためです。`internal/invariant` はどの文脈の語も持たないため、`internal/setting` と `internal/repository` が依存してよい唯一の `internal` の package です。
 
@@ -137,7 +146,7 @@ Configuration は YAML 全体を検証し、明示された期待状態を設定
 
 ### 3.2 観測・照合・適用可能性
 
-一回の観測が読み取る範囲（[ドメインモデル](domain.md) の観測の範囲）は、観測結果を使う Change Planning、Change Execution、Show が決めて GitHub Access に渡します。計画時の観測では、Change Planning が決めた範囲を Plan と Apply が渡します。GitHub Access は、取得した値に加えて、取得条件により確認できない設定とその理由を観測結果として返します。認証・権限・通信などによる観測操作の失敗は、取得条件による観測不能と区別し、正常な観測結果として扱いません。API の成功応答を受け取ったことだけでは値を確認できたと判断せず、応答が取得契約に適合しなければ観測操作の失敗とします。欠落した値を既定値で補ったり、理由を推測して観測不能へ置き換えたりしません。一回の観測の要求が一つでも失敗すれば、取得できた値だけの観測結果は作りません。対象リポジトリがアーカイブ済みのときも、ほかの読み取りを送らずに観測操作の失敗とします（[GitHub API 通信の設計](github-access.md) 2.2節）。取得契約に適合し、reco の解釈しない部分を含む値は、観測操作の失敗にせず、その設定だけを理由を伴う観測不能として返します（[ドメインモデル](domain.md) の現在状態・観測結果・観測失敗）。GitHub が種類を増やし得る要素を一つ足しただけで、その要素と関係のない設定まで確認できなくなることを避けるためです。同じ理由で、GitHub が値を足し得る列挙に reco の知らない値が返った設定と、公式の仕様が省略を許す値が返らなかった設定も、観測操作の失敗にせず、その設定だけを理由を伴う観測不能として返します。解釈しない部分を除いた残りを観測値にはしません。
+一回の観測が読み取る範囲（[ドメインモデル](domain.md) の観測の範囲）は、観測結果を使う Change Planning、Change Execution、Show が決めて GitHub Access に渡します。計画時の観測では、Change Planning が決めた範囲を Plan と Apply が渡します。GitHub Access は、取得した値に加えて、確認できない設定とその理由（値を確かめられない理由か、成り立たなかった取得条件）を、Observation の観測結果に翻訳して返します。認証・権限・通信などによる観測操作の失敗は、取得条件による観測不能と区別し、正常な観測結果として扱いません。API の成功応答を受け取ったことだけでは値を確認できたと判断せず、応答が取得契約に適合しなければ観測操作の失敗とします。欠落した値を既定値で補ったり、理由を推測して観測不能へ置き換えたりしません。一回の観測の要求が一つでも失敗すれば、取得できた値だけの観測結果は作りません。対象リポジトリがアーカイブ済みのときも、ほかの読み取りを送らずに観測操作の失敗とします（[GitHub API 通信の設計](github-access.md) 2.2節）。取得契約に適合し、reco の解釈しない部分を含む値は、観測操作の失敗にせず、その設定だけを理由を伴う観測不能として返します（[ドメインモデル](domain.md) の現在状態・観測結果・観測失敗）。GitHub が種類を増やし得る要素を一つ足しただけで、その要素と関係のない設定まで確認できなくなることを避けるためです。同じ理由で、GitHub が値を足し得る列挙に reco の知らない値が返った設定と、公式の仕様が省略を許す値が返らなかった設定も、観測操作の失敗にせず、その設定だけを理由を伴う観測不能として返します。解釈しない部分を除いた残りを観測値にはしません。
 
 リポジトリリソースが存在しないことは、その種類の一覧を全ページ読み、成功応答に名前がないことで確かめます。名前を指定した取得への `404` は権限の不足でも返り得るため、存在しないことの確認に使いません。存在しないと誤って判断すると、作成の要求で存在するリポジトリリソースを上書きし得るためです。取得契約、要求の順序、一覧の読み方の細則は [GitHub API 通信の設計](github-access.md) が、設定ごとの読み取り要求と取得条件は設定ごとの設計の各文書の「観測」が定めます。
 

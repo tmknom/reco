@@ -1,8 +1,8 @@
 package changeplan
 
 import (
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -13,9 +13,9 @@ import (
 type EnvironmentDeletionLoss struct {
 	DeletedValue setting.EnvironmentDeletedValue
 	// Variables は、一緒に消える Environment Variable を、計画時に観測した並びで持つ。
-	Variables []github.Variable
+	Variables []observation.Variable
 	// Secrets は、一緒に消える Environment Secret を、計画時に観測した並びで持つ。
-	Secrets []github.EnvironmentSecret
+	Secrets []observation.EnvironmentSecret
 }
 
 // SideEffectEnvironmentDeletionLoss は、一覧を持たない副作用の種類を示す計画 s から、一覧を読む削除で失われるものを返す。
@@ -31,14 +31,14 @@ func (s SettingPlan) SideEffectEnvironmentDeletionLoss() EnvironmentDeletionLoss
 // 削除で失われる値の全体を読めたときだけ、削除で失われるものを返す。読めなければ nil と、示せない理由と、その理由が知らない種類の保護ルールならその保護ルールを返す。
 // 示せない Environment の削除は適用不能で、承認の対象にならないため (judge)。理由と保護ルールは、適用不能の理由を決めるのに使う (unshowableDeletedValue)。
 // 変数か Secret の一覧を読んでいなければ、失われる値を示せるかによらず止まる。読んでいない一覧を空として示すと、一緒に消えるものを示さずに承認を求めるため。
-func environmentDeletionLossOf(unit setting.Unit, environment github.Environment) (*EnvironmentDeletionLoss, github.UnavailableReason, []github.UninterpretedPart) {
+func environmentDeletionLossOf(unit setting.Unit, environment observation.Environment) (*EnvironmentDeletionLoss, observation.UnavailableReason, []observation.UninterpretedPart) {
 	if environment.Variables == nil || environment.Secrets == nil {
-		return invariant.Violated[*EnvironmentDeletionLoss]("changeplan: %s is declared absent without its variables and secrets read", unit.String()), 0, nil
+		return invariant.Violated[*EnvironmentDeletionLoss]("changeplan: %s is declared absent without its variables and secrets read", unit.String()), nil, nil
 	}
 	deleted := environment.DeletedValue()
 	deletedValue, ok := deleted.Value()
 	if !ok {
 		return nil, deleted.UnavailableReason(), deleted.UninterpretedProtectionRules()
 	}
-	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: environment.Variables.Existing, Secrets: environment.Secrets.Existing}, 0, nil
+	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: environment.Variables.Existing, Secrets: environment.Secrets.Existing}, nil, nil
 }

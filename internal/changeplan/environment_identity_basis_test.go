@@ -3,7 +3,7 @@ package changeplan
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks INV-004
@@ -11,7 +11,7 @@ func TestEnvironmentIdentityBasis(t *testing.T) {
 	cases := []struct {
 		name                   string
 		identity               EnvironmentIdentityBasis
-		wantID                 github.EnvironmentID
+		wantID                 observation.EnvironmentID
 		wantHasID              bool
 		wantCreatedByOperation bool
 		wantCreatedByChange    bool

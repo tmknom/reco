@@ -15,6 +15,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -80,7 +81,7 @@ func TestWriteObservationResult(t *testing.T) {
 	)
 	cases := []struct {
 		name     string
-		observed github.ObservationResult
+		observed observation.Result
 		want     string
 	}{
 		{
@@ -92,12 +93,12 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "opposite workflow and access values are shown as observed",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID:                    1,
 				General:                         general,
 				ActionsPermissions:              allPolicy,
-				WorkflowPermissions:             &github.WorkflowPermissions{DefaultWorkflowPermissions: github.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: true},
-				ActionsAccess:                   &github.ActionsAccess{AccessLevel: github.Observed(setting.AccessUser)},
+				WorkflowPermissions:             &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: true},
+				ActionsAccess:                   &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
 				ForkPullRequestApproval:         privateApproval,
 				PrivateForkPullRequestWorkflows: noForkWorkflows,
 				Retention:                       retention,
@@ -119,14 +120,14 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "selected policy shows the three criteria with one quoted pattern per line",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID: 1,
 				General:      general,
-				ActionsPermissions: &github.ActionsPermissions{
+				ActionsPermissions: &observation.ActionsPermissions{
 					Enabled:            true,
-					AllowedActions:     github.Observed(setting.AllowedActionsSelected),
-					SHAPinningRequired: github.Observed(false),
-					SelectedActions: github.Observed(setting.SelectedActionsCriteria{
+					AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
+					SHAPinningRequired: observation.Observed(false),
+					SelectedActions: observation.Observed(setting.SelectedActionsCriteria{
 						GitHubOwnedAllowed: true,
 						VerifiedAllowed:    false,
 						PatternsAllowed:    []string{"actions/checkout@v4", "example/*"},
@@ -154,14 +155,14 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "selected policy without patterns shows the empty sequence",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID: 1,
 				General:      general,
-				ActionsPermissions: &github.ActionsPermissions{
+				ActionsPermissions: &observation.ActionsPermissions{
 					Enabled:            true,
-					AllowedActions:     github.Observed(setting.AllowedActionsSelected),
-					SHAPinningRequired: github.Observed(false),
-					SelectedActions:    github.Observed(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true}),
+					AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
+					SHAPinningRequired: observation.Observed(false),
+					SelectedActions:    observation.Observed(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true}),
 				},
 				WorkflowPermissions:             readOnly,
 				ActionsAccess:                   notShared,
@@ -184,13 +185,13 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "disabled actions shows only enabled without the policy, the criteria, and sha_pinning_required",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID: 1,
 				General:      general,
-				ActionsPermissions: &github.ActionsPermissions{
-					AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableActionsDisabled),
-					SHAPinningRequired: github.Unavailable[bool](github.UnavailableActionsDisabled),
-					SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableActionsDisabled),
+				ActionsPermissions: &observation.ActionsPermissions{
+					AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
+					SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
+					SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 				},
 				WorkflowPermissions:             readOnly,
 				ActionsAccess:                   notShared,
@@ -212,7 +213,7 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "public repository shows the settings readable only on public repositories, and access and private fork workflows as comments",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID:                    1,
 				General:                         general,
 				ActionsPermissions:              allPolicy,
@@ -220,7 +221,7 @@ func TestWriteObservationResult(t *testing.T) {
 				ActionsAccess:                   public.ActionsAccess,
 				ForkPullRequestApproval:         public.ForkPullRequestApproval,
 				PrivateForkPullRequestWorkflows: public.PrivateForkPullRequestWorkflows,
-				Retention:                       &github.Retention{Days: 30, MaximumAllowedDays: 90},
+				Retention:                       &observation.Retention{Days: 30, MaximumAllowedDays: 90},
 				OIDCSubject:                     defaultOIDCSubject,
 				RepositoryVariables:             noVariables,
 				Environments:                    noEnvironments,
@@ -239,12 +240,12 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "organization access level is shown as observed",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID:                    1,
 				General:                         general,
 				ActionsPermissions:              allPolicy,
 				WorkflowPermissions:             readOnly,
-				ActionsAccess:                   &github.ActionsAccess{AccessLevel: github.Observed(setting.AccessOrganization)},
+				ActionsAccess:                   &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessOrganization)},
 				ForkPullRequestApproval:         privateApproval,
 				PrivateForkPullRequestWorkflows: noForkWorkflows,
 				Retention:                       retention,
@@ -263,14 +264,14 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "an unknown allowed_actions value is a comment, selected_actions is omitted, and sha_pinning_required is shown",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID: 1,
 				General:      general,
-				ActionsPermissions: &github.ActionsPermissions{
+				ActionsPermissions: &observation.ActionsPermissions{
 					Enabled:            true,
-					AllowedActions:     github.Unavailable[setting.AllowedActionsPolicy](github.UnavailableUnknownValue),
-					SHAPinningRequired: github.Observed(true),
-					SelectedActions:    github.Unavailable[setting.SelectedActionsCriteria](github.UnavailableUnknownValue),
+					AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
+					SHAPinningRequired: observation.Observed(true),
+					SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
 				},
 				WorkflowPermissions:             readOnly,
 				ActionsAccess:                   notShared,
@@ -294,12 +295,12 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "an unknown default_workflow_permissions value is a comment and can_approve_pull_request_reviews is shown",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID:       1,
 				General:            general,
 				ActionsPermissions: allPolicy,
-				WorkflowPermissions: &github.WorkflowPermissions{
-					DefaultWorkflowPermissions:   github.Unavailable[setting.PermissionLevel](github.UnavailableUnknownValue),
+				WorkflowPermissions: &observation.WorkflowPermissions{
+					DefaultWorkflowPermissions:   observation.Unavailable[setting.PermissionLevel](observation.UnverifiableUnknownValue),
 					CanApprovePullRequestReviews: true,
 				},
 				ActionsAccess:                   notShared,
@@ -321,12 +322,12 @@ func TestWriteObservationResult(t *testing.T) {
 		},
 		{
 			name: "an unknown access_level value comments out the whole access key",
-			observed: github.ObservationResult{
+			observed: observation.Result{
 				RepositoryID:                    1,
 				General:                         general,
 				ActionsPermissions:              allPolicy,
 				WorkflowPermissions:             readOnly,
-				ActionsAccess:                   &github.ActionsAccess{AccessLevel: github.Unavailable[setting.AccessLevel](github.UnavailableUnknownValue)},
+				ActionsAccess:                   &observation.ActionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.UnverifiableUnknownValue)},
 				ForkPullRequestApproval:         privateApproval,
 				PrivateForkPullRequestWorkflows: noForkWorkflows,
 				Retention:                       retention,
@@ -424,8 +425,8 @@ func TestRun(t *testing.T) {
 			cfg := Config{Token: "test-token", Target: target, Out: &out, GitHubOptions: []github.Option{github.WithBaseURL(server.URL())}}
 
 			err := Run(context.Background(), cfg)
-			if !errors.Is(err, github.ErrForbidden) {
-				t.Errorf("Run() error = %v, want %v", err, github.ErrForbidden)
+			if !errors.Is(err, observation.ErrForbidden) {
+				t.Errorf("Run() error = %v, want %v", err, observation.ErrForbidden)
 			}
 			if out.Len() != 0 {
 				t.Errorf("got Out %q, want empty", out.String())
@@ -538,8 +539,8 @@ func TestRunJSON_ObservationFailure(t *testing.T) {
 
 	err := RunJSON(context.Background(), cfg)
 
-	if !errors.Is(err, github.ErrForbidden) {
-		t.Errorf("RunJSON() error = %v, want %v", err, github.ErrForbidden)
+	if !errors.Is(err, observation.ErrForbidden) {
+		t.Errorf("RunJSON() error = %v, want %v", err, observation.ErrForbidden)
 	}
 	if out.Len() != 0 {
 		t.Errorf("got Out %q, want empty", out.String())

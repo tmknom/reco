@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -23,12 +24,12 @@ func TestDecodeBranchExistence(t *testing.T) {
 		{name: "200 with the named branch exists", status: http.StatusOK, body: `{"name": "release/v1", "protected": false}`, want: true},
 		{name: "301 for the former name of a renamed branch does not exist", status: http.StatusMovedPermanently, body: `{"message": "Moved Permanently"}`, want: false},
 		{name: "404 for a missing branch does not exist", status: http.StatusNotFound, body: `{"message": "Branch not found"}`, want: false},
-		{name: "404 for a missing repository is not found", status: http.StatusNotFound, body: `{"message": "Not Found"}`, wantErr: ErrNotFound},
-		{name: "404 without a message is not found", status: http.StatusNotFound, body: `{}`, wantErr: ErrNotFound},
-		{name: "404 whose body is not json is not found", status: http.StatusNotFound, body: `Branch not found`, wantErr: ErrNotFound},
-		{name: "200 for a branch differing only in case is an unexpected response", status: http.StatusOK, body: `{"name": "Release/v1"}`, wantErr: ErrUnexpectedResponse},
-		{name: "200 without a name is an unexpected response", status: http.StatusOK, body: `{"protected": false}`, wantErr: ErrUnexpectedResponse},
-		{name: "200 whose body is not json is an unexpected response", status: http.StatusOK, body: `[`, wantErr: ErrUnexpectedResponse},
+		{name: "404 for a missing repository is not found", status: http.StatusNotFound, body: `{"message": "Not Found"}`, wantErr: observation.ErrNotFound},
+		{name: "404 without a message is not found", status: http.StatusNotFound, body: `{}`, wantErr: observation.ErrNotFound},
+		{name: "404 whose body is not json is not found", status: http.StatusNotFound, body: `Branch not found`, wantErr: observation.ErrNotFound},
+		{name: "200 for a branch differing only in case is an unexpected response", status: http.StatusOK, body: `{"name": "Release/v1"}`, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 without a name is an unexpected response", status: http.StatusOK, body: `{"protected": false}`, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 whose body is not json is an unexpected response", status: http.StatusOK, body: `[`, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,11 +58,11 @@ func TestObserveNamedBranch(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("release/v1#"))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("release/v1#"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &BranchExistence{Name: "release/v1#", Exists: true}
+		want := &observation.BranchExistence{Name: "release/v1#", Exists: true}
 		if !reflect.DeepEqual(observed.NamedBranch, want) {
 			t.Errorf("NamedBranch = %+v, want %+v", observed.NamedBranch, want)
 		}
@@ -83,7 +84,7 @@ func TestObserveNamedBranch(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{"GET " + repositoryPath: githubtest.OK(repositoryBody)}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch(tc.branch))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithBranch(tc.branch))
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
@@ -101,8 +102,8 @@ func TestObserveNamedBranch(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "a failure response to the named branch fails the observation", response: githubtest.Response{Status: http.StatusInternalServerError}, want: ErrUnexpectedResponse},
-		{name: "a not found response not for a missing branch fails the observation", response: githubtest.Response{Status: http.StatusNotFound, Body: `{"message": "Not Found"}`}, want: ErrNotFound},
+		{name: "a failure response to the named branch fails the observation", response: githubtest.Response{Status: http.StatusInternalServerError}, want: observation.ErrUnexpectedResponse},
+		{name: "a not found response not for a missing branch fails the observation", response: githubtest.Response{Status: http.StatusNotFound, Body: `{"message": "Not Found"}`}, want: observation.ErrNotFound},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,7 +113,7 @@ func TestObserveNamedBranch(t *testing.T) {
 			}}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch("release/v1#"))
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithBranch("release/v1#"))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
@@ -128,43 +129,13 @@ func TestObserveNamedBranch(t *testing.T) {
 			s := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{"GET " + repositoryPath: githubtest.OK(repositoryBody)}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithBranch(name))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("Observe() error = %v, want %v", err, ErrUnexpectedResponse)
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithBranch(name))
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("Observe() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if got, want := s.RequestLines(), []string{"GET " + repositoryPath}; !reflect.DeepEqual(got, want) {
 				t.Errorf("requests = %q, want %q", got, want)
 			}
-		})
-	}
-}
-
-func TestObservationResult_NamedBranchExists(t *testing.T) {
-	observed := ObservationResult{NamedBranch: &BranchExistence{Name: "develop", Exists: false}}
-	if observed.NamedBranchExists("develop") {
-		t.Errorf("NamedBranchExists(%q) = true, want false", "develop")
-	}
-	if !(ObservationResult{NamedBranch: &BranchExistence{Name: "develop", Exists: true}}).NamedBranchExists("develop") {
-		t.Errorf("NamedBranchExists(%q) = false, want true", "develop")
-	}
-}
-
-func TestObservationResult_NamedBranchExistsOfUnreadBranchPanics(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed ObservationResult
-	}{
-		{name: "no branch read", observed: ObservationResult{}},
-		{name: "another branch read", observed: ObservationResult{NamedBranch: &BranchExistence{Name: "Develop", Exists: true}}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("NamedBranchExists() did not panic")
-				}
-			}()
-			_ = tc.observed.NamedBranchExists("develop")
 		})
 	}
 }

@@ -7,27 +7,22 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// OIDCSubject は OIDC トークンの subject クレームのうち、reco が観測する設定である。
-// subject のカスタマイズは取得条件を持たないが、公式の仕様が省略を許す use_immutable_subject が返らなければ観測不能になる。
-type OIDCSubject struct {
-	Customization SettingObservation[setting.OIDCSubjectCustomization]
-}
-
 // observeOIDCSubject は subject のカスタマイズを、公開範囲によらず読み取る。
-func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Reference) (OIDCSubject, error) {
+func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Reference) (observation.OIDCSubject, error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.oidcSubjectURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return OIDCSubject{}, err
+		return observation.OIDCSubject{}, err
 	}
 	customization, err := decodeOIDCSubject(body)
 	if err != nil {
-		return OIDCSubject{}, err
+		return observation.OIDCSubject{}, err
 	}
-	return OIDCSubject{Customization: customization}, nil
+	return observation.OIDCSubject{Customization: customization}, nil
 }
 
 // oidcSubjectPayload は、必須の use_default の欠落と null をポインタで検出し、
@@ -43,23 +38,23 @@ type oidcSubjectPayload struct {
 // decodeOIDCSubject は subject のカスタマイズの応答本文を観測結果に変換する。
 // key の要素は、観測値に含めない use_default が真の応答でも確かめ、未知の形を観測値にしない。
 // 3項目は一つの値のため、use_immutable_subject が返らなければ、残りの2項目だけを観測値にせず、設定の全体を観測不能にする。
-func decodeOIDCSubject(data []byte) (SettingObservation[setting.OIDCSubjectCustomization], error) {
+func decodeOIDCSubject(data []byte) (observation.SettingObservation[setting.OIDCSubjectCustomization], error) {
 	p, fields, err := decodePayload[oidcSubjectPayload](data)
 	if err != nil {
-		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("use_default", p.UseDefault)); err != nil {
-		return SettingObservation[setting.OIDCSubjectCustomization]{}, err
+		return observation.SettingObservation[setting.OIDCSubjectCustomization]{}, err
 	}
 	immutable, returned, err := optionalValue[bool]("use_immutable_subject", p.UseImmutableSubject)
 	if err != nil {
-		return SettingObservation[setting.OIDCSubjectCustomization]{}, err
+		return observation.SettingObservation[setting.OIDCSubjectCustomization]{}, err
 	}
 	if slices.Contains(p.IncludeClaimKeys, nil) {
-		return SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: include_claim_keys has a null element", ErrUnexpectedResponse)
+		return observation.SettingObservation[setting.OIDCSubjectCustomization]{}, fmt.Errorf("%w: include_claim_keys has a null element", observation.ErrUnexpectedResponse)
 	}
 	if !returned {
-		return Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned), nil
+		return observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned), nil
 	}
 	customization := setting.OIDCSubjectCustomization{UseDefault: *p.UseDefault, UseImmutableSubject: &immutable}
 	if !customization.UseDefault {
@@ -67,5 +62,5 @@ func decodeOIDCSubject(data []byte) (SettingObservation[setting.OIDCSubjectCusto
 			customization.IncludeClaimKeys = append(customization.IncludeClaimKeys, *key)
 		}
 	}
-	return Observed(customization), nil
+	return observation.Observed(customization), nil
 }

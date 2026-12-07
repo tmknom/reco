@@ -3,7 +3,7 @@ package changeplan
 import (
 	"slices"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -28,7 +28,7 @@ func resumedSettings(s reconciledSetting, settings []reconciledSetting) []settin
 // resumesDefaultSetup は、s が Actions を有効にする変更予定のとき、無効にする前に構成済みだった Default setup が再開し得るかを返す。
 // Actions が無効のあいだ、Default setup の取得は構成が保たれていても未構成を返すため、状態の観測値は読まず、残っていれば再開することだけを示す
 // (Actions の設計の適用可能性と副作用)。非公開リポジトリでは Default setup を観測しないため、状態を宣言したリポジトリでは管理設定のため、偽を返す。
-func resumesDefaultSetup(s reconciledSetting, settings []reconciledSetting, observed github.ObservationResult) bool {
+func resumesDefaultSetup(s reconciledSetting, settings []reconciledSetting, observed observation.Result) bool {
 	if !enablesActions(s) || declares(settings, setting.DefaultSetupState) {
 		return false
 	}

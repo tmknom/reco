@@ -7,13 +7,13 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // TestScopeBeforeUpdate は、更新直前の観測の範囲を、更新操作の宛先と基準の管理の単位、期待状態の管理の単位、更新エンドポイントで観測する設定から導き、
 // Environment の削除の宛先を削除で失われるものまで読み、存在を予定したブランチを名指す規則を確かめる。
-// 管理の単位から範囲を作る規則は github.ScopeOf のテストが確かめるため、期待値も github.ScopeOf で作る。
+// 管理の単位から範囲を作る規則は observation.ScopeOf のテストが確かめるため、期待値も observation.ScopeOf で作る。
 //
 //trace:checks INV-004 FR-012
 func TestScopeBeforeUpdate(t *testing.T) {
@@ -26,24 +26,24 @@ func TestScopeBeforeUpdate(t *testing.T) {
 	cases := []struct {
 		name   string
 		change changeplan.LogicalChange
-		want   github.ObservationScope
+		want   observation.Scope
 	}{
 		{
 			name:   "repository setting change reads the areas at its endpoint and names no repository resource",
 			change: allowAutoMergeChange(),
-			want:   github.ScopeOf([]setting.Unit{allowAutoMerge}).WithAreas(repositoryEndpointAreas...),
+			want:   observation.ScopeOf([]setting.Unit{allowAutoMerge}).WithAreas(repositoryEndpointAreas...),
 		},
 		{
 			// 変更前提で宣言したブランチの存在を確かめるため、更新直前の観測がそれを読む
 			name:   "default branch change names the branch anticipated to exist",
 			change: defaultBranchChange("main", "develop"),
-			want:   github.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(repositoryEndpointAreas...).WithBranch("develop"),
+			want:   observation.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(repositoryEndpointAreas...).WithBranch("develop"),
 		},
 		{
 			// 削除の変更前提が比べる変数と Secret の一覧は、削除で失われるものまで読む Environment にしか読まれない
 			name:   "environment deletion reads the destination up to what its deletion loses",
 			change: environmentDeletionChange(t, "production", deletableEnvironment(7, "production")),
-			want:   github.ScopeOf([]setting.Unit{productionExistence}).WithEnvironmentDeletionLosses(production),
+			want:   observation.ScopeOf([]setting.Unit{productionExistence}).WithEnvironmentDeletionLosses(production),
 		},
 		{
 			// どの変更予定にも生じない組。更新操作の宛先の Environment を、期待状態に頼らずに読むことを確かめる
@@ -54,13 +54,13 @@ func TestScopeBeforeUpdate(t *testing.T) {
 				change.DesiredState = nil
 				return change
 			}(),
-			want: github.ScopeOf([]setting.Unit{productionExistence}),
+			want: observation.ScopeOf([]setting.Unit{productionExistence}),
 		},
 		{
 			// どの変更予定にも生じない組。関係する現在値の Environment を読まないと、変更前提で個別パターンを比べられないことを確かめる
 			name:   "environment of a precondition basis is also named",
 			change: singleUpdate(setting.AllowAutoMerge, setting.BoolValue(true), []changeplan.PreconditionBasis{{Unit: stagingPolicy, AnticipatedValue: changeplan.AnticipateValue(modeValue(setting.DeploymentBranchPolicyAll))}}),
-			want:   github.ScopeOf([]setting.Unit{allowAutoMerge, stagingPolicy}).WithAreas(repositoryEndpointAreas...),
+			want:   observation.ScopeOf([]setting.Unit{allowAutoMerge, stagingPolicy}).WithAreas(repositoryEndpointAreas...),
 		},
 		{
 			// どの変更予定にも生じない組。期待状態の Environment を読まないと、更新後に個別パターンを比べられないことを確かめる
@@ -70,7 +70,7 @@ func TestScopeBeforeUpdate(t *testing.T) {
 				change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
 				return change
 			}(),
-			want: github.ScopeOf([]setting.Unit{allowAutoMerge, stagingPolicy}).WithAreas(repositoryEndpointAreas...),
+			want: observation.ScopeOf([]setting.Unit{allowAutoMerge, stagingPolicy}).WithAreas(repositoryEndpointAreas...),
 		},
 	}
 	for _, tc := range cases {
@@ -94,13 +94,13 @@ func TestScopeAfterUpdate(t *testing.T) {
 	cases := []struct {
 		name   string
 		change changeplan.LogicalChange
-		want   github.ObservationScope
+		want   observation.Scope
 	}{
 		{
 			// Environments の領域を外すと一覧を読まず、削除の期待状態を確かめられない
 			name:   "environment deletion keeps the environments area but reads neither the destination nor what its deletion loses",
 			change: environmentDeletionChange(t, "production", deletableEnvironment(7, "production")),
-			want:   github.ScopeOf([]setting.Unit{productionExistence}).WithoutResourceReadsOf(production),
+			want:   observation.ScopeOf([]setting.Unit{productionExistence}).WithoutResourceReadsOf(production),
 		},
 		{
 			// どの変更予定にも生じない組。削除の宛先と別の Environment は、更新直前と同じく読むことを確かめる
@@ -110,18 +110,18 @@ func TestScopeAfterUpdate(t *testing.T) {
 				change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
 				return change
 			}(),
-			want: github.ScopeOf([]setting.Unit{productionExistence, stagingPolicy}).WithoutResourceReadsOf(production),
+			want: observation.ScopeOf([]setting.Unit{productionExistence, stagingPolicy}).WithoutResourceReadsOf(production),
 		},
 		{
 			name:   "change other than an environment deletion names the same as before the update",
 			change: creationWithPatternsChange(t, "production", selectedPolicy(branchPattern("main"))),
-			want:   github.ScopeOf([]setting.Unit{productionExistence}),
+			want:   observation.ScopeOf([]setting.Unit{productionExistence}),
 		},
 		{
 			// 期待状態はデフォルトブランチの設定の値で確かめるため、ブランチの存在は読まない
 			name:   "default branch change does not name the branch after the update",
 			change: defaultBranchChange("main", "develop"),
-			want:   github.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(setting.AreaGeneral, setting.AreaSecretScanning),
+			want:   observation.ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.DefaultBranch)}).WithAreas(setting.AreaGeneral, setting.AreaSecretScanning),
 		},
 	}
 	for _, tc := range cases {

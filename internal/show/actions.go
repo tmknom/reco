@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeActionsPermissions は actions.permissions を書く。
-func writeActionsPermissions(b *strings.Builder, p github.ActionsPermissions) {
+func writeActionsPermissions(b *strings.Builder, p observation.ActionsPermissions) {
 	fmt.Fprintf(b, "      permissions:\n        enabled: %t\n", p.Enabled)
 	if policy, ok := p.AllowedActions.Value(); ok {
 		fmt.Fprintf(b, "        allowed_actions: %s\n", policy)
@@ -34,15 +34,15 @@ func writeActionsPermissions(b *strings.Builder, p github.ActionsPermissions) {
 // writeUnavailableAllowedActions は、観測不能の Actions 許可ポリシーを、理由 reason に応じて書く。
 // Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。知らない値と、値が返らなかったときは、行をコメントにする。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
-func writeUnavailableAllowedActions(b *strings.Builder, reason github.UnavailableReason) {
+func writeUnavailableAllowedActions(b *strings.Builder, reason observation.UnavailableReason) {
 	switch reason {
-	case github.UnavailableActionsDisabled:
-	case github.UnavailableUnknownValue:
+	case observation.UpperSettingState(setting.ActionsEnabled):
+	case observation.UnverifiableUnknownValue:
 		fmt.Fprintf(b, "        # allowed_actions: %s\n", unknownValueText)
-	case github.UnavailableNotReturned:
+	case observation.UnverifiableNotReturned:
 		fmt.Fprintf(b, "        # allowed_actions: %s\n", notReturnedText)
 	default:
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for allowed_actions", int(reason))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for allowed_actions", reason)
 	}
 }
 
@@ -62,33 +62,33 @@ func writePatternsAllowed(b *strings.Builder, patterns []string) {
 // Actions の無効、selected でないポリシー、ポリシーから引き継いだ理由は、ほかの行から分かるため、行を示さない。
 // ポリシーを観測できていて値が返らなかったのは、この設定の取得の応答のため、行をコメントにする。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
-func writeUnavailableSelectedActions(b *strings.Builder, reason github.UnavailableReason, allowed github.SettingObservation[setting.AllowedActionsPolicy]) {
+func writeUnavailableSelectedActions(b *strings.Builder, reason observation.UnavailableReason, allowed observation.SettingObservation[setting.AllowedActionsPolicy]) {
 	switch reason {
-	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailableUnknownValue:
-	case github.UnavailableNotReturned:
+	case observation.UpperSettingState(setting.ActionsEnabled), observation.UpperSettingState(setting.AllowedActions), observation.UnverifiableUnknownValue:
+	case observation.UnverifiableNotReturned:
 		if _, policyObserved := allowed.Value(); policyObserved {
 			fmt.Fprintf(b, "        # selected_actions: %s\n", notReturnedText)
 		}
 	default:
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for selected_actions", int(reason))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for selected_actions", reason)
 	}
 }
 
 // writeUnavailableSHAPinningRequired は、観測不能の sha_pinning_required を、理由 reason に応じて書く (Actions の設計の観測)。
 // Actions が無効なら、その状態が enabled の行から分かるため、行を示さない。値が返らなかったときは、行をコメントにする。
 // ほかの理由はこの設定に当たらず、行を黙って省かないよう止まる。
-func writeUnavailableSHAPinningRequired(b *strings.Builder, reason github.UnavailableReason) {
+func writeUnavailableSHAPinningRequired(b *strings.Builder, reason observation.UnavailableReason) {
 	switch reason {
-	case github.UnavailableActionsDisabled:
-	case github.UnavailableNotReturned:
+	case observation.UpperSettingState(setting.ActionsEnabled):
+	case observation.UnverifiableNotReturned:
 		fmt.Fprintf(b, "        # sha_pinning_required: %s\n", notReturnedText)
 	default:
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for sha_pinning_required", int(reason))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for sha_pinning_required", reason)
 	}
 }
 
 // writeWorkflowPermissions は actions.workflow_permissions を書く。
-func writeWorkflowPermissions(b *strings.Builder, w github.WorkflowPermissions) {
+func writeWorkflowPermissions(b *strings.Builder, w observation.WorkflowPermissions) {
 	b.WriteString("      workflow_permissions:\n")
 	if level, ok := w.DefaultWorkflowPermissions.Value(); ok {
 		fmt.Fprintf(b, "        default_workflow_permissions: %s\n", level)
@@ -101,42 +101,42 @@ func writeWorkflowPermissions(b *strings.Builder, w github.WorkflowPermissions) 
 
 // writeActionsAccess は actions.access を書く。
 // 公開と知らない値以外の理由はこの設定に当たらず、それらの文言で黙って示さないよう止まる。
-func writeActionsAccess(b *strings.Builder, a github.ActionsAccess) {
+func writeActionsAccess(b *strings.Builder, a observation.ActionsAccess) {
 	if level, ok := a.AccessLevel.Value(); ok {
 		fmt.Fprintf(b, "      access:\n        access_level: %s\n", level)
 		return
 	}
 	switch reason := a.AccessLevel.UnavailableReason(); reason {
-	case github.UnavailablePublicRepository:
+	case observation.RepositoryVisibility(observation.VisibilityPublic):
 		fmt.Fprintf(b, "      # access:\n      #   access_level: %s\n", publicRepositoryText)
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		fmt.Fprintf(b, "      # access:\n      #   access_level: %s\n", unknownValueText)
 	default:
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for access_level", int(reason))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for access_level", reason)
 	}
 }
 
 // writeForkPullRequestApproval は actions.fork_pr_contributor_approval を書く。
 // 観測不能なら、設定のない空のマッピングを残さないよう、まとまりごとコメントにする。
 // 非公開と知らない値以外の理由はこの設定に当たらず、それらの文言で黙って示さないよう止まる。
-func writeForkPullRequestApproval(b *strings.Builder, a github.ForkPullRequestApproval) {
+func writeForkPullRequestApproval(b *strings.Builder, a observation.ForkPullRequestApproval) {
 	if policy, ok := a.ApprovalPolicy.Value(); ok {
 		fmt.Fprintf(b, "      fork_pr_contributor_approval:\n        approval_policy: %s\n", policy)
 		return
 	}
 	switch reason := a.ApprovalPolicy.UnavailableReason(); reason {
-	case github.UnavailablePrivateRepository:
+	case observation.RepositoryVisibility(observation.VisibilityPrivate):
 		fmt.Fprintf(b, "      # fork_pr_contributor_approval:\n      #   approval_policy: %s\n", privateRepositoryText)
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		fmt.Fprintf(b, "      # fork_pr_contributor_approval:\n      #   approval_policy: %s\n", unknownValueText)
 	default:
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for approval_policy", int(reason))
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for approval_policy", reason)
 	}
 }
 
 // writePrivateForkPullRequestWorkflows は actions.fork_pr_workflows_private_repos を書く。
 // 公開以外の理由はこの設定に当たらず、その文言で黙って示さないよう止まる。
-func writePrivateForkPullRequestWorkflows(b *strings.Builder, w github.PrivateForkPullRequestWorkflows) {
+func writePrivateForkPullRequestWorkflows(b *strings.Builder, w observation.PrivateForkPullRequestWorkflows) {
 	if conditions, ok := w.Conditions.Value(); ok {
 		fmt.Fprintf(b, "      fork_pr_workflows_private_repos:\n"+
 			"        run_workflows_from_fork_pull_requests: %t\n        send_write_tokens_to_workflows: %t\n"+
@@ -145,14 +145,14 @@ func writePrivateForkPullRequestWorkflows(b *strings.Builder, w github.PrivateFo
 			conditions.SendSecretsAndVariables, conditions.RequireApprovalForForkPullRequestWorkflows)
 		return
 	}
-	if reason := w.Conditions.UnavailableReason(); reason != github.UnavailablePublicRepository {
-		invariant.Violated[struct{}]("show: undefined unavailable reason %d for fork_pr_workflows_private_repos", int(reason))
+	if reason := w.Conditions.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPublic) {
+		invariant.Violated[struct{}]("show: undefined unavailable reason %v for fork_pr_workflows_private_repos", reason)
 	}
 	fmt.Fprintf(b, "      # fork_pr_workflows_private_repos: %s\n", publicRepositoryText)
 }
 
 // writeRetention は actions.artifact_and_log_retention を書く。
 // 上限は設定宣言に書けない値のため、値の位置ではなく行末のコメントに書く。
-func writeRetention(b *strings.Builder, r github.Retention) {
+func writeRetention(b *strings.Builder, r observation.Retention) {
 	fmt.Fprintf(b, "      artifact_and_log_retention:\n        days: %d # maximum allowed: %d\n", r.Days, r.MaximumAllowedDays)
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 // TestListProgress は、1ページを読んだあとの読み終えたかの判定を確かめる。
@@ -46,8 +48,8 @@ func TestListProgress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			complete, err := listProgress(tc.firstTotal, tc.pageTotal, tc.readBefore, tc.pageItems)
 			if tc.wantErr {
-				if !errors.Is(err, ErrUnexpectedResponse) {
-					t.Fatalf("listProgress() error = %v, want %v", err, ErrUnexpectedResponse)
+				if !errors.Is(err, observation.ErrUnexpectedResponse) {
+					t.Fatalf("listProgress() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 				}
 				return
 			}
@@ -106,8 +108,8 @@ func TestDecodeListPage(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, items, err := decodeListPage([]byte(tc.body), "things")
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeListPage() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeListPage() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if items != nil {
 				t.Errorf("decodeListPage() items = %q, want none on failure", items)
@@ -231,15 +233,15 @@ func TestListAll(t *testing.T) {
 		page2   http.HandlerFunc
 		wantErr error
 	}{
-		{name: "502 on the second page is unexpected response", page2: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, wantErr: ErrUnexpectedResponse},
-		{name: "403 on the second page is forbidden", page2: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }, wantErr: ErrForbidden},
+		{name: "502 on the second page is unexpected response", page2: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, wantErr: observation.ErrUnexpectedResponse},
+		{name: "403 on the second page is forbidden", page2: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }, wantErr: observation.ErrForbidden},
 		{name: "301 on the second page is redirect and is not followed", page2: func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, foreignServer.URL+"/moved", http.StatusMovedPermanently)
-		}, wantErr: ErrRedirect},
+		}, wantErr: observation.ErrRedirect},
 		{name: "total that changed on the second page is unexpected response", page2: func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(listPageBody(4, 3, 4)))
-		}, wantErr: ErrUnexpectedResponse},
-		{name: "non-JSON second page is unexpected response", page2: func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`<html>`)) }, wantErr: ErrUnexpectedResponse},
+		}, wantErr: observation.ErrUnexpectedResponse},
+		{name: "non-JSON second page is unexpected response", page2: func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`<html>`)) }, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -271,8 +273,8 @@ func TestListAll(t *testing.T) {
 		paging := thingsPaging
 		paging.maxPageBytes = len(body) - 1
 		items, err := c.listAll(t.Context(), listURL(c), paging)
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("listAll() error = %v, want %v", err, ErrUnexpectedResponse)
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("listAll() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if items != nil {
 			t.Errorf("listAll() items = %q, want none", items)
@@ -306,8 +308,8 @@ func TestListAll(t *testing.T) {
 		paging := thingsPaging
 		paging.maxPages = 3
 		items, err := c.listAll(t.Context(), listURL(c), paging)
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("listAll() error = %v, want %v", err, ErrUnexpectedResponse)
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("listAll() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if items != nil || count.Load() != 3 {
 			t.Errorf("listAll() returned %d items with %d requests, want none with 3 requests", len(items), count.Load())
@@ -361,8 +363,8 @@ func TestDecodeArrayPage(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			items, err := decodeArrayPage([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeArrayPage() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeArrayPage() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if items != nil {
 				t.Errorf("decodeArrayPage() = %q, want none on failure", items)
@@ -417,8 +419,8 @@ func TestListSinglePage(t *testing.T) {
 			_, _ = w.Write([]byte(arrayPageBody(listPerPage)))
 		})
 		items, err := c.listSinglePage(t.Context(), listURL(c))
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("listSinglePage() error = %v, want %v", err, ErrUnexpectedResponse)
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("listSinglePage() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if items != nil || count.Load() != 1 {
 			t.Errorf("listSinglePage() returned %d items with %d requests, want none with 1 request", len(items), count.Load())
@@ -431,8 +433,8 @@ func TestListSinglePage(t *testing.T) {
 			_, _ = w.Write([]byte(body))
 		})
 		items, err := c.listSinglePage(t.Context(), listURL(c))
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("listSinglePage() error = %v, want %v", err, ErrUnexpectedResponse)
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("listSinglePage() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if items != nil {
 			t.Errorf("listSinglePage() = %q, want none", items)
@@ -443,8 +445,8 @@ func TestListSinglePage(t *testing.T) {
 		c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 		})
-		if _, err := c.listSinglePage(t.Context(), listURL(c)); !errors.Is(err, ErrForbidden) {
-			t.Errorf("listSinglePage() error = %v, want %v", err, ErrForbidden)
+		if _, err := c.listSinglePage(t.Context(), listURL(c)); !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("listSinglePage() error = %v, want %v", err, observation.ErrForbidden)
 		}
 	})
 
@@ -452,8 +454,8 @@ func TestListSinglePage(t *testing.T) {
 		c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{}`))
 		})
-		if _, err := c.listSinglePage(t.Context(), listURL(c)); !errors.Is(err, ErrUnexpectedResponse) {
-			t.Errorf("listSinglePage() error = %v, want %v", err, ErrUnexpectedResponse)
+		if _, err := c.listSinglePage(t.Context(), listURL(c)); !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Errorf("listSinglePage() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 	})
 }

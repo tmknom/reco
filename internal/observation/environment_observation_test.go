@@ -1,4 +1,4 @@
-package github
+package observation
 
 import (
 	"reflect"
@@ -30,7 +30,7 @@ func TestEnvironmentObservation(t *testing.T) {
 		}{
 			{observation: existing, want: Observed(setting.Present())},
 			{observation: absent, want: Observed(setting.Absent())},
-			{observation: unavailable, want: Unavailable[setting.Value](UnavailableExistenceUnknown)},
+			{observation: unavailable, want: Unavailable[setting.Value](UnverifiableExistenceUnknown)},
 		}
 		for _, tc := range cases {
 			if got := tc.observation.SettingObservation(); !reflect.DeepEqual(got, tc.want) {
@@ -55,11 +55,11 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("existing environment with unavailable deployment patterns makes its deployment branch policy unavailable with the same reason", func(t *testing.T) {
-		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
+		unknownPatterns := Unavailable[DeploymentPatterns](UnverifiableUnknownValue)
 		observation := Environments{Existing: []Environment{{
 			ID: 7, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
 		}}}.Lookup(declared)
-		if got, want := observation.DeploymentBranchPolicy(), Unavailable[setting.Value](UnavailableUnknownValue); !reflect.DeepEqual(got, want) {
+		if got, want := observation.DeploymentBranchPolicy(), Unavailable[setting.Value](UnverifiableUnknownValue); !reflect.DeepEqual(got, want) {
 			t.Errorf("DeploymentBranchPolicy() = %+v, want %+v", got, want)
 		}
 	})
@@ -69,8 +69,8 @@ func TestEnvironmentObservation(t *testing.T) {
 		if _, ok := o.Value(); ok {
 			t.Fatal("Value() ok = true, want false")
 		}
-		if got := o.UnavailableReason(); got != UnavailableEnvironmentAbsent {
-			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableEnvironmentAbsent)
+		if got := o.UnavailableReason(); got != ParentExistence(setting.EnvironmentResource) {
+			t.Errorf("UnavailableReason() = %v, want %v", got, ParentExistence(setting.EnvironmentResource))
 		}
 	})
 
@@ -79,13 +79,13 @@ func TestEnvironmentObservation(t *testing.T) {
 		if _, ok := o.Value(); ok {
 			t.Fatal("Value() ok = true, want false")
 		}
-		if got := o.UnavailableReason(); got != UnavailableExistenceUnknown {
-			t.Errorf("UnavailableReason() = %v, want %v", got, UnavailableExistenceUnknown)
+		if got := o.UnavailableReason(); got != UnverifiableExistenceUnknown {
+			t.Errorf("UnavailableReason() = %v, want %v", got, UnverifiableExistenceUnknown)
 		}
 	})
 
 	t.Run("existing environment observes its deployment branch policy mode even with unavailable deployment patterns", func(t *testing.T) {
-		unknownPatterns := Unavailable[DeploymentPatterns](UnavailableUnknownValue)
+		unknownPatterns := Unavailable[DeploymentPatterns](UnverifiableUnknownValue)
 		observation := Environments{Existing: []Environment{{
 			ID: 7, Name: "production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment(),
 		}}}.Lookup(declared)
@@ -96,15 +96,15 @@ func TestEnvironmentObservation(t *testing.T) {
 
 	t.Run("existing environment whose deployment branch policy mode was not returned keeps the reason", func(t *testing.T) {
 		observation := Environments{Existing: []Environment{{
-			ID: 7, Name: "production", DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned), Protection: unprotectedEnvironment(),
+			ID: 7, Name: "production", DeploymentBranchPolicyMode: Unavailable[setting.DeploymentBranchPolicyMode](UnverifiableNotReturned), Protection: unprotectedEnvironment(),
 		}}}.Lookup(declared)
-		if got, want := observation.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
+		if got, want := observation.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](UnverifiableNotReturned); !reflect.DeepEqual(got, want) {
 			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("absent environment makes its deployment branch policy mode unavailable as absent", func(t *testing.T) {
-		if got, want := absent.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](UnavailableEnvironmentAbsent); !reflect.DeepEqual(got, want) {
+		if got, want := absent.DeploymentBranchPolicyMode(), Unavailable[setting.DeploymentBranchPolicyMode](ParentExistence(setting.EnvironmentResource)); !reflect.DeepEqual(got, want) {
 			t.Errorf("DeploymentBranchPolicyMode() = %+v, want %+v", got, want)
 		}
 	})
@@ -124,8 +124,8 @@ func TestEnvironmentObservation(t *testing.T) {
 			{name: "observed reviewers are the value", observation: withReviewerSet(Observed(reviewers)), want: Observed(setting.ReviewerSetValue(reviewers))},
 			{
 				name:        "unavailable reviewers are unavailable with the same reason",
-				observation: withReviewerSet(Unavailable[setting.ReviewerSet](UnavailableUnknownValue)),
-				want:        Unavailable[setting.Value](UnavailableUnknownValue),
+				observation: withReviewerSet(Unavailable[setting.ReviewerSet](UnverifiableUnknownValue)),
+				want:        Unavailable[setting.Value](UnverifiableUnknownValue),
 			},
 		}
 		for _, tc := range cases {
@@ -145,14 +145,14 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("absent environment makes its reviewer set unavailable as absent", func(t *testing.T) {
-		got, want := absent.ReviewerSet(), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		got, want := absent.ReviewerSet(), Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ReviewerSet() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("unavailable environment makes its reviewer set unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.ReviewerSet(), Unavailable[setting.Value](UnavailableExistenceUnknown)
+		got, want := unavailable.ReviewerSet(), Unavailable[setting.Value](UnverifiableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ReviewerSet() = %+v, want %+v", got, want)
 		}
@@ -180,14 +180,14 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("absent environment makes its prevent_self_review unavailable as absent", func(t *testing.T) {
-		got, want := absent.PreventSelfReview(), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		got, want := absent.PreventSelfReview(), Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("PreventSelfReview() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("unavailable environment makes its prevent_self_review unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.PreventSelfReview(), Unavailable[setting.Value](UnavailableExistenceUnknown)
+		got, want := unavailable.PreventSelfReview(), Unavailable[setting.Value](UnverifiableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("PreventSelfReview() = %+v, want %+v", got, want)
 		}
@@ -201,14 +201,14 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("absent environment makes its wait_timer unavailable as absent", func(t *testing.T) {
-		got, want := absent.WaitTimer(), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		got, want := absent.WaitTimer(), Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("WaitTimer() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("unavailable environment makes its wait_timer unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.WaitTimer(), Unavailable[setting.Value](UnavailableExistenceUnknown)
+		got, want := unavailable.WaitTimer(), Unavailable[setting.Value](UnverifiableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("WaitTimer() = %+v, want %+v", got, want)
 		}
@@ -222,7 +222,7 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("absent environment makes its can_admins_bypass unavailable as absent", func(t *testing.T) {
-		got, want := absent.AdminBypass(), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		got, want := absent.AdminBypass(), Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("AdminBypass() = %+v, want %+v", got, want)
 		}
@@ -238,14 +238,14 @@ func TestEnvironmentObservation(t *testing.T) {
 	})
 
 	t.Run("absent environment makes its variable unavailable as absent", func(t *testing.T) {
-		got, want := absent.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](UnavailableEnvironmentAbsent)
+		got, want := absent.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("Variable(REGION) = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("unavailable environment makes its variable unavailable with the same reason", func(t *testing.T) {
-		got, want := unavailable.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](UnavailableExistenceUnknown)
+		got, want := unavailable.Variable(mustVariableName(t, "REGION")), Unavailable[setting.Value](UnverifiableExistenceUnknown)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("Variable(REGION) = %+v, want %+v", got, want)
 		}

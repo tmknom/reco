@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -27,7 +27,7 @@ type Target struct {
 // 組で持つのは、宣言と観測結果を別々の並びで渡し、数や対応を食い違わせないため。
 type ObservedTarget struct {
 	declaration configuration.RepositoryDeclaration
-	observed    github.ObservationResult
+	observed    observation.Result
 }
 
 // LoadTargets は、設定ファイルを読み込んで設定宣言全体を検証し、selection で選んだ対象を返す。selection が nil なら宣言された全リポジトリを選ぶ。
@@ -59,12 +59,12 @@ func (t Target) Reference() repository.Reference {
 }
 
 // PlanScope は、この対象リポジトリの計画時の観測の範囲を返す。範囲は観測結果を使う計画が決める。
-func (t Target) PlanScope() github.ObservationScope {
+func (t Target) PlanScope() observation.Scope {
 	return planScope(t.declaration.DesiredState)
 }
 
 // WithObservation は、この対象リポジトリを PlanScope の範囲で観測した計画時の観測結果 observed と組にする。
-func (t Target) WithObservation(observed github.ObservationResult) ObservedTarget {
+func (t Target) WithObservation(observed observation.Result) ObservedTarget {
 	return ObservedTarget{declaration: t.declaration, observed: observed}
 }
 
