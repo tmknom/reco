@@ -60,8 +60,7 @@ func observationJSON(observed observation.Result) repositoryObservation {
 	for _, area := range setting.Areas() {
 		for _, key := range setting.RepositorySettingUnits() {
 			if key.Area() == area {
-				unit := setting.RepositorySettingUnit(key)
-				result.Settings = append(result.Settings, settingElement{jsonoutput.IdentifierOf(unit), jsonoutput.ObservationOf(key, observed.Setting(unit))})
+				result.Settings = append(result.Settings, settingElement{jsonoutput.IdentifierOf(setting.RepositorySettingUnit(key)), jsonoutput.ObservationOf(key, repositorySetting(observed, key))})
 			}
 		}
 		switch area {
@@ -70,18 +69,18 @@ func observationJSON(observed observation.Result) repositoryObservation {
 			setting.AreaPrivateVulnerabilityReporting, setting.AreaCodeScanningDefaultSetup:
 			// リポジトリ設定だけの領域で、管理の単位の一覧から足し終えている
 		case setting.AreaRepositoryVariables:
-			result.Resources = append(result.Resources, existingGroup(setting.RepositoryVariable, nil, variableItems(observed.RepositoryVariables.Existing)))
+			result.Resources = append(result.Resources, existingGroup(setting.RepositoryVariable, nil, variableItems(observed.RepositoryVariables().Existing)))
 		case setting.AreaEnvironments:
-			for _, environment := range observed.Environments.Existing {
+			for _, environment := range observed.Environments().Existing {
 				result.Settings = append(result.Settings, environmentSettings(environment)...)
 			}
-			result.Resources = append(result.Resources, existingGroup(setting.EnvironmentResource, nil, environmentItems(observed.Environments.Existing)))
+			result.Resources = append(result.Resources, existingGroup(setting.EnvironmentResource, nil, environmentItems(observed.Environments().Existing)))
 		case setting.AreaEnvironmentVariables:
-			for _, environment := range observed.Environments.Existing {
-				result.Resources = append(result.Resources, existingGroup(setting.EnvironmentVariable, &environment.Name, variableItems(environment.Variables.Existing)))
+			for _, environment := range observed.Environments().Existing {
+				result.Resources = append(result.Resources, existingGroup(setting.EnvironmentVariable, &environment.Name, variableItems(environment.Variables().Existing)))
 			}
 		case setting.AreaRulesets:
-			result.Resources = append(result.Resources, rulesetGroup(*observed.Rulesets))
+			result.Resources = append(result.Resources, rulesetGroup(observed.Rulesets()))
 		}
 	}
 	return result

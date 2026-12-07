@@ -79,9 +79,35 @@ func (s Scope) WithoutResourceReadsOf(names ...setting.EnvironmentName) Scope {
 	return s
 }
 
+// Covers は、s で観測した結果が、範囲 required で読むものをすべて読んだかを返す。
+// 名前は綴りまで同じものだけを同じとする。計画は作った範囲をそのまま観測に渡すため、綴りの違う同じ名前は現れない。
+// 一覧のすべてを範囲にした s は名指した Environment と Ruleset を覆うが、削除で失われるものまで読む Environment は覆わない（IncludesEnvironmentDeletionLoss）。
+// required がブランチを名指さなければ、s が名指したブランチは比べない。
+func (s Scope) Covers(required Scope) bool {
+	if !containsAll(s.areas, required.areas) {
+		return false
+	}
+	if required.allResources && !s.allResources {
+		return false
+	}
+	if !s.allResources && (!containsAll(s.environments, required.environments) || !containsAll(s.rulesets, required.rulesets)) {
+		return false
+	}
+	if !containsAll(s.environmentDeletionLosses, required.environmentDeletionLosses) {
+		return false
+	}
+	return required.branch == "" || required.branch == s.branch
+}
+
 // IncludesArea は、設定の領域 area が範囲にあるかを返す。
 func (s Scope) IncludesArea(area setting.Area) bool {
 	return slices.Contains(s.areas, area)
+}
+
+// IncludesEnvironmentList は、Environment の一覧を読む範囲かを返す。
+// Environment Variables は属する先の Environment を同じ観測で確かめてから読むため、どちらの領域でも一覧を読む。
+func (s Scope) IncludesEnvironmentList() bool {
+	return s.IncludesArea(setting.AreaEnvironments) || s.IncludesArea(setting.AreaEnvironmentVariables)
 }
 
 // IncludesEnvironment は、一覧の綴り observed の Environment が範囲にあるかを返す。
@@ -126,6 +152,16 @@ func namesInclude[N comparableName](names []N, observed string) bool {
 	return slices.ContainsFunc(names, func(name N) bool {
 		return name.Compare(observed) == setting.NameSame
 	})
+}
+
+// containsAll は、s が values のすべてを持つかを返す。
+func containsAll[T comparable](s, values []T) bool {
+	for _, v := range values {
+		if !slices.Contains(s, v) {
+			return false
+		}
+	}
+	return true
 }
 
 // appendMissing は、s に values のうちまだないものを加えて返す。範囲の領域と名前は集合で、同じものを二度持たない。

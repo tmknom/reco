@@ -12,83 +12,126 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+//trace:checks FR-004 FR-005
+func TestSecretScanning_RecordSettings(t *testing.T) {
+	private := observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))
+	cases := []struct {
+		name     string
+		observed secretScanning
+		key      setting.Key
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name:     "secret_scanning returns its own observed value",
+			observed: secretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)},
+			key:      setting.SecretScanningEnabled,
+			want:     observation.Observed(setting.BoolValue(true)),
+		},
+		{
+			name:     "push protection returns its own observed value",
+			observed: secretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)},
+			key:      setting.RepositoryPushProtection,
+			want:     observation.Observed(setting.BoolValue(false)),
+		},
+		{
+			name:     "secret_scanning on a private repository keeps the unavailable reason",
+			observed: secretScanning{Enabled: private, PushProtection: private},
+			key:      setting.SecretScanningEnabled,
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		},
+		{
+			name:     "push protection on a private repository keeps the unavailable reason",
+			observed: secretScanning{Enabled: private, PushProtection: private},
+			key:      setting.RepositoryPushProtection,
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaSecretScanning, tc.observed)[tc.key]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %v, want %v", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestDecodeSecretScanning(t *testing.T) {
 	successes := []struct {
 		name                string
 		private             bool
 		securityAndAnalysis json.RawMessage
-		want                observation.SecretScanning
+		want                secretScanning
 	}{
 		{
 			name:                "public enabled secret scanning and disabled push protection are observed, ignoring the items reco does not read",
 			securityAndAnalysis: json.RawMessage(repositorySecurityAndAnalysis),
-			want:                observation.SecretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)},
+			want:                secretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)},
 		},
 		{
 			name:                "public disabled secret scanning and enabled push protection are observed",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Observed(false), PushProtection: observation.Observed(true)},
+			want:                secretScanning{Enabled: observation.Observed(false), PushProtection: observation.Observed(true)},
 		},
 		{
 			name:    "private without security_and_analysis is unavailable for the private repository",
 			private: true,
-			want:    observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:    secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 		},
 		{
 			name:                "private with values is unavailable without reading them",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 		},
 		{
 			// 二つは別々に判定し、片方が知らない値でも、もう片方は観測値を持つ
 			name:                "public unknown secret scanning status makes only secret scanning unavailable as an unknown value",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableUnknownValue), PushProtection: observation.Observed(true)},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableUnknownValue), PushProtection: observation.Observed(true)},
 		},
 		{
 			name:                "public unknown push protection status makes only push protection unavailable as an unknown value",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "Enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Observed(false), PushProtection: observation.Unavailable[bool](observation.UnverifiableUnknownValue)},
+			want:                secretScanning{Enabled: observation.Observed(false), PushProtection: observation.Unavailable[bool](observation.UnverifiableUnknownValue)},
 		},
 		{
 			name:                "public missing secret_scanning item makes only secret scanning not returned",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Observed(true)},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Observed(true)},
 		},
 		{
 			name:                "public secret_scanning without status makes only secret scanning not returned",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Observed(true)},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Observed(true)},
 		},
 		{
 			name:                "public missing push protection item makes only push protection not returned",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "disabled"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Observed(false), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
+			want:                secretScanning{Enabled: observation.Observed(false), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
 		},
 		{
 			name:                "public empty security_and_analysis makes both not returned",
 			securityAndAnalysis: json.RawMessage(`{}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
 		},
 		{
 			name:                "public unknown secret scanning status with a missing push protection item keeps each reason",
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableUnknownValue), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.UnverifiableUnknownValue), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned)},
 		},
 		{
 			// 公開範囲の判定が先に打ち切るため、知らない値も読まず、理由はリポジトリが非公開であること
 			name:                "private with unknown statuses is unavailable for the private repository",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": "on"}}`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 		},
 		{
 			name:                "private with a non-object security_and_analysis is unavailable without interpreting it",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`"text"`),
-			want:                observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 		},
 	}
 	for _, tc := range successes {
@@ -175,9 +218,9 @@ func TestObserveSecretScanning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.SecretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)}
-		if !reflect.DeepEqual(observed.SecretScanning, want) {
-			t.Errorf("Observe().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
+		want := secretScanning{Enabled: observation.Observed(true), PushProtection: observation.Observed(false)}
+		if got, want := settingsOfArea(observed, setting.AreaSecretScanning), recordedSettings(setting.AreaSecretScanning, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() secret scanning = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -195,9 +238,9 @@ func TestObserveSecretScanning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.SecretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))}
-		if !reflect.DeepEqual(observed.SecretScanning, want) {
-			t.Errorf("Observe().SecretScanning = %+v, want %+v", observed.SecretScanning, want)
+		want := secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		if got, want := settingsOfArea(observed, setting.AreaSecretScanning), recordedSettings(setting.AreaSecretScanning, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() secret scanning = %+v, want %+v", got, want)
 		}
 	})
 
@@ -236,8 +279,6 @@ func TestObserveSecretScanning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if observed.SecretScanning != nil {
-			t.Errorf("Observe().SecretScanning = %+v, want nil", observed.SecretScanning)
-		}
+		assertPanics(t, func() { observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)) })
 	})
 }

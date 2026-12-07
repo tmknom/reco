@@ -277,3 +277,76 @@ func TestScope_Branch(t *testing.T) {
 		})
 	}
 }
+
+// TestScope_Covers は、観測した範囲が、使う側の求める範囲の設定の領域とリポジトリリソースとブランチのすべてを読んだかの規則を確かめる。
+//
+//trace:checks FR-004
+func TestScope_Covers(t *testing.T) {
+	production := mustEnvironmentName(t, "production")
+	legacy := mustEnvironmentName(t, "legacy")
+	protect := mustRulesetName(t, "protect")
+	named := ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge), setting.EnvironmentUnit(production), setting.RulesetUnit(protect)})
+	cases := []struct {
+		name     string
+		observed Scope
+		required Scope
+		want     bool
+	}{
+		{name: "the same scope is covered", observed: named, required: named, want: true},
+		{name: "a missing area is not covered", observed: named, required: named.WithAreas(setting.AreaDependabot)},
+		{name: "all resources cover named environments and rulesets", observed: EntireScope(), required: named, want: true},
+		{
+			name:     "a missing environment name is not covered",
+			observed: ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge), setting.RulesetUnit(protect)}).WithAreas(setting.AreaEnvironments),
+			required: named,
+		},
+		{
+			name:     "a missing ruleset name is not covered",
+			observed: ScopeOf([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge), setting.EnvironmentUnit(production)}).WithAreas(setting.AreaRulesets),
+			required: named,
+		},
+		{
+			name:     "an environment read only for its settings does not cover reading what its deletion loses",
+			observed: ScopeOf([]setting.Unit{setting.EnvironmentUnit(legacy)}),
+			required: ScopeOf([]setting.Unit{setting.EnvironmentUnit(legacy)}).WithEnvironmentDeletionLosses(legacy),
+		},
+		{
+			name:     "all resources do not cover reading what a deletion loses",
+			observed: EntireScope(),
+			required: ScopeOf(nil).WithAreas(setting.AreaEnvironments).WithEnvironmentDeletionLosses(legacy),
+		},
+		{name: "named resources do not cover all resources", observed: named.WithAreas(setting.Areas()...), required: EntireScope()},
+		{name: "a scope naming no branch does not cover a named branch", observed: named, required: named.WithBranch("develop")},
+		{name: "a named branch covers a scope naming no branch", observed: named.WithBranch("develop"), required: named, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.observed.Covers(tc.required); got != tc.want {
+				t.Errorf("Covers() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestScope_IncludesEnvironmentList は、Environment の一覧を、Environments と Environment Variables のどちらの領域でも読むことを確かめる。
+// Environment Variables は属する先の Environment を同じ観測で確かめてから読むため。
+//
+//trace:checks FR-004
+func TestScope_IncludesEnvironmentList(t *testing.T) {
+	cases := []struct {
+		name  string
+		scope Scope
+		want  bool
+	}{
+		{name: "the environments area reads the list", scope: ScopeOf(nil).WithAreas(setting.AreaEnvironments), want: true},
+		{name: "the environment variables area reads the list", scope: ScopeOf(nil).WithAreas(setting.AreaEnvironmentVariables), want: true},
+		{name: "another area does not read the list", scope: ScopeOf(nil).WithAreas(setting.AreaGeneral, setting.AreaRepositoryVariables)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.scope.IncludesEnvironmentList(); got != tc.want {
+				t.Errorf("IncludesEnvironmentList() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

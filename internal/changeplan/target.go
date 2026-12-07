@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 )
@@ -64,7 +65,11 @@ func (t Target) PlanScope() observation.Scope {
 }
 
 // WithObservation は、この対象リポジトリを PlanScope の範囲で観測した計画時の観測結果 observed と組にする。
+// observed が PlanScope を覆わなければ、判断に要る値を読んでいないため止まる。
 func (t Target) WithObservation(observed observation.Result) ObservedTarget {
+	if !observed.Covers(t.PlanScope()) {
+		return invariant.Violated[ObservedTarget]("changeplan: the observation of %s does not cover the plan scope", t.declaration.Reference)
+	}
 	return ObservedTarget{declaration: t.declaration, observed: observed}
 }
 

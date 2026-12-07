@@ -188,8 +188,8 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 		return NotApplicable(NotApplicableMergeMethodDisabled)
 	}
 	// GitHub は上限を超える値の更新を拒否し、値を変えない
-	if s.Unit.Key() == setting.RetentionDays && s.Desired.RetentionDays() > observed.Retention.MaximumAllowedDays {
-		return NotApplicableAboveMaximum(observed.Retention.MaximumAllowedDays)
+	if s.Unit.Key() == setting.RetentionDays && s.Desired.RetentionDays() > observed.MaximumAllowed(s.Unit) {
+		return NotApplicableAboveMaximum(observed.MaximumAllowed(s.Unit))
 	}
 	if left := mergeMethodsLeftDisabled(s, settings, observed); len(left) > 0 {
 		return NotApplicable(NotApplicableNoMergeMethodEnabled, left...)
@@ -454,8 +454,9 @@ func deploymentEnvironmentsAbsentAtUpdate(s reconciledSetting, settings []reconc
 // environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。
 // 名前の数は reco が制御しない観測値のため、引くたびに走査しないよう集合で返す。
 func environmentNamesAtUpdate(settings []reconciledSetting, observed observation.Result) map[string]struct{} {
-	names := make(map[string]struct{}, len(observed.Environments.Existing))
-	for _, e := range observed.Environments.Existing {
+	existing := observed.Environments().Existing
+	names := make(map[string]struct{}, len(existing))
+	for _, e := range existing {
 		names[e.Name] = struct{}{}
 	}
 	for _, s := range settings {

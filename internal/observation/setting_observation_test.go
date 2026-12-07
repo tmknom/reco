@@ -1,6 +1,7 @@
 package observation
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/tmknom/reco/internal/setting"
@@ -162,4 +163,28 @@ func TestOfOptionalEnum(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestConvert は、設定ごとの型の観測結果を別の型に写し、観測不能は同じ理由のまま写すことを確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestConvert(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed SettingObservation[setting.PermissionLevel]
+		want     SettingObservation[setting.Value]
+	}{
+		{name: "an observed value is converted", observed: Observed(setting.PermissionWrite), want: Observed(setting.PermissionLevelValue(setting.PermissionWrite))},
+		{name: "an unavailable observation keeps its reason", observed: Unavailable[setting.PermissionLevel](UnverifiableUnknownValue), want: Unavailable[setting.Value](UnverifiableUnknownValue)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Convert(tc.observed, setting.PermissionLevelValue); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Convert() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	t.Run("the zero value stops", func(t *testing.T) {
+		assertPanics(t, func() { Convert(SettingObservation[setting.PermissionLevel]{}, setting.PermissionLevelValue) })
+	})
 }

@@ -15,26 +15,115 @@ import (
 )
 
 //trace:checks FR-004 QR-002
+func TestActionsPermissions_RecordSettings(t *testing.T) {
+	// 観測値の選択方式の許可条件は、応答の並びと重複のまま運ばれることを確かめるため、順不同で重複を含める。
+	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"b/*", "a/*", "b/*"}}
+	byActions := observation.UpperSettingState(setting.ActionsEnabled)
+	disabled := actionsPermissions{
+		AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](byActions),
+		SHAPinningRequired: observation.Unavailable[bool](byActions),
+		SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](byActions),
+	}
+	cases := []struct {
+		name     string
+		observed actionsPermissions
+		key      setting.Key
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name: "enabled returns true observed for enabled actions",
+			observed: actionsPermissions{
+				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(false),
+				SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
+			},
+			key:  setting.ActionsEnabled,
+			want: observation.Observed(setting.BoolValue(true)),
+		},
+		{
+			name:     "enabled returns false observed, not unavailable, for disabled actions",
+			observed: disabled,
+			key:      setting.ActionsEnabled,
+			want:     observation.Observed(setting.BoolValue(false)),
+		},
+		{
+			name: "allowed_actions returns the observed policy",
+			observed: actionsPermissions{
+				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsLocalOnly), SHAPinningRequired: observation.Observed(false),
+				SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
+			},
+			key:  setting.AllowedActions,
+			want: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
+		},
+		{
+			name:     "allowed_actions keeps the unavailable reason",
+			observed: disabled,
+			key:      setting.AllowedActions,
+			want:     observation.Unavailable[setting.Value](byActions),
+		},
+		{
+			name: "sha_pinning_required returns the observed value",
+			observed: actionsPermissions{
+				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(true),
+				SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
+			},
+			key:  setting.SHAPinningRequired,
+			want: observation.Observed(setting.BoolValue(true)),
+		},
+		{
+			name:     "sha_pinning_required keeps the unavailable reason",
+			observed: disabled,
+			key:      setting.SHAPinningRequired,
+			want:     observation.Unavailable[setting.Value](byActions),
+		},
+		{
+			name: "selected_actions returns the observed criteria as is",
+			observed: actionsPermissions{
+				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SHAPinningRequired: observation.Observed(false),
+				SelectedActions: observation.Observed(criteria),
+			},
+			key:  setting.SelectedActions,
+			want: observation.Observed(setting.SelectedActionsCriteriaValue(criteria)),
+		},
+		{
+			name: "selected_actions keeps the unavailable reason",
+			observed: actionsPermissions{
+				Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(false),
+				SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
+			},
+			key:  setting.SelectedActions,
+			want: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.AllowedActions)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaActionsPermissions, tc.observed)[tc.key]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %+v, want %+v", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestDecodeActionsPermissions(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want observation.ActionsPermissions
+		want actionsPermissions
 	}{
 		{
 			name: "enabled selected with sha pinning required is read",
 			body: actionsPermissionsBody("selected"),
-			want: observation.ActionsPermissions{Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SHAPinningRequired: observation.Observed(true)},
+			want: actionsPermissions{Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SHAPinningRequired: observation.Observed(true)},
 		},
 		{
 			name: "enabled all without sha pinning required is read",
 			body: `{"enabled": true, "allowed_actions": "all", "sha_pinning_required": false}`,
-			want: observation.ActionsPermissions{Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(false)},
+			want: actionsPermissions{Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsAll), SHAPinningRequired: observation.Observed(false)},
 		},
 		{
 			name: "disabled makes the policy and sha pinning unavailable",
 			body: actionsDisabledBody,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
 				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
@@ -43,7 +132,7 @@ func TestDecodeActionsPermissions(t *testing.T) {
 			// 無効の判定が先に打ち切るため、知らない値も読まず、理由は Actions が無効であること
 			name: "disabled ignores an included unknown allowed_actions",
 			body: `{"enabled": false, "allowed_actions": "none", "sha_pinning_required": false}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
 				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
@@ -52,7 +141,7 @@ func TestDecodeActionsPermissions(t *testing.T) {
 			// sha_pinning_required は Actions の有効状態だけを取得条件とするため、ポリシーが知らない値でも観測値を持つ
 			name: "enabled with an unknown allowed_actions makes only the policy unavailable as an unknown value",
 			body: `{"enabled": true, "allowed_actions": "none", "sha_pinning_required": true}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
 				SHAPinningRequired: observation.Observed(true),
@@ -61,7 +150,7 @@ func TestDecodeActionsPermissions(t *testing.T) {
 		{
 			name: "enabled without allowed_actions makes only the policy unavailable as not returned",
 			body: `{"enabled": true, "sha_pinning_required": false}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned),
 				SHAPinningRequired: observation.Observed(false),
@@ -70,7 +159,7 @@ func TestDecodeActionsPermissions(t *testing.T) {
 		{
 			name: "enabled without sha_pinning_required makes only sha pinning unavailable as not returned",
 			body: `{"enabled": true, "allowed_actions": "all"}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
 				SHAPinningRequired: observation.Unavailable[bool](observation.UnverifiableNotReturned),
@@ -282,14 +371,14 @@ func TestObserveActionsPermissionsNotReturned(t *testing.T) {
 		name      string
 		actions   string
 		selected  string
-		want      observation.ActionsPermissions
+		want      actionsPermissions
 		wantPaths []string
 	}{
 		{
 			name:     "selected actions without patterns_allowed is unavailable only for the criteria",
 			actions:  `{"enabled": true, "allowed_actions": "selected", "sha_pinning_required": false}`,
 			selected: `{"github_owned_allowed": true, "verified_allowed": false}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
 				SHAPinningRequired: observation.Observed(false),
@@ -300,7 +389,7 @@ func TestObserveActionsPermissionsNotReturned(t *testing.T) {
 		{
 			name:    "policy not returned skips selected actions with the reason of the policy",
 			actions: `{"enabled": true, "sha_pinning_required": true}`,
-			want: observation.ActionsPermissions{
+			want: actionsPermissions{
 				Enabled:            true,
 				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned),
 				SHAPinningRequired: observation.Observed(true),
@@ -330,8 +419,9 @@ func TestObserveActionsPermissionsNotReturned(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			if observed.ActionsPermissions == nil || !reflect.DeepEqual(*observed.ActionsPermissions, tc.want) {
-				t.Errorf("Observe().ActionsPermissions = %+v, want %+v", observed.ActionsPermissions, tc.want)
+			got, want := settingsOfArea(observed, setting.AreaActionsPermissions), recordedSettings(setting.AreaActionsPermissions, tc.want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("Observe() actions permissions = %+v, want %+v", got, want)
 			}
 			if !slices.Equal(paths, tc.wantPaths) {
 				t.Errorf("got request paths %v, want %v", paths, tc.wantPaths)

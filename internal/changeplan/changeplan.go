@@ -138,7 +138,7 @@ func generateRepositoryPlan(target ObservedTarget) RepositoryPlan {
 	for _, s := range reconciled {
 		settings = append(settings, planSetting(s, reconciled, observed))
 	}
-	return RepositoryPlan{Target: declaration.Reference, RepositoryID: observed.RepositoryID, Settings: settings}
+	return RepositoryPlan{Target: declaration.Reference, RepositoryID: observed.RepositoryID(), Settings: settings}
 }
 
 // planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。

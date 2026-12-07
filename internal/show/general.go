@@ -9,30 +9,36 @@ import (
 )
 
 // writeGeneral は general を書く。
-func writeGeneral(b *strings.Builder, g observation.General) {
+func writeGeneral(b *strings.Builder, observed observation.Result) {
 	fmt.Fprintf(b, "    general:\n      delete_branch_on_merge: %t\n      allow_auto_merge: %t\n"+
 		"      allow_squash_merge: %t\n      allow_merge_commit: %t\n      allow_rebase_merge: %t\n      allow_update_branch: %t\n",
-		g.DeleteBranchOnMerge, g.AllowAutoMerge, g.AllowSquashMerge, g.AllowMergeCommit, g.AllowRebaseMerge, g.AllowUpdateBranch)
-	if d, ok := g.SquashMergeCommitDefault.Value(); ok {
+		repositoryValue(observed, setting.DeleteBranchOnMerge).Bool(), repositoryValue(observed, setting.AllowAutoMerge).Bool(),
+		repositoryValue(observed, setting.AllowSquashMerge).Bool(), repositoryValue(observed, setting.AllowMergeCommit).Bool(),
+		repositoryValue(observed, setting.AllowRebaseMerge).Bool(), repositoryValue(observed, setting.AllowUpdateBranch).Bool())
+	squashMergeCommit := observation.Convert(repositorySetting(observed, setting.SquashMergeCommit), setting.Value.SquashMergeCommitDefault)
+	if d, ok := squashMergeCommit.Value(); ok {
 		writeMergeMessage(b, "squash_merge_commit", string(d.Title), string(d.Message))
 	} else {
-		writeUnknownMergeMessage(b, "squash_merge_commit", g.SquashMergeCommitDefault.UnavailableReason())
+		writeUnknownMergeMessage(b, "squash_merge_commit", squashMergeCommit.UnavailableReason())
 	}
-	if d, ok := g.MergeCommitDefault.Value(); ok {
+	mergeCommit := observation.Convert(repositorySetting(observed, setting.MergeCommit), setting.Value.MergeCommitDefault)
+	if d, ok := mergeCommit.Value(); ok {
 		writeMergeMessage(b, "merge_commit", string(d.Title), string(d.Message))
 	} else {
-		writeUnknownMergeMessage(b, "merge_commit", g.MergeCommitDefault.UnavailableReason())
+		writeUnknownMergeMessage(b, "merge_commit", mergeCommit.UnavailableReason())
 	}
-	fmt.Fprintf(b, "      has_issues: %t\n      has_projects: %t\n      has_wiki: %t\n", g.HasIssues, g.HasProjects, g.HasWiki)
-	writeOptionalBool(b, "web_commit_signoff_required", g.WebCommitSignoffRequired)
+	fmt.Fprintf(b, "      has_issues: %t\n      has_projects: %t\n      has_wiki: %t\n",
+		repositoryValue(observed, setting.HasIssues).Bool(), repositoryValue(observed, setting.HasProjects).Bool(), repositoryValue(observed, setting.HasWiki).Bool())
+	writeOptionalBool(b, "web_commit_signoff_required", observation.Convert(repositorySetting(observed, setting.WebCommitSignoffRequired), setting.Value.Bool))
 	// 説明と Homepage は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする
-	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n", quote(g.Description), quote(g.Homepage))
-	writeTopics(b, g.Topics)
-	writeOptionalBool(b, "is_template", g.IsTemplate)
-	writeOptionalBool(b, "has_pull_requests", g.HasPullRequests)
-	writePullRequestCreationPolicy(b, g.PullRequestCreationPolicy)
+	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n",
+		quote(repositoryValue(observed, setting.Description).FreeForm()), quote(repositoryValue(observed, setting.Homepage).FreeForm()))
+	writeTopics(b, observation.Convert(repositorySetting(observed, setting.Topics), setting.Value.Topics))
+	writeOptionalBool(b, "is_template", observation.Convert(repositorySetting(observed, setting.IsTemplate), setting.Value.Bool))
+	writeOptionalBool(b, "has_pull_requests", observation.Convert(repositorySetting(observed, setting.HasPullRequests), setting.Value.Bool))
+	writePullRequestCreationPolicy(b, observation.Convert(repositorySetting(observed, setting.PullRequestCreation), setting.Value.PullRequestCreationPolicy))
 	// デフォルトブランチの名前も GitHub が返した reco の検証していない文字列のため、quote で一行にし、/ や # を含む名前もコメントに読まれないようにする
-	fmt.Fprintf(b, "      default_branch: %s\n", quote(g.DefaultBranch))
+	fmt.Fprintf(b, "      default_branch: %s\n", quote(repositoryValue(observed, setting.DefaultBranch).DefaultBranch()))
 }
 
 func writeMergeMessage(b *strings.Builder, key, title, message string) {

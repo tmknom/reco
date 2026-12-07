@@ -31,7 +31,7 @@ func (c *createdEnvironments) add(change changeplan.LogicalChange, before []obse
 	}
 	created, ok := environmentCreatedIn(change, before).Existing()
 	if !ok {
-		created, ok = after.Environments.Lookup(creation.Unit.Environment()).Existing()
+		created, ok = after.Environments().Lookup(creation.Unit.Environment()).Existing()
 	}
 	if !ok {
 		invariant.Violated[struct{}]("apply: %s completed without the created environment in the read after the update", creation.Unit.String())

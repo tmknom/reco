@@ -85,7 +85,7 @@ func observedSettingChange(observed setting.EndpointObservedSetting, before, aft
 		return observationChange(before.Setting(unit), after.Setting(unit), setting.Value.Equal, settingOutsideValue)
 	case setting.ObservedDeploymentBranchPolicyMode:
 		return observationChange(
-			before.Environments.Lookup(unit.Environment()).DeploymentBranchPolicyMode(), after.Environments.Lookup(unit.Environment()).DeploymentBranchPolicyMode(),
+			before.Environments().Lookup(unit.Environment()).DeploymentBranchPolicyMode(), after.Environments().Lookup(unit.Environment()).DeploymentBranchPolicyMode(),
 			func(a, b setting.DeploymentBranchPolicyMode) bool { return a == b }, modeOutsideValue,
 		)
 	}

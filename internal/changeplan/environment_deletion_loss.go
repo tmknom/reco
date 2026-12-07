@@ -31,14 +31,12 @@ func (s SettingPlan) SideEffectEnvironmentDeletionLoss() EnvironmentDeletionLoss
 // 削除で失われる値の全体を読めたときだけ、削除で失われるものを返す。読めなければ nil と、示せない理由と、その理由が知らない種類の保護ルールならその保護ルールを返す。
 // 示せない Environment の削除は適用不能で、承認の対象にならないため (judge)。理由と保護ルールは、適用不能の理由を決めるのに使う (unshowableDeletedValue)。
 // 変数か Secret の一覧を読んでいなければ、失われる値を示せるかによらず止まる。読んでいない一覧を空として示すと、一緒に消えるものを示さずに承認を求めるため。
-func environmentDeletionLossOf(unit setting.Unit, environment observation.Environment) (*EnvironmentDeletionLoss, observation.UnavailableReason, []observation.UninterpretedPart) {
-	if environment.Variables == nil || environment.Secrets == nil {
-		return invariant.Violated[*EnvironmentDeletionLoss]("changeplan: %s is declared absent without its variables and secrets read", unit.String()), nil, nil
-	}
+func environmentDeletionLossOf(environment observation.Environment) (*EnvironmentDeletionLoss, observation.UnavailableReason, []observation.UninterpretedPart) {
+	variables, secrets := environment.Variables(), environment.Secrets()
 	deleted := environment.DeletedValue()
 	deletedValue, ok := deleted.Value()
 	if !ok {
 		return nil, deleted.UnavailableReason(), deleted.UninterpretedProtectionRules()
 	}
-	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: environment.Variables.Existing, Secrets: environment.Secrets.Existing}, nil, nil
+	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: variables.Existing, Secrets: secrets.Existing}, nil, nil
 }

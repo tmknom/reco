@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -14,27 +15,14 @@ func TestSideEffects(t *testing.T) {
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"example/*"}}
 	policyValue := setting.AllowedActionsPolicyValue
 	notInUse := func(policy setting.AllowedActionsPolicy) observation.Result {
-		return observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-			Enabled: true, AllowedActions: observation.Observed(policy), SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-		}}
+		return observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(false)))
 	}
-	selected := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-		Enabled: true, AllowedActions: observation.Observed(setting.AllowedActionsSelected), SelectedActions: observation.Observed(criteria),
-	}}
-	selectedOnPrivateRepository := selected
-	selectedOnPrivateRepository.CodeScanningDefaultSetup = &observation.CodeScanningDefaultSetup{State: observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate))}
-	disabled := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-		AllowedActions:  observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
-		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
-	}}
-	unknownPolicy := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-		Enabled: true, AllowedActions: observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
-		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
-	}}
-	notReturnedPolicy := observation.Result{ActionsPermissions: &observation.ActionsPermissions{
-		Enabled: true, AllowedActions: observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned),
-		SelectedActions: observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableNotReturned),
-	}}
+	selectedActions := observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false))
+	selected := observationtest.ResultOf(selectedActions)
+	selectedOnPrivateRepository := observationtest.ResultOf(selectedActions, observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
+	disabled := observationtest.ResultOf(observationtest.ActionsDisabled())
+	unknownPolicy := observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue), observation.Observed(false)))
+	notReturnedPolicy := observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned), observation.Observed(false)))
 	// policyPlan は、observed を計画時に観測して期待値を desired とした、照合した Actions 許可ポリシーを作る。
 	policyPlan := func(observed observation.Result, desired setting.AllowedActionsPolicy) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed.Setting(setting.RepositorySettingUnit(setting.AllowedActions)), policyValue(desired))
@@ -114,12 +102,18 @@ func TestSideEffects(t *testing.T) {
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_DependabotAlerts(t *testing.T) {
 	observationOf := func(alerts bool, updates setting.DependabotSecurityUpdatesState) observation.Result {
-		return observation.Result{Dependabot: &observation.Dependabot{Alerts: alerts, SecurityUpdates: observation.Observed(updates)}}
+		return observationtest.ResultOf(
+			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(alerts)),
+			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(updates)),
+		)
 	}
 	updatesValue := func(state setting.DependabotSecurityUpdatesState) observation.SettingObservation[setting.Value] {
 		return observation.Observed(setting.DependabotSecurityUpdatesValue(state))
 	}
-	unknownUpdates := observation.Result{Dependabot: &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}}
+	unknownUpdates := observationtest.ResultOf(
+		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+		observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.UnverifiableUnknownValue),
+	)
 	graphDisabled := SideEffect{Kind: SideEffectDependencyGraphDisabled}
 	cases := []struct {
 		name     string
@@ -186,18 +180,23 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_SecretScanning(t *testing.T) {
 	public := func(enabled, pushProtection bool) observation.Result {
-		return observation.Result{SecretScanning: &observation.SecretScanning{Enabled: observation.Observed(enabled), PushProtection: observation.Observed(pushProtection)}}
+		return observationtest.ResultOf(
+			observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(enabled)),
+			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
+		)
 	}
-	private := observation.Result{SecretScanning: &observation.SecretScanning{
-		Enabled:        observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-		PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-	}}
-	unknownPushProtection := observation.Result{SecretScanning: &observation.SecretScanning{
-		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.UnverifiableUnknownValue),
-	}}
-	pushProtectionNotReturned := observation.Result{SecretScanning: &observation.SecretScanning{
-		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.UnverifiableNotReturned),
-	}}
+	private := observationtest.ResultOf(
+		observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		observationtest.Unavailable(setting.RepositoryPushProtection, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+	)
+	unknownPushProtection := observationtest.ResultOf(
+		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+		observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableUnknownValue),
+	)
+	pushProtectionNotReturned := observationtest.ResultOf(
+		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+		observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableNotReturned),
+	)
 	cases := []struct {
 		name     string
 		observed observation.Result
@@ -271,9 +270,9 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 		return protectedByRule(setting.RequiredReviewers{Reviewers: reviewers}, preventSelfReview)
 	}
 	observationOf := func(protection observation.EnvironmentProtection) observation.Result {
-		return observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{{Name: "production", Protection: protection}}}}
+		return observationtest.ResultOf(observationtest.Environments(observation.Environment{Name: "production", Protection: protection}))
 	}
-	absent := observation.Result{Environments: &observation.Environments{}}
+	absent := observationtest.ResultOf(observationtest.Environments())
 	preventSelfReviewNotReturned := observation.EnvironmentProtection{
 		WaitTimer: observation.Observed(0), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}})),
 		PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
@@ -373,9 +372,9 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 		{name: "deletion that is not applicable has no loss and no side effect", reconciled: deletion(nil)},
 	}
 	// 変数と Secret を読んだ観測を渡し、副作用を観測からではなく計画の EnvironmentDeletionLoss から決めることを確かめる
-	observed := observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{
+	observed := observationtest.ResultOf(observationtest.Environments(
 		readForDeletionLoss(observation.Environment{Name: "production", Protection: unprotected()}, variables, secrets...),
-	}}}
+	))
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, unaffected := sideEffects(tc.reconciled, observed, []reconciledSetting{tc.reconciled})
@@ -387,9 +386,10 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 }
 
 func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
-	observed := observation.Result{SecretScanning: &observation.SecretScanning{
-		Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-	}}
+	observed := observationtest.ResultOf(
+		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+		observationtest.Unavailable(setting.RepositoryPushProtection, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+	)
 	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)), setting.BoolValue(false))
 	defer func() {
 		if recover() == nil {
@@ -415,27 +415,14 @@ func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
 //
 //trace:checks FR-007 INV-001
 func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
-	configured := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-		State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
-		Languages:   observation.Observed([]string{"go", "actions"}),
-		QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteExtended),
-		ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
-	}}
-	unknownQuerySuite := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-		State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
-		Languages:   observation.Observed([]string{"go"}),
-		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue),
-		ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
-	}}
-	notConfigured := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-		State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-		Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
-		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
-		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
-	}}
-	private := observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{
-		State: observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-	}}
+	configured := observationtest.ResultOf(observationtest.DefaultSetupConfigured(
+		observation.Observed([]string{"go", "actions"}), observation.Observed(setting.CodeScanningQuerySuiteExtended), observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+	))
+	unknownQuerySuite := observationtest.ResultOf(observationtest.DefaultSetupConfigured(
+		observation.Observed([]string{"go"}), observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue), observation.Observed(setting.CodeScanningThreatModelRemote),
+	))
+	notConfigured := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
+	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	statePlan := func(observed observation.Result, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
 		unit := setting.RepositorySettingUnit(setting.DefaultSetupState)
 		return newReconciledSetting(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
@@ -494,14 +481,12 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 //
 //trace:checks FR-007
 func TestSideEffects_ActionsEnabled(t *testing.T) {
-	observedState := func(state observation.SettingObservation[setting.CodeScanningDefaultSetupState]) observation.Result {
-		return observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{State: state}}
-	}
-	configured := observedState(observation.Observed(setting.CodeScanningDefaultSetupConfigured))
-	notConfigured := observedState(observation.Observed(setting.CodeScanningDefaultSetupNotConfigured))
-	unknown := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableUnknownValue))
-	notReturned := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableNotReturned))
-	private := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)))
+	// 状態以外の三つの設定は、ここでは読まない
+	configured := observationtest.ResultOf(observationtest.DefaultSetupConfigured(observation.Observed([]string{"go"}), observation.Observed(setting.CodeScanningQuerySuiteDefault), observation.Observed(setting.CodeScanningThreatModelRemote)))
+	notConfigured := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
+	unknown := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableUnknownValue))
+	notReturned := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableNotReturned))
+	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
 	enabled := func(observed, desired bool) reconciledSetting {
 		unit := setting.RepositorySettingUnit(setting.ActionsEnabled)
 		return newReconciledSetting(unit, observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))

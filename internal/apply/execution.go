@@ -48,14 +48,14 @@ func verifyUpdate(operation changeplan.UpdateOperation, observed observation.Res
 
 // destination は、Environment を宛先にする更新操作の宛先を、更新直前の観測から引く。
 func (u verifiedUpdate) destination() github.EnvironmentDestination {
-	return github.EnvironmentDestinationOf(*u.observed.Environments, u.operation.Unit.Environment())
+	return github.EnvironmentDestinationOf(u.observed.Environments(), u.operation.Unit.Environment())
 }
 
 // patternID は、個別パターンを取り除く更新操作の宛先の ID を、更新直前の観測から引く。
 // 取り方はドメインモデルの一覧の全体を宣言する設定との違いに従う。
 // 変更前提が成立した観測は、基準のデプロイ元制限が取り除く要素を含むため必ずその要素を持ち、なければ止まる。宛先を決め直して別の要素へ送らないため。
 func (u verifiedUpdate) patternID() observation.DeploymentPatternID {
-	existing, _ := u.observed.Environments.Lookup(u.operation.Unit.Environment()).Existing()
+	existing, _ := u.observed.Environments().Lookup(u.operation.Unit.Environment()).Existing()
 	id, ok := existing.DeploymentPatternID(u.operation.Pattern)
 	if !ok {
 		return invariant.Violated[observation.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment().String())

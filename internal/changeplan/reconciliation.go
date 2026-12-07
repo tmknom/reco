@@ -42,9 +42,9 @@ func reconcile(desired configuration.DesiredState, observed observation.Result) 
 	for _, managed := range desired.ManagedSettings() {
 		switch managed.Unit.Key() {
 		case setting.RulesetResource:
-			settings = append(settings, reconcileRuleset(managed, observed.Rulesets.Lookup(managed.Unit.Ruleset())))
+			settings = append(settings, reconcileRuleset(managed, observed.Rulesets().Lookup(managed.Unit.Ruleset())))
 		case setting.EnvironmentResource:
-			settings = append(settings, reconcileEnvironment(managed, observed.Environments.Lookup(managed.Unit.Environment())))
+			settings = append(settings, reconcileEnvironment(managed, observed.Environments().Lookup(managed.Unit.Environment())))
 		default:
 			settings = append(settings, newReconciledSetting(managed.Unit, observed.Setting(managed.Unit), managed.Desired))
 		}
@@ -79,7 +79,7 @@ func reconcileEnvironment(managed configuration.ManagedSetting, lookup observati
 	}
 	reconciled.EnvironmentIdentityBasis = ObservedEnvironmentIdentityBasis(environment.ID)
 	if declaresEnvironmentAbsent(managed.Unit, managed.Desired) {
-		reconciled.EnvironmentDeletionLoss, reconciled.DeletedValueUnavailableReason, reconciled.UninterpretedParts = environmentDeletionLossOf(managed.Unit, environment)
+		reconciled.EnvironmentDeletionLoss, reconciled.DeletedValueUnavailableReason, reconciled.UninterpretedParts = environmentDeletionLossOf(environment)
 	}
 	return reconciled
 }

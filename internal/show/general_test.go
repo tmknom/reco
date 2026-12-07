@@ -8,20 +8,33 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 QR-002
 func TestWriteGeneral(t *testing.T) {
-	// withTrailingSettings は、homepage より後ろに書く設定を観測値にする。
-	// 行の書き方は各 write 関数のテストが確かめ、ここでは書く位置だけを確かめる。
-	withTrailingSettings := func(g observation.General) observation.General {
-		g.Topics = observation.Observed([]string{})
-		g.IsTemplate = observation.Observed(false)
-		g.HasPullRequests = observation.Observed(true)
-		g.PullRequestCreationPolicy = observation.Observed(setting.PullRequestCreationPolicyAll)
-		g.DefaultBranch = "main"
-		return g
+	// generalOf は、真偽値の設定を false、説明と Homepage を "" にし、homepage より後ろに書く設定を観測値にした General に、options を当てる。
+	// 後ろの設定の行の書き方は各 write 関数のテストが確かめ、ここでは書く位置だけを確かめる。
+	generalOf := func(options ...observationtest.Option) observation.Result {
+		unset := []observationtest.Option{
+			boolSetting(setting.DeleteBranchOnMerge, false), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.AllowSquashMerge, false),
+			boolSetting(setting.AllowMergeCommit, false), boolSetting(setting.AllowRebaseMerge, false), boolSetting(setting.AllowUpdateBranch, false),
+			boolSetting(setting.HasIssues, false), boolSetting(setting.HasProjects, false), boolSetting(setting.HasWiki, false),
+			observationtest.Setting(setting.Description, setting.FreeFormValue("")), observationtest.Setting(setting.Homepage, setting.FreeFormValue("")),
+			observationtest.Setting(setting.Topics, setting.TopicsValue([]string{})),
+			boolSetting(setting.IsTemplate, false),
+			boolSetting(setting.HasPullRequests, true),
+			observationtest.Setting(setting.PullRequestCreation, setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyAll)),
+			observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")),
+		}
+		return observationtest.ResultOf(append(unset, options...)...)
+	}
+	squashMergeCommit := func(title setting.SquashMergeCommitTitle, message setting.SquashMergeCommitMessage) observationtest.Option {
+		return observationtest.Setting(setting.SquashMergeCommit, setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: title, Message: message}))
+	}
+	mergeCommit := func(title setting.MergeCommitTitle, message setting.MergeCommitMessage) observationtest.Option {
+		return observationtest.Setting(setting.MergeCommit, setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: title, Message: message}))
 	}
 	const trailingLines = "      topics: []\n" +
 		"      is_template: false\n" +
@@ -30,17 +43,18 @@ func TestWriteGeneral(t *testing.T) {
 		"      default_branch: \"main\"\n"
 	cases := []struct {
 		name    string
-		general observation.General
+		general []observationtest.Option
 		want    string
 	}{
 		{
 			name: "every general setting is shown as a value in the order of the configuration",
-			general: observation.General{
-				DeleteBranchOnMerge: true, AllowAutoMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
-				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
-				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: observation.Observed(false),
-				Description: "Repository Configurator", Homepage: "https://example.com/",
+			general: []observationtest.Option{
+				boolSetting(setting.DeleteBranchOnMerge, true), boolSetting(setting.AllowSquashMerge, true), boolSetting(setting.AllowRebaseMerge, true),
+				squashMergeCommit(setting.SquashMergeCommitTitleCommitOrPRTitle, setting.SquashMergeCommitMessageCommitMessages),
+				mergeCommit(setting.MergeCommitTitleMergeMessage, setting.MergeCommitMessagePRTitle),
+				boolSetting(setting.HasIssues, true), boolSetting(setting.HasWiki, true), boolSetting(setting.WebCommitSignoffRequired, false),
+				observationtest.Setting(setting.Description, setting.FreeFormValue("Repository Configurator")),
+				observationtest.Setting(setting.Homepage, setting.FreeFormValue("https://example.com/")),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: true\n" +
@@ -64,11 +78,11 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "opposite values are shown as observed",
-			general: observation.General{
-				DeleteBranchOnMerge: false, AllowAutoMerge: true, AllowSquashMerge: false, AllowMergeCommit: true, AllowRebaseMerge: false, AllowUpdateBranch: true,
-				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
-				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
-				HasIssues:                false, HasProjects: true, HasWiki: false, WebCommitSignoffRequired: observation.Observed(true),
+			general: []observationtest.Option{
+				boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.AllowMergeCommit, true), boolSetting(setting.AllowUpdateBranch, true),
+				squashMergeCommit(setting.SquashMergeCommitTitlePRTitle, setting.SquashMergeCommitMessagePRBody),
+				mergeCommit(setting.MergeCommitTitlePRTitle, setting.MergeCommitMessageBlank),
+				boolSetting(setting.HasProjects, true), boolSetting(setting.WebCommitSignoffRequired, true),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -92,12 +106,12 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "unknown squash merge message is shown as unavailable on its own line",
-			general: observation.General{
-				AllowSquashMerge:         true,
-				SquashMergeCommitDefault: observation.Unavailable[setting.SquashMergeCommitDefault](observation.UnverifiableUnknownValue),
-				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-				HasIssues:                true, HasProjects: true, HasWiki: true,
-				WebCommitSignoffRequired: observation.Observed(true),
+			general: []observationtest.Option{
+				boolSetting(setting.AllowSquashMerge, true),
+				observationtest.Unavailable(setting.SquashMergeCommit, observation.UnverifiableUnknownValue),
+				mergeCommit(setting.MergeCommitTitleMergeMessage, setting.MergeCommitMessagePRTitle),
+				boolSetting(setting.HasIssues, true), boolSetting(setting.HasProjects, true), boolSetting(setting.HasWiki, true),
+				boolSetting(setting.WebCommitSignoffRequired, true),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -119,11 +133,11 @@ func TestWriteGeneral(t *testing.T) {
 		},
 		{
 			name: "unknown merge commit message is shown as unavailable",
-			general: observation.General{
-				AllowMergeCommit:         true,
-				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
-				MergeCommitDefault:       observation.Unavailable[setting.MergeCommitDefault](observation.UnverifiableUnknownValue),
-				WebCommitSignoffRequired: observation.Observed(false),
+			general: []observationtest.Option{
+				boolSetting(setting.AllowMergeCommit, true),
+				squashMergeCommit(setting.SquashMergeCommitTitlePRTitle, setting.SquashMergeCommitMessageBlank),
+				observationtest.Unavailable(setting.MergeCommit, observation.UnverifiableUnknownValue),
+				boolSetting(setting.WebCommitSignoffRequired, false),
 			},
 			want: "    general:\n" +
 				"      delete_branch_on_merge: false\n" +
@@ -147,7 +161,7 @@ func TestWriteGeneral(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeGeneral(&b, withTrailingSettings(tc.general))
+			writeGeneral(&b, generalOf(tc.general...))
 			if got, want := b.String(), tc.want+trailingLines; got != want {
 				t.Errorf("writeGeneral() =\n%s\nwant\n%s", got, want)
 			}
@@ -160,11 +174,26 @@ func TestWriteGeneral(t *testing.T) {
 				t.Error("writeGeneral() did not panic for a merge message unavailable because the repository is private")
 			}
 		}()
-		writeGeneral(&strings.Builder{}, withTrailingSettings(observation.General{
-			SquashMergeCommitDefault: observation.Unavailable[setting.SquashMergeCommitDefault](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-			WebCommitSignoffRequired: observation.Observed(false),
-		}))
+		writeGeneral(&strings.Builder{}, generalOf(
+			observationtest.Unavailable(setting.SquashMergeCommit, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			mergeCommit(setting.MergeCommitTitleMergeMessage, setting.MergeCommitMessagePRTitle),
+			boolSetting(setting.WebCommitSignoffRequired, false),
+		))
+	})
+
+	// 説明は取得条件を持たず、観測不能を示す行がないため、既定値の "" で埋めて示さない。止まった設定が分かるよう、止まる文言が設定を示すことまで確かめる
+	t.Run("description unavailable stops naming the setting without filling a value", func(t *testing.T) {
+		defer func() {
+			if message, ok := recover().(string); !ok || !strings.Contains(message, string(setting.Description)) {
+				t.Errorf("writeGeneral() stopped with %v, want an invariant violation naming %s", message, setting.Description)
+			}
+		}()
+		writeGeneral(&strings.Builder{}, generalOf(
+			squashMergeCommit(setting.SquashMergeCommitTitlePRTitle, setting.SquashMergeCommitMessageBlank),
+			mergeCommit(setting.MergeCommitTitleMergeMessage, setting.MergeCommitMessagePRTitle),
+			boolSetting(setting.WebCommitSignoffRequired, false),
+			observationtest.Unavailable(setting.Description, observation.UnverifiableNotReturned),
+		))
 	})
 }
 
@@ -318,24 +347,23 @@ func TestWritePullRequestCreationPolicy(t *testing.T) {
 //
 //trace:checks FR-004 QR-002
 func TestWriteGeneral_TextReadsBack(t *testing.T) {
-	g := observation.General{
-		SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
-		MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-		WebCommitSignoffRequired: observation.Observed(false),
+	const (
 		// 先頭の空白、引用符、#、:、改行。改行のあとにキーを模した行を続ける
-		Description: " a \"b\" #c: d\nhas_issues: true",
+		description = " a \"b\" #c: d\nhas_issues: true"
 		// GitHub が Homepage にそのまま保存する U+0000、タブ、改行と、4バイトの文字
-		Homepage:                  "h\x00\t\nx\U0001F600",
-		Topics:                    observation.Observed([]string{}),
-		IsTemplate:                observation.Observed(false),
-		HasPullRequests:           observation.Observed(true),
-		PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
+		homepage = "h\x00\t\nx\U0001F600"
 		// Git がブランチ名に許す / と #。引用しなければ、先頭の # で値の全体がコメントに読まれる
-		DefaultBranch: "#hotfix/v1.0",
-	}
+		defaultBranch = "#hotfix/v1.0"
+	)
+	observed := observationtest.ResultOf(
+		boolSetting(setting.HasIssues, false),
+		observationtest.Setting(setting.Description, setting.FreeFormValue(description)),
+		observationtest.Setting(setting.Homepage, setting.FreeFormValue(homepage)),
+		observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue(defaultBranch)),
+	)
 	var b strings.Builder
 	b.WriteString("repositories:\n  - name: owner/repo\n")
-	writeGeneral(&b, g)
+	writeGeneral(&b, observed)
 	var got struct {
 		Repositories []struct {
 			General struct {
@@ -350,7 +378,12 @@ func TestWriteGeneral_TextReadsBack(t *testing.T) {
 		t.Fatalf("yaml.Unmarshal() error = %v\n%s", err, b.String())
 	}
 	general := got.Repositories[0].General
-	if general.Description != g.Description || general.Homepage != g.Homepage || general.DefaultBranch != g.DefaultBranch || general.HasIssues {
-		t.Errorf("read back = %+v, want description %q, homepage %q, default_branch %q, and has_issues false", general, g.Description, g.Homepage, g.DefaultBranch)
+	if general.Description != description || general.Homepage != homepage || general.DefaultBranch != defaultBranch || general.HasIssues {
+		t.Errorf("read back = %+v, want description %q, homepage %q, default_branch %q, and has_issues false", general, description, homepage, defaultBranch)
 	}
+}
+
+// boolSetting は、真偽値のリポジトリ設定 key を観測値 value にする。
+func boolSetting(key setting.Key, value bool) observationtest.Option {
+	return observationtest.Setting(key, setting.BoolValue(value))
 }

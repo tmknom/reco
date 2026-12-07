@@ -10,10 +10,11 @@ import (
 
 // writeCodeScanningDefaultSetup は security.code_scanning_default_setup を書く。
 // 状態と、構成済みのときの解析する言語、Query suite、Threat model を値の行で示す。
-func writeCodeScanningDefaultSetup(b *strings.Builder, c observation.CodeScanningDefaultSetup) {
-	state, ok := c.State.Value()
+func writeCodeScanningDefaultSetup(b *strings.Builder, observed observation.Result) {
+	stateObservation := observation.Convert(repositorySetting(observed, setting.DefaultSetupState), setting.Value.CodeScanningDefaultSetupState)
+	state, ok := stateObservation.Value()
 	if !ok {
-		writeUnavailableDefaultSetupState(b, c.State.UnavailableReason())
+		writeUnavailableDefaultSetupState(b, stateObservation.UnavailableReason())
 		return
 	}
 	b.WriteString("      code_scanning_default_setup:\n")
@@ -21,9 +22,9 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c observation.CodeScannin
 	if state == setting.CodeScanningDefaultSetupNotConfigured {
 		return
 	}
-	writeDefaultSetupLanguages(b, c.Languages)
-	b.WriteString(defaultSetupEnumLine("query_suite", c.QuerySuite))
-	b.WriteString(defaultSetupEnumLine("threat_model", c.ThreatModel))
+	writeDefaultSetupLanguages(b, observation.Convert(repositorySetting(observed, setting.DefaultSetupLanguages), setting.Value.CodeScanningLanguages))
+	b.WriteString(defaultSetupEnumLine("query_suite", observation.Convert(repositorySetting(observed, setting.DefaultSetupQuerySuite), setting.Value.CodeScanningQuerySuite)))
+	b.WriteString(defaultSetupEnumLine("threat_model", observation.Convert(repositorySetting(observed, setting.DefaultSetupThreatModel), setting.Value.CodeScanningThreatModel)))
 }
 
 // writeUnavailableDefaultSetupState は、状態が観測不能のときの行を書く。

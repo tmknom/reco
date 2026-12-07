@@ -5,30 +5,31 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 )
 
 //trace:checks FR-004 QR-002
 func TestWriteRepositoryVariables(t *testing.T) {
 	cases := []struct {
 		name      string
-		variables observation.Variables
+		variables []observation.Variable
 		want      string
 	}{
 		{
 			name:      "no variables shows none as a comment on the key",
-			variables: observation.Variables{Existing: []observation.Variable{}},
+			variables: []observation.Variable{},
 			want:      "      # variables: none\n",
 		},
 		{
 			name:      "variables are shown as keys under actions",
-			variables: observation.Variables{Existing: []observation.Variable{{Name: "RELEASE", Value: "1.27"}}},
+			variables: []observation.Variable{{Name: "RELEASE", Value: "1.27"}},
 			want:      "      variables:\n        - name: \"RELEASE\"\n          value: \"1.27\"\n",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeRepositoryVariables(&b, tc.variables)
+			writeRepositoryVariables(&b, observationtest.ResultOf(observationtest.RepositoryVariables(tc.variables...)))
 			if b.String() != tc.want {
 				t.Errorf("writeRepositoryVariables() wrote %q, want %q", b.String(), tc.want)
 			}

@@ -47,7 +47,7 @@ func observe(ctx context.Context, cfg Config) (observation.Result, error) {
 }
 
 // writeObservationResult は観測結果を、表示仕様の show の形式で書く。
-// observed はすべての設定の領域を読み取った観測の結果に限る。読み取っていなければ nil 参照で止まり、値を補って表示しない。
+// observed はすべての設定の領域を読み取った観測の結果に限る。読み取っていない設定を引くと止まり、値を補って表示しない。
 func writeObservationResult(w io.Writer, target repository.Reference, observed observation.Result) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "repositories:\n  - name: %s\n", target)
@@ -55,39 +55,39 @@ func writeObservationResult(w io.Writer, target repository.Reference, observed o
 	for _, area := range setting.Areas() {
 		switch area {
 		case setting.AreaGeneral:
-			writeGeneral(&b, observed.General)
+			writeGeneral(&b, observed)
 		case setting.AreaActionsPermissions:
 			b.WriteString("    actions:\n")
-			writeActionsPermissions(&b, *observed.ActionsPermissions)
+			writeActionsPermissions(&b, observed)
 		case setting.AreaWorkflowPermissions:
-			writeWorkflowPermissions(&b, *observed.WorkflowPermissions)
+			writeWorkflowPermissions(&b, observed)
 		case setting.AreaActionsAccess:
-			writeActionsAccess(&b, *observed.ActionsAccess)
+			writeActionsAccess(&b, observed)
 		case setting.AreaForkPullRequestApproval:
-			writeForkPullRequestApproval(&b, *observed.ForkPullRequestApproval)
+			writeForkPullRequestApproval(&b, observed)
 		case setting.AreaPrivateForkPullRequestWorkflows:
-			writePrivateForkPullRequestWorkflows(&b, *observed.PrivateForkPullRequestWorkflows)
+			writePrivateForkPullRequestWorkflows(&b, observed)
 		case setting.AreaRetention:
-			writeRetention(&b, *observed.Retention)
+			writeRetention(&b, observed)
 		case setting.AreaOIDCSubject:
-			writeOIDCSubject(&b, *observed.OIDCSubject)
+			writeOIDCSubject(&b, observed)
 		case setting.AreaRepositoryVariables:
-			writeRepositoryVariables(&b, *observed.RepositoryVariables)
+			writeRepositoryVariables(&b, observed)
 		case setting.AreaEnvironments:
-			writeEnvironments(&b, *observed.Environments)
+			writeEnvironments(&b, observed)
 		case setting.AreaEnvironmentVariables:
 			// Environment Variables は Environment の下に書くため、AreaEnvironments の writeEnvironments が Environment ごとに書く
 		case setting.AreaDependabot:
 			b.WriteString("    security:\n")
-			writeDependabot(&b, *observed.Dependabot)
+			writeDependabot(&b, observed)
 		case setting.AreaSecretScanning:
-			writeSecretScanning(&b, *observed.SecretScanning)
+			writeSecretScanning(&b, observed)
 		case setting.AreaPrivateVulnerabilityReporting:
-			writePrivateVulnerabilityReporting(&b, *observed.PrivateVulnerabilityReporting)
+			writePrivateVulnerabilityReporting(&b, observed)
 		case setting.AreaCodeScanningDefaultSetup:
-			writeCodeScanningDefaultSetup(&b, *observed.CodeScanningDefaultSetup)
+			writeCodeScanningDefaultSetup(&b, observed)
 		case setting.AreaRulesets:
-			writeRulesets(&b, *observed.Rulesets)
+			writeRulesets(&b, observed)
 		}
 	}
 	// 全文を組み立ててから一度だけ書き、書き込みの失敗の経路を一つにする

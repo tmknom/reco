@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -13,7 +14,7 @@ import (
 func TestCreatedEnvironments_Add(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	observedWith := func(existing ...observation.Environment) observation.Result {
-		return observation.Result{RepositoryID: 1, Environments: environments(existing...)}
+		return observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(existing...))
 	}
 	cases := []struct {
 		name   string

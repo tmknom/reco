@@ -1,6 +1,8 @@
 package observation
 
 import (
+	"fmt"
+
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -22,15 +24,19 @@ type RulesetID int64
 type Ruleset struct {
 	ID RulesetID
 	// Name は GitHub が返した綴りのまま持つ。
-	Name          string
+	Name   string
+	detail reading[rulesetDetail]
+}
+
+// rulesetDetail は、詳細を読んだ Ruleset の値か、1件以上の解釈しなかったもののどちらか一方。解釈しなかったものがなければ値を持つ。
+type rulesetDetail struct {
 	value         setting.Ruleset
-	interpreted   bool
 	uninterpreted []UninterpretedPart
 }
 
 // InterpretedRuleset は、全体を解釈できた Ruleset の観測結果を作る。
 func InterpretedRuleset(id RulesetID, name string, value setting.Ruleset) Ruleset {
-	return Ruleset{ID: id, Name: name, value: value, interpreted: true}
+	return Ruleset{ID: id, Name: name, detail: readingOf(rulesetDetail{value: value})}
 }
 
 // UninterpretedRuleset は、parts を解釈しなかった Ruleset の観測結果を作る。
@@ -39,7 +45,7 @@ func UninterpretedRuleset(id RulesetID, name string, parts []UninterpretedPart) 
 	if len(parts) == 0 {
 		return invariant.Violated[Ruleset]("observation: uninterpreted ruleset %q has no uninterpreted parts", name)
 	}
-	return Ruleset{ID: id, Name: name, uninterpreted: parts}
+	return Ruleset{ID: id, Name: name, detail: readingOf(rulesetDetail{uninterpreted: parts})}
 }
 
 // UnreadRuleset は、一覧で存在を確かめたが、詳細を読まなかった Ruleset の観測結果を作る。値も解釈しなかったものも持たない。
@@ -50,18 +56,25 @@ func UnreadRuleset(id RulesetID, name string) Ruleset {
 // Value は値と真を返す。解釈しない部分を含むときはゼロ値と偽を返し、呼び出し側に値として読む前の確認を強いる。
 // 値を読んでいない Ruleset とゼロ値では、値が空であることとも解釈しない部分を含むこととも取り違えないよう止まる（ドメインモデルの存在の観測）。
 func (r Ruleset) Value() (setting.Ruleset, bool) {
-	if !r.interpreted && len(r.uninterpreted) == 0 {
-		return invariant.Violated[setting.Ruleset]("observation: the value of ruleset %q was not read in this observation", r.Name), false
+	detail := r.readDetail()
+	if len(detail.uninterpreted) > 0 {
+		return setting.Ruleset{}, false
 	}
-	return r.value, r.interpreted
+	return detail.value, true
 }
 
-// UninterpretedParts は解釈しなかったものを返す。全体を解釈できた Ruleset とゼロ値では止まる。
+// UninterpretedParts は解釈しなかったものを返す。全体を解釈できた Ruleset では止まり、値を読んでいない Ruleset とゼロ値では Value と同じく止まる。
 func (r Ruleset) UninterpretedParts() []UninterpretedPart {
-	if len(r.uninterpreted) == 0 {
+	detail := r.readDetail()
+	if len(detail.uninterpreted) == 0 {
 		return invariant.Violated[[]UninterpretedPart]("observation: ruleset %q has no uninterpreted parts", r.Name)
 	}
-	return r.uninterpreted
+	return detail.uninterpreted
+}
+
+// readDetail は、読んだ詳細を返す。詳細を読んでいない Ruleset では止まる。
+func (r Ruleset) readDetail() rulesetDetail {
+	return r.detail.get(fmt.Sprintf("the value of ruleset %q", r.Name))
 }
 
 // Lookup は、同一性を判定できる名前 name の Ruleset を、一覧の全体と突き合わせて引く。

@@ -13,6 +13,34 @@ import (
 )
 
 //trace:checks FR-004 QR-002
+func TestPrivateForkPullRequestWorkflows_RecordSettings(t *testing.T) {
+	conditions := setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}
+	cases := []struct {
+		name     string
+		observed privateForkPullRequestWorkflows
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name:     "conditions return the observed four items",
+			observed: privateForkPullRequestWorkflows{Conditions: observation.Observed(conditions)},
+			want:     observation.Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(conditions)),
+		},
+		{
+			name:     "conditions keep the unavailable reason",
+			observed: privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaPrivateForkPullRequestWorkflows, tc.observed)[setting.PrivateForkPullRequestWorkflows]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %+v, want %+v", setting.PrivateForkPullRequestWorkflows, got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestDecodePrivateForkPullRequestWorkflows(t *testing.T) {
 	// 4項目のどの2つを取り違えても、どちらかのケースで値が入れ替わるよう、真の項目の組を2通りに選ぶ
 	successes := []struct {
@@ -103,11 +131,11 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.PrivateForkPullRequestWorkflows{Conditions: observation.Observed(setting.PrivateForkPullRequestWorkflowConditions{
+		want := privateForkPullRequestWorkflows{Conditions: observation.Observed(setting.PrivateForkPullRequestWorkflowConditions{
 			RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true,
 		})}
-		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
-			t.Errorf("Observe().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
+		if got, want := settingsOfArea(observed, setting.AreaPrivateForkPullRequestWorkflows), recordedSettings(setting.AreaPrivateForkPullRequestWorkflows, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() private fork pull request workflows = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + privateForkPullRequestWorkflowsPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -125,9 +153,9 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.PrivateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))}
-		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
-			t.Errorf("Observe().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
+		want := privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))}
+		if got, want := settingsOfArea(observed, setting.AreaPrivateForkPullRequestWorkflows), recordedSettings(setting.AreaPrivateForkPullRequestWorkflows, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() private fork pull request workflows = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {

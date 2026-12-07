@@ -4,57 +4,28 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// actionsEnabled は、Actions が有効で、Actions 許可ポリシーが selected でない Actions の実行許可の観測結果。
-func actionsEnabled(policy setting.AllowedActionsPolicy, shaPinningRequired bool) *observation.ActionsPermissions {
-	return &observation.ActionsPermissions{
-		Enabled:            true,
-		AllowedActions:     observation.Observed(policy),
-		SHAPinningRequired: observation.Observed(shaPinningRequired),
-		SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-	}
+// boolSetting は、リポジトリ設定 key を、真偽値 enabled の観測値にする指定。
+func boolSetting(key setting.Key, enabled bool) observationtest.Option {
+	return observationtest.Setting(key, setting.BoolValue(enabled))
 }
 
-// actionsSelected は、Actions 許可ポリシーが selected で、選択方式の Actions 許可条件が criteria の Actions の実行許可の観測結果。
-func actionsSelected(criteria setting.SelectedActionsCriteria) *observation.ActionsPermissions {
-	return &observation.ActionsPermissions{
-		Enabled:            true,
-		AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
-		SHAPinningRequired: observation.Observed(false),
-		SelectedActions:    observation.Observed(criteria),
-	}
+// actionsAllowing は、Actions が有効で、許可ポリシーが selected でない policy、sha_pinning_required が shaPinningRequired の観測値の指定。
+func actionsAllowing(policy setting.AllowedActionsPolicy, shaPinningRequired bool) observationtest.Option {
+	return observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(shaPinningRequired))
 }
 
-// actionsWithUnknownPolicy は、Actions が有効で、Actions 許可ポリシーに GitHub が reco の知らない値を返した Actions の実行許可の観測結果。
-// 取得条件を判断できない選択方式の Actions 許可条件も、ポリシーと同じ理由で観測不能になる。
-func actionsWithUnknownPolicy(shaPinningRequired bool) *observation.ActionsPermissions {
-	return &observation.ActionsPermissions{
-		Enabled:            true,
-		AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
-		SHAPinningRequired: observation.Observed(shaPinningRequired),
-		SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
-	}
+// actionsSelecting は、Actions が有効で、許可ポリシーが selected、選択方式の許可条件が criteria、sha_pinning_required が false の観測値の指定。
+func actionsSelecting(criteria setting.SelectedActionsCriteria) observationtest.Option {
+	return observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false))
 }
 
-// actionsDisabled は、Actions が無効のリポジトリの Actions の実行許可の観測結果。
-func actionsDisabled() *observation.ActionsPermissions {
-	return &observation.ActionsPermissions{
-		AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
-		SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
-		SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
-	}
-}
-
-// publicSecretScanning は、公開リポジトリの Secret scanning の観測結果。
-func publicSecretScanning(enabled, pushProtection bool) *observation.SecretScanning {
-	return &observation.SecretScanning{Enabled: observation.Observed(enabled), PushProtection: observation.Observed(pushProtection)}
-}
-
-// environments は、existing を一覧の全体とする Environment の観測結果。
-func environments(existing ...observation.Environment) *observation.Environments {
-	return &observation.Environments{Existing: existing}
+// publicSecretScanning は、公開リポジトリの Secret scanning の観測結果の指定。
+func publicSecretScanning(enabled, pushProtection bool) []observationtest.Option {
+	return []observationtest.Option{boolSetting(setting.SecretScanningEnabled, enabled), boolSetting(setting.RepositoryPushProtection, pushProtection)}
 }
 
 // observedEnvironment は、ID id、GitHub の綴り name、方式 mode で、保護ルールのない Environment の観測結果。
@@ -86,9 +57,8 @@ func selectedEnvironment(id observation.EnvironmentID, name string, patterns []s
 	return observation.Environment{
 		ID: id, Name: name,
 		DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected),
-		DeploymentPatterns:         &observedPatterns,
 		Protection:                 unprotected(),
-	}
+	}.WithDeploymentPatterns(observedPatterns)
 }
 
 // branchPattern は、種類が branch で名前が name の個別パターン。
@@ -130,21 +100,8 @@ func reviewerRule(ids ...int64) setting.ReviewerSet {
 }
 
 // variables は、existing を一覧の全体とする変数の一覧の観測結果。Repository Variables と Environment Variables で同じ形である。
-func variables(existing ...observation.Variable) *observation.Variables {
-	return &observation.Variables{Existing: existing}
-}
-
-// withVariables は、e に Environment Variables の観測結果 existing を一覧の全体として持たせた Environment の観測結果。
-func withVariables(e observation.Environment, existing ...observation.Variable) observation.Environment {
-	e.Variables = variables(existing...)
-	return e
-}
-
-// withSecrets は、e に Environment Secret の一覧の観測結果 existing を一覧の全体として持たせた Environment の観測結果。
-// 削除で失われるものまで読んだ Environment は、変数の一覧も持つため、withVariables と組み合わせて使う。
-func withSecrets(e observation.Environment, existing ...observation.EnvironmentSecret) observation.Environment {
-	e.Secrets = &observation.EnvironmentSecrets{Existing: existing}
-	return e
+func variables(existing ...observation.Variable) observation.Variables {
+	return observation.Variables{Existing: existing}
 }
 
 // deletableEnvironment は、ID id、GitHub の綴り name で、削除で失われる値の項目をどれも保護ルールのない値と異なる値で持ち、
@@ -154,6 +111,8 @@ func deletableEnvironment(id observation.EnvironmentID, name string) observation
 	e := withReviewers(selectedEnvironment(id, name, []setting.DeploymentPattern{branchPattern("main")}, 10), true, 1)
 	e.Protection.WaitTimer = observation.Observed(30)
 	e.Protection.AdminBypass = true
-	e = withVariables(e, observation.Variable{Name: "REGION", Value: "ap-northeast-1"}, observation.Variable{Name: "TIER", Value: "1"})
-	return withSecrets(e, observation.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}, observation.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"})
+	e = e.WithVariables(variables(observation.Variable{Name: "REGION", Value: "ap-northeast-1"}, observation.Variable{Name: "TIER", Value: "1"}))
+	return e.WithSecrets(observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{
+		{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}, {Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"},
+	}})
 }

@@ -5,7 +5,21 @@ import (
 	"fmt"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
 )
+
+// secretScanning は Secret scanning の領域のうち、reco が観測する設定である。どちらも非公開リポジトリでは観測不能になる。
+// PushProtection はリポジトリの push protection で、利用者が自分のアカウントに設定する push protection ではない。
+type secretScanning struct {
+	Enabled        observation.SettingObservation[bool]
+	PushProtection observation.SettingObservation[bool]
+}
+
+// recordSettings は、Secret scanning の設定ごとの観測結果を b に渡す。
+func (s secretScanning) recordSettings(b *observation.ResultBuilder) {
+	b.SetSetting(setting.SecretScanningEnabled, observation.Convert(s.Enabled, setting.BoolValue))
+	b.SetSetting(setting.RepositoryPushProtection, observation.Convert(s.PushProtection, setting.BoolValue))
+}
 
 // securityAndAnalysisPayload は欠落と null を区別するため、各項目を未解釈の値で受ける。
 type securityAndAnalysisPayload struct {
@@ -19,32 +33,32 @@ type securityStatusPayload struct {
 
 // decodeSecretScanning は、リポジトリの応答の security_and_analysis を Secret scanning の観測結果に変換する。
 // 二つの status は別々に判定し、片方が知らない値でも、もう片方は観測値にする。依存する設定と前提の設定は、もう一方の状態によらず観測できるため。
-func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (observation.SecretScanning, error) {
+func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (secretScanning, error) {
 	if private {
-		return observation.SecretScanning{
+		return secretScanning{
 			Enabled:        observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 		}, nil
 	}
 	if securityAndAnalysis == nil {
-		return observation.SecretScanning{}, missingOrNullError([]string{"security_and_analysis"}, nil)
+		return secretScanning{}, missingOrNullError([]string{"security_and_analysis"}, nil)
 	}
 	var p *securityAndAnalysisPayload
 	if err := json.Unmarshal(securityAndAnalysis, &p); err != nil {
-		return observation.SecretScanning{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
+		return secretScanning{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if p == nil {
-		return observation.SecretScanning{}, missingOrNullError(nil, []string{"security_and_analysis"})
+		return secretScanning{}, missingOrNullError(nil, []string{"security_and_analysis"})
 	}
 	enabled, err := securityStatusObservation("security_and_analysis.secret_scanning", p.SecretScanning)
 	if err != nil {
-		return observation.SecretScanning{}, err
+		return secretScanning{}, err
 	}
 	pushProtection, err := securityStatusObservation("security_and_analysis.secret_scanning_push_protection", p.SecretScanningPushProtection)
 	if err != nil {
-		return observation.SecretScanning{}, err
+		return secretScanning{}, err
 	}
-	return observation.SecretScanning{Enabled: enabled, PushProtection: pushProtection}, nil
+	return secretScanning{Enabled: enabled, PushProtection: pushProtection}, nil
 }
 
 // securityStatusObservation は、security_and_analysis の項目 raw の status を有効状態の観測結果にする。field は項目の名前である。

@@ -4,12 +4,15 @@ import (
 	"errors"
 	"io/fs"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 	"testing/fstest"
 
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-001 FR-002
@@ -147,6 +150,43 @@ func TestTargets_All(t *testing.T) {
 			t.Errorf("All()[%d].PlanScope() = %+v, want %+v", i, target.PlanScope(), want)
 		}
 	}
+}
+
+// TestTarget_WithObservation は、計画時の観測の範囲を覆う観測結果だけを対象と組にし、宣言した領域を読んでいない観測結果では止まることを確かめる。
+//
+//trace:checks FR-005
+func TestTarget_WithObservation(t *testing.T) {
+	const src = "repositories:\n" +
+		"  - name: owner/repo\n    general:\n      allow_auto_merge: true\n" +
+		"    actions:\n      workflow_permissions:\n        default_workflow_permissions: read\n"
+	targets, err := LoadTargets(configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(src)}}, Name: "reco.yaml", Path: "./reco.yaml"}, nil)
+	if err != nil {
+		t.Fatalf("LoadTargets() error = %v", err)
+	}
+	target := targets.All()[0]
+
+	t.Run("observation covering the plan scope is paired with the declaration", func(t *testing.T) {
+		observed := observationtest.ResultIn(target.PlanScope(), observationtest.RepositoryID(7))
+		got := target.WithObservation(observed)
+		if !reflect.DeepEqual(got, ObservedTarget{declaration: target.declaration, observed: observed}) {
+			t.Errorf("WithObservation() = %+v, want the declaration with the given observation", got)
+		}
+	})
+
+	t.Run("observation without a declared area panics", func(t *testing.T) {
+		// 宣言した workflow permissions の領域を読まない観測結果
+		observed := observationtest.ResultOf(observationtest.Setting(setting.AllowAutoMerge, setting.BoolValue(false)))
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("WithObservation() did not panic")
+			}
+			if _, isRuntimeError := r.(runtime.Error); isRuntimeError {
+				t.Errorf("WithObservation() stopped by a runtime error: %v", r)
+			}
+		}()
+		target.WithObservation(observed)
+	})
 }
 
 func repositoryDeclaration(t *testing.T, name string, desired bool) configuration.RepositoryDeclaration {

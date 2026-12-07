@@ -79,7 +79,7 @@ func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOper
 	if len(operation.PreconditionBases) == 0 {
 		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String())
 	}
-	if observed.RepositoryID != approvedID {
+	if observed.RepositoryID() != approvedID {
 		return identityMismatchedPrecondition()
 	}
 	for _, basis := range operation.PreconditionBases {
@@ -114,9 +114,9 @@ func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) 
 func matchesPreconditionBasis(basis changeplan.PreconditionBasis, observed observation.Result, created createdEnvironmentBases) bool {
 	switch basis.Unit.Key() {
 	case setting.EnvironmentResource:
-		return matchesAnticipatedEnvironment(basis, observed.Environments.Lookup(basis.Unit.Environment()), created)
+		return matchesAnticipatedEnvironment(basis, observed.Environments().Lookup(basis.Unit.Environment()), created)
 	case setting.RulesetResource:
-		return matchesAnticipatedRuleset(basis, observed.Rulesets.Lookup(basis.Unit.Ruleset()))
+		return matchesAnticipatedRuleset(basis, observed.Rulesets().Lookup(basis.Unit.Ruleset()))
 	default:
 		return matchesAnticipatedValue(basis.AnticipatedValue, observed.Setting(basis.Unit))
 	}
@@ -190,13 +190,12 @@ func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current o
 // 変数は名前と値を、Secret は名前と updated_at の文字列を比べる。Secret は値を読めないため、登録し直されたことを updated_at で見分ける。
 // 変数か Secret の一覧を読んでいない Environment では止まる。読んでいない一覧を空として比べると、承認のあとに足されたものごと消すため。
 func matchesAnticipatedEnvironmentDeletionLoss(anticipated changeplan.EnvironmentDeletionLoss, current observation.Environment) bool {
-	if current.Variables == nil || current.Secrets == nil {
-		return invariant.Violated[bool]("apply: environment %q is checked for its deletion without its variables and secrets read", current.Name)
-	}
+	variables := current.Variables()
+	secrets := current.Secrets()
 	deletedValue, ok := current.DeletedValue().Value()
 	return ok && deletedValue.Equal(anticipated.DeletedValue) &&
-		sameElements(anticipated.Variables, current.Variables.Existing, sameVariable) &&
-		sameElements(anticipated.Secrets, current.Secrets.Existing, sameEnvironmentSecret)
+		sameElements(anticipated.Variables, variables.Existing, sameVariable) &&
+		sameElements(anticipated.Secrets, secrets.Existing, sameEnvironmentSecret)
 }
 
 // sameElements は、anticipated と current が、same で同じとする要素を並びによらず持つかを返す。
@@ -264,7 +263,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []observation.
 	if len(before) < 2 {
 		return observation.EnvironmentObservation{}
 	}
-	created := before[1].Environments.Lookup(creation.Unit.Environment())
+	created := before[1].Environments().Lookup(creation.Unit.Environment())
 	if _, ok := created.Existing(); !ok {
 		return invariant.Violated[observation.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit.String())
 	}

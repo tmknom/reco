@@ -2,6 +2,7 @@ package changeplan
 
 import (
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
@@ -13,8 +14,6 @@ import (
 //
 //trace:checks INV-001 FR-007
 func TestEnvironmentDeletionLossOf(t *testing.T) {
-	production := mustEnvironmentName(t, "production")
-	unit := setting.EnvironmentUnit(production)
 	existing := observation.Environment{ID: 7, Name: "Production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
 	variables := []observation.Variable{{Name: "REGION", Value: "eu"}}
 	secrets := []observation.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T03:04:05Z"}}
@@ -53,34 +52,38 @@ func TestEnvironmentDeletionLossOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, reason, rules := environmentDeletionLossOf(unit, tc.environment)
+			got, reason, rules := environmentDeletionLossOf(tc.environment)
 			if !reflect.DeepEqual(got, tc.want) || reason != tc.wantReason || !reflect.DeepEqual(rules, tc.wantRules) {
 				t.Errorf("environmentDeletionLossOf() = (%+v, %v, %+v), want (%+v, %v, %+v)", got, reason, rules, tc.want, tc.wantReason, tc.wantRules)
 			}
 		})
 	}
 
-	// 読んでいない変数か Secret を、ない一覧として示さない
-	notRead := func(e observation.Environment) observation.Environment {
-		e.Secrets = &observation.EnvironmentSecrets{}
-		return e
-	}(existing)
+	// 読んでいない変数か Secret を、ない一覧として示さない。失われる値を示せるかによらず、一覧を引く前に止まる
+	readVariables := observation.Variables{}
+	readSecrets := observation.EnvironmentSecrets{}
 	panics := []struct {
 		name        string
 		environment observation.Environment
 	}{
-		{name: "environment without its variables read panics", environment: notRead},
-		{name: "environment without its secrets read panics", environment: withVariables(existing)},
-		{name: "environment with an unknown protection rule without its secrets read panics", environment: withVariables(withUnknownRule)},
+		{name: "environment without its variables read panics", environment: existing.WithSecrets(readSecrets)},
+		{name: "environment without its secrets read panics", environment: existing.WithVariables(readVariables)},
+		{name: "environment with an unknown protection rule without its secrets read panics", environment: withUnknownRule.WithVariables(readVariables)},
+		{name: "environment with an unknown protection rule without its variables read panics", environment: withUnknownRule.WithSecrets(readSecrets)},
+		{name: "environment with an unknown protection rule without anything read panics", environment: withUnknownRule},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
-				if recover() == nil {
-					t.Error("environmentDeletionLossOf() did not panic")
+				r := recover()
+				if r == nil {
+					t.Fatal("environmentDeletionLossOf() did not panic")
+				}
+				if _, isRuntimeError := r.(runtime.Error); isRuntimeError {
+					t.Errorf("environmentDeletionLossOf() stopped by a runtime error: %v", r)
 				}
 			}()
-			environmentDeletionLossOf(unit, tc.environment)
+			environmentDeletionLossOf(tc.environment)
 		})
 	}
 }

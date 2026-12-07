@@ -13,6 +13,33 @@ import (
 )
 
 //trace:checks FR-004 QR-002
+func TestForkPullRequestApproval_RecordSettings(t *testing.T) {
+	cases := []struct {
+		name     string
+		observed forkPullRequestApproval
+		want     observation.SettingObservation[setting.Value]
+	}{
+		{
+			name:     "approval_policy returns the observed policy",
+			observed: forkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
+			want:     observation.Observed(setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
+		},
+		{
+			name:     "approval_policy keeps the unavailable reason",
+			observed: forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := recordedSettings(setting.AreaForkPullRequestApproval, tc.observed)[setting.ForkPullRequestApproval]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recordSettings() %s = %+v, want %+v", setting.ForkPullRequestApproval, got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-004 QR-002
 func TestDecodeForkPullRequestApproval(t *testing.T) {
 	// 受け付ける値の規則は setting.ParseForkPullRequestApprovalPolicy が持つため、ここでは読み取りの経路を1つの値で確かめる
 	successes := []struct {
@@ -75,9 +102,9 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
-		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
-			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
+		want := forkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
+		if got, want := settingsOfArea(observed, setting.AreaForkPullRequestApproval), recordedSettings(setting.AreaForkPullRequestApproval, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() fork pull request approval = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath, "GET " + forkPullRequestApprovalPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {
@@ -95,9 +122,9 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))}
-		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
-			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
+		want := forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		if got, want := settingsOfArea(observed, setting.AreaForkPullRequestApproval), recordedSettings(setting.AreaForkPullRequestApproval, want); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe() fork pull request approval = %+v, want %+v", got, want)
 		}
 		wantLines := []string{"GET " + repositoryPath}
 		if got := s.RequestLines(); !reflect.DeepEqual(got, wantLines) {

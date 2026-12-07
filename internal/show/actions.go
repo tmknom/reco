@@ -10,24 +10,27 @@ import (
 )
 
 // writeActionsPermissions は actions.permissions を書く。
-func writeActionsPermissions(b *strings.Builder, p observation.ActionsPermissions) {
-	fmt.Fprintf(b, "      permissions:\n        enabled: %t\n", p.Enabled)
-	if policy, ok := p.AllowedActions.Value(); ok {
+func writeActionsPermissions(b *strings.Builder, observed observation.Result) {
+	fmt.Fprintf(b, "      permissions:\n        enabled: %t\n", repositoryValue(observed, setting.ActionsEnabled).Bool())
+	allowed := observation.Convert(repositorySetting(observed, setting.AllowedActions), setting.Value.AllowedActionsPolicy)
+	if policy, ok := allowed.Value(); ok {
 		fmt.Fprintf(b, "        allowed_actions: %s\n", policy)
 	} else {
-		writeUnavailableAllowedActions(b, p.AllowedActions.UnavailableReason())
+		writeUnavailableAllowedActions(b, allowed.UnavailableReason())
 	}
-	if criteria, ok := p.SelectedActions.Value(); ok {
+	selected := observation.Convert(repositorySetting(observed, setting.SelectedActions), setting.Value.SelectedActionsCriteria)
+	if criteria, ok := selected.Value(); ok {
 		fmt.Fprintf(b, "        selected_actions:\n          github_owned_allowed: %t\n          verified_allowed: %t\n",
 			criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed)
 		writePatternsAllowed(b, criteria.PatternsAllowed)
 	} else {
-		writeUnavailableSelectedActions(b, p.SelectedActions.UnavailableReason(), p.AllowedActions)
+		writeUnavailableSelectedActions(b, selected.UnavailableReason(), allowed)
 	}
-	if required, ok := p.SHAPinningRequired.Value(); ok {
+	shaPinningRequired := observation.Convert(repositorySetting(observed, setting.SHAPinningRequired), setting.Value.Bool)
+	if required, ok := shaPinningRequired.Value(); ok {
 		fmt.Fprintf(b, "        sha_pinning_required: %t\n", required)
 	} else {
-		writeUnavailableSHAPinningRequired(b, p.SHAPinningRequired.UnavailableReason())
+		writeUnavailableSHAPinningRequired(b, shaPinningRequired.UnavailableReason())
 	}
 }
 
@@ -88,25 +91,27 @@ func writeUnavailableSHAPinningRequired(b *strings.Builder, reason observation.U
 }
 
 // writeWorkflowPermissions は actions.workflow_permissions を書く。
-func writeWorkflowPermissions(b *strings.Builder, w observation.WorkflowPermissions) {
+func writeWorkflowPermissions(b *strings.Builder, observed observation.Result) {
 	b.WriteString("      workflow_permissions:\n")
-	if level, ok := w.DefaultWorkflowPermissions.Value(); ok {
+	defaultWorkflowPermissions := observation.Convert(repositorySetting(observed, setting.DefaultWorkflowPermissions), setting.Value.PermissionLevel)
+	if level, ok := defaultWorkflowPermissions.Value(); ok {
 		fmt.Fprintf(b, "        default_workflow_permissions: %s\n", level)
 	} else {
-		requireUnknownValue("default_workflow_permissions", w.DefaultWorkflowPermissions.UnavailableReason())
+		requireUnknownValue("default_workflow_permissions", defaultWorkflowPermissions.UnavailableReason())
 		fmt.Fprintf(b, "        # default_workflow_permissions: %s\n", unknownValueText)
 	}
-	fmt.Fprintf(b, "        can_approve_pull_request_reviews: %t\n", w.CanApprovePullRequestReviews)
+	fmt.Fprintf(b, "        can_approve_pull_request_reviews: %t\n", repositoryValue(observed, setting.CanApprovePullRequestReviews).Bool())
 }
 
 // writeActionsAccess は actions.access を書く。
 // 公開と知らない値以外の理由はこの設定に当たらず、それらの文言で黙って示さないよう止まる。
-func writeActionsAccess(b *strings.Builder, a observation.ActionsAccess) {
-	if level, ok := a.AccessLevel.Value(); ok {
+func writeActionsAccess(b *strings.Builder, observed observation.Result) {
+	accessLevel := observation.Convert(repositorySetting(observed, setting.ActionsAccessLevel), setting.Value.AccessLevel)
+	if level, ok := accessLevel.Value(); ok {
 		fmt.Fprintf(b, "      access:\n        access_level: %s\n", level)
 		return
 	}
-	switch reason := a.AccessLevel.UnavailableReason(); reason {
+	switch reason := accessLevel.UnavailableReason(); reason {
 	case observation.RepositoryVisibility(observation.VisibilityPublic):
 		fmt.Fprintf(b, "      # access:\n      #   access_level: %s\n", publicRepositoryText)
 	case observation.UnverifiableUnknownValue:
@@ -119,12 +124,13 @@ func writeActionsAccess(b *strings.Builder, a observation.ActionsAccess) {
 // writeForkPullRequestApproval は actions.fork_pr_contributor_approval を書く。
 // 観測不能なら、設定のない空のマッピングを残さないよう、まとまりごとコメントにする。
 // 非公開と知らない値以外の理由はこの設定に当たらず、それらの文言で黙って示さないよう止まる。
-func writeForkPullRequestApproval(b *strings.Builder, a observation.ForkPullRequestApproval) {
-	if policy, ok := a.ApprovalPolicy.Value(); ok {
+func writeForkPullRequestApproval(b *strings.Builder, observed observation.Result) {
+	approvalPolicy := observation.Convert(repositorySetting(observed, setting.ForkPullRequestApproval), setting.Value.ForkPullRequestApprovalPolicy)
+	if policy, ok := approvalPolicy.Value(); ok {
 		fmt.Fprintf(b, "      fork_pr_contributor_approval:\n        approval_policy: %s\n", policy)
 		return
 	}
-	switch reason := a.ApprovalPolicy.UnavailableReason(); reason {
+	switch reason := approvalPolicy.UnavailableReason(); reason {
 	case observation.RepositoryVisibility(observation.VisibilityPrivate):
 		fmt.Fprintf(b, "      # fork_pr_contributor_approval:\n      #   approval_policy: %s\n", privateRepositoryText)
 	case observation.UnverifiableUnknownValue:
@@ -136,8 +142,9 @@ func writeForkPullRequestApproval(b *strings.Builder, a observation.ForkPullRequ
 
 // writePrivateForkPullRequestWorkflows は actions.fork_pr_workflows_private_repos を書く。
 // 公開以外の理由はこの設定に当たらず、その文言で黙って示さないよう止まる。
-func writePrivateForkPullRequestWorkflows(b *strings.Builder, w observation.PrivateForkPullRequestWorkflows) {
-	if conditions, ok := w.Conditions.Value(); ok {
+func writePrivateForkPullRequestWorkflows(b *strings.Builder, observed observation.Result) {
+	workflows := observation.Convert(repositorySetting(observed, setting.PrivateForkPullRequestWorkflows), setting.Value.PrivateForkPullRequestWorkflowConditions)
+	if conditions, ok := workflows.Value(); ok {
 		fmt.Fprintf(b, "      fork_pr_workflows_private_repos:\n"+
 			"        run_workflows_from_fork_pull_requests: %t\n        send_write_tokens_to_workflows: %t\n"+
 			"        send_secrets_and_variables: %t\n        require_approval_for_fork_pr_workflows: %t\n",
@@ -145,7 +152,7 @@ func writePrivateForkPullRequestWorkflows(b *strings.Builder, w observation.Priv
 			conditions.SendSecretsAndVariables, conditions.RequireApprovalForForkPullRequestWorkflows)
 		return
 	}
-	if reason := w.Conditions.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPublic) {
+	if reason := workflows.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPublic) {
 		invariant.Violated[struct{}]("show: undefined unavailable reason %v for fork_pr_workflows_private_repos", reason)
 	}
 	fmt.Fprintf(b, "      # fork_pr_workflows_private_repos: %s\n", publicRepositoryText)
@@ -153,6 +160,7 @@ func writePrivateForkPullRequestWorkflows(b *strings.Builder, w observation.Priv
 
 // writeRetention は actions.artifact_and_log_retention を書く。
 // 上限は設定宣言に書けない値のため、値の位置ではなく行末のコメントに書く。
-func writeRetention(b *strings.Builder, r observation.Retention) {
-	fmt.Fprintf(b, "      artifact_and_log_retention:\n        days: %d # maximum allowed: %d\n", r.Days, r.MaximumAllowedDays)
+func writeRetention(b *strings.Builder, observed observation.Result) {
+	fmt.Fprintf(b, "      artifact_and_log_retention:\n        days: %d # maximum allowed: %d\n",
+		repositoryValue(observed, setting.RetentionDays).RetentionDays(), observed.MaximumAllowed(setting.RepositorySettingUnit(setting.RetentionDays)))
 }

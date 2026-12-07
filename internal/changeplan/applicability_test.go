@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -371,7 +372,7 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	}
 	withUnknownRule := observation.Environment{ID: 7, Name: "production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}
 	withUnknownRule.UninterpretedProtectionRules = []observation.UninterpretedPart{uninterpreted}
-	observed := observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{withUnknownRule}}}
+	observed := observationtest.ResultOf(observationtest.Environments(withUnknownRule))
 	cases := []struct {
 		name string
 		in   reconciledSetting
@@ -426,7 +427,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	reviewersUnit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)
 	user1 := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
 	observedWith := func(protection observation.EnvironmentProtection) observation.Result {
-		return observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{{ID: 7, Name: "production", Protection: protection}}}}
+		return observationtest.ResultOf(observationtest.Environments(observation.Environment{ID: 7, Name: "production", Protection: protection}))
 	}
 	noRule := observedWith(unprotected())
 	withReviewer := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, true))
@@ -437,7 +438,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	reviewersNotReturned := observedWith(observation.EnvironmentProtection{
 		WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned), PreventSelfReview: observation.Observed(false),
 	})
-	absent := observation.Result{Environments: &observation.Environments{}}
+	absent := observationtest.ResultOf(observationtest.Environments())
 	prevent := func(observed observation.Result, desired bool) reconciledSetting {
 		return newReconciledSetting(preventUnit, observed.Setting(preventUnit), setting.BoolValue(desired))
 	}
@@ -570,9 +571,15 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observationOf := func(alerts bool, updates setting.DependabotSecurityUpdatesState) observation.Result {
-		return observation.Result{Dependabot: &observation.Dependabot{Alerts: alerts, SecurityUpdates: observation.Observed(updates)}}
+		return observationtest.ResultOf(
+			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(alerts)),
+			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(updates)),
+		)
 	}
-	unknownUpdates := observation.Result{Dependabot: &observation.Dependabot{Alerts: true, SecurityUpdates: observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue)}}
+	unknownUpdates := observationtest.ResultOf(
+		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+		observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.UnverifiableUnknownValue),
+	)
 	cases := []struct {
 		name     string
 		in       reconciledSetting
@@ -649,17 +656,22 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observationOf := func(enabled, pushProtection bool) observation.Result {
-		return observation.Result{SecretScanning: &observation.SecretScanning{Enabled: observation.Observed(enabled), PushProtection: observation.Observed(pushProtection)}}
+		return observationtest.ResultOf(
+			observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(enabled)),
+			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
+		)
 	}
 	secretScanningUnknown := func(pushProtection bool) observation.Result {
-		return observation.Result{SecretScanning: &observation.SecretScanning{
-			Enabled: observation.Unavailable[bool](observation.UnverifiableUnknownValue), PushProtection: observation.Observed(pushProtection),
-		}}
+		return observationtest.ResultOf(
+			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UnverifiableUnknownValue),
+			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
+		)
 	}
 	secretScanningNotReturned := func(pushProtection bool) observation.Result {
-		return observation.Result{SecretScanning: &observation.SecretScanning{
-			Enabled: observation.Unavailable[bool](observation.UnverifiableNotReturned), PushProtection: observation.Observed(pushProtection),
-		}}
+		return observationtest.ResultOf(
+			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UnverifiableNotReturned),
+			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
+		)
 	}
 	unknownSecretScanningPlan := func(desired bool) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), setting.BoolValue(desired))
@@ -731,9 +743,10 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 		{
 			name: "disabling secret scanning with push protection of an unknown value is applicable",
 			in:   boolPlan(setting.SecretScanningEnabled, true, false),
-			observed: observation.Result{SecretScanning: &observation.SecretScanning{
-				Enabled: observation.Observed(true), PushProtection: observation.Unavailable[bool](observation.UnverifiableUnknownValue),
-			}},
+			observed: observationtest.ResultOf(
+				observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
+				observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableUnknownValue),
+			),
 			want: Applicable(),
 		},
 	}
@@ -750,9 +763,10 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	// push protection を観測できたリポジトリの取得が作らない理由を、別の理由の文言で示さない
 	t.Run("enabling with secret scanning unavailable for a reason the observation does not make panics", func(t *testing.T) {
 		in := boolPlan(setting.RepositoryPushProtection, false, true)
-		observed := observation.Result{SecretScanning: &observation.SecretScanning{
-			Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Observed(false),
-		}}
+		observed := observationtest.ResultOf(
+			observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(false)),
+		)
 		defer func() {
 			if recover() == nil {
 				t.Error("judge() did not panic")
@@ -815,15 +829,12 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 	privateState := reconciledSetting{
 		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)), Desired: notConfiguredValue, Result: NotComparable,
 	}
-	observedState := func(state observation.SettingObservation[setting.CodeScanningDefaultSetupState]) observation.Result {
-		return observation.Result{CodeScanningDefaultSetup: &observation.CodeScanningDefaultSetup{State: state}}
-	}
 	notReturnedState := reconciledSetting{
 		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), Desired: notConfiguredValue, Result: NotComparable,
 	}
-	public := observedState(observation.Observed(setting.CodeScanningDefaultSetupNotConfigured))
-	private := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)))
-	stateNotReturned := observedState(observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableNotReturned))
+	public := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
+	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
+	stateNotReturned := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableNotReturned))
 	cases := []struct {
 		name string
 		in   reconciledSetting
@@ -890,12 +901,12 @@ func TestJudgeApplicability_MergeMethods(t *testing.T) {
 	}{
 		{
 			name:     "disabling with another merge method left enabled is applicable",
-			observed: observation.Result{General: observation.General{AllowSquashMerge: true, AllowRebaseMerge: true}},
+			observed: observedMergeMethods(true, false, true),
 			want:     Applicable(),
 		},
 		{
 			name:     "disabling the last enabled merge method is not applicable",
-			observed: observation.Result{General: observation.General{AllowSquashMerge: true}},
+			observed: observedMergeMethods(true, false, false),
 			want:     NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowMergeCommit, setting.AllowRebaseMerge),
 		},
 	}
@@ -929,59 +940,59 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 		name     string
 		in       reconciledSetting
 		methods  []reconciledSetting
-		observed observation.General
+		observed observation.Result
 		want     Applicability
 	}{
 		{
 			name:     "mismatch with squash merge enabled and undeclared is applicable",
 			in:       squashPlan(current, declared),
-			observed: observation.General{AllowSquashMerge: true},
+			observed: observedMergeMethods(true, false, false),
 			want:     Applicable(),
 		},
 		{
 			name:     "mismatch with squash merge enabled and to be disabled is applicable",
 			in:       squashPlan(current, declared),
 			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, true, false)},
-			observed: observation.General{AllowSquashMerge: true, AllowMergeCommit: true},
+			observed: observedMergeMethods(true, true, false),
 			want:     Applicable(),
 		},
 		{
 			name:     "mismatch with squash merge disabled and to be enabled is applicable",
 			in:       squashPlan(current, declared),
 			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, false, true)},
-			observed: observation.General{AllowMergeCommit: true},
+			observed: observedMergeMethods(false, true, false),
 			want:     Applicable(),
 		},
 		{
 			name:     "mismatch with squash merge disabled and undeclared is not applicable because the merge method is disabled",
 			in:       squashPlan(current, declared),
-			observed: observation.General{AllowMergeCommit: true},
+			observed: observedMergeMethods(false, true, false),
 			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "mismatch with squash merge disabled and declared false is not applicable",
 			in:       squashPlan(current, declared),
 			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, false, false)},
-			observed: observation.General{AllowMergeCommit: true},
+			observed: observedMergeMethods(false, true, false),
 			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "merge commit mismatch with merge commit disabled and squash merge enabled is not applicable",
 			in:       mergeCommitPlan,
-			observed: observation.General{AllowSquashMerge: true},
+			observed: observedMergeMethods(true, false, false),
 			want:     NotApplicable(NotApplicableMergeMethodDisabled),
 		},
 		{
 			name:     "not comparable because of an unknown value is not applicable",
 			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), mergeCommitPlan.Desired),
-			observed: observation.General{AllowMergeCommit: true},
+			observed: observedMergeMethods(false, true, false),
 			want:     NotApplicable(NotApplicableUnknownValue),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.methods, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, observation.Result{General: tc.observed}).Applicability()
+			got, _ := judge(tc.in, settings, tc.observed).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -1072,7 +1083,7 @@ func TestJudgeApplicability_DefaultBranch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := observation.Result{NamedBranch: &observation.BranchExistence{Name: "develop", Exists: tc.exists}}
+			observed := observationtest.ResultOf(observationtest.NamedBranch("develop", tc.exists))
 			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -1098,7 +1109,10 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(tc.observed)), setting.RetentionDaysValue(tc.desired))
-			observed := observation.Result{Retention: &observation.Retention{Days: tc.observed, MaximumAllowedDays: tc.maximum}}
+			observed := observationtest.ResultOf(
+				observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(tc.observed)),
+				observationtest.MaximumAllowed(setting.RetentionDays, tc.maximum),
+			)
 			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -1108,7 +1122,10 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 	// 上限があとから下がったときに生じる状況で、reco が送る更新がない
 	t.Run("matching days over the maximum is not judged", func(t *testing.T) {
 		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(120)), setting.RetentionDaysValue(120))
-		observed := observation.Result{Retention: &observation.Retention{Days: 120, MaximumAllowedDays: 90}}
+		observed := observationtest.ResultOf(
+			observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(120)),
+			observationtest.MaximumAllowed(setting.RetentionDays, 90),
+		)
 		if got, ok := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); ok {
 			t.Errorf("judge().Applicability() = %+v, want no judgment", got)
 		}
@@ -1135,9 +1152,9 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	environmentPlan := func(name string, observed, desired setting.Value) reconciledSetting {
 		return newReconciledSetting(setting.EnvironmentUnit(mustEnvironmentName(t, name)), observation.Observed(observed), desired)
 	}
-	observed := observation.Result{Environments: &observation.Environments{Existing: []observation.Environment{
-		{ID: 1, Name: "staging", Protection: unprotected()}, {ID: 2, Name: "Legacy", Protection: unprotected()},
-	}}}
+	observed := observationtest.ResultOf(observationtest.Environments(
+		observation.Environment{ID: 1, Name: "staging", Protection: unprotected()}, observation.Environment{ID: 2, Name: "Legacy", Protection: unprotected()},
+	))
 	cases := []struct {
 		name string
 		in   reconciledSetting

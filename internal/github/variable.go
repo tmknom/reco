@@ -34,16 +34,21 @@ func (c *Client) observeRepositoryVariables(ctx context.Context, reference repos
 func (c *Client) observeEnvironmentVariables(ctx context.Context, reference repository.Reference, environments []observation.Environment, scope observation.Scope) error {
 	for i := range environments {
 		e := &environments[i]
-		if !scope.IncludesEnvironment(e.Name) {
+		if !readsEnvironmentVariables(scope, e.Name) {
 			continue
 		}
 		variables, err := c.observeVariablesOfEnvironment(ctx, reference, e.Name)
 		if err != nil {
 			return err
 		}
-		e.Variables = &variables
+		*e = e.WithVariables(variables)
 	}
 	return nil
+}
+
+// readsEnvironmentVariables は、範囲 scope の観測が、name の Environment の Environment Variables を Environment Variables の領域として読むかを返す。
+func readsEnvironmentVariables(scope observation.Scope, name string) bool {
+	return scope.IncludesArea(setting.AreaEnvironmentVariables) && scope.IncludesEnvironment(name)
 }
 
 // observeVariablesOfEnvironment は、name の Environment の Environment Variables の一覧の全ページを読む。

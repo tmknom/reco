@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -38,12 +39,11 @@ func TestObservationJSON_Settings(t *testing.T) {
 }
 
 func TestObservationJSON_EnvironmentSettings(t *testing.T) {
-	observed := publicObservationOfAllAreas()
 	// 名前の順でない並びと大文字を含む綴りにし、並べ替えと綴りの書き換えを検出する
-	observed.Environments = &observation.Environments{Existing: []observation.Environment{
+	observed := publicObservationOfAllAreas(observationtest.Environments(
 		environmentWithWaitTimer("staging", 5, false),
 		environmentWithWaitTimer("Production", 30, true),
-	}}
+	))
 
 	got := jsonValue(t, observationJSON(observed).Settings).([]any)
 
@@ -76,12 +76,13 @@ func TestObservationJSON_EnvironmentSettings(t *testing.T) {
 
 func TestObservationJSON_CoversEveryKey(t *testing.T) {
 	// Ruleset の一覧を確かめられる公開リポジトリにし、Ruleset の要素まで出ることを確かめる
-	observed := publicObservationOfAllAreas()
-	observed.RepositoryVariables = &observation.Variables{Existing: []observation.Variable{{Name: "GO_VERSION", Value: "1.27"}}}
-	observed.Environments = &observation.Environments{Existing: []observation.Environment{environmentWithWaitTimer("staging", 0, false)}}
-	observed.Rulesets = &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{observation.InterpretedRuleset(10, "main", setting.Ruleset{
-		Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
-	})})}
+	observed := publicObservationOfAllAreas(
+		observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
+		observationtest.Environments(environmentWithWaitTimer("staging", 0, false)),
+		observationtest.Rulesets(observation.InterpretedRuleset(10, "main", setting.Ruleset{
+			Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
+		})),
+	)
 
 	got := observationJSON(observed)
 
@@ -102,16 +103,12 @@ func TestObservationJSON_CoversEveryKey(t *testing.T) {
 func TestObservationJSON_UnavailableSettings(t *testing.T) {
 	cases := []struct {
 		name    string
-		actions *observation.ActionsPermissions
+		actions observationtest.Option
 		want    string
 	}{
 		{
-			name: "disabled actions shows the policy, the criteria, and sha_pinning_required as actions_disabled",
-			actions: &observation.ActionsPermissions{
-				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
-				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
-				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
-			},
+			name:    "disabled actions shows the policy, the criteria, and sha_pinning_required as actions_disabled",
+			actions: observationtest.ActionsDisabled(),
 			want: `[
 				{"key": "actions.permissions.enabled", "value": false},
 				{"key": "actions.permissions.allowed_actions", "unavailable_reason": "actions_disabled"},
@@ -120,13 +117,8 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 			]`,
 		},
 		{
-			name: "the all policy shows the criteria as not_in_use",
-			actions: &observation.ActionsPermissions{
-				Enabled:            true,
-				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
-				SHAPinningRequired: observation.Observed(false),
-				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
-			},
+			name:    "the all policy shows the criteria as not_in_use",
+			actions: observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false)),
 			want: `[
 				{"key": "actions.permissions.enabled", "value": true},
 				{"key": "actions.permissions.allowed_actions", "value": "all"},
@@ -137,8 +129,7 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := privateObservationOfAllAreas()
-			observed.ActionsPermissions = tc.actions
+			observed := privateObservationOfAllAreas(tc.actions)
 
 			settings := jsonValue(t, observationJSON(observed).Settings).([]any)
 
@@ -155,23 +146,22 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 //trace:checks FR-004 FR-014 QR-002
 func TestObservationJSON_Resources(t *testing.T) {
 	staging := environmentWithWaitTimer("staging", 0, false)
-	production := environmentWithWaitTimer("Production", 0, false)
-	production.Variables = &observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}}
+	production := environmentWithWaitTimer("Production", 0, false).WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}})
 	cases := []struct {
 		name string
 		// base は、ケースが前提にする公開範囲の基準。Ruleset の一覧を確かめられるかが公開範囲で決まるため、ケースごとに選ぶ
-		base         observation.Result
-		variables    *observation.Variables
-		environments *observation.Environments
-		rulesets     *observation.Rulesets
+		base         func(options ...observationtest.Option) observation.Result
+		variables    observationtest.Option
+		environments observationtest.Option
+		rulesets     observationtest.Option
 		want         string
 	}{
 		{
 			name:         "empty lists are items [] in the order of variables, environments, and rulesets",
-			base:         publicObservationOfAllAreas(),
-			variables:    &observation.Variables{},
-			environments: &observation.Environments{},
-			rulesets:     &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})},
+			base:         publicObservationOfAllAreas,
+			variables:    observationtest.RepositoryVariables(),
+			environments: observationtest.Environments(),
+			rulesets:     observationtest.Rulesets(),
 			want: `[
 				{"key": "actions.variables", "items": []},
 				{"key": "environments", "items": []},
@@ -180,10 +170,10 @@ func TestObservationJSON_Resources(t *testing.T) {
 		},
 		{
 			name:         "the unavailable ruleset list has only the reason without items",
-			base:         privateObservationOfAllAreas(),
-			variables:    &observation.Variables{},
-			environments: &observation.Environments{},
-			rulesets:     &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			base:         privateObservationOfAllAreas,
+			variables:    observationtest.RepositoryVariables(),
+			environments: observationtest.Environments(),
+			rulesets:     observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			want: `[
 				{"key": "actions.variables", "items": []},
 				{"key": "environments", "items": []},
@@ -192,16 +182,16 @@ func TestObservationJSON_Resources(t *testing.T) {
 		},
 		{
 			name:         "existing resources are items in the GitHub order and environment variables are grouped per environment",
-			base:         publicObservationOfAllAreas(),
-			variables:    &observation.Variables{Existing: []observation.Variable{{Name: "GO_VERSION", Value: "1.27"}, {Name: "APP", Value: ""}}},
-			environments: &observation.Environments{Existing: []observation.Environment{staging, production}},
-			rulesets: &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+			base:         publicObservationOfAllAreas,
+			variables:    observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}, observation.Variable{Name: "APP", Value: ""}),
+			environments: observationtest.Environments(staging, production),
+			rulesets: observationtest.Rulesets(
 				observation.InterpretedRuleset(10, "main", setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Rules: []setting.RulesetRule{setting.DeletionRule()},
 				}),
 				observation.UninterpretedRuleset(11, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
-			})},
+			),
 			want: `[
 				{"key": "actions.variables", "items": [{"variable": "GO_VERSION", "value": "1.27"}, {"variable": "APP", "value": ""}]},
 				{"key": "environments", "items": [{"environment": "staging"}, {"environment": "Production"}]},
@@ -216,10 +206,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := tc.base
-			observed.RepositoryVariables = tc.variables
-			observed.Environments = tc.environments
-			observed.Rulesets = tc.rulesets
+			observed := tc.base(tc.variables, tc.environments, tc.rulesets)
 
 			got := jsonValue(t, observationJSON(observed).Resources)
 
@@ -231,13 +218,14 @@ func TestObservationJSON_Resources(t *testing.T) {
 }
 
 func TestObservationJSON_DoesNotExposeUninterpretedNames(t *testing.T) {
-	observed := publicObservationOfAllAreas()
 	environment := environmentWithWaitTimer("staging", 0, false)
 	environment.UninterpretedProtectionRules = []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: uninterpretedMarker}}
-	observed.Environments = &observation.Environments{Existing: []observation.Environment{environment}}
-	observed.Rulesets = &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
-		observation.UninterpretedRuleset(11, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: uninterpretedMarker}}),
-	})}
+	observed := publicObservationOfAllAreas(
+		observationtest.Environments(environment),
+		observationtest.Rulesets(
+			observation.UninterpretedRuleset(11, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: uninterpretedMarker}}),
+		),
+	)
 
 	var out bytes.Buffer
 	if err := jsonoutput.Write(&out, observationJSON(observed)); err != nil {
@@ -260,8 +248,7 @@ func environmentWithWaitTimer(name string, waitTimer int, adminBypass bool) obse
 		Protection: observation.EnvironmentProtection{
 			WaitTimer: observation.Observed(waitTimer), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: observation.Observed(false), AdminBypass: adminBypass,
 		},
-		Variables: &observation.Variables{},
-	}
+	}.WithVariables(observation.Variables{})
 }
 
 // jsonValue は、v を JSON にして読み戻した値を返す。JSON での形 (省くフィールド、[] と省略の違い) を、Go の型によらずに比べるために使う。

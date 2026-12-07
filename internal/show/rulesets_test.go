@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -28,17 +29,15 @@ func TestWriteRulesets(t *testing.T) {
 	}
 	const allMethodsWithExtraApprovalLines = "              allowed_merge_methods:\n                - merge\n                - squash\n                - rebase\n" +
 		"              require_extra_approval_for_unattributed_changes: true\n"
-	observed := func(rulesets ...observation.Ruleset) observation.Rulesets {
-		return observation.Rulesets{Existing: observation.Observed(rulesets)}
-	}
+	observed := observationtest.Rulesets
 	cases := []struct {
 		name string
-		in   observation.Rulesets
+		in   observationtest.Option
 		want string
 	}{
 		{
 			name: "private repository is shown as unavailable in a comment",
-			in:   observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			in:   observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			want: "    # rulesets: unavailable (the repository is private)\n",
 		},
 		{
@@ -286,7 +285,7 @@ func TestWriteRulesets(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeRulesets(&b, tc.in)
+			writeRulesets(&b, observationtest.ResultOf(tc.in))
 			if b.String() != tc.want {
 				t.Errorf("writeRulesets() wrote %q, want %q", b.String(), tc.want)
 			}
@@ -295,11 +294,11 @@ func TestWriteRulesets(t *testing.T) {
 
 	panics := []struct {
 		name string
-		in   observation.Rulesets
+		in   observationtest.Option
 	}{
 		{
 			name: "rulesets unavailable for a reason other than private panics",
-			in:   observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.UpperSettingState(setting.ActionsEnabled))},
+			in:   observationtest.RulesetsUnavailable(observation.UpperSettingState(setting.ActionsEnabled)),
 		},
 		{
 			name: "an undefined kind of uninterpreted part panics",
@@ -320,7 +319,7 @@ func TestWriteRulesets(t *testing.T) {
 					t.Error("writeRulesets() did not panic")
 				}
 			}()
-			writeRulesets(&strings.Builder{}, tc.in)
+			writeRulesets(&strings.Builder{}, observationtest.ResultOf(tc.in))
 		})
 	}
 }

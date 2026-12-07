@@ -32,16 +32,8 @@ func protectedByRule(rule setting.RequiredReviewers, preventSelfReview bool) obs
 	}
 }
 
-// withVariables は、Environment Variables の領域を読んだ観測の Environment として、e に変数の一覧 variables を持たせて返す。
-func withVariables(e observation.Environment, variables ...observation.Variable) observation.Environment {
-	e.Variables = &observation.Variables{Existing: variables}
-	return e
-}
-
 // readForDeletionLoss は、削除で失われるものまで読んだ観測の Environment として、e に変数の一覧 variables と Secret の一覧 secrets を持たせて返す。
-// withVariables と分けるのは、Secret を読んだ状態が、削除で失われるものを読む範囲に含めた Environment にだけ生じる別の状態だからである。
+// Secret を読んだ状態は、削除で失われるものを読む範囲に含めた Environment にだけ生じる。
 func readForDeletionLoss(e observation.Environment, variables []observation.Variable, secrets ...observation.EnvironmentSecret) observation.Environment {
-	e.Variables = &observation.Variables{Existing: variables}
-	e.Secrets = &observation.EnvironmentSecrets{Existing: secrets}
-	return e
+	return e.WithVariables(observation.Variables{Existing: variables}).WithSecrets(observation.EnvironmentSecrets{Existing: secrets})
 }

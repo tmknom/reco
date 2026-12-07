@@ -1,6 +1,8 @@
 package observation
 
 import (
+	"fmt"
+
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -19,18 +21,18 @@ type Environment struct {
 	// DeploymentBranchPolicyMode は一覧の要素から読むため、観測の範囲によらず持つ。個別パターンを含む値は DeploymentBranchPolicy で読む。
 	// 一覧の要素が deployment_branch_policy を含まなければ観測不能で、個別パターンは読まない。
 	DeploymentBranchPolicyMode SettingObservation[setting.DeploymentBranchPolicyMode]
-	// DeploymentPatterns は、方式が selected で、個別パターンを読んだ Environment でだけ持つ。
-	// 方式が selected で nil なのは観測の範囲に含めなかった Environment で、個別パターンが一つもないことや、個別パターンの観測不能とは異なる。
-	DeploymentPatterns *SettingObservation[DeploymentPatterns]
-	Protection         EnvironmentProtection
+	Protection                 EnvironmentProtection
 	// UninterpretedProtectionRules は、reco が種類を知らない保護ルールの type を、応答の順に、同じものは最初の一つだけ持つ。
 	// 保護設定の値に入れないのは、存在の宣言をした Environment の照合と更新の前後の比較を変えないためで、削除で失われる値の全体を示せるかの判定にだけ使う。
 	UninterpretedProtectionRules []UninterpretedPart
-	// Variables は、Environment Variables の領域を選ばなかった観測と、観測の範囲に含めなかった Environment では nil になる。
-	// Variable が一つもないことと取り違えさせないため、値型にしない。
-	Variables *Variables
-	// Secrets は、削除で失われるものまで読む範囲に含めた Environment でだけ持つ。ほかでは nil で、Secret が一つもないこととは異なる。
-	Secrets *EnvironmentSecrets
+	// deploymentPatterns は、方式が selected で、個別パターンを読んだ Environment でだけ読み取った値を持つ。
+	// 読み取らなかったのは観測の範囲に含めなかった Environment で、個別パターンが一つもないことや、個別パターンの観測不能とは異なる。
+	// 方式と食い違う個別パターンを持たせないよう、WithDeploymentPatterns でだけ持たせる。
+	deploymentPatterns reading[SettingObservation[DeploymentPatterns]]
+	// variables は、Environment Variables の領域を読み、観測の範囲に含めた Environment でだけ読み取った値を持つ。
+	variables reading[Variables]
+	// secrets は、削除で失われるものまで読む範囲に含めた Environment でだけ読み取った値を持つ。
+	secrets reading[EnvironmentSecrets]
 }
 
 // EnvironmentProtection は、Environment の保護設定の観測結果。
@@ -90,28 +92,60 @@ type EnvironmentSetting struct {
 	observation SettingObservation[setting.Value]
 }
 
+// WithDeploymentPatterns は、e に、読み取った個別パターンの観測結果 o を持たせた Environment を返す。
+// 方式を selected と観測した Environment でだけ持たせられる。ほかの方式や方式の観測不能では、方式と個別パターンが食い違うため止まる。
+func (e Environment) WithDeploymentPatterns(o SettingObservation[DeploymentPatterns]) Environment {
+	if !e.SelectsDeploymentPatterns() {
+		return invariant.Violated[Environment]("observation: environment %q does not select deployment patterns", e.Name)
+	}
+	e.deploymentPatterns = readingOf(o)
+	return e
+}
+
+// WithVariables は、e に、読み取った Environment Variable の一覧 v を持たせた Environment を返す。
+func (e Environment) WithVariables(v Variables) Environment {
+	e.variables = readingOf(v)
+	return e
+}
+
+// WithSecrets は、e に、読み取った Environment Secret の一覧 s を持たせた Environment を返す。
+func (e Environment) WithSecrets(s EnvironmentSecrets) Environment {
+	e.secrets = readingOf(s)
+	return e
+}
+
+// Variables は、読み取った Environment Variable の一覧を返す。読み取らなかった Environment では、変数が一つもないことと取り違えないよう止まる。
+func (e Environment) Variables() Variables {
+	return e.variables.get(fmt.Sprintf("variables of environment %q", e.Name))
+}
+
+// Secrets は、読み取った Environment Secret の一覧を返す。読み取らなかった Environment では、Secret が一つもないことと取り違えないよう止まる。
+func (e Environment) Secrets() EnvironmentSecrets {
+	return e.secrets.get(fmt.Sprintf("secrets of environment %q", e.Name))
+}
+
 // Settings は、その Environment の中の設定の観測結果を、setting.EnvironmentSettingUnits の並びで返す。
 func (e Environment) Settings() []EnvironmentSetting {
 	keys := setting.EnvironmentSettingUnits()
 	settings := make([]EnvironmentSetting, len(keys))
 	for i, key := range keys {
-		settings[i] = EnvironmentSetting{environment: e.Name, key: key, observation: e.settingObservation(key)}
+		settings[i] = EnvironmentSetting{environment: e.Name, key: key, observation: e.Setting(key)}
 	}
 	return settings
 }
 
-// settingObservation は、その Environment の中の設定 key の観測結果を返す。
+// Setting は、その Environment の中の設定 key の観測結果を返す。
 // 保護ルールがなければ、自己承認の禁止と管理者による迂回は false、待機時間は 0 分の観測値になる。
-func (e Environment) settingObservation(key setting.Key) SettingObservation[setting.Value] {
+func (e Environment) Setting(key setting.Key) SettingObservation[setting.Value] {
 	switch key {
 	case setting.EnvironmentDeploymentBranchPolicy:
-		return valueObservation(e.DeploymentBranchPolicy(), setting.DeploymentBranchPolicyValue)
+		return Convert(e.DeploymentBranchPolicy(), setting.DeploymentBranchPolicyValue)
 	case setting.EnvironmentReviewerSet:
-		return valueObservation(e.Protection.ReviewerSet, setting.ReviewerSetValue)
+		return Convert(e.Protection.ReviewerSet, setting.ReviewerSetValue)
 	case setting.EnvironmentPreventSelfReview:
-		return valueObservation(e.Protection.PreventSelfReview, setting.BoolValue)
+		return Convert(e.Protection.PreventSelfReview, setting.BoolValue)
 	case setting.EnvironmentWaitTimer:
-		return valueObservation(e.Protection.WaitTimer, setting.WaitTimerValue)
+		return Convert(e.Protection.WaitTimer, setting.WaitTimerValue)
 	case setting.EnvironmentAdminBypass:
 		return Observed(setting.BoolValue(e.Protection.AdminBypass))
 	case setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
@@ -203,10 +237,7 @@ func (e Environment) SelectsDeploymentPatterns() bool {
 // readDeploymentPatterns は、方式が selected の Environment の個別パターンの観測結果を返す。
 // 観測の範囲に含めなかった Environment は、個別パターンが一つもないことや観測不能と取り違えないよう止まる（ドメインモデルの存在の観測）。
 func (e Environment) readDeploymentPatterns() SettingObservation[DeploymentPatterns] {
-	if e.DeploymentPatterns == nil {
-		return invariant.Violated[SettingObservation[DeploymentPatterns]]("observation: deployment patterns of environment %q were not read in this observation", e.Name)
-	}
-	return *e.DeploymentPatterns
+	return e.deploymentPatterns.get(fmt.Sprintf("deployment patterns of environment %q", e.Name))
 }
 
 // Value は、削除で失われる値を示せるときにその値を返す。示せなければ偽を返す。

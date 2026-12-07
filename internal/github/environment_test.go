@@ -35,9 +35,7 @@ func TestObserveEnvironments(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if observed.Environments != nil {
-			t.Errorf("Observe().Environments = %+v, want nil", observed.Environments)
-		}
+		assertPanics(t, func() { observed.Environments() })
 		want := []string{repositoryPath + "?", workflowPermissionsPath + "?"}
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
 			t.Errorf("requests = %q, want %q", got, want)
@@ -69,8 +67,8 @@ func TestObserveEnvironments(t *testing.T) {
 		if got := routes.Requests(); !reflect.DeepEqual(got, want) {
 			t.Errorf("requests = %q, want %q", got, want)
 		}
-		if !reflect.DeepEqual(observed.Environments, &observation.Environments{Existing: []observation.Environment{}}) {
-			t.Errorf("Observe().Environments = %+v, want a non-nil empty list", observed.Environments)
+		if got := observed.Environments(); !reflect.DeepEqual(got, observation.Environments{Existing: []observation.Environment{}}) {
+			t.Errorf("Observe().Environments() = %+v, want a non-nil empty list", got)
 		}
 	})
 
@@ -115,31 +113,29 @@ func TestObserveEnvironments(t *testing.T) {
 			IDs:      map[setting.DeploymentPattern]observation.DeploymentPatternID{mainBranch: 10, mainTag: 11, versionTag: 12},
 		})
 		noPatterns := observation.Observed(observation.DeploymentPatterns{Existing: []setting.DeploymentPattern{}, IDs: map[setting.DeploymentPattern]observation.DeploymentPatternID{}})
-		want := &observation.Environments{Existing: []observation.Environment{
+		want := observation.Environments{Existing: []observation.Environment{
 			{ID: 1, Name: "open", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
-			{
+			observation.Environment{
 				ID:                         2,
 				Name:                       "main-only",
 				DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected),
-				DeploymentPatterns:         &mainOnlyPatterns,
 				Protection: observation.EnvironmentProtection{
 					WaitTimer:         observation.Observed(15),
 					ReviewerSet:       observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{{Type: setting.ReviewerUser, ID: 7}}})),
 					PreventSelfReview: observation.Observed(true),
 					AdminBypass:       true,
 				},
-			},
+			}.WithDeploymentPatterns(mainOnlyPatterns),
 			{ID: 3, Name: "guarded", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyProtectedBranches), Protection: unprotectedEnvironment()},
-			{
+			observation.Environment{
 				ID:                         4,
 				Name:                       "Prod/Eu 100%",
 				DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected),
-				DeploymentPatterns:         &noPatterns,
 				Protection:                 unprotectedEnvironment(),
-			},
+			}.WithDeploymentPatterns(noPatterns),
 		}}
-		if !reflect.DeepEqual(observed.Environments, want) {
-			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
+		if got := observed.Environments(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Environments() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -176,12 +172,12 @@ func TestObserveEnvironments(t *testing.T) {
 		mainBranch := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"}
 		unknownPatterns := observation.Unavailable[observation.DeploymentPatterns](observation.UnverifiableUnknownValue)
 		readPatterns := observation.Observed(observation.DeploymentPatterns{Existing: []setting.DeploymentPattern{mainBranch}, IDs: map[setting.DeploymentPattern]observation.DeploymentPatternID{mainBranch: 20}})
-		want := &observation.Environments{Existing: []observation.Environment{
-			{ID: 1, Name: "a", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &unknownPatterns, Protection: unprotectedEnvironment()},
-			{ID: 2, Name: "b", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
+		want := observation.Environments{Existing: []observation.Environment{
+			observation.Environment{ID: 1, Name: "a", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), Protection: unprotectedEnvironment()}.WithDeploymentPatterns(unknownPatterns),
+			observation.Environment{ID: 2, Name: "b", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected), Protection: unprotectedEnvironment()}.WithDeploymentPatterns(readPatterns),
 		}}
-		if !reflect.DeepEqual(observed.Environments, want) {
-			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
+		if got := observed.Environments(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Environments() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -202,11 +198,11 @@ func TestObserveEnvironments(t *testing.T) {
 		if got := routes.Requests(); !reflect.DeepEqual(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
 		}
-		want := &observation.Environments{Existing: []observation.Environment{
+		want := observation.Environments{Existing: []observation.Environment{
 			{ID: 1, Name: "unknown-mode", DeploymentBranchPolicyMode: observation.Unavailable[setting.DeploymentBranchPolicyMode](observation.UnverifiableNotReturned), Protection: unprotectedEnvironment()},
 		}}
-		if !reflect.DeepEqual(observed.Environments, want) {
-			t.Errorf("Observe().Environments = %+v, want %+v", observed.Environments, want)
+		if got := observed.Environments(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Observe().Environments() = %+v, want %+v", got, want)
 		}
 	})
 }
@@ -352,7 +348,5 @@ func TestObserveEnvironmentDeletionLosses_EntireScope(t *testing.T) {
 	if got := routes.Requests(); len(got) != 0 {
 		t.Errorf("requests = %q, want none", got)
 	}
-	if secrets := environments[0].Secrets; secrets != nil {
-		t.Errorf("Secrets = %+v, want nil", secrets)
-	}
+	assertPanics(t, func() { environments[0].Secrets() })
 }

@@ -47,11 +47,11 @@ const privateRepositoryBody = `{
 
 //trace:checks FR-004
 func TestDecodeRepository(t *testing.T) {
-	const general = `"id": 1296269, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, ` +
+	const generalFields = `"id": 1296269, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, ` +
 		`"squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", ` +
 		`"has_issues": true, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": false, ` +
 		`"description": null, "homepage": "https://example.com/", "topics": [], "is_template": true, "has_pull_requests": false, "pull_request_creation_policy": "collaborators_only", "default_branch": "release/v1", "archived": true, "private": false`
-	publicGeneral := observation.General{
+	publicGeneral := general{
 		AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
 		SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 		MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
@@ -60,7 +60,7 @@ func TestDecodeRepository(t *testing.T) {
 		IsTemplate: observation.Observed(false), HasPullRequests: observation.Observed(true), PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
 		DefaultBranch: "main",
 	}
-	// generalBodyGeneral は general の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定、デフォルトブランチを publicGeneral と違う値にし、フィールドの取り違えを検出する。
+	// generalBodyGeneral は generalFields の本文の観測値で、説明、Homepage、Topics、テンプレートリポジトリ、Pull Request の2設定、デフォルトブランチを publicGeneral と違う値にし、フィールドの取り違えを検出する。
 	generalBodyGeneral := publicGeneral
 	generalBodyGeneral.Description = ""
 	generalBodyGeneral.Homepage = "https://example.com/"
@@ -72,7 +72,7 @@ func TestDecodeRepository(t *testing.T) {
 	successes := []struct {
 		name        string
 		body        string
-		wantGeneral observation.General
+		wantGeneral general
 		want        repositoryAttributes
 	}{
 		{
@@ -82,13 +82,13 @@ func TestDecodeRepository(t *testing.T) {
 			want:        repositoryAttributes{admin: true, securityAndAnalysis: json.RawMessage(repositorySecurityAndAnalysis)},
 		},
 		{name: "private repository is read with all fields", body: privateRepositoryBody, wantGeneral: publicGeneral, want: repositoryAttributes{private: true, admin: true}},
-		// general の本文はアーカイブ済みのため、どのケースもアーカイブ状態を観測結果に変換しない値として持つ
-		{name: "false permissions.admin is no admin access", body: `{` + general + `, "permissions": {"admin": false, "pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
-		{name: "missing permissions is no admin access", body: `{` + general + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
-		{name: "permissions without admin is no admin access", body: `{` + general + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
+		// generalFields の本文はアーカイブ済みのため、どのケースもアーカイブ状態を観測結果に変換しない値として持つ
+		{name: "false permissions.admin is no admin access", body: `{` + generalFields + `, "permissions": {"admin": false, "pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
+		{name: "missing permissions is no admin access", body: `{` + generalFields + `}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
+		{name: "permissions without admin is no admin access", body: `{` + generalFields + `, "permissions": {"pull": true}}`, wantGeneral: generalBodyGeneral, want: repositoryAttributes{archived: true}},
 		{
 			name:        "non-object security_and_analysis is carried undecoded",
-			body:        `{` + general + `, "security_and_analysis": "text"}`,
+			body:        `{` + generalFields + `, "security_and_analysis": "text"}`,
 			wantGeneral: generalBodyGeneral,
 			want:        repositoryAttributes{archived: true, securityAndAnalysis: json.RawMessage(`"text"`)},
 		},
@@ -99,7 +99,7 @@ func TestDecodeRepository(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decodeRepository() error = %v", err)
 			}
-			want := observation.Result{RepositoryID: 1296269, General: tc.wantGeneral}
+			want := decodedRepository{RepositoryID: 1296269, General: tc.wantGeneral}
 			if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(attributes, tc.want) {
 				t.Errorf("decodeRepository() = (%+v, %+v), want (%+v, %+v)", got, attributes, want, tc.want)
 			}
@@ -202,7 +202,7 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 	without := func(field string) string {
 		return `{` + strings.Replace(accepted, fmt.Sprintf(`"%s": `, field), fmt.Sprintf(`"unrelated_%s": `, field), 1) + `}`
 	}
-	observed := observation.General{
+	observed := general{
 		AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
 		SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
 		MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
@@ -211,17 +211,17 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 		IsTemplate: observation.Observed(true), HasPullRequests: observation.Observed(true), PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
 		DefaultBranch: "main",
 	}
-	unknownSquash := func(g *observation.General) {
+	unknownSquash := func(g *general) {
 		g.SquashMergeCommitDefault = observation.Unavailable[setting.SquashMergeCommitDefault](observation.UnverifiableUnknownValue)
 	}
-	unknownMerge := func(g *observation.General) {
+	unknownMerge := func(g *general) {
 		g.MergeCommitDefault = observation.Unavailable[setting.MergeCommitDefault](observation.UnverifiableUnknownValue)
 	}
 	cases := []struct {
 		name string
 		body string
 		// makeUnavailable は、observed のうち観測不能になる設定だけを書き換える。
-		makeUnavailable func(*observation.General)
+		makeUnavailable func(*general)
 	}{
 		{name: "unknown squash merge title makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_title", "PR_TITLE"), makeUnavailable: unknownSquash},
 		{name: "unknown squash merge message makes only the squash merge message unavailable", body: withUnknown("squash_merge_commit_message", "PR_BODY"), makeUnavailable: unknownSquash},
@@ -230,35 +230,35 @@ func TestDecodeRepository_UnavailableGeneral(t *testing.T) {
 		{
 			name: "missing web_commit_signoff_required makes only it unavailable as not returned",
 			body: without("web_commit_signoff_required"),
-			makeUnavailable: func(g *observation.General) {
+			makeUnavailable: func(g *general) {
 				g.WebCommitSignoffRequired = observation.Unavailable[bool](observation.UnverifiableNotReturned)
 			},
 		},
 		{
 			name: "missing topics makes only topics unavailable as not returned",
 			body: without("topics"),
-			makeUnavailable: func(g *observation.General) {
+			makeUnavailable: func(g *general) {
 				g.Topics = observation.Unavailable[[]string](observation.UnverifiableNotReturned)
 			},
 		},
 		{
 			name: "missing is_template makes only it unavailable as not returned",
 			body: without("is_template"),
-			makeUnavailable: func(g *observation.General) {
+			makeUnavailable: func(g *general) {
 				g.IsTemplate = observation.Unavailable[bool](observation.UnverifiableNotReturned)
 			},
 		},
 		{
 			name: "missing has_pull_requests makes only it unavailable as not returned",
 			body: without("has_pull_requests"),
-			makeUnavailable: func(g *observation.General) {
+			makeUnavailable: func(g *general) {
 				g.HasPullRequests = observation.Unavailable[bool](observation.UnverifiableNotReturned)
 			},
 		},
 		{
 			name: "missing pull_request_creation_policy makes only it unavailable as not returned",
 			body: without("pull_request_creation_policy"),
-			makeUnavailable: func(g *observation.General) {
+			makeUnavailable: func(g *general) {
 				g.PullRequestCreationPolicy = observation.Unavailable[setting.PullRequestCreationPolicy](observation.UnverifiableNotReturned)
 			},
 		},
@@ -285,12 +285,12 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
-		want observation.General
+		want general
 	}{
 		{
 			name: "every value of the first merge message pair is read for its field",
 			body: generalBody(true, true, "PR_TITLE", "PR_BODY", "PR_TITLE", "PR_BODY", `"has_issues": true, "has_projects": false, "has_wiki": false, "web_commit_signoff_required": false`),
-			want: observation.General{
+			want: general{
 				AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
 				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
 				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}),
@@ -301,7 +301,7 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 		{
 			name: "BLANK messages are read for their fields",
 			body: generalBody(true, true, "PR_TITLE", "BLANK", "PR_TITLE", "BLANK", `"has_issues": false, "has_projects": true, "has_wiki": false, "web_commit_signoff_required": false`),
-			want: observation.General{
+			want: general{
 				AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
 				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessageBlank}),
 				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
@@ -312,7 +312,7 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 		{
 			name: "pairs that GitHub does not accept in an update are read as returned",
 			body: generalBody(true, true, "COMMIT_OR_PR_TITLE", "PR_BODY", "MERGE_MESSAGE", "BLANK", `"has_issues": false, "has_projects": false, "has_wiki": true, "web_commit_signoff_required": false`),
-			want: observation.General{
+			want: general{
 				AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
 				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessagePRBody}),
 				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessageBlank}),
@@ -323,7 +323,7 @@ func TestDecodeRepository_GeneralValues(t *testing.T) {
 		{
 			name: "merge messages of disabled merge methods are read",
 			body: generalBody(false, false, "COMMIT_OR_PR_TITLE", "COMMIT_MESSAGES", "MERGE_MESSAGE", "PR_TITLE", `"has_issues": false, "has_projects": false, "has_wiki": false, "web_commit_signoff_required": true`),
-			want: observation.General{
+			want: general{
 				AllowRebaseMerge:         true,
 				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
 				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),

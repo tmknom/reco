@@ -66,6 +66,10 @@ linters:
         linters:
           - forbidigo
         text: "only internal/apply sends update requests"
+      - path: ^internal/(github|observation|observationtest)/
+        linters:
+          - forbidigo
+        text: "only internal/github and internal/observationtest build observation results"
       - path: ^internal/invariant/
         linters:
           - forbidigo
@@ -231,6 +235,25 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco
               desc: the GitHub stub does not depend on reco packages
+        observationtest-outside-tests:
+          list-mode: lax
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/observationtest
+              desc: only tests build observation results through the fixture
+        observationtest-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/observationtest/**"
+          allow:
+            - github.com/tmknom/reco/internal/observation
+            - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/repository
+            - github.com/tmknom/reco/internal/invariant
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: the observation fixture for tests depends only on the observation model and shared terms
         jsonoutputtest-standalone:
           list-mode: lax
           files:
@@ -266,6 +289,9 @@ linters:
         # 接頭辞の並びは internal/github のテストが読み、Client の公開メソッドがどれかで始まることを確かめる
         - pattern: ^github\.Client\.(Update|Create|Delete|Add|Remove)\w*$
           msg: only internal/apply sends update requests
+        # 上位の設定とその取得条件に従う設定の組を矛盾した形で作らせないため、観測結果は GitHub Access とテスト用の部品だけが組み立てる
+        - pattern: ^observation\.(NewResultBuilder|ResultBuilder(\.\w+)?)$
+          msg: only internal/github and internal/observationtest build observation results
         # 不変条件の破れで止まる意図を名前で示すため、panic は internal/invariant の関数を通して呼ぶ
         - pattern: ^panic$
           msg: only internal/invariant calls panic

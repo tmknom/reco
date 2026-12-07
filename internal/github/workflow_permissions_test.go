@@ -13,28 +13,60 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// TestWorkflowPermissions_RecordSettings は、ワークフロー権限の2設定が、それぞれ自分の観測値を渡すことを確かめる。
+// 観測値ごとに2設定の値の並びを変え、別の設定の値や定数を渡す誤りを検出する。
+//
+//trace:checks FR-004 QR-002
+func TestWorkflowPermissions_RecordSettings(t *testing.T) {
+	observations := []workflowPermissions{
+		{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite)},
+		{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead)},
+		// 観測不能の default_workflow_permissions は同じ理由で写す
+		{DefaultWorkflowPermissions: observation.Unavailable[setting.PermissionLevel](observation.UnverifiableUnknownValue), CanApprovePullRequestReviews: true},
+	}
+	yes, no := observation.Observed(setting.BoolValue(true)), observation.Observed(setting.BoolValue(false))
+	write, read := observation.Observed(setting.PermissionLevelValue(setting.PermissionWrite)), observation.Observed(setting.PermissionLevelValue(setting.PermissionRead))
+	unknown := observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)
+	cases := []struct {
+		key  setting.Key
+		want []observation.SettingObservation[setting.Value]
+	}{
+		{key: setting.DefaultWorkflowPermissions, want: []observation.SettingObservation[setting.Value]{write, read, unknown}},
+		{key: setting.CanApprovePullRequestReviews, want: []observation.SettingObservation[setting.Value]{no, no, yes}},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.key)+" returns its observed value", func(t *testing.T) {
+			for i, observed := range observations {
+				if got := recordedSettings(setting.AreaWorkflowPermissions, observed)[tc.key]; !reflect.DeepEqual(got, tc.want[i]) {
+					t.Errorf("observations[%d].recordSettings() %s = %v, want %v", i, tc.key, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
 //trace:checks FR-004 QR-002
 func TestDecodeWorkflowPermissions(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want observation.WorkflowPermissions
+		want workflowPermissions
 	}{
 		{
 			name: "read and true are read",
 			body: `{"default_workflow_permissions": "read", "can_approve_pull_request_reviews": true}`,
-			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true},
+			want: workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: true},
 		},
 		{
 			name: "write and false are read",
 			body: `{"default_workflow_permissions": "write", "can_approve_pull_request_reviews": false}`,
-			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false},
+			want: workflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionWrite), CanApprovePullRequestReviews: false},
 		},
 		{
 			// GitHub が列挙に値を足しても、その設定だけを観測不能にし、同じ応答のほかの設定は観測値を持つ
 			name: "unknown default_workflow_permissions is unavailable as an unknown value while can_approve_pull_request_reviews is read",
 			body: `{"default_workflow_permissions": "admin", "can_approve_pull_request_reviews": true}`,
-			want: observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Unavailable[setting.PermissionLevel](observation.UnverifiableUnknownValue), CanApprovePullRequestReviews: true},
+			want: workflowPermissions{DefaultWorkflowPermissions: observation.Unavailable[setting.PermissionLevel](observation.UnverifiableUnknownValue), CanApprovePullRequestReviews: true},
 		},
 	}
 	for _, tc := range successes {
