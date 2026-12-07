@@ -9,6 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -34,11 +35,11 @@ func (u *updateInterval) wait(ctx context.Context, after func(time.Duration) <-c
 // sendUpdate はこの値だけを受け、変更前提を確かめずに送る経路を作らない。verifyUpdate でだけ作る。
 type verifiedUpdate struct {
 	operation changeplan.UpdateOperation
-	observed  github.ObservationResult
+	observed  observation.Result
 }
 
 // verifyUpdate は、operation の変更前提を更新直前の観測 observed で確かめた結果 checked が成立したときだけ、送れる更新を返す。
-func verifyUpdate(operation changeplan.UpdateOperation, observed github.ObservationResult, checked preconditionCheck) (verifiedUpdate, bool) {
+func verifyUpdate(operation changeplan.UpdateOperation, observed observation.Result, checked preconditionCheck) (verifiedUpdate, bool) {
 	if !checked.held() {
 		return verifiedUpdate{}, false
 	}
@@ -47,17 +48,17 @@ func verifyUpdate(operation changeplan.UpdateOperation, observed github.Observat
 
 // destination は、Environment を宛先にする更新操作の宛先を、更新直前の観測から引く。
 func (u verifiedUpdate) destination() github.EnvironmentDestination {
-	return u.observed.Environments.Destination(u.operation.Unit.Environment())
+	return github.EnvironmentDestinationOf(*u.observed.Environments, u.operation.Unit.Environment())
 }
 
 // patternID は、個別パターンを取り除く更新操作の宛先の ID を、更新直前の観測から引く。
 // 取り方はドメインモデルの一覧の全体を宣言する設定との違いに従う。
 // 変更前提が成立した観測は、基準のデプロイ元制限が取り除く要素を含むため必ずその要素を持ち、なければ止まる。宛先を決め直して別の要素へ送らないため。
-func (u verifiedUpdate) patternID() github.DeploymentPatternID {
+func (u verifiedUpdate) patternID() observation.DeploymentPatternID {
 	existing, _ := u.observed.Environments.Lookup(u.operation.Unit.Environment()).Existing()
 	id, ok := existing.DeploymentPatternID(u.operation.Pattern)
 	if !ok {
-		return invariant.Violated[github.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment().String())
+		return invariant.Violated[observation.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment().String())
 	}
 	return id
 }
@@ -121,7 +122,7 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 	change := record.change
 	scope := scopeBeforeUpdate(change)
 	// before[i] は change.Operations[i] の直前の観測。変更対象外の設定の更新前の値と、作成した Environment の ID の基準を与える。
-	var before []github.ObservationResult
+	var before []observation.Result
 	for i, operation := range change.Operations {
 		observed, checked := observeBeforeUpdate(ctx, client, r, change, i, scope, before, *created, after, interval)
 		update, verified := verifyUpdate(operation, observed, checked)
@@ -171,23 +172,23 @@ func runChange(ctx context.Context, client *github.Client, r changeplan.Reposito
 // 観測が先行する更新操作の直前の状態のままのあいだに限り、reobservationDelays の時間ずつ待って観測し直す。
 // その状態は後続の更新操作の基準 (予定どおりの変化) を満たさないため、観測し直すのは変更前提が成立しないときだけになる。
 // 観測し直すのは読み取りだけで、返す確認結果は常に最後の観測に対する checkPrecondition の結果である。
-func observeBeforeUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, index int, scope github.ObservationScope, before []github.ObservationResult, createdByPrecedingChanges createdEnvironments, after func(time.Duration) <-chan time.Time, interval *updateInterval) (github.ObservationResult, preconditionCheck) {
+func observeBeforeUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, index int, scope observation.Scope, before []observation.Result, createdByPrecedingChanges createdEnvironments, after func(time.Duration) <-chan time.Time, interval *updateInterval) (observation.Result, preconditionCheck) {
 	operation := change.Operations[index]
 	bases := createdEnvironmentBases{inChange: environmentCreatedIn(change, before), byPrecedingChanges: createdByPrecedingChanges}
 	if err := interval.wait(ctx, after); err != nil {
-		return github.ObservationResult{}, unconfirmedPrecondition(executionFailureOf(ctx, fmt.Errorf("wait for the interval between update requests before reading %s: %w", r.Target, err)))
+		return observation.Result{}, unconfirmedPrecondition(executionFailureOf(ctx, fmt.Errorf("wait for the interval between update requests before reading %s: %w", r.Target, err)))
 	}
 	for i := 0; ; i++ {
 		observed, err := client.Observe(ctx, r.Target, scope)
 		if err != nil {
-			return github.ObservationResult{}, unconfirmedPrecondition(executionFailureOf(ctx, err))
+			return observation.Result{}, unconfirmedPrecondition(executionFailureOf(ctx, err))
 		}
 		check := checkPrecondition(r.RepositoryID, operation, observed, bases)
 		if !precedingUpdateNotReflected(r.RepositoryID, change.Operations[:index], observed, bases) || i == len(reobservationDelays) {
 			return observed, check
 		}
 		if err := waitFor(ctx, after, reobservationDelays[i]); err != nil {
-			return github.ObservationResult{}, unconfirmedPrecondition(executionFailureOf(ctx, fmt.Errorf("wait before reading %s again before the next update: %w", r.Target, err)))
+			return observation.Result{}, unconfirmedPrecondition(executionFailureOf(ctx, fmt.Errorf("wait before reading %s again before the next update: %w", r.Target, err)))
 		}
 	}
 }
@@ -272,11 +273,11 @@ func reobservationDelaysAfterUpdate(change changeplan.LogicalChange) []time.Dura
 // 待機か観測が失敗したら、その失敗を伴う確認失敗を返す。
 // GitHub は正常応答のあとすぐには更新を反映しないことがあるため、観測し直せば確認結果が変わり得るあいだは、
 // retryDelays の時間ずつ待って、retryDelays を使い切るまで観測し直す。
-func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, scope github.ObservationScope, retryDelays []time.Duration, after func(time.Duration) <-chan time.Time) (github.ObservationResult, desiredStateConfirmation) {
+func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan.RepositoryPlan, change changeplan.LogicalChange, scope observation.Scope, retryDelays []time.Duration, after func(time.Duration) <-chan time.Time) (observation.Result, desiredStateConfirmation) {
 	for i := 0; ; i++ {
 		observed, err := client.Observe(ctx, r.Target, scope)
 		if err != nil {
-			return github.ObservationResult{}, confirmationObservationFailed(executionFailureOf(ctx, err))
+			return observation.Result{}, confirmationObservationFailed(executionFailureOf(ctx, err))
 		}
 		confirmation := confirmDesiredState(r.RepositoryID, change, observed)
 		// 一致しない観測値は、GitHub が値を変えない場合と反映の遅れを区別できないため、常に観測し直す
@@ -286,19 +287,32 @@ func observeAfterUpdate(ctx context.Context, client *github.Client, r changeplan
 			return observed, confirmation
 		}
 		if err := waitFor(ctx, after, retryDelays[i]); err != nil {
-			return github.ObservationResult{}, confirmationObservationFailed(executionFailureOf(ctx, fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err)))
+			return observation.Result{}, confirmationObservationFailed(executionFailureOf(ctx, fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err)))
 		}
 	}
 }
 
 // reflectionMayResolve は、更新後の観測の観測不能の理由 reason が、GitHub の反映の遅れで解消し得るかを返す。分け方は変更の実行の設計の更新後の観測し直しに従う。
-func reflectionMayResolve(reason github.UnavailableReason) bool {
-	switch reason {
-	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured,
-		github.UnavailableExistenceUnknown:
+func reflectionMayResolve(reason observation.UnavailableReason) bool {
+	switch reason := reason.(type) {
+	case observation.UnverifiableReason:
+		return unverifiableReflectionMayResolve(reason)
+	case observation.UpperSettingStateCondition:
 		return true
-	case github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
-		github.UnavailableUninterpretedParts, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+	case observation.ParentExistenceCondition:
+		return true
+	case observation.VisibilityCondition:
+		return false
+	}
+	return invariant.UnhandledCase[bool](reason)
+}
+
+// unverifiableReflectionMayResolve は、値を確かめられない理由 reason が、GitHub の反映の遅れで解消し得るかを返す。
+func unverifiableReflectionMayResolve(reason observation.UnverifiableReason) bool {
+	switch reason {
+	case observation.UnverifiableExistenceUnknown:
+		return true
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
 		return false
 	}
 	return invariant.UnhandledCase[bool](reason)

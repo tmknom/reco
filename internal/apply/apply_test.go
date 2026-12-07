@@ -21,6 +21,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -33,7 +34,7 @@ func TestApplyPlan(t *testing.T) {
 		}
 	}
 
-	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("no change in any repository does not ask for approval or send a request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -114,8 +115,8 @@ func TestApplyPlan(t *testing.T) {
 
 		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("applyPlan() error = %v, want %v", err, github.ErrForbidden)
+		if !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("applyPlan() error = %v, want %v", err, observation.ErrForbidden)
 		}
 		if want := []string{"GET /repos/owner/first", "PATCH /repos/owner/first"}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
@@ -327,8 +328,8 @@ func TestApplyPlan(t *testing.T) {
 
 		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
 
-		if !errors.Is(err, github.ErrRedirect) {
-			t.Errorf("applyPlan() error = %v, want %v", err, github.ErrRedirect)
+		if !errors.Is(err, observation.ErrRedirect) {
+			t.Errorf("applyPlan() error = %v, want %v", err, observation.ErrRedirect)
 		}
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
@@ -420,7 +421,7 @@ func TestApplyPlanJSON(t *testing.T) {
 		}
 		return got
 	}
-	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 
 	t.Run("presentation failure writes nothing to Out and sends no request", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t)
@@ -1325,8 +1326,8 @@ func TestRun(t *testing.T) {
 
 		err := Run(context.Background(), newConfig(files, &out, baseURL, &calls))
 
-		if !errors.Is(err, github.ErrNotFound) {
-			t.Errorf("Run() error = %v, want %v", err, github.ErrNotFound)
+		if !errors.Is(err, observation.ErrNotFound) {
+			t.Errorf("Run() error = %v, want %v", err, observation.ErrNotFound)
 		}
 		if out.Len() != 0 || calls != 0 {
 			t.Errorf("Out = %q, approve calls = %d, want neither", out.String(), calls)
@@ -1367,8 +1368,8 @@ func TestRun_ArchivedAfterApproval(t *testing.T) {
 	out, _, server, err := runApproved(t, source, &delayRecorder{},
 		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}})},
 		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}, Archived: true})})
-	if !errors.Is(err, github.ErrArchivedRepository) {
-		t.Fatalf("Run() error = %v, want %v", err, github.ErrArchivedRepository)
+	if !errors.Is(err, observation.ErrArchivedRepository) {
+		t.Fatalf("Run() error = %v, want %v", err, observation.ErrArchivedRepository)
 	}
 	if want := []string{getRepository, getRepository}; !slices.Equal(server.RequestLines(), want) {
 		t.Errorf("requests = %v, want %v without the PUT", server.RequestLines(), want)

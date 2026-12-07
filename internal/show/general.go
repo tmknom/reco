@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeGeneral は general を書く。
-func writeGeneral(b *strings.Builder, g github.General) {
+func writeGeneral(b *strings.Builder, g observation.General) {
 	fmt.Fprintf(b, "    general:\n      delete_branch_on_merge: %t\n      allow_auto_merge: %t\n"+
 		"      allow_squash_merge: %t\n      allow_merge_commit: %t\n      allow_rebase_merge: %t\n      allow_update_branch: %t\n",
 		g.DeleteBranchOnMerge, g.AllowAutoMerge, g.AllowSquashMerge, g.AllowMergeCommit, g.AllowRebaseMerge, g.AllowUpdateBranch)
@@ -40,14 +40,14 @@ func writeMergeMessage(b *strings.Builder, key, title, message string) {
 }
 
 // writeUnknownMergeMessage は、観測不能なマージメッセージを書く。
-func writeUnknownMergeMessage(b *strings.Builder, key string, reason github.UnavailableReason) {
+func writeUnknownMergeMessage(b *strings.Builder, key string, reason observation.UnavailableReason) {
 	requireUnknownValue(key, reason)
 	fmt.Fprintf(b, "      # %s: %s\n", key, unknownValueText)
 }
 
 // writeOptionalBool は、公式の仕様が省略を許す真偽値の設定 key を書く。
 // 値が返らなかったときの示し方は表示仕様の show が定める。
-func writeOptionalBool(b *strings.Builder, key string, o github.SettingObservation[bool]) {
+func writeOptionalBool(b *strings.Builder, key string, o observation.SettingObservation[bool]) {
 	if v, ok := o.Value(); ok {
 		fmt.Fprintf(b, "      %s: %t\n", key, v)
 		return
@@ -58,7 +58,7 @@ func writeOptionalBool(b *strings.Builder, key string, o github.SettingObservati
 
 // writeTopics は topics を、GitHub が返した順のまま書く。値が返らなかったときの示し方は表示仕様の show が定める。
 // Topic の名前は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする。
-func writeTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
+func writeTopics(b *strings.Builder, o observation.SettingObservation[[]string]) {
 	topics, ok := o.Value()
 	switch {
 	case !ok:
@@ -75,12 +75,12 @@ func writeTopics(b *strings.Builder, o github.SettingObservation[[]string]) {
 }
 
 // writePullRequestCreationPolicy は pull_request_creation_policy を書く。値が返らなかったときと知らない値のときの示し方は表示仕様の show が定める。
-func writePullRequestCreationPolicy(b *strings.Builder, o github.SettingObservation[setting.PullRequestCreationPolicy]) {
+func writePullRequestCreationPolicy(b *strings.Builder, o observation.SettingObservation[setting.PullRequestCreationPolicy]) {
 	if policy, ok := o.Value(); ok {
 		fmt.Fprintf(b, "      pull_request_creation_policy: %s\n", policy)
 		return
 	}
-	if o.UnavailableReason() == github.UnavailableNotReturned {
+	if o.UnavailableReason() == observation.UnverifiableNotReturned {
 		b.WriteString("      # pull_request_creation_policy: " + notReturnedText + "\n")
 		return
 	}

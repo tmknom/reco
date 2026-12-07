@@ -4,18 +4,18 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeRulesets は rulesets を書く。
 // 非公開以外の理由は Rulesets の一覧に当たらず、非公開の文言で黙って示さないよう止まる。
-func writeRulesets(b *strings.Builder, r github.Rulesets) {
+func writeRulesets(b *strings.Builder, r observation.Rulesets) {
 	rulesets, ok := r.Existing.Value()
 	if !ok {
-		if reason := r.Existing.UnavailableReason(); reason != github.UnavailablePrivateRepository {
-			invariant.Violated[struct{}]("show: undefined unavailable reason %d for rulesets", int(reason))
+		if reason := r.Existing.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPrivate) {
+			invariant.Violated[struct{}]("show: undefined unavailable reason %v for rulesets", reason)
 		}
 		fmt.Fprintf(b, "    # rulesets: %s\n", privateRepositoryText)
 		return
@@ -164,7 +164,7 @@ func writeRefNamePatterns(b *strings.Builder, key string, patterns []string) {
 }
 
 // writeUninterpretedParts は、解釈しなかったものを YAML のコメントで一行に一つずつ書く。値として読ませない。
-func writeUninterpretedParts(b *strings.Builder, parts []github.UninterpretedPart) {
+func writeUninterpretedParts(b *strings.Builder, parts []observation.UninterpretedPart) {
 	b.WriteString("        # unavailable (the ruleset contains parts that reco does not interpret)\n")
 	for _, part := range parts {
 		fmt.Fprintf(b, "        #   %s\n", part.String())

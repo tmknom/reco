@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks FR-004 QR-002
@@ -16,18 +17,18 @@ func TestDecodeEnvironmentSecret(t *testing.T) {
 	successes := []struct {
 		name string
 		data string
-		want EnvironmentSecret
+		want observation.EnvironmentSecret
 	}{
 		{
 			name: "name and updated_at become the secret",
 			data: `{"name": "DEPLOY_KEY", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-02T03:04:05Z"}`,
-			want: EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-02T03:04:05Z"},
+			want: observation.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-02T03:04:05Z"},
 		},
 		{
 			// updated_at は比べるだけで解釈しないため、時刻の形でなくても GitHub が返した文字列のまま持つ
 			name: "created_at is not required and unknown fields are ignored",
 			data: `{"name": "TOKEN", "updated_at": "later", "unknown": {"nested": true}}`,
-			want: EnvironmentSecret{Name: "TOKEN", UpdatedAt: "later"},
+			want: observation.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "later"},
 		},
 	}
 	for _, tc := range successes {
@@ -58,8 +59,8 @@ func TestDecodeEnvironmentSecret(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeEnvironmentSecret(json.RawMessage(tc.data))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeEnvironmentSecret() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeEnvironmentSecret() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeEnvironmentSecret() error = %q, want it to contain %q", err, tc.errContains)
@@ -92,7 +93,7 @@ func TestObserveEnvironmentSecrets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("observeEnvironmentSecrets() error = %v", err)
 		}
-		want := EnvironmentSecrets{Existing: []EnvironmentSecret{
+		want := observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{
 			{Name: "TOKEN", UpdatedAt: secretUpdatedAt}, {Name: "DEPLOY_KEY", UpdatedAt: secretUpdatedAt}, {Name: "API_KEY", UpdatedAt: secretUpdatedAt},
 		}}
 		if !reflect.DeepEqual(got, want) {
@@ -114,7 +115,7 @@ func TestObserveEnvironmentSecrets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("observeEnvironmentSecrets() error = %v", err)
 		}
-		if want := (EnvironmentSecrets{Existing: []EnvironmentSecret{}}); !reflect.DeepEqual(got, want) {
+		if want := (observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{}}); !reflect.DeepEqual(got, want) {
 			t.Errorf("observeEnvironmentSecrets() = %+v, want %+v", got, want)
 		}
 	})
@@ -129,18 +130,18 @@ func TestObserveEnvironmentSecrets(t *testing.T) {
 			// 404 を Secret がないと読むと、削除で失われる Secret を示さないまま承認させるため
 			name:     "404 is not found, not an empty list",
 			response: githubtest.Response{Status: http.StatusNotFound, Body: `{"message": "Not Found"}`},
-			wantErr:  ErrNotFound,
+			wantErr:  observation.ErrNotFound,
 		},
 		{
 			name:     "names that differ only in ASCII case are unexpected response naming the duplicate",
 			response: githubtest.OK(environmentSecretsBody(2, "TOKEN", "token")),
-			wantErr:  ErrUnexpectedResponse,
+			wantErr:  observation.ErrUnexpectedResponse,
 			contains: `duplicate secret name "token"`,
 		},
 		{
 			name:     "an element out of the contract is unexpected response",
 			response: githubtest.OK(`{"total_count": 1, "secrets": [{"name": "TOKEN"}]}`),
-			wantErr:  ErrUnexpectedResponse,
+			wantErr:  observation.ErrUnexpectedResponse,
 			contains: "missing fields: updated_at",
 		},
 	}
@@ -167,8 +168,8 @@ func TestObserveEnvironmentSecrets(t *testing.T) {
 		c := newTestClient(t, routes.ServeHTTP)
 
 		_, err := c.observeEnvironmentSecrets(t.Context(), mustReference(t, "owner/repo"), ".")
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("observeEnvironmentSecrets() error = %v, want %v", err, ErrUnexpectedResponse)
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("observeEnvironmentSecrets() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if got := routes.Requests(); len(got) != 0 {
 			t.Errorf("requests = %q, want none", got)

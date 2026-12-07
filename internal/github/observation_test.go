@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -38,21 +40,21 @@ func TestObserveFailure(t *testing.T) {
 				w.Header().Set("Retry-After", "60")
 				http.Error(w, bodyMarker, http.StatusForbidden)
 			},
-			want: ErrRateLimited,
+			want: observation.ErrRateLimited,
 		},
 		{
 			name: "301 is redirect and is not followed",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusMovedPermanently)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "200 without allow_auto_merge is unexpected response",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"id": 1, "full_name": "owner/repo", "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", "has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": false, "description": null, "homepage": null, "default_branch": "main", "archived": false, "private": false}`))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 		{
 			// 上限を超えても JSON として正しい本文にし、上限を見ずに読めば成功してしまう形にする
@@ -60,13 +62,13 @@ func TestObserveFailure(t *testing.T) {
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(repositoryBody + strings.Repeat(" ", maxResponseBytes)))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient(t, tc.handler)
-			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil))
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
@@ -91,9 +93,9 @@ func TestObserveFailure(t *testing.T) {
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		_, err := c.Observe(ctx, mustReference(t, "owner/repo"), ScopeOf(nil))
-		if !errors.Is(err, ErrCommunicationFailure) || !errors.Is(err, context.Canceled) {
-			t.Fatalf("Observe() error = %v, want %v wrapping %v", err, ErrCommunicationFailure, context.Canceled)
+		_, err := c.Observe(ctx, mustReference(t, "owner/repo"), observation.ScopeOf(nil))
+		if !errors.Is(err, observation.ErrCommunicationFailure) || !errors.Is(err, context.Canceled) {
+			t.Fatalf("Observe() error = %v, want %v wrapping %v", err, observation.ErrCommunicationFailure, context.Canceled)
 		}
 		if strings.Contains(err.Error(), testToken) {
 			t.Errorf("error = %q, must not contain the token", err)
@@ -121,20 +123,20 @@ func TestObserveAreas(t *testing.T) {
 		areas          []setting.Area
 		actionsBody    string
 		wantPaths      []string
-		wantAP         *ActionsPermissions
-		wantWP         *WorkflowPermissions
-		wantAA         *ActionsAccess
+		wantAP         *observation.ActionsPermissions
+		wantWP         *observation.WorkflowPermissions
+		wantAA         *observation.ActionsAccess
 	}{
 		{
 			name:        "selected policy sends the selected actions GET after the actions permissions",
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("selected"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, selectedActionsPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Observed(setting.AllowedActionsSelected),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Observed(selectedCriteria),
+				AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Observed(selectedCriteria),
 			},
 		},
 		{
@@ -142,11 +144,11 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("all"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Observed(setting.AllowedActionsAll),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
+				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 			},
 		},
 		{
@@ -154,11 +156,11 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("local_only"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Observed(setting.AllowedActionsLocalOnly),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
+				AllowedActions:     observation.Observed(setting.AllowedActionsLocalOnly),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 			},
 		},
 		{
@@ -166,10 +168,10 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions},
 			actionsBody: actionsDisabledBody,
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath},
-			wantAP: &ActionsPermissions{
-				AllowedActions:     Unavailable[setting.AllowedActionsPolicy](UnavailableActionsDisabled),
-				SHAPinningRequired: Unavailable[bool](UnavailableActionsDisabled),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableActionsDisabled),
+			wantAP: &observation.ActionsPermissions{
+				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
+				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
 		},
 		{
@@ -177,32 +179,32 @@ func TestObserveAreas(t *testing.T) {
 			areas:       []setting.Area{setting.AreaActionsPermissions, setting.AreaWorkflowPermissions},
 			actionsBody: actionsPermissionsBody("none"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, workflowPermissionsPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Unavailable[setting.AllowedActionsPolicy](UnavailableUnknownValue),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableUnknownValue),
+				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UnverifiableUnknownValue),
 			},
-			wantWP: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:        "both areas are read in the fixed order regardless of the given order",
 			areas:       []setting.Area{setting.AreaWorkflowPermissions, setting.AreaActionsPermissions},
 			actionsBody: actionsPermissionsBody("selected"),
 			wantPaths:   []string{repositoryPath, actionsPermissionsPath, selectedActionsPath, workflowPermissionsPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Observed(setting.AllowedActionsSelected),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Observed(selectedCriteria),
+				AllowedActions:     observation.Observed(setting.AllowedActionsSelected),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Observed(selectedCriteria),
 			},
-			wantWP: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:      "workflow permissions area sends the second GET after the repository",
 			areas:     []setting.Area{setting.AreaWorkflowPermissions},
 			wantPaths: []string{repositoryPath, workflowPermissionsPath},
-			wantWP:    &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantWP:    &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
 		},
 		{
 			name:      "no area observes the repository only",
@@ -214,20 +216,20 @@ func TestObserveAreas(t *testing.T) {
 			areas:          []setting.Area{setting.AreaActionsAccess, setting.AreaWorkflowPermissions, setting.AreaActionsPermissions},
 			actionsBody:    actionsPermissionsBody("all"),
 			wantPaths:      []string{repositoryPath, actionsPermissionsPath, workflowPermissionsPath, actionsAccessPath},
-			wantAP: &ActionsPermissions{
+			wantAP: &observation.ActionsPermissions{
 				Enabled:            true,
-				AllowedActions:     Observed(setting.AllowedActionsAll),
-				SHAPinningRequired: Observed(true),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse),
+				AllowedActions:     observation.Observed(setting.AllowedActionsAll),
+				SHAPinningRequired: observation.Observed(true),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.AllowedActions)),
 			},
-			wantWP: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
-			wantAA: &ActionsAccess{AccessLevel: Observed(setting.AccessUser)},
+			wantWP: &observation.WorkflowPermissions{DefaultWorkflowPermissions: observation.Observed(setting.PermissionRead), CanApprovePullRequestReviews: false},
+			wantAA: &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
 		},
 		{
 			name:      "public repository does not send the actions access GET and is unavailable",
 			areas:     []setting.Area{setting.AreaActionsAccess},
 			wantPaths: []string{repositoryPath},
-			wantAA:    &ActionsAccess{AccessLevel: Unavailable[setting.AccessLevel](UnavailablePublicRepository)},
+			wantAA:    &observation.ActionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
 		},
 		{
 			name:           "private repository without the actions access area does not send its GET",
@@ -240,12 +242,12 @@ func TestObserveAreas(t *testing.T) {
 			areas:          []setting.Area{setting.AreaActionsPermissions, setting.AreaActionsAccess},
 			actionsBody:    actionsDisabledBody,
 			wantPaths:      []string{repositoryPath, actionsPermissionsPath, actionsAccessPath},
-			wantAP: &ActionsPermissions{
-				AllowedActions:     Unavailable[setting.AllowedActionsPolicy](UnavailableActionsDisabled),
-				SHAPinningRequired: Unavailable[bool](UnavailableActionsDisabled),
-				SelectedActions:    Unavailable[setting.SelectedActionsCriteria](UnavailableActionsDisabled),
+			wantAP: &observation.ActionsPermissions{
+				AllowedActions:     observation.Unavailable[setting.AllowedActionsPolicy](observation.UpperSettingState(setting.ActionsEnabled)),
+				SHAPinningRequired: observation.Unavailable[bool](observation.UpperSettingState(setting.ActionsEnabled)),
+				SelectedActions:    observation.Unavailable[setting.SelectedActionsCriteria](observation.UpperSettingState(setting.ActionsEnabled)),
 			},
-			wantAA: &ActionsAccess{AccessLevel: Observed(setting.AccessUser)},
+			wantAA: &observation.ActionsAccess{AccessLevel: observation.Observed(setting.AccessUser)},
 		},
 	}
 	for _, tc := range cases {
@@ -274,17 +276,17 @@ func TestObserveAreas(t *testing.T) {
 				}
 			})
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(tc.areas...))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(tc.areas...))
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			wantGeneral := General{
+			wantGeneral := observation.General{
 				AllowAutoMerge: true, DeleteBranchOnMerge: false, AllowSquashMerge: true, AllowMergeCommit: false, AllowRebaseMerge: true, AllowUpdateBranch: false,
-				SquashMergeCommitDefault: Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
-				MergeCommitDefault:       Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: Observed(false),
-				Description: "Repository Configurator", Homepage: "", Topics: Observed([]string{"cli", "github"}),
-				IsTemplate: Observed(false), HasPullRequests: Observed(true), PullRequestCreationPolicy: Observed(setting.PullRequestCreationPolicyAll),
+				SquashMergeCommitDefault: observation.Observed(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}),
+				MergeCommitDefault:       observation.Observed(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
+				HasIssues:                true, HasProjects: false, HasWiki: true, WebCommitSignoffRequired: observation.Observed(false),
+				Description: "Repository Configurator", Homepage: "", Topics: observation.Observed([]string{"cli", "github"}),
+				IsTemplate: observation.Observed(false), HasPullRequests: observation.Observed(true), PullRequestCreationPolicy: observation.Observed(setting.PullRequestCreationPolicyAll),
 				DefaultBranch: "main",
 			}
 			if observed.RepositoryID != 1296269 || !reflect.DeepEqual(observed.General, wantGeneral) {
@@ -349,7 +351,7 @@ func TestObserveForkPullRequestAndRetentionOrder(t *testing.T) {
 	}))
 	c := New(testToken, WithBaseURL(s.URL()))
 
-	_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(
+	_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(
 		setting.AreaRepositoryVariables, setting.AreaRetention, setting.AreaPrivateForkPullRequestWorkflows,
 		setting.AreaForkPullRequestApproval, setting.AreaActionsAccess))
 	if err != nil {
@@ -388,7 +390,7 @@ func TestObserveEntireScope(t *testing.T) {
 	}))
 	c := New(testToken, WithBaseURL(s.URL()))
 
-	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), EntireScope())
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.EntireScope())
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
@@ -408,17 +410,17 @@ func TestObserveEntireScope(t *testing.T) {
 }
 
 // TestObserveArchivedRepository は、リポジトリの取得でアーカイブ済みと分かれば、選んだ設定の領域と名指したブランチによらず、
-// ほかの要求を送らずに、対象を名指した ErrArchivedRepository で観測を打ち切ることを確かめる。
+// ほかの要求を送らずに、対象を名指した observation.ErrArchivedRepository で観測を打ち切ることを確かめる。
 //
 //trace:checks FR-004
 func TestObserveArchivedRepository(t *testing.T) {
 	cases := []struct {
 		name  string
-		scope ObservationScope
+		scope observation.Scope
 	}{
-		{name: "all areas stop after the repository GET", scope: EntireScope()},
-		{name: "no area stops after the repository GET", scope: ScopeOf(nil)},
-		{name: "named branch other than the default branch is not read", scope: ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("develop")},
+		{name: "all areas stop after the repository GET", scope: observation.EntireScope()},
+		{name: "no area stops after the repository GET", scope: observation.ScopeOf(nil)},
+		{name: "named branch other than the default branch is not read", scope: observation.ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions).WithBranch("develop")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -428,8 +430,8 @@ func TestObserveArchivedRepository(t *testing.T) {
 			c := New(testToken, WithBaseURL(s.URL()))
 
 			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), tc.scope)
-			if !errors.Is(err, ErrArchivedRepository) {
-				t.Fatalf("observe error = %v, want %v", err, ErrArchivedRepository)
+			if !errors.Is(err, observation.ErrArchivedRepository) {
+				t.Fatalf("observe error = %v, want %v", err, observation.ErrArchivedRepository)
 			}
 			if !strings.Contains(err.Error(), "owner/repo") {
 				t.Errorf("error = %q, want it to name owner/repo", err)
@@ -441,23 +443,23 @@ func TestObserveArchivedRepository(t *testing.T) {
 	}
 }
 
-// TestObserveReturnsObservationError は、観測操作の失敗が、失敗した場所によらず対象の Repository を持つ *ObservationError で返り、
+// TestObserveReturnsFailure は、観測操作の失敗が、失敗した場所によらず対象の Repository を持つ *observation.Failure で返り、
 // 文言と失敗の種類の判定が包む前のままであることを確かめる。
 //
 //trace:checks FR-003 FR-004
-func TestObserveReturnsObservationError(t *testing.T) {
+func TestObserveReturnsFailure(t *testing.T) {
 	cases := []struct {
 		name     string
 		routes   map[string]githubtest.Response
-		scope    ObservationScope
+		scope    observation.Scope
 		wantKind error
 		wantMsg  string
 	}{
 		{
 			name:     "repository fetch failure",
 			routes:   map[string]githubtest.Response{"GET " + repositoryPath: {Status: http.StatusNotFound}},
-			scope:    ScopeOf(nil),
-			wantKind: ErrNotFound,
+			scope:    observation.ScopeOf(nil),
+			wantKind: observation.ErrNotFound,
 			wantMsg:  "fetch repository owner/repo: not found or not accessible (HTTP 404)",
 		},
 	}
@@ -468,9 +470,9 @@ func TestObserveReturnsObservationError(t *testing.T) {
 
 			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), tc.scope)
 
-			var observationErr *ObservationError
+			var observationErr *observation.Failure
 			if !errors.As(err, &observationErr) {
-				t.Fatalf("Observe() error = %v (%T), want *ObservationError", err, err)
+				t.Fatalf("Observe() error = %v (%T), want *observation.Failure", err, err)
 			}
 			if got := observationErr.Repository.String(); got != "owner/repo" {
 				t.Errorf("Repository = %q, want owner/repo", got)
@@ -485,746 +487,376 @@ func TestObserveReturnsObservationError(t *testing.T) {
 	}
 }
 
-func TestObservationResult_Setting(t *testing.T) {
-	// 観測結果ごとに真偽値の設定を一つだけ真にし、どの設定も観測結果を通した値の並びがほかの設定とも定数とも異なるようにする。
-	// 別の設定の値や定数を返す誤りを検出するため。
-	observations := []ObservationResult{
-		{General: General{DeleteBranchOnMerge: true}, WorkflowPermissions: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionWrite)}},
-		{General: General{AllowAutoMerge: true}, WorkflowPermissions: &WorkflowPermissions{DefaultWorkflowPermissions: Observed(setting.PermissionRead)}},
-		// 観測不能の default_workflow_permissions は同じ理由で写す
-		{WorkflowPermissions: &WorkflowPermissions{DefaultWorkflowPermissions: Unavailable[setting.PermissionLevel](UnavailableUnknownValue), CanApprovePullRequestReviews: true}},
+// TestObserve_Environments は、観測の範囲が個別パターンと変数の両方の読み取りに効き、範囲の外の Environment を読まないまま残すつなぎ目を確かめる。
+//
+//trace:checks FR-004 QR-002
+func TestObserve_Environments(t *testing.T) {
+	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
+	noPatterns := githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON())
+	noVariables := githubtest.OK(githubtest.VariablesBody{}.JSON())
+	policiesPath := func(name string) string { return environmentsPath + "/" + name + "/deployment-branch-policies" }
+	variablesPath := func(name string) string { return environmentsPath + "/" + name + "/variables" }
+	list := func(environments ...githubtest.EnvironmentBody) githubtest.Response {
+		return githubtest.OK(githubtest.EnvironmentsBody{TotalCount: len(environments), Environments: environments}.JSON())
 	}
-	yes, no := Observed(setting.BoolValue(true)), Observed(setting.BoolValue(false))
-	write, read := Observed(setting.PermissionLevelValue(setting.PermissionWrite)), Observed(setting.PermissionLevelValue(setting.PermissionRead))
-	unknown := Unavailable[setting.Value](UnavailableUnknownValue)
+
 	cases := []struct {
-		key  setting.Key
-		want []SettingObservation[setting.Value]
+		name  string
+		names []string
+		areas []setting.Area
+		// routes は、送ってよい要求の応答。名指さない Environment の応答も置き、送れば要求の並びの比較で検出する。
+		routes       map[string]githubtest.Response
+		wantRequests []string
+		// wantUnread は、個別パターンと変数のどちらも読まなかったはずの Environment の名前。
+		wantUnread []string
 	}{
-		{key: setting.DeleteBranchOnMerge, want: []SettingObservation[setting.Value]{yes, no, no}},
-		{key: setting.AllowAutoMerge, want: []SettingObservation[setting.Value]{no, yes, no}},
-		{key: setting.DefaultWorkflowPermissions, want: []SettingObservation[setting.Value]{write, read, unknown}},
-		{key: setting.CanApprovePullRequestReviews, want: []SettingObservation[setting.Value]{no, no, yes}},
+		{
+			name:  "deployment patterns are read only for the named selected environment of the same name",
+			names: []string{"staging", "qa"},
+			areas: []setting.Area{setting.AreaEnvironments},
+			routes: map[string]githubtest.Response{
+				environmentsPath: list(
+					githubtest.EnvironmentBody{ID: 1, Name: "other", DeploymentBranchPolicy: selected},
+					githubtest.EnvironmentBody{ID: 2, Name: "Staging", DeploymentBranchPolicy: selected},
+					githubtest.EnvironmentBody{ID: 3, Name: "qa"},
+				),
+				policiesPath("other"):   noPatterns,
+				policiesPath("Staging"): noPatterns,
+			},
+			wantRequests: []string{repositoryPath + "?", environmentsPath + firstPage, policiesPath("Staging") + firstPage},
+			wantUnread:   []string{"other"},
+		},
+		{
+			name:  "an unnamed environment named dot does not fail the observation",
+			names: []string{"production"},
+			areas: []setting.Area{setting.AreaEnvironments, setting.AreaEnvironmentVariables},
+			routes: map[string]githubtest.Response{
+				environmentsPath: list(
+					githubtest.EnvironmentBody{ID: 1, Name: ".", DeploymentBranchPolicy: selected},
+					githubtest.EnvironmentBody{ID: 2, Name: "production", DeploymentBranchPolicy: selected},
+				),
+				policiesPath("production"):  noPatterns,
+				variablesPath("production"): noVariables,
+			},
+			wantRequests: []string{
+				repositoryPath + "?", environmentsPath + firstPage,
+				policiesPath("production") + firstPage, variablesPath("production") + variablesFirstPage,
+			},
+			wantUnread: []string{"."},
+		},
+		{
+			name:  "variables are read only from the named environments after the patterns in the list order",
+			names: []string{"staging", "production"},
+			areas: []setting.Area{setting.AreaEnvironmentVariables},
+			routes: map[string]githubtest.Response{
+				environmentsPath: list(
+					githubtest.EnvironmentBody{ID: 1, Name: "production", DeploymentBranchPolicy: selected},
+					githubtest.EnvironmentBody{ID: 2, Name: "other"},
+					githubtest.EnvironmentBody{ID: 3, Name: "staging"},
+				),
+				policiesPath("production"):  noPatterns,
+				variablesPath("production"): noVariables,
+				variablesPath("other"):      noVariables,
+				variablesPath("staging"):    noVariables,
+			},
+			wantRequests: []string{
+				repositoryPath + "?", environmentsPath + firstPage, policiesPath("production") + firstPage,
+				variablesPath("production") + variablesFirstPage, variablesPath("staging") + variablesFirstPage,
+			},
+			wantUnread: []string{"other"},
+		},
 	}
 	for _, tc := range cases {
-		t.Run(string(tc.key)+" returns its observed value", func(t *testing.T) {
-			for i, observed := range observations {
-				if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want[i]) {
-					t.Errorf("observations[%d].Setting(%q) = %v, want %v", i, tc.key, got, tc.want[i])
+		t.Run(tc.name, func(t *testing.T) {
+			tc.routes[repositoryPath] = githubtest.OK(repositoryBody)
+			routes := &escapedPathRoutes{t: t, routes: tc.routes}
+			c := newTestClient(t, routes.ServeHTTP)
+			var units []setting.Unit
+			for _, name := range tc.names {
+				units = append(units, setting.EnvironmentUnit(mustEnvironmentName(t, name)))
+			}
+
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(units).WithAreas(tc.areas...))
+			if err != nil {
+				t.Fatalf("Observe() error = %v", err)
+			}
+			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
+				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
+			}
+			for _, e := range observed.Environments.Existing {
+				for _, unread := range tc.wantUnread {
+					if e.Name == unread && (e.DeploymentPatterns != nil || e.Variables != nil) {
+						t.Errorf("environment %q = %+v, want neither patterns nor variables read", e.Name, e)
+					}
 				}
 			}
 		})
 	}
 }
 
-func TestObservationResult_SettingOfGeneral(t *testing.T) {
-	// 観測結果ごとに General の設定を一つだけ真にし、別の設定の値を返す誤りを検出する。
-	observations := []ObservationResult{
-		{General: General{AllowSquashMerge: true}},
-		{General: General{AllowMergeCommit: true}},
-		{General: General{AllowRebaseMerge: true}},
-		{General: General{AllowUpdateBranch: true}},
-		{General: General{HasIssues: true}},
-		{General: General{HasProjects: true}},
-		{General: General{HasWiki: true}},
+// TestObserve_Rulesets は、範囲にある Ruleset にだけ詳細を読み、ほかの Ruleset を値を読まないまま一覧に残すつなぎ目を確かめる。
+//
+//trace:checks FR-004
+func TestObserve_Rulesets(t *testing.T) {
+	detail := func(id int64, name string) githubtest.Response {
+		b := githubtest.RulesetBody{ID: id, Name: name, Target: "branch", Enforcement: "active", Rules: []string{githubtest.DeletionRuleBody}}
+		return githubtest.OK(b.JSON())
 	}
-	keys := []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch, setting.HasIssues, setting.HasProjects, setting.HasWiki}
-	for k, key := range keys {
-		t.Run(string(key)+" returns its observed value", func(t *testing.T) {
-			for i, observed := range observations {
-				want := Observed(setting.BoolValue(i == k))
-				if got := observed.Setting(setting.RepositorySettingUnit(key)); !reflect.DeepEqual(got, want) {
-					t.Errorf("observations[%d].Setting(%q) = %v, want %v", i, key, got, want)
+	list := func(summaries ...githubtest.RulesetSummaryBody) githubtest.Response {
+		return githubtest.OK(githubtest.RulesetsBody(summaries).JSON())
+	}
+	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
+	noPatterns := githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON())
+	policiesPath := func(name string) string { return environmentsPath + "/" + name + "/deployment-branch-policies" }
+
+	cases := []struct {
+		name string
+		// units は、範囲を作る管理の単位。
+		units func(t *testing.T) []setting.Unit
+		areas []setting.Area
+		// routes は、送ってよい要求の応答。名指さない Ruleset の詳細も置き、送れば要求の並びの比較で検出する。
+		routes       map[string]githubtest.Response
+		wantRequests []string
+		wantRulesets []observation.Ruleset
+	}{
+		{
+			name: "details are read only for the named ruleset of the same name, not for a name whose identity cannot be determined",
+			units: func(t *testing.T) []setting.Unit {
+				return []setting.Unit{setting.RulesetUnit(mustRulesetName(t, "release")), setting.RulesetUnit(mustRulesetName(t, "protect"))}
+			},
+			areas: []setting.Area{setting.AreaRulesets},
+			routes: map[string]githubtest.Response{
+				rulesetsPath:        list(githubtest.RulesetSummaryBody{ID: 1, Name: "other"}, githubtest.RulesetSummaryBody{ID: 2, Name: "Protect"}, githubtest.RulesetSummaryBody{ID: 3, Name: "Releasé"}),
+				rulesetsPath + "/1": detail(1, "other"),
+				rulesetsPath + "/2": detail(2, "Protect"),
+				rulesetsPath + "/3": detail(3, "Releasé"),
+			},
+			wantRequests: []string{repositoryPath + "?", rulesetsList, rulesetsPath + "/2?"},
+			wantRulesets: []observation.Ruleset{observation.UnreadRuleset(1, "other"), observation.InterpretedRuleset(2, "Protect", interpretedRulesetValue()), observation.UnreadRuleset(3, "Releasé")},
+		},
+		{
+			name:  "no named ruleset reads only the list",
+			units: func(*testing.T) []setting.Unit { return nil },
+			areas: []setting.Area{setting.AreaRulesets},
+			routes: map[string]githubtest.Response{
+				rulesetsPath:        list(githubtest.RulesetSummaryBody{ID: 1, Name: "protect"}),
+				rulesetsPath + "/1": detail(1, "protect"),
+			},
+			wantRequests: []string{repositoryPath + "?", rulesetsList},
+			wantRulesets: []observation.Ruleset{observation.UnreadRuleset(1, "protect")},
+		},
+		{
+			name: "environment names and ruleset names limit only their own kind",
+			units: func(t *testing.T) []setting.Unit {
+				return []setting.Unit{setting.EnvironmentUnit(mustEnvironmentName(t, "production")), setting.RulesetUnit(mustRulesetName(t, "protect"))}
+			},
+			areas: []setting.Area{setting.AreaEnvironments, setting.AreaRulesets},
+			routes: map[string]githubtest.Response{
+				environmentsPath: githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 2, Environments: []githubtest.EnvironmentBody{
+					{ID: 1, Name: "production", DeploymentBranchPolicy: selected},
+					{ID: 2, Name: "protect", DeploymentBranchPolicy: selected},
+				}}.JSON()),
+				policiesPath("production"): noPatterns,
+				policiesPath("protect"):    noPatterns,
+				rulesetsPath:               list(githubtest.RulesetSummaryBody{ID: 1, Name: "production"}, githubtest.RulesetSummaryBody{ID: 2, Name: "protect"}),
+				rulesetsPath + "/1":        detail(1, "production"),
+				rulesetsPath + "/2":        detail(2, "protect"),
+			},
+			wantRequests: []string{repositoryPath + "?", environmentsPath + firstPage, policiesPath("production") + firstPage, rulesetsList, rulesetsPath + "/2?"},
+			wantRulesets: []observation.Ruleset{observation.UnreadRuleset(1, "production"), observation.InterpretedRuleset(2, "protect", interpretedRulesetValue())},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.routes[repositoryPath] = githubtest.OK(repositoryBody)
+			routes := &escapedPathRoutes{t: t, routes: tc.routes}
+			c := newTestClient(t, routes.ServeHTTP)
+
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(tc.units(t)).WithAreas(tc.areas...))
+			if err != nil {
+				t.Fatalf("Observe() error = %v", err)
+			}
+			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
+				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
+			}
+			if want := (&observation.Rulesets{Existing: observation.Observed(tc.wantRulesets)}); !reflect.DeepEqual(observed.Rulesets, want) {
+				t.Errorf("Rulesets = %+v, want %+v", observed.Rulesets, want)
+			}
+		})
+	}
+}
+
+// TestObserve_EnvironmentDeletionLosses は、削除で失われるものまで読む範囲の Environment にだけ、
+// 個別パターンのあとに変数と Secret を読み、変数を二度読まないつなぎ目を確かめる。
+//
+//trace:checks FR-004 INV-001
+func TestObserve_EnvironmentDeletionLosses(t *testing.T) {
+	selected := &githubtest.DeploymentBranchPolicyBody{CustomBranchPolicies: true}
+	noPatterns := githubtest.OK(githubtest.DeploymentBranchPoliciesBody{}.JSON())
+	noVariables := githubtest.OK(githubtest.VariablesBody{}.JSON())
+	noSecrets := githubtest.OK(environmentSecretsBody(0))
+	policiesPath := func(name string) string { return environmentsPath + "/" + name + "/deployment-branch-policies" }
+	variablesPath := func(name string) string { return environmentsPath + "/" + name + "/variables" }
+	secretsPath := func(name string) string { return environmentsPath + "/" + name + "/secrets" }
+	list := func(environments ...githubtest.EnvironmentBody) githubtest.Response {
+		return githubtest.OK(githubtest.EnvironmentsBody{TotalCount: len(environments), Environments: environments}.JSON())
+	}
+	twoEnvironments := list(githubtest.EnvironmentBody{ID: 1, Name: "Legacy", DeploymentBranchPolicy: selected}, githubtest.EnvironmentBody{ID: 2, Name: "staging"})
+
+	cases := []struct {
+		name string
+		// environments は Environment そのものの管理の単位で名指す名前で、readForDeletionLoss は削除で失われるものまで読む名前。
+		environments        []string
+		readForDeletionLoss []string
+		areas               []setting.Area
+		// routes は、送ってよい要求の応答。範囲の外の Environment の応答も置き、送れば要求の並びの比較で検出する。
+		routes       map[string]githubtest.Response
+		wantRequests []string
+		// wantRead は、変数と Secret の両方を読んだはずの Environment の名前。ほかの Environment は Secret を読んでいないはずである。
+		wantRead []string
+	}{
+		{
+			// legacy を管理の単位で名指さず、削除で失われるものまで読む範囲から個別パターンも読むことを確かめる
+			name:                "variables and secrets of the environment read for deletion follow its deployment patterns",
+			environments:        []string{"staging"},
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments},
+			routes: map[string]githubtest.Response{
+				environmentsPath:         twoEnvironments,
+				policiesPath("Legacy"):   noPatterns,
+				variablesPath("Legacy"):  noVariables,
+				secretsPath("Legacy"):    noSecrets,
+				variablesPath("staging"): noVariables,
+				secretsPath("staging"):   noSecrets,
+			},
+			wantRequests: []string{
+				repositoryPath + "?", environmentsPath + firstPage, policiesPath("Legacy") + firstPage,
+				variablesPath("Legacy") + variablesFirstPage, secretsPath("Legacy") + firstPage,
+			},
+			wantRead: []string{"Legacy"},
+		},
+		{
+			name:                "an environment read for deletion that is not in the list gets no request",
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments},
+			routes: map[string]githubtest.Response{
+				environmentsPath:         list(githubtest.EnvironmentBody{ID: 2, Name: "staging"}),
+				variablesPath("staging"): noVariables,
+				secretsPath("staging"):   noSecrets,
+			},
+			wantRequests: []string{repositoryPath + "?", environmentsPath + firstPage},
+		},
+		{
+			name:                "variables already read for the environment variables area are not read again",
+			environments:        []string{"staging"},
+			readForDeletionLoss: []string{"legacy"},
+			areas:               []setting.Area{setting.AreaEnvironments, setting.AreaEnvironmentVariables},
+			routes: map[string]githubtest.Response{
+				environmentsPath:         twoEnvironments,
+				policiesPath("Legacy"):   noPatterns,
+				variablesPath("Legacy"):  noVariables,
+				variablesPath("staging"): noVariables,
+				secretsPath("Legacy"):    noSecrets,
+				secretsPath("staging"):   noSecrets,
+			},
+			wantRequests: []string{
+				repositoryPath + "?", environmentsPath + firstPage, policiesPath("Legacy") + firstPage,
+				variablesPath("Legacy") + variablesFirstPage, variablesPath("staging") + variablesFirstPage,
+				secretsPath("Legacy") + firstPage,
+			},
+			wantRead: []string{"Legacy"},
+		},
+		{
+			name:                "no area of environments reads no secrets",
+			readForDeletionLoss: []string{"legacy"},
+			areas:               nil,
+			routes:              map[string]githubtest.Response{},
+			wantRequests:        []string{repositoryPath + "?"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.routes[repositoryPath] = githubtest.OK(repositoryBody)
+			routes := &escapedPathRoutes{t: t, routes: tc.routes}
+			c := newTestClient(t, routes.ServeHTTP)
+			var units []setting.Unit
+			for _, name := range tc.environments {
+				units = append(units, setting.EnvironmentUnit(mustEnvironmentName(t, name)))
+			}
+			var readForDeletionLoss []setting.EnvironmentName
+			for _, name := range tc.readForDeletionLoss {
+				readForDeletionLoss = append(readForDeletionLoss, mustEnvironmentName(t, name))
+			}
+			scope := observation.ScopeOf(units).WithEnvironmentDeletionLosses(readForDeletionLoss...).WithAreas(tc.areas...)
+
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scope)
+			if err != nil {
+				t.Fatalf("Observe() error = %v", err)
+			}
+			if got := routes.Requests(); !reflect.DeepEqual(got, tc.wantRequests) {
+				t.Errorf("requests = %q, want %q", got, tc.wantRequests)
+			}
+			if observed.Environments == nil {
+				return
+			}
+			for _, e := range observed.Environments.Existing {
+				read := slices.Contains(tc.wantRead, e.Name)
+				if read && (e.Variables == nil || !reflect.DeepEqual(e.Secrets, &observation.EnvironmentSecrets{Existing: []observation.EnvironmentSecret{}})) {
+					t.Errorf("environment %q = %+v, want its variables and no secrets read", e.Name, e)
+				}
+				if !read && e.Secrets != nil {
+					t.Errorf("environment %q secrets = %+v, want nil", e.Name, e.Secrets)
 				}
 			}
 		})
 	}
 }
 
-//trace:checks FR-004
-func TestObservationResult_SettingOfOptionalBoolSettings(t *testing.T) {
-	cases := []struct {
-		name     string
-		key      setting.Key
-		observed General
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name: "observed web_commit_signoff_required is returned", key: setting.WebCommitSignoffRequired,
-			observed: General{WebCommitSignoffRequired: Observed(true), IsTemplate: Observed(false)}, want: Observed(setting.BoolValue(true)),
-		},
-		{
-			name: "web_commit_signoff_required not returned stays unavailable", key: setting.WebCommitSignoffRequired,
-			observed: General{WebCommitSignoffRequired: Unavailable[bool](UnavailableNotReturned)}, want: Unavailable[setting.Value](UnavailableNotReturned),
-		},
-		{
-			name: "observed is_template is returned", key: setting.IsTemplate,
-			observed: General{WebCommitSignoffRequired: Observed(false), IsTemplate: Observed(true)}, want: Observed(setting.BoolValue(true)),
-		},
-		{
-			name: "observed has_pull_requests is returned", key: setting.HasPullRequests,
-			observed: General{IsTemplate: Observed(true), HasPullRequests: Observed(false)}, want: Observed(setting.BoolValue(false)),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{General: tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfPullRequestCreationPolicy(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed SettingObservation[setting.PullRequestCreationPolicy]
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "observed policy is returned",
-			observed: Observed(setting.PullRequestCreationPolicyCollaboratorsOnly),
-			want:     Observed(setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly)),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{General: General{PullRequestCreationPolicy: tc.observed}}
-			if got := observed.Setting(setting.RepositorySettingUnit(setting.PullRequestCreation)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfFreeFormSettings(t *testing.T) {
-	observed := ObservationResult{General: General{Description: "reco", Homepage: ""}}
-	cases := []struct {
-		key  setting.Key
-		want SettingObservation[setting.Value]
-	}{
-		{key: setting.Description, want: Observed(setting.FreeFormValue("reco"))},
-		{key: setting.Homepage, want: Observed(setting.FreeFormValue(""))},
-	}
-	for _, tc := range cases {
-		t.Run(string(tc.key)+" returns its observed free-form value", func(t *testing.T) {
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfDefaultBranch(t *testing.T) {
-	observed := ObservationResult{General: General{DefaultBranch: "release/v1"}}
-	want := Observed(setting.DefaultBranchValue("release/v1"))
-	if got := observed.Setting(setting.RepositorySettingUnit(setting.DefaultBranch)); !reflect.DeepEqual(got, want) {
-		t.Errorf("Setting() = %v, want %v", got, want)
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfTopics(t *testing.T) {
-	cases := []struct {
-		name   string
-		topics SettingObservation[[]string]
-		want   SettingObservation[setting.Value]
-	}{
-		{name: "returned topics are observed in the returned order", topics: Observed([]string{"go", "cli"}), want: Observed(setting.TopicsValue([]string{"go", "cli"}))},
-		{name: "topics not returned stay unavailable for the same reason", topics: Unavailable[[]string](UnavailableNotReturned), want: Unavailable[setting.Value](UnavailableNotReturned)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{General: General{Topics: tc.topics}}
-			if got := observed.Setting(setting.RepositorySettingUnit(setting.Topics)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfMergeMessages(t *testing.T) {
-	squash := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
-	merge := setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}
-	cases := []struct {
-		name     string
-		observed General
-		key      setting.Key
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "squash_merge_commit returns the observed pair",
-			observed: General{SquashMergeCommitDefault: Observed(squash), MergeCommitDefault: Observed(merge)},
-			key:      setting.SquashMergeCommit,
-			want:     Observed(setting.SquashMergeCommitDefaultValue(squash)),
-		},
-		{
-			name:     "merge_commit returns the observed pair",
-			observed: General{SquashMergeCommitDefault: Observed(squash), MergeCommitDefault: Observed(merge)},
-			key:      setting.MergeCommit,
-			want:     Observed(setting.MergeCommitDefaultValue(merge)),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{General: tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 FR-005
-func TestObservationResult_SettingOfDependabot(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed Dependabot
-		key      setting.Key
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "dependabot_alerts returns the observed enablement as a boolean",
-			observed: Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesDisabled)},
-			key:      setting.DependabotAlerts,
-			want:     Observed(setting.BoolValue(true)),
-		},
-		{
-			name:     "dependabot_security_updates keeps the paused state",
-			observed: Dependabot{Alerts: true, SecurityUpdates: Observed(setting.DependabotSecurityUpdatesPaused)},
-			key:      setting.DependabotSecurityUpdates,
-			want:     Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesPaused)),
-		},
-		{
-			name:     "dependabot_security_updates of an unknown value stays unavailable for the same reason",
-			observed: Dependabot{Alerts: true, SecurityUpdates: Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue)},
-			key:      setting.DependabotSecurityUpdates,
-			want:     Unavailable[setting.Value](UnavailableUnknownValue),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{Dependabot: &tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 FR-005
-func TestObservationResult_SettingOfSecretScanning(t *testing.T) {
-	private := Unavailable[bool](UnavailablePrivateRepository)
-	cases := []struct {
-		name     string
-		observed SecretScanning
-		key      setting.Key
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "secret_scanning returns its own observed value",
-			observed: SecretScanning{Enabled: Observed(true), PushProtection: Observed(false)},
-			key:      setting.SecretScanningEnabled,
-			want:     Observed(setting.BoolValue(true)),
-		},
-		{
-			name:     "push protection returns its own observed value",
-			observed: SecretScanning{Enabled: Observed(true), PushProtection: Observed(false)},
-			key:      setting.RepositoryPushProtection,
-			want:     Observed(setting.BoolValue(false)),
-		},
-		{
-			name:     "secret_scanning on a private repository keeps the unavailable reason",
-			observed: SecretScanning{Enabled: private, PushProtection: private},
-			key:      setting.SecretScanningEnabled,
-			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
-		},
-		{
-			name:     "push protection on a private repository keeps the unavailable reason",
-			observed: SecretScanning{Enabled: private, PushProtection: private},
-			key:      setting.RepositoryPushProtection,
-			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{SecretScanning: &tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 FR-005
-func TestObservationResult_SettingOfPrivateVulnerabilityReporting(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed PrivateVulnerabilityReporting
-		want     SettingObservation[setting.Value]
-	}{
-		{name: "observed enablement is a boolean", observed: PrivateVulnerabilityReporting{Enabled: Observed(true)}, want: Observed(setting.BoolValue(true))},
-		{
-			name:     "private repository keeps the unavailable reason",
-			observed: PrivateVulnerabilityReporting{Enabled: Unavailable[bool](UnavailablePrivateRepository)},
-			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{PrivateVulnerabilityReporting: &tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(setting.PrivateVulnerabilityReportingEnabled)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 FR-005
-func TestObservationResult_SettingOfCodeScanningDefaultSetup(t *testing.T) {
-	configured := CodeScanningDefaultSetup{
-		State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-		Languages:   Observed([]string{"go", "actions"}),
-		QuerySuite:  Observed(setting.CodeScanningQuerySuiteExtended),
-		ThreatModel: Observed(setting.CodeScanningThreatModelRemoteAndLocal),
-	}
-	notConfigured := CodeScanningDefaultSetup{
-		State:       Observed(setting.CodeScanningDefaultSetupNotConfigured),
-		Languages:   Unavailable[[]string](UnavailableDefaultSetupNotConfigured),
-		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableDefaultSetupNotConfigured),
-		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableDefaultSetupNotConfigured),
-	}
-	cases := []struct {
-		name     string
-		observed CodeScanningDefaultSetup
-		key      setting.Key
-		want     SettingObservation[setting.Value]
-	}{
-		{name: "observed state is a default setup state", observed: configured, key: setting.DefaultSetupState, want: Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))},
-		{name: "observed languages keep their order", observed: configured, key: setting.DefaultSetupLanguages, want: Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
-		{name: "observed query suite is a query suite", observed: configured, key: setting.DefaultSetupQuerySuite, want: Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
-		{name: "observed threat model is a threat model", observed: configured, key: setting.DefaultSetupThreatModel, want: Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
-		{name: "languages of a not configured setup keep the unavailable reason", observed: notConfigured, key: setting.DefaultSetupLanguages, want: Unavailable[setting.Value](UnavailableDefaultSetupNotConfigured)},
-		{
-			name:     "private repository keeps the unavailable reason of the state",
-			observed: unavailableCodeScanningDefaultSetup(UnavailablePrivateRepository),
-			key:      setting.DefaultSetupState,
-			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := ObservationResult{CodeScanningDefaultSetup: &tc.observed}
-			if got := observed.Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %v, want %v", tc.key, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfActionsPermissions(t *testing.T) {
-	// 観測値の設定グループの許可パターンは、応答の並びと重複のまま運ばれることを確かめるため、順不同で重複を含める。
-	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"b/*", "a/*", "b/*"}}
-	cases := []struct {
-		name     string
-		observed ActionsPermissions
-		key      setting.Key
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "enabled returns true observed for enabled actions",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
-			key:      setting.ActionsEnabled,
-			want:     Observed(setting.BoolValue(true)),
-		},
-		{
-			name:     "enabled returns false observed, not unavailable, for disabled actions",
-			observed: ActionsPermissions{AllowedActions: Unavailable[setting.AllowedActionsPolicy](UnavailableActionsDisabled), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableActionsDisabled)},
-			key:      setting.ActionsEnabled,
-			want:     Observed(setting.BoolValue(false)),
-		},
-		{
-			name:     "allowed_actions returns the observed policy",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsLocalOnly), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
-			key:      setting.AllowedActions,
-			want:     Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
-		},
-		{
-			name:     "allowed_actions keeps the unavailable reason",
-			observed: ActionsPermissions{AllowedActions: Unavailable[setting.AllowedActionsPolicy](UnavailableActionsDisabled), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableActionsDisabled)},
-			key:      setting.AllowedActions,
-			want:     Unavailable[setting.Value](UnavailableActionsDisabled),
-		},
-		{
-			name:     "sha_pinning_required returns the observed value",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SHAPinningRequired: Observed(true), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
-			key:      setting.SHAPinningRequired,
-			want:     Observed(setting.BoolValue(true)),
-		},
-		{
-			name:     "sha_pinning_required keeps the unavailable reason",
-			observed: ActionsPermissions{AllowedActions: Unavailable[setting.AllowedActionsPolicy](UnavailableActionsDisabled), SHAPinningRequired: Unavailable[bool](UnavailableActionsDisabled), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableActionsDisabled)},
-			key:      setting.SHAPinningRequired,
-			want:     Unavailable[setting.Value](UnavailableActionsDisabled),
-		},
-		{
-			name:     "selected_actions returns the observed criteria as is",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsSelected), SelectedActions: Observed(criteria)},
-			key:      setting.SelectedActions,
-			want:     Observed(setting.SelectedActionsCriteriaValue(criteria)),
-		},
-		{
-			name:     "selected_actions keeps the unavailable reason",
-			observed: ActionsPermissions{Enabled: true, AllowedActions: Observed(setting.AllowedActionsAll), SelectedActions: Unavailable[setting.SelectedActionsCriteria](UnavailableNotInUse)},
-			key:      setting.SelectedActions,
-			want:     Unavailable[setting.Value](UnavailableNotInUse),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ActionsPermissions: &tc.observed}).Setting(setting.RepositorySettingUnit(tc.key)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %+v, want %+v", tc.key, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfActionsAccess(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed ActionsAccess
-		want     SettingObservation[setting.Value]
-	}{
-		{name: "access_level returns the observed level", observed: ActionsAccess{AccessLevel: Observed(setting.AccessUser)}, want: Observed(setting.AccessLevelValue(setting.AccessUser))},
-		{name: "access_level keeps the unavailable reason", observed: ActionsAccess{AccessLevel: Unavailable[setting.AccessLevel](UnavailablePublicRepository)}, want: Unavailable[setting.Value](UnavailablePublicRepository)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ActionsAccess: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.ActionsAccessLevel)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %+v, want %+v", setting.ActionsAccessLevel, got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfForkPullRequestApproval(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed ForkPullRequestApproval
-		want     SettingObservation[setting.Value]
-	}{
-		{
-			name:     "approval_policy returns the observed policy",
-			observed: ForkPullRequestApproval{ApprovalPolicy: Observed(setting.ForkPullRequestApprovalFirstTimeContributors)},
-			want:     Observed(setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
-		},
-		{
-			name:     "approval_policy keeps the unavailable reason",
-			observed: ForkPullRequestApproval{ApprovalPolicy: Unavailable[setting.ForkPullRequestApprovalPolicy](UnavailablePrivateRepository)},
-			want:     Unavailable[setting.Value](UnavailablePrivateRepository),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{ForkPullRequestApproval: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.ForkPullRequestApproval)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %+v, want %+v", setting.ForkPullRequestApproval, got, tc.want)
-			}
-		})
-	}
-}
-
-// TestObservationResult_SettingOfRetentionDays は、保持日数の観測値を、上限と取り違えずに返すことを確かめる。
+// TestObserve_EnvironmentDeletionFailure は、削除で失われるものの読み取りの失敗が観測の失敗になり、
+// どの読み取りかを示すことを確かめる。
 //
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfRetentionDays(t *testing.T) {
-	got := (ObservationResult{Retention: &Retention{Days: 30, MaximumAllowedDays: 400}}).Setting(setting.RepositorySettingUnit(setting.RetentionDays))
-	if want := Observed(setting.RetentionDaysValue(30)); !reflect.DeepEqual(got, want) {
-		t.Errorf("Setting(%q) = %+v, want %+v", setting.RetentionDays, got, want)
-	}
-}
-
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfPrivateForkPullRequestWorkflows(t *testing.T) {
-	conditions := setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}
+//trace:checks FR-003 FR-004
+func TestObserve_EnvironmentDeletionFailure(t *testing.T) {
+	environments := githubtest.OK(githubtest.EnvironmentsBody{TotalCount: 1, Environments: []githubtest.EnvironmentBody{{ID: 1, Name: "legacy"}}}.JSON())
 	cases := []struct {
 		name     string
-		observed PrivateForkPullRequestWorkflows
-		want     SettingObservation[setting.Value]
+		routes   map[string]githubtest.Response
+		wantErr  error
+		contains string
 	}{
 		{
-			name:     "conditions return the observed four items",
-			observed: PrivateForkPullRequestWorkflows{Conditions: Observed(conditions)},
-			want:     Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(conditions)),
+			name: "404 of the secrets is not found naming the environment",
+			routes: map[string]githubtest.Response{
+				environmentsPath + "/legacy/variables": githubtest.OK(githubtest.VariablesBody{}.JSON()),
+				environmentsPath + "/legacy/secrets":   {Status: http.StatusNotFound},
+			},
+			wantErr:  observation.ErrNotFound,
+			contains: `fetch environments owner/repo: secrets of environment "legacy"`,
 		},
 		{
-			name:     "conditions keep the unavailable reason",
-			observed: PrivateForkPullRequestWorkflows{Conditions: Unavailable[setting.PrivateForkPullRequestWorkflowConditions](UnavailablePublicRepository)},
-			want:     Unavailable[setting.Value](UnavailablePublicRepository),
+			name: "403 of the variables is forbidden naming the environment and reads no secrets",
+			routes: map[string]githubtest.Response{
+				environmentsPath + "/legacy/variables": {Status: http.StatusForbidden},
+			},
+			wantErr:  observation.ErrForbidden,
+			contains: `fetch environments owner/repo: variables of environment "legacy"`,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (ObservationResult{PrivateForkPullRequestWorkflows: &tc.observed}).Setting(setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%q) = %+v, want %+v", setting.PrivateForkPullRequestWorkflows, got, tc.want)
+			tc.routes[repositoryPath] = githubtest.OK(repositoryBody)
+			tc.routes[environmentsPath] = environments
+			routes := &escapedPathRoutes{t: t, routes: tc.routes}
+			c := newTestClient(t, routes.ServeHTTP)
+			scope := observation.ScopeOf(nil).WithEnvironmentDeletionLosses(mustEnvironmentName(t, "legacy")).WithAreas(setting.AreaEnvironments)
+
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scope)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Observe() error = %v, want %v", err, tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.contains) {
+				t.Errorf("Observe() error = %q, want it to contain %q", err, tc.contains)
 			}
 		})
 	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfEnvironmentDeploymentBranchPolicy(t *testing.T) {
-	// 別の Environment の方式を返す誤りと、宣言の名前を綴りのまま比べる誤りを検出するため、
-	// 方式の異なる二つを並べ、ASCII の大小が違う宣言の名前で引く。
-	patterns := []setting.DeploymentPattern{{Type: setting.DeploymentPatternBranch, Name: "main"}, {Type: setting.DeploymentPatternTag, Name: "v*"}}
-	selected := setting.SelectedDeploymentBranchPolicy(patterns)
-	readPatterns := Observed(DeploymentPatterns{Existing: patterns})
-	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll), Protection: unprotectedEnvironment()},
-		{ID: 2, Name: "Production", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected), DeploymentPatterns: &readPatterns, Protection: unprotectedEnvironment()},
-	}}}
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want SettingObservation[setting.Value]
-	}{
-		{
-			name: "declared name differing in ASCII case returns that environment's policy with its patterns",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "production")),
-			want: Observed(setting.DeploymentBranchPolicyValue(selected)),
-		},
-		{
-			name: "absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, "qa")),
-			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Setting(tc.unit); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%v) = %+v, want %+v", tc.unit.String(), got, tc.want)
-			}
-		})
-	}
-}
-
-// 別の Environment の担当者を返す誤りと、宣言の名前を綴りのまま比べる誤りを検出するため、
-// 担当者の異なる二つを並べ、ASCII の大小が違う宣言の名前で引く。
-//
-//trace:checks FR-004
-func TestObservationResult_SettingOfEnvironmentReviewerSet(t *testing.T) {
-	reviewers := []setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}}
-	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", Protection: EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))}},
-		{ID: 2, Name: "Production", Protection: EnvironmentProtection{ReviewerSet: Observed(setting.ReviewerSetOf(reviewers))}},
-	}}}
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want SettingObservation[setting.Value]
-	}{
-		{
-			name: "declared name differing in ASCII case returns that environment's reviewers",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "production")),
-			want: Observed(setting.ReviewerSetValue(setting.ReviewerSetOf(reviewers))),
-		},
-		{
-			name: "absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "qa")),
-			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Setting(tc.unit); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%v) = %+v, want %+v", tc.unit.String(), got, tc.want)
-			}
-		})
-	}
-}
-
-// 一つの Key をほかのメソッドへ届ける取り違えを検出するため、自己承認の禁止、待機時間、管理者による迂回の値が互いに異なる二つの Environment を並べ、
-// ASCII の大小が違う宣言の名前で引く。
-//
-//trace:checks FR-004
-func TestObservationResult_SettingOfPreventSelfReviewWaitTimerAndAdminBypass(t *testing.T) {
-	observed := ObservationResult{Environments: &Environments{Existing: []Environment{
-		{ID: 1, Name: "staging", Protection: EnvironmentProtection{WaitTimer: Observed(5), ReviewerSet: Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: Observed(false), AdminBypass: true}},
-		{ID: 2, Name: "Production", Protection: EnvironmentProtection{
-			WaitTimer: Observed(30), ReviewerSet: Observed(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: Observed(true), AdminBypass: false,
-		}},
-	}}}
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want SettingObservation[setting.Value]
-	}{
-		{
-			name: "prevent_self_review of a declared name differing in ASCII case returns that environment's value",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "production")),
-			want: Observed(setting.BoolValue(true)),
-		},
-		{
-			name: "prevent_self_review of an absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "qa")),
-			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
-		},
-		{
-			name: "wait_timer of a declared name differing in ASCII case returns that environment's minutes",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "production")),
-			want: Observed(setting.WaitTimerValue(30)),
-		},
-		{
-			name: "wait_timer of an absent environment returns UnavailableEnvironmentAbsent",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "qa")),
-			want: Unavailable[setting.Value](UnavailableEnvironmentAbsent),
-		},
-		{
-			name: "can_admins_bypass of a declared name differing in ASCII case returns that environment's value",
-			unit: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, mustEnvironmentName(t, "production")),
-			want: Observed(setting.BoolValue(false)),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Setting(tc.unit); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%v) = %+v, want %+v", tc.unit.String(), got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-004
-func TestObservationResult_SettingOfRepositoryVariable(t *testing.T) {
-	observed := ObservationResult{RepositoryVariables: &Variables{Existing: []Variable{{Name: "GO_VERSION", Value: "1.27"}}}}
-	unit := setting.RepositoryVariableUnit(mustVariableName(t, "GO_VERSION"))
-	if got, want := observed.Setting(unit), Observed(setting.VariableValue("1.27")); !reflect.DeepEqual(got, want) {
-		t.Errorf("Setting(%v) = %+v, want %+v", unit.String(), got, want)
-	}
-}
-
-// 同じ名前の Repository Variable を引く誤りと、Environment の名前を使わずに最初の Environment を引く誤りを検出するため、
-// 同じ名前で値の異なる変数を、Repository と二つの Environment に置く。
-//
-//trace:checks FR-004
-func TestObservationResult_SettingOfEnvironmentVariable(t *testing.T) {
-	observed := ObservationResult{
-		RepositoryVariables: &Variables{Existing: []Variable{{Name: "REGION", Value: "repository"}}},
-		Environments: &Environments{Existing: []Environment{
-			{ID: 1, Name: "staging", Variables: &Variables{Existing: []Variable{{Name: "REGION", Value: "staging"}}}},
-			{ID: 2, Name: "production", Variables: &Variables{Existing: []Variable{{Name: "REGION", Value: "production"}}}},
-		}},
-	}
-	unit := setting.EnvironmentVariableUnit(mustEnvironmentName(t, "production"), mustVariableName(t, "REGION"))
-	if got, want := observed.Setting(unit), Observed(setting.VariableValue("production")); !reflect.DeepEqual(got, want) {
-		t.Errorf("Setting(%v) = %+v, want %+v", unit.String(), got, want)
-	}
-}
-
-// Environment の名前を使わずに最初の Environment を引く誤りを検出するため、別の名前の Environment を先に置く。
-//
-//trace:checks FR-004
-func TestObservationResult_SettingOfEnvironmentResource(t *testing.T) {
-	observed := ObservationResult{Environments: &Environments{Existing: []Environment{{ID: 1, Name: "staging"}, {ID: 2, Name: "Production"}}}}
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want SettingObservation[setting.Value]
-	}{
-		{
-			name: "declared name differing in ASCII case observes the environment as present",
-			unit: setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
-			want: Observed(setting.Present()),
-		},
-		{
-			name: "unlisted name observes the environment as absent",
-			unit: setting.EnvironmentUnit(mustEnvironmentName(t, "qa")),
-			want: Observed(setting.Absent()),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Setting(tc.unit); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%v) = %+v, want %+v", tc.unit.String(), got, tc.want)
-			}
-		})
-	}
-}
-
-// Ruleset の名前を使わずに最初の Ruleset を引く誤りを検出するため、別の名前の Ruleset を先に置く。
-//
-//trace:checks FR-004
-func TestObservationResult_SettingOfRulesetResource(t *testing.T) {
-	observed := ObservationResult{Rulesets: &Rulesets{Existing: Observed([]Ruleset{
-		InterpretedRuleset(1, "release", setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled}),
-		InterpretedRuleset(2, "Protect", interpretedRulesetValue()),
-	})}}
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want SettingObservation[setting.Value]
-	}{
-		{
-			name: "declared name differing in ASCII case observes the value of the ruleset",
-			unit: setting.RulesetUnit(mustRulesetName(t, "protect")),
-			want: Observed(setting.RulesetValue(interpretedRulesetValue())),
-		},
-		{
-			name: "unlisted name observes the ruleset as absent",
-			unit: setting.RulesetUnit(mustRulesetName(t, "tags")),
-			want: Observed(setting.Absent()),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Setting(tc.unit); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Setting(%v) = %+v, want %+v", tc.unit.String(), got, tc.want)
-			}
-		})
-	}
-}
-
-func TestObservationResult_SettingOfUnknownSettingPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Setting() did not panic for an unknown setting")
-		}
-	}()
-	_ = ObservationResult{}.Setting(setting.RepositorySettingUnit("general.unknown"))
-}
-
-// TestObservationResult_SettingOfOIDCSubject は、観測した3項目を落とさずに値にし、観測不能を同じ理由のまま返し、
-// immutable を持たない観測値を不変条件の破れとして止めることを確かめる。
-//
-//trace:checks FR-004 QR-002
-func TestObservationResult_SettingOfOIDCSubject(t *testing.T) {
-	unit := setting.RepositorySettingUnit(setting.OIDCSubject)
-	t.Run("observation keeps all three items", func(t *testing.T) {
-		customization := setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)}
-		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Observed(customization)}}).Setting(unit)
-		if want := Observed(setting.OIDCSubjectCustomizationValue(customization)); !reflect.DeepEqual(got, want) {
-			t.Errorf("Setting(%q) = %+v, want %+v", setting.OIDCSubject, got, want)
-		}
-	})
-	t.Run("not returned stays unavailable for the same reason", func(t *testing.T) {
-		got := (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned)}}).Setting(unit)
-		if want := Unavailable[setting.Value](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
-			t.Errorf("Setting(%q) = %+v, want %+v", setting.OIDCSubject, got, want)
-		}
-	})
-	t.Run("observation without immutable panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("Setting() did not panic for an observation without use_immutable_subject")
-			}
-		}()
-		_ = (ObservationResult{OIDCSubject: &OIDCSubject{Customization: Observed(setting.OIDCSubjectCustomization{UseDefault: true})}}).Setting(unit)
-	})
 }

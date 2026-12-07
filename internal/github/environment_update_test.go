@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -452,7 +453,7 @@ func TestUpdateEnvironmentOutcome(t *testing.T) {
 			name:        "422 is rejected",
 			handler:     func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) },
 			wantOutcome: UpdateRejected,
-			wantErr:     ErrUnprocessable,
+			wantErr:     observation.ErrUnprocessable,
 		},
 		{
 			name: "201 is outcome unknown",
@@ -468,7 +469,7 @@ func TestUpdateEnvironmentOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{"id": 7, "name": "Prod/Eu"}`))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name:        "502 is outcome unknown",
@@ -603,7 +604,7 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{"id": null, "name": "release/*", "type": "branch"}`))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "303 is outcome unknown and explains the pattern may already exist",
@@ -612,7 +613,7 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 				w.WriteHeader(http.StatusSeeOther)
 			},
 			wantOutcome:     UpdateUnknown,
-			wantErr:         ErrRedirect,
+			wantErr:         observation.ErrRedirect,
 			wantMessage:     "redirect not followed (HTTP 303): GitHub returns this when the pattern already exists",
 			unwantedMessage: "renamed",
 		},
@@ -623,14 +624,14 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 				w.WriteHeader(http.StatusMovedPermanently)
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrRedirect,
+			wantErr:     observation.ErrRedirect,
 			wantMessage: "the repository may have been renamed or transferred",
 		},
 		{
 			name:        "404 is rejected",
 			handler:     func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) },
 			wantOutcome: UpdateRejected,
-			wantErr:     ErrNotFound,
+			wantErr:     observation.ErrNotFound,
 		},
 		{
 			name:        "502 is outcome unknown",
@@ -717,19 +718,19 @@ func TestDeleteEnvironmentOutcome(t *testing.T) {
 			name:        "404 is rejected, not read as already absent",
 			respond:     func(_ *testing.T, w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) },
 			wantOutcome: UpdateRejected,
-			wantErr:     ErrNotFound,
+			wantErr:     observation.ErrNotFound,
 		},
 		{
 			name:        "500 is unknown and not retried",
 			respond:     func(_ *testing.T, w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) },
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name:        "200 is unknown, not success",
 			respond:     func(_ *testing.T, w http.ResponseWriter) { w.WriteHeader(http.StatusOK) },
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "a lost response is unknown and not retried",
@@ -814,7 +815,7 @@ func TestRemoveDeploymentPatternOutcome(t *testing.T) {
 		wantErr     error
 	}{
 		{name: "200 is outcome unknown", status: http.StatusOK, wantOutcome: UpdateUnknown},
-		{name: "404 is rejected", status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: ErrNotFound},
+		{name: "404 is rejected", status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: observation.ErrNotFound},
 		{name: "502 is outcome unknown", status: http.StatusBadGateway, wantOutcome: UpdateUnknown},
 	}
 	for _, tc := range cases {

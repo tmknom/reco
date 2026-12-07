@@ -6,32 +6,26 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
-
-// Dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらも取得条件を持たない。
-// SecurityUpdates は、GitHub が reco の意味を知らない組を返したときだけ観測不能になる。
-type Dependabot struct {
-	Alerts          bool
-	SecurityUpdates SettingObservation[setting.DependabotSecurityUpdatesState]
-}
 
 // UnknownSecurityUpdatesCombination は、Dependabot security updates の取得で reco が知らない値として読む、ただ一つの組である。
 // 表示が汎用の文言の代わりに返った組を示すために使う。組を変えたらこの値も変え、組を増やすなら、観測結果がどの組かを持つ形に変える。
 const UnknownSecurityUpdatesCombination = "enabled: false with paused: true"
 
 // observeDependabot は Dependabot の2設定を読み取る。片方だけの観測結果は作らない。
-func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (Dependabot, error) {
+func (c *Client) observeDependabot(ctx context.Context, reference repository.Reference, admin bool) (observation.Dependabot, error) {
 	alerts, err := c.observeDependabotAlerts(ctx, reference, admin)
 	if err != nil {
-		return Dependabot{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
+		return observation.Dependabot{}, fmt.Errorf("fetch dependabot alerts %s: %w", reference, err)
 	}
 	updates, err := c.observeDependabotSecurityUpdates(ctx, reference)
 	if err != nil {
-		return Dependabot{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
+		return observation.Dependabot{}, fmt.Errorf("fetch dependabot security updates %s: %w", reference, err)
 	}
-	return Dependabot{Alerts: alerts, SecurityUpdates: updates}, nil
+	return observation.Dependabot{Alerts: alerts, SecurityUpdates: updates}, nil
 }
 
 // observeDependabotAlerts は、ステータスで値を返す Dependabot alerts の取得を送る。
@@ -42,10 +36,10 @@ func (c *Client) observeDependabotAlerts(ctx context.Context, reference reposito
 }
 
 // observeDependabotSecurityUpdates は Dependabot security updates を読み取る。無効も 200 で返るため、404 は読み替えない。
-func (c *Client) observeDependabotSecurityUpdates(ctx context.Context, reference repository.Reference) (SettingObservation[setting.DependabotSecurityUpdatesState], error) {
+func (c *Client) observeDependabotSecurityUpdates(ctx context.Context, reference repository.Reference) (observation.SettingObservation[setting.DependabotSecurityUpdatesState], error) {
 	_, body, err := c.send(ctx, http.MethodGet, c.automatedSecurityFixesURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
+		return observation.SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
 	}
 	return decodeAutomatedSecurityFixes(body)
 }
@@ -56,7 +50,7 @@ func dependabotAlertsEnabled(err error, admin bool) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	if errors.Is(err, ErrNotFound) && admin {
+	if errors.Is(err, observation.ErrNotFound) && admin {
 		return false, nil
 	}
 	return false, err
@@ -70,23 +64,23 @@ type automatedSecurityFixesPayload struct {
 
 // decodeAutomatedSecurityFixes は Dependabot security updates の応答本文を観測結果に変換する。
 // 無効で一時停止中という組を知らない値の観測不能にする理由は、Security の設計の観測が定める。
-func decodeAutomatedSecurityFixes(data []byte) (SettingObservation[setting.DependabotSecurityUpdatesState], error) {
+func decodeAutomatedSecurityFixes(data []byte) (observation.SettingObservation[setting.DependabotSecurityUpdatesState], error) {
 	p, fields, err := decodePayload[automatedSecurityFixesPayload](data)
 	if err != nil {
-		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.SettingObservation[setting.DependabotSecurityUpdatesState]{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("enabled", p.Enabled), required("paused", p.Paused)); err != nil {
-		return SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
+		return observation.SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
 	}
 	switch {
 	case *p.Enabled && *p.Paused:
-		return Observed(setting.DependabotSecurityUpdatesPaused), nil
+		return observation.Observed(setting.DependabotSecurityUpdatesPaused), nil
 	case *p.Enabled:
-		return Observed(setting.DependabotSecurityUpdatesEnabled), nil
+		return observation.Observed(setting.DependabotSecurityUpdatesEnabled), nil
 	case *p.Paused:
 		// UnknownSecurityUpdatesCombination の組である
-		return Unavailable[setting.DependabotSecurityUpdatesState](UnavailableUnknownValue), nil
+		return observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue), nil
 	default:
-		return Observed(setting.DependabotSecurityUpdatesDisabled), nil
+		return observation.Observed(setting.DependabotSecurityUpdatesDisabled), nil
 	}
 }

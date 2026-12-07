@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -285,7 +285,7 @@ func (s SettingPlan) createdBasis() PreconditionBasis {
 
 // isOfAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、方式か変数の計画かを返す。
 func isOfAbsentEnvironment(s SettingPlan) bool {
-	return s.Judgment.Result() == NotComparable && s.Observed.UnavailableReason() == github.UnavailableEnvironmentAbsent
+	return s.Judgment.Result() == NotComparable && s.Observed.UnavailableReason() == observation.ParentExistence(setting.EnvironmentResource)
 }
 
 // isDeclaredAbsentInAbsentEnvironment は、s が、属する Environment が存在しないことを理由に比較不能な、存在しないことを宣言した変数の計画かを返す。

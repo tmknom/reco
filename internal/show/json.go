@@ -3,8 +3,8 @@ package show
 import (
 	"io"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -46,7 +46,7 @@ type resourceItem struct {
 }
 
 // writeJSON は、観測結果 observed を、JSON 表示仕様の show の結果として w に書く。
-func writeJSON(w io.Writer, observed github.ObservationResult) error {
+func writeJSON(w io.Writer, observed observation.Result) error {
 	return jsonoutput.Write(w, showResult{
 		ResultHeader: jsonoutput.NewResultHeader(jsonoutput.StatusSucceeded),
 		Repository:   observationJSON(observed),
@@ -55,7 +55,7 @@ func writeJSON(w io.Writer, observed github.ObservationResult) error {
 
 // observationJSON は、すべての設定の領域を読み取った観測の結果 observed を、状態確認の結果の JSON の形にする。
 // 設定は管理の単位の一覧から導くため、設定を足しても組み立ては変わらない。
-func observationJSON(observed github.ObservationResult) repositoryObservation {
+func observationJSON(observed observation.Result) repositoryObservation {
 	var result repositoryObservation
 	for _, area := range setting.Areas() {
 		for _, key := range setting.RepositorySettingUnits() {
@@ -88,7 +88,7 @@ func observationJSON(observed github.ObservationResult) repositoryObservation {
 }
 
 // environmentSettings は、Environment の中の設定を、管理の単位の並びで、GitHub が返した綴りの名前とともに返す。
-func environmentSettings(environment github.Environment) []settingElement {
+func environmentSettings(environment observation.Environment) []settingElement {
 	var elements []settingElement
 	for _, s := range environment.Settings() {
 		elements = append(elements, settingElement{jsonoutput.EnvironmentSettingIdentifier(s), jsonoutput.ObservationOf(s.Key(), s.Observation())})
@@ -97,7 +97,7 @@ func environmentSettings(environment github.Environment) []settingElement {
 }
 
 // rulesetGroup は、Ruleset の一覧のまとまりを返す。一覧を確かめられなければ、空の一覧ではなく理由を持つ。
-func rulesetGroup(rulesets github.Rulesets) resourceGroup {
+func rulesetGroup(rulesets observation.Rulesets) resourceGroup {
 	existing, ok := rulesets.Existing.Value()
 	if !ok {
 		return unavailableGroup(setting.RulesetResource, rulesets.Existing.UnavailableReason())
@@ -115,12 +115,12 @@ func existingGroup(key setting.Key, environment *string, items []resourceItem) r
 }
 
 // unavailableGroup は、理由 reason で一覧を確かめられなかったまとまりを返す。
-func unavailableGroup(key setting.Key, reason github.UnavailableReason) resourceGroup {
+func unavailableGroup(key setting.Key, reason observation.UnavailableReason) resourceGroup {
 	return resourceGroup{Key: string(key), UnavailableReason: jsonoutput.UnavailableReason(reason)}
 }
 
 // variableItems は、存在する Variable を GitHub が返した順で要素にする。一つもなければ空の一覧を返す。
-func variableItems(variables []github.Variable) []resourceItem {
+func variableItems(variables []observation.Variable) []resourceItem {
 	items := make([]resourceItem, 0, len(variables))
 	for _, variable := range variables {
 		items = append(items, resourceItem{Variable: &variable.Name, ItemObservation: jsonoutput.VariableItemObservation(variable)})
@@ -129,7 +129,7 @@ func variableItems(variables []github.Variable) []resourceItem {
 }
 
 // environmentItems は、存在する Environment を GitHub が返した順で要素にする。Environment は値を持たないため、名前だけを持つ。
-func environmentItems(environments []github.Environment) []resourceItem {
+func environmentItems(environments []observation.Environment) []resourceItem {
 	items := make([]resourceItem, 0, len(environments))
 	for _, environment := range environments {
 		items = append(items, resourceItem{Environment: &environment.Name})

@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeEnvironments は environments を書く。
-func writeEnvironments(b *strings.Builder, e github.Environments) {
+func writeEnvironments(b *strings.Builder, e observation.Environments) {
 	if len(e.Existing) == 0 {
 		b.WriteString("    # environments: none\n")
 		return
@@ -27,7 +27,7 @@ func writeEnvironments(b *strings.Builder, e github.Environments) {
 
 // writeDeploymentBranchPolicy はデプロイ元制限を書く。
 // 知らない値か返らなかったときは、方式だけを示すと個別パターンのない宣言として読めるため、mode と patterns を示さず、キーの行をコメントにする。
-func writeDeploymentBranchPolicy(b *strings.Builder, o github.SettingObservation[setting.DeploymentBranchPolicy]) {
+func writeDeploymentBranchPolicy(b *strings.Builder, o observation.SettingObservation[setting.DeploymentBranchPolicy]) {
 	policy, ok := o.Value()
 	if !ok {
 		fmt.Fprintf(b, "        # deployment_branch_policy: %s\n", unknownOrNotReturnedText("deployment_branch_policy", o.UnavailableReason()))
@@ -42,7 +42,7 @@ func writeDeploymentBranchPolicy(b *strings.Builder, o github.SettingObservation
 // writeReviewerSet は担当者の集合を書く。担当者がいなければ [] で書く。
 // 担当者のいない保護ルールは、設定宣言として読むと [] と一致しないため、コメントで示す。
 // 知らない値か返らなかったときは、その行だけをコメントにする。
-func writeReviewerSet(b *strings.Builder, o github.SettingObservation[setting.ReviewerSet]) {
+func writeReviewerSet(b *strings.Builder, o observation.SettingObservation[setting.ReviewerSet]) {
 	reviewers, ok := o.Value()
 	if !ok {
 		fmt.Fprintf(b, "        # reviewers: %s\n", unknownOrNotReturnedText("reviewers", o.UnavailableReason()))
@@ -70,7 +70,7 @@ func writeReviewerSet(b *strings.Builder, o github.SettingObservation[setting.Re
 // writePreventSelfReviewWaitTimerAndAdminBypass は自己承認の禁止、デプロイの待機時間、管理者による迂回を書く。
 // 待機時間の単位は設定宣言に書けず、値の位置に書くと整数として読めないため、行末のコメントで示す。
 // 自己承認の禁止と待機時間は、値が返らなかったときにその行だけをコメントにする。
-func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, protection github.EnvironmentProtection) {
+func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, protection observation.EnvironmentProtection) {
 	if preventSelfReview, ok := protection.PreventSelfReview.Value(); ok {
 		fmt.Fprintf(b, "        prevent_self_review: %t\n", preventSelfReview)
 	} else {

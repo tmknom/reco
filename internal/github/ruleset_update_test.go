@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -293,7 +294,7 @@ func TestCreateRulesetOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{"message":"Validation Failed","errors":["` + bodyMarker + `"]}`))
 			},
 			wantOutcome: UpdateRejected,
-			wantErr:     ErrUnprocessable,
+			wantErr:     observation.ErrUnprocessable,
 		},
 		{
 			name: "200 is unknown",
@@ -302,7 +303,7 @@ func TestCreateRulesetOutcome(t *testing.T) {
 				_, _ = w.Write(rulesetDetail(t, nil))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "201 with a body missing fields is unknown",
@@ -311,7 +312,7 @@ func TestCreateRulesetOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{}`))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -407,7 +408,7 @@ func TestUpdateRulesetValueOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{"message":"Validation Failed","errors":["` + bodyMarker + `"]}`))
 			},
 			wantOutcome: UpdateRejected,
-			wantErr:     ErrUnprocessable,
+			wantErr:     observation.ErrUnprocessable,
 		},
 		{
 			name: "201 is unknown",
@@ -416,7 +417,7 @@ func TestUpdateRulesetValueOutcome(t *testing.T) {
 				_, _ = w.Write(rulesetDetail(t, nil))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "200 with a body missing fields is unknown",
@@ -425,7 +426,7 @@ func TestUpdateRulesetValueOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(`{}`))
 			},
 			wantOutcome: UpdateUnknown,
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -497,9 +498,9 @@ func TestDeleteRulesetOutcome(t *testing.T) {
 		wantOutcome UpdateOutcome
 		wantErr     error
 	}{
-		{name: "404 is rejected, not read as already absent", status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: ErrNotFound},
-		{name: "500 is unknown and not retried", status: http.StatusInternalServerError, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
-		{name: "200 is unknown", status: http.StatusOK, wantOutcome: UpdateUnknown, wantErr: ErrUnexpectedResponse},
+		{name: "404 is rejected, not read as already absent", status: http.StatusNotFound, wantOutcome: UpdateRejected, wantErr: observation.ErrNotFound},
+		{name: "500 is unknown and not retried", status: http.StatusInternalServerError, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
+		{name: "200 is unknown", status: http.StatusOK, wantOutcome: UpdateUnknown, wantErr: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

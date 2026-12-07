@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -38,9 +38,9 @@ func TestNewReconciledSetting_OIDCSubject(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := newReconciledSetting(unit, github.Observed(setting.OIDCSubjectCustomizationValue(tc.observed)), setting.OIDCSubjectCustomizationValue(tc.desired))
+			got := newReconciledSetting(unit, observation.Observed(setting.OIDCSubjectCustomizationValue(tc.observed)), setting.OIDCSubjectCustomizationValue(tc.desired))
 			want := reconciledSetting{
-				Unit: unit, Observed: github.Observed(setting.OIDCSubjectCustomizationValue(tc.wantObserved)),
+				Unit: unit, Observed: observation.Observed(setting.OIDCSubjectCustomizationValue(tc.wantObserved)),
 				Desired: setting.OIDCSubjectCustomizationValue(tc.desired), Result: tc.wantResult,
 			}
 			if !reflect.DeepEqual(got, want) {

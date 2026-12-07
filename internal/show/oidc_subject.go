@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 // writeOIDCSubject は actions.oidc_subject を設定宣言と同じ構造で書く。
 // key は quote で一行にし、改行を含む key が YAML の構造を変えないようにする。
 // 値が返らなかったときは、設定のない空のマッピングを残さないよう、設定グループを一行のコメントにする。
-func writeOIDCSubject(b *strings.Builder, s github.OIDCSubject) {
+func writeOIDCSubject(b *strings.Builder, s observation.OIDCSubject) {
 	c, ok := s.Customization.Value()
 	if !ok {
 		requireNotReturned("oidc_subject", s.Customization.UnavailableReason())

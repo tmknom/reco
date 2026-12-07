@@ -1,4 +1,4 @@
-package github
+package observation
 
 import (
 	"github.com/tmknom/reco/internal/invariant"
@@ -28,7 +28,7 @@ func (o EnvironmentObservation) Absent() bool {
 // UnavailableReason は観測不能の理由を返す。観測不能でないとき、およびゼロ値では止まる。
 func (o EnvironmentObservation) UnavailableReason() UnavailableReason {
 	if o.state != resourceUnavailable {
-		return invariant.Violated[UnavailableReason]("github: environment observation is not unavailable")
+		return invariant.Violated[UnavailableReason]("observation: environment observation is not unavailable")
 	}
 	return o.reason
 }
@@ -101,7 +101,7 @@ func (o EnvironmentObservation) observeSetting(key setting.Key) SettingObservati
 func (o EnvironmentObservation) Variable(name setting.VariableName) SettingObservation[setting.Value] {
 	return observeInExisting(o, func(e Environment) SettingObservation[setting.Value] {
 		if e.Variables == nil {
-			return invariant.Violated[SettingObservation[setting.Value]]("github: variables of environment %q were not read in this observation", e.Name)
+			return invariant.Violated[SettingObservation[setting.Value]]("observation: variables of environment %q were not read in this observation", e.Name)
 		}
 		return e.Variables.Lookup(name)
 	})
@@ -114,7 +114,7 @@ func observeInExisting[T any](o EnvironmentObservation, read func(Environment) S
 	case resourceExisting:
 		return read(o.existing)
 	case resourceAbsent:
-		return Unavailable[T](UnavailableEnvironmentAbsent)
+		return Unavailable[T](ParentExistence(setting.EnvironmentResource))
 	default:
 		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
 		return Unavailable[T](o.UnavailableReason())

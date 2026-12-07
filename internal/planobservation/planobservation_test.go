@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -70,8 +71,8 @@ func TestObserveTargets_FailureStopsObservation(t *testing.T) {
 		"  - name: owner/third\n    general:\n      allow_auto_merge: true\n"
 
 	got, err := ObserveTargets(t.Context(), client, loadTargets(t, src))
-	if !errors.Is(err, github.ErrForbidden) {
-		t.Errorf("ObserveTargets() error = %v, want %v", err, github.ErrForbidden)
+	if !errors.Is(err, observation.ErrForbidden) {
+		t.Errorf("ObserveTargets() error = %v, want %v", err, observation.ErrForbidden)
 	}
 	if errors.Is(err, changeplan.ErrInvalidInput) {
 		t.Errorf("ObserveTargets() error = %v, want an observation failure that is not %v", err, changeplan.ErrInvalidInput)

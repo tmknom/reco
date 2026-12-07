@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -17,14 +18,14 @@ func TestDecodeForkPullRequestApproval(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want SettingObservation[setting.ForkPullRequestApprovalPolicy]
+		want observation.SettingObservation[setting.ForkPullRequestApprovalPolicy]
 	}{
-		{name: "defined approval_policy is read", body: `{"approval_policy": "all_external_contributors"}`, want: Observed(setting.ForkPullRequestApprovalAllExternalContributors)},
+		{name: "defined approval_policy is read", body: `{"approval_policy": "all_external_contributors"}`, want: observation.Observed(setting.ForkPullRequestApprovalAllExternalContributors)},
 		// GitHub が列挙に値を足しても、観測操作を失敗させず、この設定だけを観測不能にする
 		{
 			name: "unknown approval_policy is unavailable as an unknown value",
 			body: `{"approval_policy": "everyone"}`,
-			want: Unavailable[setting.ForkPullRequestApprovalPolicy](UnavailableUnknownValue),
+			want: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.UnverifiableUnknownValue),
 		},
 	}
 	for _, tc := range successes {
@@ -51,8 +52,8 @@ func TestDecodeForkPullRequestApproval(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeForkPullRequestApproval([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeForkPullRequestApproval() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeForkPullRequestApproval() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeForkPullRequestApproval() error = %q, want it to contain %q", err, tc.errContains)
@@ -70,11 +71,11 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &ForkPullRequestApproval{ApprovalPolicy: Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
+		want := &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Observed(setting.ForkPullRequestApprovalFirstTimeContributors)}
 		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
 			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
 		}
@@ -90,11 +91,11 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &ForkPullRequestApproval{ApprovalPolicy: Unavailable[setting.ForkPullRequestApprovalPolicy](UnavailablePrivateRepository)}
+		want := &observation.ForkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))}
 		if !reflect.DeepEqual(observed.ForkPullRequestApproval, want) {
 			t.Errorf("Observe().ForkPullRequestApproval = %+v, want %+v", observed.ForkPullRequestApproval, want)
 		}
@@ -110,11 +111,11 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "422 after observing public is unprocessable", response: githubtest.Response{Status: http.StatusUnprocessableEntity, Body: bodyMarker}, want: ErrUnprocessable},
-		{name: "403 is forbidden", response: githubtest.Response{Status: http.StatusForbidden, Body: bodyMarker}, want: ErrForbidden},
-		{name: "404 is not found", response: githubtest.Response{Status: http.StatusNotFound, Body: bodyMarker}, want: ErrNotFound},
-		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: ErrRedirect},
-		{name: "missing approval_policy is unexpected response", response: githubtest.OK(`{}`), want: ErrUnexpectedResponse},
+		{name: "422 after observing public is unprocessable", response: githubtest.Response{Status: http.StatusUnprocessableEntity, Body: bodyMarker}, want: observation.ErrUnprocessable},
+		{name: "403 is forbidden", response: githubtest.Response{Status: http.StatusForbidden, Body: bodyMarker}, want: observation.ErrForbidden},
+		{name: "404 is not found", response: githubtest.Response{Status: http.StatusNotFound, Body: bodyMarker}, want: observation.ErrNotFound},
+		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: observation.ErrRedirect},
+		{name: "missing approval_policy is unexpected response", response: githubtest.OK(`{}`), want: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,12 +125,12 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaForkPullRequestApproval))
 			const wantFetch = "fetch fork pull request approval owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			for _, secret := range []string{testToken, bodyMarker} {

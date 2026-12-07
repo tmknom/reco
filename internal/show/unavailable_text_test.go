@@ -3,23 +3,23 @@ package show
 import (
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 func TestUnknownOrNotReturnedText(t *testing.T) {
 	cases := []struct {
 		name   string
-		reason github.UnavailableReason
+		reason observation.UnavailableReason
 		want   string
 	}{
 		{
 			name:   "an unknown value is the unknown value text",
-			reason: github.UnavailableUnknownValue,
+			reason: observation.UnverifiableUnknownValue,
 			want:   "unavailable (GitHub returned a value that reco does not know)",
 		},
 		{
 			name:   "a value not returned is the not returned text",
-			reason: github.UnavailableNotReturned,
+			reason: observation.UnverifiableNotReturned,
 			want:   "unavailable (GitHub did not return the value)",
 		},
 	}
@@ -37,6 +37,6 @@ func TestUnknownOrNotReturnedText(t *testing.T) {
 				t.Error("unknownOrNotReturnedText() did not panic for the private repository reason")
 			}
 		}()
-		unknownOrNotReturnedText("reviewers", github.UnavailablePrivateRepository)
+		unknownOrNotReturnedText("reviewers", observation.RepositoryVisibility(observation.VisibilityPrivate))
 	})
 }

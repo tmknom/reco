@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -12,7 +12,7 @@ func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionL
 	t.Helper()
 	return changeplan.SettingPlan{
 		Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
-		Observed: github.Observed(setting.Present()), Desired: setting.Absent(),
+		Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
 		Judgment: changeplan.MismatchJudgment(applicability), EnvironmentDeletionLoss: loss,
 	}
 }
@@ -76,11 +76,11 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		WaitTimer:              5,
 	}
 	const valueLines = "    deployment_branch_policy: all\n    reviewers: []\n    prevent_self_review: false\n    wait_timer: 5 minutes\n    can_admins_bypass: false\n"
-	variables := []github.Variable{{Name: "REGION", Value: "ap-northeast-1"}, {Name: "NOTE", Value: "a\nb"}}
-	secrets := []github.EnvironmentSecret{{Name: "DEPLOY_KEY"}, {Name: "TO\nKEN"}}
+	variables := []observation.Variable{{Name: "REGION", Value: "ap-northeast-1"}, {Name: "NOTE", Value: "a\nb"}}
+	secrets := []observation.EnvironmentSecret{{Name: "DEPLOY_KEY"}, {Name: "TO\nKEN"}}
 	variablesEffect := changeplan.SideEffect{Kind: changeplan.SideEffectEnvironmentVariablesDeleted}
 	secretsEffect := changeplan.SideEffect{Kind: changeplan.SideEffectEnvironmentSecretsDeleted}
-	parts := []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}, {Kind: github.UninterpretedProtectionRuleType, Name: "a\"b"}}
+	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: "custom"}, {Kind: observation.UninterpretedProtectionRuleType, Name: "a\"b"}}
 
 	t.Run("deletion shows the lost values then the side effects in order", func(t *testing.T) {
 		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted, Variables: variables, Secrets: secrets}, changeplan.Applicable())
@@ -136,7 +136,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	t.Run("deletion of an environment whose name cannot be compared shows existence unknown and the reason", func(t *testing.T) {
 		s := changeplan.SettingPlan{
 			Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
-			Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
+			Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Absent(),
 			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 		}
 		want := "  environments.legacy: (existence unknown) -> absent\n" +

@@ -5,30 +5,26 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// PrivateForkPullRequestWorkflows は非公開リポジトリの Fork Pull Request ワークフローのうち、reco が観測する設定である。
-type PrivateForkPullRequestWorkflows struct {
-	Conditions SettingObservation[setting.PrivateForkPullRequestWorkflowConditions]
-}
-
 // observePrivateForkPullRequestWorkflows は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ実行条件を読み取る。
 // 非公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
-func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (PrivateForkPullRequestWorkflows, error) {
-	if reason, unavailable := unavailableInPublicRepository(private); unavailable {
-		return PrivateForkPullRequestWorkflows{Conditions: Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
+func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (observation.PrivateForkPullRequestWorkflows, error) {
+	if reason, unavailable := observation.UnavailableInPublicRepository(private); unavailable {
+		return observation.PrivateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.privateForkPullRequestWorkflowsURL(reference), nil, http.StatusOK)
 	if err != nil {
-		return PrivateForkPullRequestWorkflows{}, err
+		return observation.PrivateForkPullRequestWorkflows{}, err
 	}
 	conditions, err := decodePrivateForkPullRequestWorkflows(body)
 	if err != nil {
-		return PrivateForkPullRequestWorkflows{}, err
+		return observation.PrivateForkPullRequestWorkflows{}, err
 	}
-	return PrivateForkPullRequestWorkflows{Conditions: Observed(conditions)}, nil
+	return observation.PrivateForkPullRequestWorkflows{Conditions: observation.Observed(conditions)}, nil
 }
 
 // privateForkPullRequestWorkflowsPayload は欠落と null を検出するため、フィールドをポインタで受ける。
@@ -45,7 +41,7 @@ type privateForkPullRequestWorkflowsPayload struct {
 func decodePrivateForkPullRequestWorkflows(data []byte) (setting.PrivateForkPullRequestWorkflowConditions, error) {
 	p, fields, err := decodePayload[privateForkPullRequestWorkflowsPayload](data)
 	if err != nil {
-		return setting.PrivateForkPullRequestWorkflowConditions{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return setting.PrivateForkPullRequestWorkflowConditions{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "",
 		required("run_workflows_from_fork_pull_requests", p.RunWorkflowsFromForkPullRequests),

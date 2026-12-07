@@ -9,8 +9,8 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplanjson"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -24,13 +24,13 @@ func TestWriteJSON(t *testing.T) {
 	}
 	mismatch := func(applicability changeplan.Applicability) changeplan.SettingPlan {
 		return changeplan.SettingPlan{
-			Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+			Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
 			Judgment: changeplan.MismatchJudgment(applicability),
 		}
 	}
-	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
+	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 	notApplicable := changeplan.SettingPlan{
-		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: github.Unavailable[setting.Value](github.UnavailableActionsDisabled), Desired: setting.BoolValue(true),
+		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
 		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
 	}
 	strict := jsonoutputtest.Strict(t, schemaPath, nil)

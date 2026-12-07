@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -24,19 +25,19 @@ func TestDecodeVariable(t *testing.T) {
 	successes := []struct {
 		name string
 		data string
-		want Variable
+		want observation.Variable
 	}{
-		{name: "name and value become the variable", data: `{"name": "GO_VERSION", "value": "1.27"}`, want: Variable{Name: "GO_VERSION", Value: "1.27"}},
-		{name: "empty value is an existing variable with the empty value", data: `{"name": "EMPTY", "value": ""}`, want: Variable{Name: "EMPTY", Value: ""}},
+		{name: "name and value become the variable", data: `{"name": "GO_VERSION", "value": "1.27"}`, want: observation.Variable{Name: "GO_VERSION", Value: "1.27"}},
+		{name: "empty value is an existing variable with the empty value", data: `{"name": "EMPTY", "value": ""}`, want: observation.Variable{Name: "EMPTY", Value: ""}},
 		{
 			name: "value keeps surrounding spaces, CRLF, tab, NUL, and non-ASCII spaces as sent",
 			data: `{"name": "RAW", "value": " a\r\n\tb\u0000 \u3000 "}`,
-			want: Variable{Name: "RAW", Value: " a\r\n\tb\x00 \u3000 "},
+			want: observation.Variable{Name: "RAW", Value: " a\r\n\tb\x00 \u3000 "},
 		},
 		{
 			name: "timestamps and unknown fields are not required",
 			data: `{"name": "X", "value": "y", "unknown": {"nested": true}}`,
-			want: Variable{Name: "X", Value: "y"},
+			want: observation.Variable{Name: "X", Value: "y"},
 		},
 	}
 	for _, tc := range successes {
@@ -67,8 +68,8 @@ func TestDecodeVariable(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeVariable(json.RawMessage(tc.data))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeVariable() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeVariable() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeVariable() error = %q, want it to contain %q", err, tc.errContains)
@@ -89,7 +90,7 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaEnvironments))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -112,7 +113,7 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 		c := newTestClient(t, routes.ServeHTTP)
 
 		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
-			scopeOfAllResources(setting.AreaEnvironments, setting.AreaRepositoryVariables, setting.AreaActionsAccess))
+			observation.ScopeOf(nil).WithAreas(setting.AreaEnvironments, setting.AreaRepositoryVariables, setting.AreaActionsAccess))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -152,16 +153,16 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 			}
 		})
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := make([]Variable, 0, 31)
+		want := make([]observation.Variable, 0, 31)
 		for _, v := range first {
-			want = append(want, Variable{Name: v.Name, Value: v.Value})
+			want = append(want, observation.Variable{Name: v.Name, Value: v.Value})
 		}
-		want = append(want, Variable{Name: last.Name, Value: last.Value})
-		if !reflect.DeepEqual(observed.RepositoryVariables, &Variables{Existing: want}) {
+		want = append(want, observation.Variable{Name: last.Name, Value: last.Value})
+		if !reflect.DeepEqual(observed.RepositoryVariables, &observation.Variables{Existing: want}) {
 			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
 		}
 		if len(requests) != 3 {
@@ -208,9 +209,9 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 			_, _ = w.Write([]byte(githubtest.VariablesBody{TotalCount: 3000, Variables: variables}.JSON()))
 		})
 
-		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("Observe() error = %v, want %v", err, ErrUnexpectedResponse)
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("Observe() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if pages != 17 {
 			t.Errorf("Observe() read %d pages, want 17", pages)
@@ -226,25 +227,25 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 		{
 			name:     "a page over the variables limit is unexpected response",
 			response: githubtest.OK(`{"total_count": 0, "variables": []` + strings.Repeat(" ", maxVariablesPageBytes) + `}`),
-			wantErr:  ErrUnexpectedResponse,
+			wantErr:  observation.ErrUnexpectedResponse,
 		},
 		{
 			name: "names that differ only in ASCII case are unexpected response",
 			response: githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
 				{Name: "GO_VERSION", Value: "1"}, {Name: "go_version", Value: "2"},
 			}}.JSON()),
-			wantErr:     ErrUnexpectedResponse,
+			wantErr:     observation.ErrUnexpectedResponse,
 			errContains: []string{"duplicate variable name"},
 		},
 		{
 			name:     "an element without value is unexpected response",
 			response: githubtest.OK(`{"total_count": 1, "variables": [{"name": "A"}]}`),
-			wantErr:  ErrUnexpectedResponse,
+			wantErr:  observation.ErrUnexpectedResponse,
 		},
 		{
 			name:        "404 is not found rather than no variables and names the repository variables",
 			response:    githubtest.Response{Status: http.StatusNotFound},
-			wantErr:     ErrNotFound,
+			wantErr:     observation.ErrNotFound,
 			errContains: []string{"repository variables owner/repo"},
 		},
 	}
@@ -256,7 +257,7 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 			}}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
+			_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Observe() error = %v, want %v", err, tc.wantErr)
 			}
@@ -272,10 +273,10 @@ func TestObserve_RepositoryVariables(t *testing.T) {
 //trace:checks FR-004 QR-002
 func TestObserveEnvironmentVariables(t *testing.T) {
 	t.Run("every environment whatever its mode gets its own variables in the list order", func(t *testing.T) {
-		environments := []Environment{
-			{ID: 1, Name: "open", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyAll)},
-			{ID: 2, Name: "main-only", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicySelected)},
-			{ID: 3, Name: "Prod/Eu 100%", DeploymentBranchPolicyMode: Observed(setting.DeploymentBranchPolicyProtectedBranches)},
+		environments := []observation.Environment{
+			{ID: 1, Name: "open", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll)},
+			{ID: 2, Name: "main-only", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected)},
+			{ID: 3, Name: "Prod/Eu 100%", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyProtectedBranches)},
 		}
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
 			environmentsPath + "/open/variables":      githubtest.OK(githubtest.VariablesBody{TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "us"}}}.JSON()),
@@ -286,7 +287,7 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		if err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), environments, scopeOfAllResources()); err != nil {
+		if err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), environments, observation.EntireScope()); err != nil {
 			t.Fatalf("observeEnvironmentVariables() error = %v", err)
 		}
 		wantRequests := []string{
@@ -297,10 +298,10 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		if got := routes.Requests(); !reflect.DeepEqual(got, wantRequests) {
 			t.Errorf("requests = %q, want %q", got, wantRequests)
 		}
-		want := []*Variables{
-			{Existing: []Variable{{Name: "REGION", Value: "us"}}},
-			{Existing: []Variable{}},
-			{Existing: []Variable{{Name: "REGION", Value: "eu"}, {Name: "EMPTY", Value: ""}}},
+		want := []*observation.Variables{
+			{Existing: []observation.Variable{{Name: "REGION", Value: "us"}}},
+			{Existing: []observation.Variable{}},
+			{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}, {Name: "EMPTY", Value: ""}}},
 		}
 		for i, e := range environments {
 			if !reflect.DeepEqual(e.Variables, want[i]) {
@@ -320,9 +321,9 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 			_, _ = w.Write([]byte(githubtest.VariablesBody{TotalCount: 3000, Variables: variables}.JSON()))
 		})
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "production"}}, scopeOfAllResources())
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrUnexpectedResponse)
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []observation.Environment{{ID: 1, Name: "production"}}, observation.EntireScope())
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if pages != 4 {
 			t.Errorf("observeEnvironmentVariables() read %d pages, want 4", pages)
@@ -337,9 +338,9 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}}, scopeOfAllResources())
-		if !errors.Is(err, ErrNotFound) {
-			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrNotFound)
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []observation.Environment{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}}, observation.EntireScope())
+		if !errors.Is(err, observation.ErrNotFound) {
+			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, observation.ErrNotFound)
 		}
 		if !strings.Contains(err.Error(), `variables of environment "b"`) {
 			t.Errorf("observeEnvironmentVariables() error = %q, want it to name the environment", err)
@@ -357,9 +358,9 @@ func TestObserveEnvironmentVariables(t *testing.T) {
 		routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []Environment{{ID: 1, Name: "."}}, scopeOfAllResources())
-		if !errors.Is(err, ErrUnexpectedResponse) {
-			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, ErrUnexpectedResponse)
+		err := c.observeEnvironmentVariables(t.Context(), mustReference(t, "owner/repo"), []observation.Environment{{ID: 1, Name: "."}}, observation.EntireScope())
+		if !errors.Is(err, observation.ErrUnexpectedResponse) {
+			t.Fatalf("observeEnvironmentVariables() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 		}
 		if got := routes.Requests(); len(got) != 0 {
 			t.Errorf("requests = %q, want none", got)
@@ -386,7 +387,7 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironments))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingEnvironments(t, nil, "production", "staging"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -409,7 +410,7 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaDependabot, setting.AreaEnvironmentVariables, setting.AreaEnvironments))
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingEnvironments(t, []setting.Area{setting.AreaDependabot, setting.AreaEnvironmentVariables}, "production", "staging"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -437,7 +438,7 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironmentVariables))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingEnvironmentVariables(t, nil, "production", "staging"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -448,7 +449,7 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 			t.Errorf("requests = %q, want them to contain %q", routes.Requests(), patterns)
 		}
 		for _, e := range observed.Environments.Existing {
-			if !reflect.DeepEqual(e.Variables, &Variables{Existing: []Variable{}}) {
+			if !reflect.DeepEqual(e.Variables, &observation.Variables{Existing: []observation.Variable{}}) {
 				t.Errorf("environment %q Variables = %+v, want an empty list", e.Name, e.Variables)
 			}
 		}
@@ -464,14 +465,14 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaEnvironmentVariables))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingEnvironmentVariables(t, nil, "production", "staging"))
 		if err == nil {
 			t.Fatal("Observe() error = nil, want an error")
 		}
 		if !strings.Contains(err.Error(), "fetch environment variables owner/repo") {
 			t.Errorf("Observe() error = %q, want it to name the environment variables", err)
 		}
-		if !reflect.DeepEqual(observed, ObservationResult{}) {
+		if !reflect.DeepEqual(observed, observation.Result{}) {
 			t.Errorf("Observe() = %+v, want the zero observation", observed)
 		}
 	})
@@ -485,52 +486,41 @@ func TestObserve_EnvironmentVariables(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRepositoryVariables, setting.AreaEnvironmentVariables))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingEnvironmentVariables(t, []setting.Area{setting.AreaRepositoryVariables}, "staging"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		if want := (&Variables{Existing: []Variable{{Name: "REGION", Value: "repository"}}}); !reflect.DeepEqual(observed.RepositoryVariables, want) {
+		if want := (&observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "repository"}}}); !reflect.DeepEqual(observed.RepositoryVariables, want) {
 			t.Errorf("Observe().RepositoryVariables = %+v, want %+v", observed.RepositoryVariables, want)
 		}
-		if want := (&Variables{Existing: []Variable{{Name: "REGION", Value: "environment"}}}); !reflect.DeepEqual(observed.Environments.Existing[0].Variables, want) {
+		if want := (&observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "environment"}}}); !reflect.DeepEqual(observed.Environments.Existing[0].Variables, want) {
 			t.Errorf("environment Variables = %+v, want %+v", observed.Environments.Existing[0].Variables, want)
 		}
 	})
 }
 
-//trace:checks FR-004
-func TestVariables_Lookup(t *testing.T) {
-	observed := Variables{Existing: []Variable{{Name: "GO_ARCH", Value: "amd64"}, {Name: "go_version", Value: "1.27"}, {Name: "EMPTY", Value: ""}}}
-	cases := []struct {
-		name     string
-		variable string
-		want     SettingObservation[setting.Value]
-	}{
-		{name: "same spelling returns the value", variable: "GO_ARCH", want: Observed(setting.VariableValue("amd64"))},
-		{name: "lower case spelling in the list returns that variable", variable: "GO_VERSION", want: Observed(setting.VariableValue("1.27"))},
-		{name: "empty value is an existing variable", variable: "EMPTY", want: Observed(setting.VariableValue(""))},
-		{name: "name missing from the list is absent", variable: "GO", want: Observed(setting.Absent())},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := observed.Lookup(mustVariableName(t, tc.variable)); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Lookup(%q) = %+v, want %+v", tc.variable, got, tc.want)
-			}
-		})
-	}
-}
-
 // observeRepositoryVariablesList は、変数の一覧が response を返すリポジトリを、Repository Variables の領域だけで観測する。
-func observeRepositoryVariablesList(t *testing.T, response githubtest.Response) ObservationResult {
+func observeRepositoryVariablesList(t *testing.T, response githubtest.Response) observation.Result {
 	t.Helper()
 	routes := &escapedPathRoutes{t: t, routes: map[string]githubtest.Response{
 		repositoryPath:          githubtest.OK(repositoryBody),
 		repositoryVariablesPath: response,
 	}}
 	c := newTestClient(t, routes.ServeHTTP)
-	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables))
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
 	return observed
+}
+
+// scopeNamingEnvironmentVariables は、設定の領域を areas に限り、リポジトリリソースごとの読み取りを名前 names の Environment にだけ送る範囲。
+// Environment の中の変数を名指して作るため、Environments の領域は入らず、Environment Variables の領域が入る。
+func scopeNamingEnvironmentVariables(t *testing.T, areas []setting.Area, names ...string) observation.Scope {
+	t.Helper()
+	units := make([]setting.Unit, len(names))
+	for i, name := range names {
+		units[i] = setting.EnvironmentVariableUnit(mustEnvironmentName(t, name), mustVariableName(t, "REGION"))
+	}
+	return observation.ScopeOf(units).WithAreas(areas...)
 }

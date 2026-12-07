@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -46,7 +46,7 @@ func TestWriteOIDCSubject(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeOIDCSubject(&b, github.OIDCSubject{Customization: github.Observed(tc.customization)})
+			writeOIDCSubject(&b, observation.OIDCSubject{Customization: observation.Observed(tc.customization)})
 			if b.String() != tc.want {
 				t.Errorf("writeOIDCSubject() wrote %q, want %q", b.String(), tc.want)
 			}
@@ -55,7 +55,7 @@ func TestWriteOIDCSubject(t *testing.T) {
 
 	t.Run("not returned shows the setting group as one comment line", func(t *testing.T) {
 		var b strings.Builder
-		writeOIDCSubject(&b, github.OIDCSubject{Customization: github.Unavailable[setting.OIDCSubjectCustomization](github.UnavailableNotReturned)})
+		writeOIDCSubject(&b, observation.OIDCSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)})
 		if want := "      # oidc_subject: unavailable (GitHub did not return the value)\n"; b.String() != want {
 			t.Errorf("writeOIDCSubject() wrote %q, want %q", b.String(), want)
 		}
@@ -66,6 +66,6 @@ func TestWriteOIDCSubject(t *testing.T) {
 				t.Error("did not panic")
 			}
 		}()
-		writeOIDCSubject(&strings.Builder{}, github.OIDCSubject{Customization: github.Unavailable[setting.OIDCSubjectCustomization](github.UnavailableUnknownValue)})
+		writeOIDCSubject(&strings.Builder{}, observation.OIDCSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableUnknownValue)})
 	})
 }

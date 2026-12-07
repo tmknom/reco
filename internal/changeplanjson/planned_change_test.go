@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -16,7 +16,7 @@ import (
 func TestPlannedChangeOf(t *testing.T) {
 	s := changeplan.SettingPlan{
 		Unit:     setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, mustEnvironmentName(t, "prod.eu")),
-		Observed: github.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(10),
+		Observed: observation.Observed(setting.WaitTimerValue(5)), Desired: setting.WaitTimerValue(10),
 		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 
@@ -49,7 +49,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "creating an environment is a creation",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentUnit(production), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+				Unit: setting.EnvironmentUnit(production), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "creation",
@@ -57,7 +57,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "creating a variable is a creation",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.Absent()), Desired: setting.VariableValue("eu"),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "creation",
@@ -65,7 +65,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "changing a variable is a value change",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.VariableValue("eu"),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.VariableValue("eu"),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "value change",
@@ -73,7 +73,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "deleting a variable is a deletion",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositoryVariableUnit(region), Observed: github.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
+				Unit: setting.RepositoryVariableUnit(region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.Absent(),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "deletion",
@@ -81,7 +81,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "changing a setting is a value change",
 			s: changeplan.SettingPlan{
-				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: github.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
+				Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 			want: "value change",
@@ -89,7 +89,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "declaring an environment whose existence is unknown is a value change that is not applicable",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentUnit(production), Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Present(),
+				Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Present(),
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 			},
 			want: "value change",
@@ -97,7 +97,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 		{
 			name: "declaring the absence of an environment whose existence is unknown is a deletion that is not applicable",
 			s: changeplan.SettingPlan{
-				Unit: setting.EnvironmentUnit(production), Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.Absent(),
+				Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Absent(),
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 			},
 			want: "deletion",

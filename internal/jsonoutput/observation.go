@@ -1,7 +1,7 @@
 package jsonoutput
 
 import (
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -23,7 +23,7 @@ const (
 )
 
 // ObservationOf は、key の設定の観測結果 observed を、JSON 出力の観測結果にする。
-func ObservationOf(key setting.Key, observed github.SettingObservation[setting.Value]) Observation {
+func ObservationOf(key setting.Key, observed observation.SettingObservation[setting.Value]) Observation {
 	if v, ok := observed.Value(); ok {
 		existence, value := EncodeValue(key, v)
 		return Observation{Existence: existence, Value: value}
@@ -33,8 +33,8 @@ func ObservationOf(key setting.Key, observed github.SettingObservation[setting.V
 
 // unavailableObservation は、理由 reason の観測不能を表す観測結果を返す。
 // 存在を示すかは、キーによらず理由だけで決める (ドメインモデル「存在の観測」)。ほかの理由で存在を示すと、確かめていない存在を受け手に読ませる。
-func unavailableObservation(reason github.UnavailableReason) Observation {
-	if reason == github.UnavailableUninterpretedParts {
+func unavailableObservation(reason observation.UnavailableReason) Observation {
+	if reason == observation.UnverifiableUninterpretedParts {
 		return Observation{Existence: ExistencePresent, UnavailableReason: UnavailableReason(reason)}
 	}
 	return Observation{UnavailableReason: UnavailableReason(reason)}

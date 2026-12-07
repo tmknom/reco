@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -15,15 +16,13 @@ import (
 // メソッド式 ((*Client).updateActionsEnabled など) をそのまま渡せるよう、受け手の Client を先頭に置く。
 type updateRequestFunc func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error)
 
-// updateRequest は、一つの設定を変える更新要求の、送り先の更新エンドポイントと送り方の組。
-// 送る更新要求と比べる設定の範囲を別々の場所で足し忘れないよう、同じ switch から返す。
+// updateRequest は、一つの設定を変える更新要求の送り方。送り先の更新エンドポイントは setting.UpdateEndpointOf が持つ。
 // 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
 type updateRequest struct {
-	endpoint updateEndpointKind
-	send     updateRequestFunc
+	send updateRequestFunc
 }
 
-// UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
+// UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、setting.UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
 // error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
 // マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
 func (c *Client) UpdateSetting(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
@@ -108,13 +107,13 @@ func decodeTopicsUpdateResponse(data []byte) error {
 		Names *[]*string `json:"names"`
 	}](data)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "", required("names", body.Names)); err != nil {
 		return err
 	}
 	if slices.Contains(*body.Names, nil) {
-		return fmt.Errorf("%w: null element in names", ErrUnexpectedResponse)
+		return fmt.Errorf("%w: null element in names", observation.ErrUnexpectedResponse)
 	}
 	return nil
 }
@@ -315,103 +314,103 @@ func enablementMethod(enabled bool) string {
 func updateRequestOf(key setting.Key) updateRequest {
 	switch key {
 	case setting.DeleteBranchOnMerge:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("delete_branch_on_merge")}
+		return updateRequest{repositoryBoolUpdate("delete_branch_on_merge")}
 	case setting.AllowAutoMerge:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("allow_auto_merge")}
+		return updateRequest{repositoryBoolUpdate("allow_auto_merge")}
 	case setting.AllowUpdateBranch:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("allow_update_branch")}
+		return updateRequest{repositoryBoolUpdate("allow_update_branch")}
 	case setting.SquashMergeCommit:
-		return updateRequest{repositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateSquashMergeCommitDefault(ctx, reference, value.SquashMergeCommitDefault())
 		}}
 	case setting.MergeCommit:
-		return updateRequest{repositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateMergeCommitDefault(ctx, reference, value.MergeCommitDefault())
 		}}
 	case setting.HasIssues:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("has_issues")}
+		return updateRequest{repositoryBoolUpdate("has_issues")}
 	case setting.HasProjects:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("has_projects")}
+		return updateRequest{repositoryBoolUpdate("has_projects")}
 	case setting.HasWiki:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("has_wiki")}
+		return updateRequest{repositoryBoolUpdate("has_wiki")}
 	case setting.WebCommitSignoffRequired:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("web_commit_signoff_required")}
+		return updateRequest{repositoryBoolUpdate("web_commit_signoff_required")}
 	case setting.Description:
-		return updateRequest{repositoryEndpoint, freeFormUpdate((*Client).updateDescription)}
+		return updateRequest{freeFormUpdate((*Client).updateDescription)}
 	case setting.Homepage:
-		return updateRequest{repositoryEndpoint, freeFormUpdate((*Client).updateHomepage)}
+		return updateRequest{freeFormUpdate((*Client).updateHomepage)}
 	case setting.Topics:
-		return updateRequest{topicsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateTopics(ctx, reference, value.Topics())
 		}}
 	case setting.IsTemplate:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("is_template")}
+		return updateRequest{repositoryBoolUpdate("is_template")}
 	case setting.HasPullRequests:
-		return updateRequest{repositoryEndpoint, repositoryBoolUpdate("has_pull_requests")}
+		return updateRequest{repositoryBoolUpdate("has_pull_requests")}
 	case setting.PullRequestCreation:
-		return updateRequest{repositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updatePullRequestCreationPolicy(ctx, reference, value.PullRequestCreationPolicy())
 		}}
 	case setting.DefaultBranch:
-		return updateRequest{repositoryEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateDefaultBranch(ctx, reference, value.DefaultBranch())
 		}}
 	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
-		return updateRequest{endpoint: repositoryEndpoint}
+		return updateRequest{}
 	case setting.ActionsEnabled:
-		return updateRequest{actionsPermissionsEndpoint, boolUpdate((*Client).updateActionsEnabled)}
+		return updateRequest{boolUpdate((*Client).updateActionsEnabled)}
 	case setting.AllowedActions:
-		return updateRequest{actionsPermissionsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateAllowedActions(ctx, reference, value.AllowedActionsPolicy())
 		}}
 	case setting.SelectedActions:
 		// Actions 許可ポリシーが selected のまま3項目だけを変えるときも、ポリシーの更新要求は送らない。
 		// selected を送り直すと、GitHub が github_owned_allowed を true に変えるため。
-		return updateRequest{selectedActionsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateSelectedActions(ctx, reference, value.SelectedActionsCriteria())
 		}}
 	case setting.DefaultWorkflowPermissions:
-		return updateRequest{workflowPermissionsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateDefaultWorkflowPermissions(ctx, reference, value.PermissionLevel())
 		}}
 	case setting.CanApprovePullRequestReviews:
-		return updateRequest{workflowPermissionsEndpoint, boolUpdate((*Client).updateCanApprovePullRequestReviews)}
+		return updateRequest{boolUpdate((*Client).updateCanApprovePullRequestReviews)}
 	case setting.SHAPinningRequired:
-		return updateRequest{actionsPermissionsEndpoint, boolUpdate((*Client).updateSHAPinningRequired)}
+		return updateRequest{boolUpdate((*Client).updateSHAPinningRequired)}
 	case setting.ActionsAccessLevel:
-		return updateRequest{actionsAccessEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateAccessLevel(ctx, reference, value.AccessLevel())
 		}}
 	case setting.ForkPullRequestApproval:
-		return updateRequest{forkPullRequestApprovalEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateForkPullRequestApprovalPolicy(ctx, reference, value.ForkPullRequestApprovalPolicy())
 		}}
 	case setting.PrivateForkPullRequestWorkflows:
-		return updateRequest{privateForkPullRequestWorkflowsEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updatePrivateForkPullRequestWorkflowConditions(ctx, reference, value.PrivateForkPullRequestWorkflowConditions())
 		}}
 	case setting.RetentionDays:
-		return updateRequest{retentionEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateRetentionDays(ctx, reference, value.RetentionDays())
 		}}
 	case setting.OIDCSubject:
-		return updateRequest{oidcSubjectEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateOIDCSubjectCustomization(ctx, reference, value.OIDCSubjectCustomization())
 		}}
 	case setting.DependabotAlerts:
-		return updateRequest{dependabotAlertsEndpoint, boolUpdate((*Client).updateDependabotAlerts)}
+		return updateRequest{boolUpdate((*Client).updateDependabotAlerts)}
 	case setting.DependabotSecurityUpdates:
-		return updateRequest{dependabotSecurityUpdatesEndpoint, func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
+		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
 			return c.updateDependabotSecurityUpdates(ctx, reference, value.DependabotSecurityUpdates().Enabled())
 		}}
 	case setting.SecretScanningEnabled:
-		return updateRequest{repositoryEndpoint, boolUpdate((*Client).updateSecretScanningEnabled)}
+		return updateRequest{boolUpdate((*Client).updateSecretScanningEnabled)}
 	case setting.RepositoryPushProtection:
-		return updateRequest{repositoryEndpoint, boolUpdate((*Client).updateRepositoryPushProtection)}
+		return updateRequest{boolUpdate((*Client).updateRepositoryPushProtection)}
 	case setting.PrivateVulnerabilityReportingEnabled:
-		return updateRequest{privateVulnerabilityReportingEndpoint, boolUpdate((*Client).updatePrivateVulnerabilityReporting)}
+		return updateRequest{boolUpdate((*Client).updatePrivateVulnerabilityReporting)}
 	case setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
-		return updateRequest{endpoint: codeScanningDefaultSetupEndpoint}
+		return updateRequest{}
 	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass, setting.EnvironmentVariable, setting.RulesetResource:
 		// リポジトリリソースの更新要求は宛先に名前か ID が要るため、設定の識別だけで引くこの関数では扱えない。
 	}

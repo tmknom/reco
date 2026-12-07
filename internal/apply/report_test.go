@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -22,23 +23,23 @@ func TestUnavailableConfirmationText(t *testing.T) {
 	cases := []struct {
 		name   string
 		unit   setting.Unit
-		reason github.UnavailableReason
+		reason observation.UnavailableReason
 		want   string
 	}{
-		{name: "actions disabled is not in effect", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: github.UnavailableActionsDisabled, want: "not in effect (GitHub Actions is disabled)"},
-		{name: "policy other than selected is not in effect", unit: setting.RepositorySettingUnit(setting.SelectedActions), reason: github.UnavailableNotInUse, want: `not in effect (allowed_actions is not "selected")`},
-		{name: "public repository is not in effect", unit: setting.RepositorySettingUnit(setting.ActionsAccessLevel), reason: github.UnavailablePublicRepository, want: "not in effect (the repository is public)"},
-		{name: "absent environment is not in effect", unit: variable, reason: github.UnavailableEnvironmentAbsent, want: "not in effect (the environment does not exist)"},
-		{name: "private repository is not in effect", unit: ruleset, reason: github.UnavailablePrivateRepository, want: "not in effect (the repository is private)"},
-		{name: "default setup not configured is not in effect", unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), reason: github.UnavailableDefaultSetupNotConfigured, want: "not in effect (default setup not configured)"},
+		{name: "actions disabled is not in effect", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: observation.UpperSettingState(setting.ActionsEnabled), want: "not in effect (GitHub Actions is disabled)"},
+		{name: "policy other than selected is not in effect", unit: setting.RepositorySettingUnit(setting.SelectedActions), reason: observation.UpperSettingState(setting.AllowedActions), want: `not in effect (allowed_actions is not "selected")`},
+		{name: "public repository is not in effect", unit: setting.RepositorySettingUnit(setting.ActionsAccessLevel), reason: observation.RepositoryVisibility(observation.VisibilityPublic), want: "not in effect (the repository is public)"},
+		{name: "absent environment is not in effect", unit: variable, reason: observation.ParentExistence(setting.EnvironmentResource), want: "not in effect (the environment does not exist)"},
+		{name: "private repository is not in effect", unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate), want: "not in effect (the repository is private)"},
+		{name: "default setup not configured is not in effect", unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), reason: observation.UpperSettingState(setting.DefaultSetupState), want: "not in effect (default setup not configured)"},
 		// 判定できない名前と解釈しない部分は、宣言が効いていないのではなく reco が確かめられなかったことを表すため、not in effect と示さない
-		{name: "environment existence unknown is not confirmed as environment existence", unit: variable, reason: github.UnavailableExistenceUnknown, want: "not confirmed (environment existence unknown)"},
-		{name: "ruleset existence unknown is not confirmed as ruleset existence", unit: ruleset, reason: github.UnavailableExistenceUnknown, want: "not confirmed (ruleset existence unknown)"},
-		{name: "uninterpreted parts are not confirmed", unit: ruleset, reason: github.UnavailableUninterpretedParts, want: "not confirmed (the ruleset contains parts that reco does not interpret)"},
+		{name: "environment existence unknown is not confirmed as environment existence", unit: variable, reason: observation.UnverifiableExistenceUnknown, want: "not confirmed (environment existence unknown)"},
+		{name: "ruleset existence unknown is not confirmed as ruleset existence", unit: ruleset, reason: observation.UnverifiableExistenceUnknown, want: "not confirmed (ruleset existence unknown)"},
+		{name: "uninterpreted parts are not confirmed", unit: ruleset, reason: observation.UnverifiableUninterpretedParts, want: "not confirmed (the ruleset contains parts that reco does not interpret)"},
 		// 知らない値も、宣言が効いていないのではなく reco が確かめられなかったことを表す
-		{name: "unknown value is not confirmed whatever the setting", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: github.UnavailableUnknownValue, want: "not confirmed (GitHub returned a value that reco does not know)"},
+		{name: "unknown value is not confirmed whatever the setting", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: observation.UnverifiableUnknownValue, want: "not confirmed (GitHub returned a value that reco does not know)"},
 		// 返らなかった値も、宣言が効いていないのではなく reco が確かめられなかったことを表す
-		{name: "value not returned is not confirmed whatever the setting", unit: setting.RepositorySettingUnit(setting.Topics), reason: github.UnavailableNotReturned, want: "not confirmed (GitHub did not return the value)"},
+		{name: "value not returned is not confirmed whatever the setting", unit: setting.RepositorySettingUnit(setting.Topics), reason: observation.UnverifiableNotReturned, want: "not confirmed (GitHub did not return the value)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,7 +51,7 @@ func TestUnavailableConfirmationText(t *testing.T) {
 	}
 
 	t.Run("uninterpreted parts left after a ruleset deletion are not in effect", func(t *testing.T) {
-		confirmation := confirmationUnavailable(ruleset, github.UnavailableUninterpretedParts, setting.Absent())
+		confirmation := confirmationUnavailable(ruleset, observation.UnverifiableUninterpretedParts, setting.Absent())
 		if want := "not in effect (the ruleset contains parts that reco does not interpret)"; unavailableConfirmationText(confirmation) != want {
 			t.Errorf("unavailableConfirmationText() = %q, want %q", unavailableConfirmationText(confirmation), want)
 		}
@@ -62,11 +63,16 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		confirmation desiredStateConfirmation
 	}{
 		{name: "undefined reason panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset}, failure: confirmationFailureNotConfirmed}},
-		{name: "existence unknown of a setting without a name panics", confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowAutoMerge), github.UnavailableExistenceUnknown, setting.BoolValue(true))},
-		{name: "uninterpreted parts of a setting other than a ruleset panic", confirmation: confirmationUnavailable(variable, github.UnavailableUninterpretedParts, setting.VariableValue("tokyo"))},
-		{name: "uninterpreted parts of a setting other than a ruleset against the absence panic", confirmation: confirmationUnavailable(variable, github.UnavailableUninterpretedParts, setting.Absent())},
-		{name: "not-in-effect reason of a not-confirmed failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: github.UnavailablePrivateRepository}, failure: confirmationFailureNotConfirmed}},
-		{name: "undefined failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: github.UnavailablePrivateRepository}}},
+		{name: "existence unknown of a setting without a name panics", confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.UnverifiableExistenceUnknown, setting.BoolValue(true))},
+		{name: "uninterpreted parts of a setting other than a ruleset panic", confirmation: confirmationUnavailable(variable, observation.UnverifiableUninterpretedParts, setting.VariableValue("tokyo"))},
+		{name: "uninterpreted parts of a setting other than a ruleset against the absence panic", confirmation: confirmationUnavailable(variable, observation.UnverifiableUninterpretedParts, setting.Absent())},
+		{name: "not-in-effect reason of a not-confirmed failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate)}, failure: confirmationFailureNotConfirmed}},
+		{name: "undefined reason of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset}, failure: confirmationFailureNotInEffect}},
+		{name: "not-confirmed reason of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.UnverifiableUnknownValue}, failure: confirmationFailureNotInEffect}},
+		{name: "zero upper setting state condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.UpperSettingStateCondition{}}, failure: confirmationFailureNotInEffect}},
+		{name: "zero visibility condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.VisibilityCondition{}}, failure: confirmationFailureNotInEffect}},
+		{name: "zero parent existence condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.ParentExistenceCondition{}}, failure: confirmationFailureNotInEffect}},
+		{name: "undefined failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate)}}},
 	}
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,6 +82,17 @@ func TestUnavailableConfirmationText(t *testing.T) {
 				}
 			}()
 			_ = unavailableConfirmationText(tc.confirmation)
+		})
+	}
+}
+
+// TestNotInEffectText_EveryRetrievalConditionHasText は、取得条件の一覧のどれにも、効いていない確認失敗の文言があることを確かめる。
+// 文言のない条件では止まるため、一覧に条件を足して文言を足し忘れると、この呼び出しで失敗する。
+func TestNotInEffectText_EveryRetrievalConditionHasText(t *testing.T) {
+	ruleset := setting.RulesetUnit(mustRulesetName(t, "protect"))
+	for _, condition := range observation.RetrievalConditions() {
+		t.Run(fmt.Sprintf("listed condition %#v has a text", condition), func(t *testing.T) {
+			_ = notInEffectText(unavailableManagedSetting{unit: ruleset, reason: condition})
 		})
 	}
 }
@@ -155,11 +172,11 @@ func TestChangesError(t *testing.T) {
 	})
 
 	t.Run("failed wraps the cause without repeating the target it names", func(t *testing.T) {
-		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
+		cause := fmt.Errorf("update repository owner/repo: %w", observation.ErrForbidden)
 		records := []changeRecord{{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}}}
 		err := changesError(records, target)
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("changesError() = %v, want it to wrap %v", err, github.ErrForbidden)
+		if !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("changesError() = %v, want it to wrap %v", err, observation.ErrForbidden)
 		}
 		if n := strings.Count(err.Error(), "owner/repo"); n != 1 {
 			t.Errorf("changesError() = %q, want the target once, got %d", err, n)
@@ -167,14 +184,14 @@ func TestChangesError(t *testing.T) {
 	})
 
 	t.Run("failed change after a complete one is the error naming the failed setting", func(t *testing.T) {
-		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
+		cause := fmt.Errorf("update repository owner/repo: %w", observation.ErrForbidden)
 		records := []changeRecord{
 			completedRecord(deleteBranchOnMergeChange()),
 			{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}},
 		}
 		err := changesError(records, target)
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("changesError() = %v, want it to wrap %v", err, github.ErrForbidden)
+		if !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("changesError() = %v, want it to wrap %v", err, observation.ErrForbidden)
 		}
 		if err == nil || !strings.Contains(err.Error(), string(setting.AllowAutoMerge)) {
 			t.Errorf("changesError() = %v, want it to name %q", err, setting.AllowAutoMerge)
@@ -192,14 +209,14 @@ func TestChangesError(t *testing.T) {
 	})
 
 	t.Run("stopped change after a failed one adds no error", func(t *testing.T) {
-		cause := fmt.Errorf("update repository owner/repo: %w", github.ErrForbidden)
+		cause := fmt.Errorf("update repository owner/repo: %w", observation.ErrForbidden)
 		records := []changeRecord{
 			{change: deleteBranchOnMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: cause})}},
 			{change: allowAutoMergeChange()},
 		}
 		err := changesError(records, target)
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("changesError() = %v, want it to wrap %v", err, github.ErrForbidden)
+		if !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("changesError() = %v, want it to wrap %v", err, observation.ErrForbidden)
 		}
 		if err == nil || strings.Contains(err.Error(), string(setting.AllowAutoMerge)) {
 			t.Errorf("changesError() = %v, want it not to name the stopped %q", err, setting.AllowAutoMerge)
@@ -282,7 +299,7 @@ func TestPossibleCause(t *testing.T) {
 			name: "environment deletion not confirmed after a successful update has no possible cause",
 			record: changeRecord{
 				change: deletion, operations: succeeded,
-				confirmation: confirmationUnavailable(deletion.DesiredState[0].Unit, github.UnavailableExistenceUnknown, deletion.DesiredState[0].Desired),
+				confirmation: confirmationUnavailable(deletion.DesiredState[0].Unit, observation.UnverifiableExistenceUnknown, deletion.DesiredState[0].Desired),
 			},
 			want: "",
 		},
@@ -310,7 +327,7 @@ func TestPossibleCause(t *testing.T) {
 		},
 		{
 			name:   "unconfirmed state after a successful update has no possible cause",
-			record: changeRecord{change: allowAutoMergeChange(), operations: succeeded, confirmation: confirmationObservationFailed(executionFailure{err: github.ErrUnexpectedResponse})},
+			record: changeRecord{change: allowAutoMergeChange(), operations: succeeded, confirmation: confirmationObservationFailed(executionFailure{err: observation.ErrUnexpectedResponse})},
 			want:   "",
 		},
 	}
@@ -341,11 +358,11 @@ func TestObservationFailureText(t *testing.T) {
 		failure executionFailure
 		want    string
 	}{
-		{name: "failed read is shown as a read failure", failure: executionFailure{err: github.ErrNotFound}, want: "not confirmed (read failed)"},
+		{name: "failed read is shown as a read failure", failure: executionFailure{err: observation.ErrNotFound}, want: "not confirmed (read failed)"},
 		// 中断で終わった要求は通信の失敗も包むため、利用者が止めた実行を読み取りの失敗と示さない
 		{name: "interruption is shown as an interruption", failure: executionFailure{err: context.Canceled, interrupted: true}, want: "not confirmed (interrupted)"},
 		// 観測は対象を名指してアーカイブ済みの error を包む。読み取りは成功しているため、読み取りの失敗と示さない
-		{name: "archived repository is shown as archived", failure: executionFailure{err: fmt.Errorf("repository owner/repo: %w", github.ErrArchivedRepository)}, want: "not confirmed (the repository is archived)"},
+		{name: "archived repository is shown as archived", failure: executionFailure{err: fmt.Errorf("repository owner/repo: %w", observation.ErrArchivedRepository)}, want: "not confirmed (the repository is archived)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -403,7 +420,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "rejected update has no note",
-			record: changeRecord{change: change, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
+			record: changeRecord{change: change, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}},
 			want:   "  owner/repo: failed\n    Update request: rejected\n    Desired state: not checked\n",
 		},
 		{
@@ -417,7 +434,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			name: "unconfirmed state after a success shows the cause of the failure after the update",
 			record: changeRecord{
 				change: change, operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}},
-				confirmation: confirmationObservationFailed(executionFailure{err: fmt.Errorf("repository owner/repo: %w", github.ErrArchivedRepository)}),
+				confirmation: confirmationObservationFailed(executionFailure{err: fmt.Errorf("repository owner/repo: %w", observation.ErrArchivedRepository)}),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (the repository is archived)\n\n" +
 				rollbackNote,
@@ -432,7 +449,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			name: "success with an unavailable desired value shows that the declaration is not in effect with the reason",
 			record: changeRecord{
 				change: allowedActionsChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}},
-				confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired),
+				confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().DesiredState[0].Desired),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (GitHub Actions is disabled)\n\n" +
 				rollbackNote,
@@ -479,7 +496,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 		{
 			name: "second update not started because the read before it failed",
 			record: changeRecord{
-				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: github.ErrNotFound})},
+				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: observation.ErrNotFound})},
 				confirmation: confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.SelectedActions)}),
 			},
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
@@ -489,7 +506,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			// 宣言した3項目が GitHub の戻す値と同じなら、後続を開始しなくても一致を観測し得る。必要な更新操作の成功を確認していないため failed のまま
 			name: "second update not started with a matching state stays failed",
 			record: changeRecord{
-				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: github.ErrNotFound})},
+				change: toSelectedChange(), operations: []operationRecord{started(github.UpdateSucceeded), unconfirmed(executionFailure{err: observation.ErrNotFound})},
 				confirmation: confirmationMatched(),
 			},
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
@@ -581,7 +598,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 			name: "complete then failed shows each setting without a repository result and the rollback note",
 			records: []changeRecord{
 				completedRecord(deleteBranchOnMergeChange()),
-				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
+				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}},
 			},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
@@ -655,7 +672,7 @@ func TestWriteChangeReport_MultipleChanges(t *testing.T) {
 		{
 			name: "change of two updates stopped by a preceding change shows the stop reason and no note after a rejection only",
 			records: []changeRecord{
-				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}},
+				{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}},
 				{change: toSelectedChange()},
 			},
 			want: "  owner/repo\n" +
@@ -686,7 +703,7 @@ func TestWriteChangeReport_Repositories(t *testing.T) {
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 	const stoppedByRepository = "    Stopped: a preceding repository did not complete\n"
 	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), started(github.UpdateSucceeded))
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}}
 	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
 	stoppedAutoMerge := changeRecord{change: allowAutoMergeChange()}
 	stoppedBranch := changeRecord{change: deleteBranchOnMergeChange()}
@@ -832,7 +849,7 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、変更結果の組み立てを止める
 	t.Run("repository whose result cannot be built is replaced by the internal error line and the others are still written", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{
 			{target: a, changes: []changeRecord{completedRecord(allowAutoMergeChange())}},
 			{target: b, changes: []changeRecord{broken}},
@@ -856,7 +873,7 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoriesError(t *testing.T) {
 	first, second, third := mustReference(t, "owner/first"), mustReference(t, "owner/second"), mustReference(t, "owner/third")
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}}
 	valueChanged := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{{precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))}}}
 
 	t.Run("complete and no change needed have no error", func(t *testing.T) {
@@ -873,8 +890,8 @@ func TestRepositoriesError(t *testing.T) {
 			{target: third, changes: []changeRecord{{change: deleteBranchOnMergeChange()}}},
 		}
 		err := repositoriesError(records)
-		if !errors.Is(err, github.ErrForbidden) {
-			t.Errorf("repositoriesError() = %v, want it to wrap %v", err, github.ErrForbidden)
+		if !errors.Is(err, observation.ErrForbidden) {
+			t.Errorf("repositoriesError() = %v, want it to wrap %v", err, observation.ErrForbidden)
 		}
 		if err == nil || !strings.Contains(err.Error(), string(setting.AllowAutoMerge)) {
 			t.Errorf("repositoriesError() = %v, want it to name %q", err, setting.AllowAutoMerge)
@@ -894,7 +911,7 @@ func TestRepositoriesError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、error の文言を組み立てる途中で止まる
 	t.Run("record whose error cannot be built returns an error instead of stopping", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{{target: first, changes: []changeRecord{broken}}}
 		if err := repositoriesError(records); err == nil {
 			t.Error("repositoriesError() = nil, want an error")
@@ -982,12 +999,12 @@ func TestWriteChangeReport_Environments(t *testing.T) {
 		},
 		{
 			name:    "mode change of an environment absent after the update is not in effect",
-			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.DesiredState[0].Unit, github.UnavailableEnvironmentAbsent, staging.DesiredState[0].Desired)}},
+			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.DesiredState[0].Unit, observation.ParentExistence(setting.EnvironmentResource), staging.DesiredState[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (the environment does not exist)\n\n" + rollbackNote,
 		},
 		{
 			name:    "creation whose existence cannot be determined after the update is not confirmed",
-			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.DesiredState[0].Unit, github.UnavailableExistenceUnknown, creation.DesiredState[0].Desired)}},
+			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.DesiredState[0].Unit, observation.UnverifiableExistenceUnknown, creation.DesiredState[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (environment existence unknown)\n\n" + rollbackNote,
 		},
 		{
@@ -1140,7 +1157,7 @@ func TestWriteChangeReport_DeploymentPatterns(t *testing.T) {
 func TestWriteChangeReport_RepositoryVariables(t *testing.T) {
 	records := []changeRecord{
 		completedRecord(variableCreationChange(t, "GO_VERSION", "s3cr3t-created")),
-		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrUnprocessable})}},
+		{change: variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrUnprocessable})}},
 		{change: variableCreationChange(t, "RUBY_VERSION", "s3cr3t-stopped")},
 	}
 	var out bytes.Buffer
@@ -1194,7 +1211,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 		{
 			name: "variables after a rejected creation of their environment are not attempted",
 			records: []changeRecord{
-				{change: creationChange(t, "staging"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrUnprocessable})}},
+				{change: creationChange(t, "staging"), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrUnprocessable})}},
 				{change: createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1")},
 				{change: createdEnvironmentVariableChange(t, "staging", "DEBUG", "true")},
 			},
@@ -1211,7 +1228,7 @@ func TestWriteChangeReport_EnvironmentVariables(t *testing.T) {
 			name: "variable changed since approval names the environment and the variable",
 			records: []changeRecord{{
 				change: environmentVariableValueChange(t, "production",
-					withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), github.Variable{Name: "REGION", Value: "us-east-1"}),
+					withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "REGION", Value: "us-east-1"}),
 					"REGION", "us-east-1", "ap-northeast-1"),
 				operations: []operationRecord{{precondition: changedPrecondition(region)}},
 			}},
@@ -1294,7 +1311,7 @@ func TestConfirmationText_Mismatched(t *testing.T) {
 //
 //trace:checks FR-013
 func TestUpdateRequestLabel_EnvironmentVariables(t *testing.T) {
-	approved := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), github.Variable{Name: "region", Value: "a"})
+	approved := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "region", Value: "a"})
 	cases := []struct {
 		name      string
 		operation changeplan.UpdateOperation

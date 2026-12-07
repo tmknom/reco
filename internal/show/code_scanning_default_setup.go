@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // writeCodeScanningDefaultSetup は security.code_scanning_default_setup を書く。
 // 状態と、構成済みのときの解析する言語、Query suite、Threat model を値の行で示す。
-func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefaultSetup) {
+func writeCodeScanningDefaultSetup(b *strings.Builder, c observation.CodeScanningDefaultSetup) {
 	state, ok := c.State.Value()
 	if !ok {
 		writeUnavailableDefaultSetupState(b, c.State.UnavailableReason())
@@ -29,9 +29,9 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, c github.CodeScanningDefa
 // writeUnavailableDefaultSetupState は、状態が観測不能のときの行を書く。
 // このとき示すキーは state だけになるため、値のないマッピングを残さないようマッピングごとコメントにする。
 // 観測が作らない理由は、別の文言で黙って示さないよう止まる。
-func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.UnavailableReason) {
+func writeUnavailableDefaultSetupState(b *strings.Builder, reason observation.UnavailableReason) {
 	b.WriteString("      # code_scanning_default_setup:\n")
-	if reason == github.UnavailablePrivateRepository {
+	if reason == observation.RepositoryVisibility(observation.VisibilityPrivate) {
 		fmt.Fprintf(b, "      #   state: %s\n", privateRepositoryText)
 		return
 	}
@@ -41,7 +41,7 @@ func writeUnavailableDefaultSetupState(b *strings.Builder, reason github.Unavail
 // writeDefaultSetupLanguages は、構成済みの Default setup の languages を書く。値が返らなかったときは、その行だけをコメントにする。
 // 言語は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が別の行として読まれないようにする。
 // 空の一覧は、構成の検証の実行の途中と言語のない構成とを取得で区別できず、宣言も受け付けないため、どちらであり得るかを行末に添える (Security の設計の観測)。
-func writeDefaultSetupLanguages(b *strings.Builder, o github.SettingObservation[[]string]) {
+func writeDefaultSetupLanguages(b *strings.Builder, o observation.SettingObservation[[]string]) {
 	languages, ok := o.Value()
 	if !ok {
 		requireNotReturned("code_scanning_default_setup.languages", o.UnavailableReason())
@@ -59,7 +59,7 @@ func writeDefaultSetupLanguages(b *strings.Builder, o github.SettingObservation[
 }
 
 // defaultSetupEnumLine は、構成済みの Default setup の列挙の項目 key の行を返す。知らない値か返らなかったときはその行だけをコメントにし、値の位置に理由を示す。
-func defaultSetupEnumLine[T ~string](key string, o github.SettingObservation[T]) string {
+func defaultSetupEnumLine[T ~string](key string, o observation.SettingObservation[T]) string {
 	if v, ok := o.Value(); ok {
 		return fmt.Sprintf("        %s: %s\n", key, v)
 	}

@@ -9,115 +9,9 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
-
-func TestRuleset(t *testing.T) {
-	value := setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive, Rules: []setting.RulesetRule{setting.DeletionRule()}}
-	parts := []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}}
-
-	t.Run("interpreted ruleset has its value", func(t *testing.T) {
-		r := InterpretedRuleset(1, "protect", value)
-		got, ok := r.Value()
-		if !ok || !reflect.DeepEqual(got, value) {
-			t.Errorf("Value() = (%+v, %t), want (%+v, true)", got, ok, value)
-		}
-		if r.ID != 1 || r.Name != "protect" {
-			t.Errorf("ID, Name = %d, %q, want 1, %q", r.ID, r.Name, "protect")
-		}
-	})
-	t.Run("uninterpreted ruleset has no value and has its parts", func(t *testing.T) {
-		r := UninterpretedRuleset(2, "tags", parts)
-		if got, ok := r.Value(); ok {
-			t.Errorf("Value() = (%+v, true), want false", got)
-		}
-		if got := r.UninterpretedParts(); !slices.Equal(got, parts) {
-			t.Errorf("UninterpretedParts() = %+v, want %+v", got, parts)
-		}
-	})
-	t.Run("uninterpreted parts of an interpreted ruleset panic", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("UninterpretedParts() did not panic")
-			}
-		}()
-		InterpretedRuleset(1, "protect", value).UninterpretedParts()
-	})
-	t.Run("uninterpreted parts of the zero value panic", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("UninterpretedParts() did not panic")
-			}
-		}()
-		Ruleset{}.UninterpretedParts()
-	})
-	t.Run("uninterpreted ruleset without parts panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("UninterpretedRuleset() did not panic")
-			}
-		}()
-		UninterpretedRuleset(2, "tags", nil)
-	})
-	// 読んでいない Ruleset の値を、解釈しない部分を含む値と取り違えて偽で返さないことを確かめる
-	t.Run("value of an unread ruleset panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("Value() did not panic")
-			}
-		}()
-		_, _ = unreadRuleset(3, "protect").Value()
-	})
-	t.Run("value of the zero value panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("Value() did not panic")
-			}
-		}()
-		_, _ = Ruleset{}.Value()
-	})
-}
-
-// TestRulesets_Lookup は、Ruleset に固有の引き方を確かめる。名前の突き合わせの規則は TestLookupResource が確かめる。
-//
-//trace:checks FR-004 FR-005
-func TestRulesets_Lookup(t *testing.T) {
-	declared := mustRulesetName(t, "protect")
-	interpreted := InterpretedRuleset(2, "Protect", interpretedRulesetValue())
-	uninterpreted := UninterpretedRuleset(2, "PROTECT", []UninterpretedPart{{Kind: UninterpretedRuleType, Name: "workflows"}})
-	observed := func(rulesets ...Ruleset) Rulesets {
-		return Rulesets{Existing: Observed(rulesets)}
-	}
-
-	cases := []struct {
-		name     string
-		rulesets Rulesets
-		want     RulesetObservation
-	}{
-		{
-			name:     "a list unavailable for a private repository is unavailable for the same reason",
-			rulesets: Rulesets{Existing: Unavailable[[]Ruleset](UnavailablePrivateRepository)},
-			want:     unavailableRulesetObservation(UnavailablePrivateRepository),
-		},
-		{
-			name:     "the same name with different case exists as the observed ruleset",
-			rulesets: observed(InterpretedRuleset(1, "other", interpretedRulesetValue()), interpreted),
-			want:     existingRulesetObservation(interpreted),
-		},
-		{
-			name:     "the same name with uninterpreted parts exists as the observed ruleset",
-			rulesets: observed(uninterpreted),
-			want:     existingRulesetObservation(uninterpreted),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.rulesets.Lookup(declared); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Lookup(%q) = %+v, want %+v", declared, got, tc.want)
-			}
-		})
-	}
-}
 
 //trace:checks FR-004 QR-002
 func TestCheckRulesetDetail(t *testing.T) {
@@ -125,21 +19,21 @@ func TestCheckRulesetDetail(t *testing.T) {
 	value := setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive}
 	cases := []struct {
 		name    string
-		detail  Ruleset
+		detail  observation.Ruleset
 		wantErr bool
 	}{
-		{name: "the same id and name is the listed ruleset", detail: InterpretedRuleset(7, "Protect", value)},
-		{name: "an uninterpreted detail with the same id and name is the listed ruleset", detail: UninterpretedRuleset(7, "Protect", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}})},
-		{name: "another id is unexpected response", detail: InterpretedRuleset(8, "Protect", value), wantErr: true},
-		{name: "another name is unexpected response", detail: InterpretedRuleset(7, "Release", value), wantErr: true},
-		{name: "a name that differs only in case is unexpected response", detail: InterpretedRuleset(7, "protect", value), wantErr: true},
+		{name: "the same id and name is the listed ruleset", detail: observation.InterpretedRuleset(7, "Protect", value)},
+		{name: "an uninterpreted detail with the same id and name is the listed ruleset", detail: observation.UninterpretedRuleset(7, "Protect", []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: "push"}})},
+		{name: "another id is unexpected response", detail: observation.InterpretedRuleset(8, "Protect", value), wantErr: true},
+		{name: "another name is unexpected response", detail: observation.InterpretedRuleset(7, "Release", value), wantErr: true},
+		{name: "a name that differs only in case is unexpected response", detail: observation.InterpretedRuleset(7, "protect", value), wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkRulesetDetail(summary, tc.detail)
 			if tc.wantErr {
-				if !errors.Is(err, ErrUnexpectedResponse) {
-					t.Errorf("checkRulesetDetail() error = %v, want %v", err, ErrUnexpectedResponse)
+				if !errors.Is(err, observation.ErrUnexpectedResponse) {
+					t.Errorf("checkRulesetDetail() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 				}
 				return
 			}
@@ -176,7 +70,7 @@ func TestObserveRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -195,11 +89,11 @@ func TestObserveRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingRulesets(t, nil, "protect"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &Rulesets{Existing: Unavailable[[]Ruleset](UnavailablePrivateRepository)}
+		want := &observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
 			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
 		}
@@ -220,7 +114,7 @@ func TestObserveRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets, setting.AreaPrivateVulnerabilityReporting))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingRulesets(t, []setting.Area{setting.AreaPrivateVulnerabilityReporting}, "a", "b"))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -231,9 +125,9 @@ func TestObserveRulesets(t *testing.T) {
 			BypassActors: []setting.BypassActor{},
 			Rules:        []setting.RulesetRule{setting.DeletionRule()},
 		}
-		want := &Rulesets{Existing: Observed([]Ruleset{
-			InterpretedRuleset(2, "b", value),
-			UninterpretedRuleset(1, "a", []UninterpretedPart{{Kind: UninterpretedTarget, Name: "push"}}),
+		want := &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{
+			observation.InterpretedRuleset(2, "b", value),
+			observation.UninterpretedRuleset(1, "a", []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: "push"}}),
 		})}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
 			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
@@ -251,11 +145,11 @@ func TestObserveRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaRulesets))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &Rulesets{Existing: Observed([]Ruleset{})}
+		want := &observation.Rulesets{Existing: observation.Observed([]observation.Ruleset{})}
 		if !reflect.DeepEqual(observed.Rulesets, want) {
 			t.Errorf("Observe().Rulesets = %+v, want %+v", observed.Rulesets, want)
 		}
@@ -273,13 +167,13 @@ func TestObserveRulesets(t *testing.T) {
 		{
 			name:         "names that differ only in ASCII case send no detail request",
 			routes:       map[string]githubtest.Response{rulesetsPath: list(githubtest.RulesetSummaryBody{ID: 1, Name: "Protect"}, githubtest.RulesetSummaryBody{ID: 2, Name: "protect"})},
-			want:         ErrUnexpectedResponse,
+			want:         observation.ErrUnexpectedResponse,
 			wantRequests: []string{rulesetsList},
 		},
 		{
 			name:         "forbidden list on a public repository is forbidden",
 			routes:       map[string]githubtest.Response{rulesetsPath: {Status: http.StatusForbidden}},
-			want:         ErrForbidden,
+			want:         observation.ErrForbidden,
 			wantRequests: []string{rulesetsList},
 		},
 		{
@@ -288,7 +182,7 @@ func TestObserveRulesets(t *testing.T) {
 				rulesetsPath:        list(githubtest.RulesetSummaryBody{ID: 1, Name: "a"}, githubtest.RulesetSummaryBody{ID: 2, Name: "b"}),
 				rulesetsPath + "/1": {Status: http.StatusNotFound},
 			},
-			want:         ErrNotFound,
+			want:         observation.ErrNotFound,
 			wantRequests: []string{rulesetsList, rulesetsPath + "/1?"},
 		},
 		{
@@ -297,7 +191,7 @@ func TestObserveRulesets(t *testing.T) {
 				rulesetsPath:        list(githubtest.RulesetSummaryBody{ID: 1, Name: "a"}),
 				rulesetsPath + "/1": detail(9, "a"),
 			},
-			want:         ErrUnexpectedResponse,
+			want:         observation.ErrUnexpectedResponse,
 			wantRequests: []string{rulesetsList, rulesetsPath + "/1?"},
 		},
 		{
@@ -306,7 +200,7 @@ func TestObserveRulesets(t *testing.T) {
 				rulesetsPath:        list(githubtest.RulesetSummaryBody{ID: 1, Name: "a"}),
 				rulesetsPath + "/1": githubtest.OK(`{}`),
 			},
-			want:         ErrUnexpectedResponse,
+			want:         observation.ErrUnexpectedResponse,
 			wantRequests: []string{rulesetsList, rulesetsPath + "/1?"},
 		},
 	}
@@ -316,12 +210,12 @@ func TestObserveRulesets(t *testing.T) {
 			routes := &escapedPathRoutes{t: t, routes: tc.routes}
 			c := newTestClient(t, routes.ServeHTTP)
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingRulesets(t, nil, "a", "b", "protect"))
 			const wantFetch = "fetch rulesets owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 			wantRequests := append([]string{repositoryPath + "?"}, tc.wantRequests...)
@@ -339,9 +233,20 @@ func TestObserveRulesets(t *testing.T) {
 		}}
 		c := newTestClient(t, routes.ServeHTTP)
 
-		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeOfAllResources(setting.AreaRulesets))
+		_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), scopeNamingRulesets(t, nil, "release/*"))
 		if want := `ruleset "release/*"`; err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Observe() error = %v, want it to contain %s", err, want)
 		}
 	})
+}
+
+// scopeNamingRulesets は、設定の領域を areas に限り、値の詳細の読み取りを名前 names の Ruleset にだけ送る範囲。
+// 管理の単位から範囲を作る本体と同じく observation.ScopeOf で作るため、Ruleset が属する Rulesets の領域も範囲に入る。
+func scopeNamingRulesets(t *testing.T, areas []setting.Area, names ...string) observation.Scope {
+	t.Helper()
+	units := make([]setting.Unit, len(names))
+	for i, name := range names {
+		units[i] = setting.RulesetUnit(mustRulesetName(t, name))
+	}
+	return observation.ScopeOf(units).WithAreas(areas...)
 }

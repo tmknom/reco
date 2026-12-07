@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -29,7 +30,7 @@ func TestChangeRecord_MayHaveChangedState(t *testing.T) {
 		},
 		{name: "only a rejected update has not changed the state", operations: []operationRecord{rejected}, want: false},
 		{name: "unknown update may have changed the state", operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateUnknown}}, want: true},
-		{name: "succeeded update then a not started one may have changed the state", operations: []operationRecord{succeeded, unconfirmed(executionFailure{err: github.ErrUnexpectedResponse})}, want: true},
+		{name: "succeeded update then a not started one may have changed the state", operations: []operationRecord{succeeded, unconfirmed(executionFailure{err: observation.ErrUnexpectedResponse})}, want: true},
 		{name: "succeeded update then a rejected one may have changed the state", operations: []operationRecord{succeeded, rejected}, want: true},
 	}
 	for _, tc := range cases {
@@ -189,7 +190,7 @@ func TestChangeRecord_Result(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoryRecord_Result(t *testing.T) {
 	failed := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{started(github.UpdateRejected)}}
-	unconfirmedRecord := changeRecord{change: deleteBranchOnMergeChange(), operations: []operationRecord{unconfirmed(executionFailure{err: github.ErrUnexpectedResponse})}}
+	unconfirmedRecord := changeRecord{change: deleteBranchOnMergeChange(), operations: []operationRecord{unconfirmed(executionFailure{err: observation.ErrUnexpectedResponse})}}
 	cases := []struct {
 		name    string
 		changes []changeRecord

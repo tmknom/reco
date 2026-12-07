@@ -66,10 +66,6 @@ linters:
         linters:
           - forbidigo
         text: "only internal/apply sends update requests"
-      - path-except: ^internal/changeplan/
-        linters:
-          - forbidigo
-        text: "the plan takes observation results and does not observe"
       - path: ^internal/invariant/
         linters:
           - forbidigo
@@ -143,13 +139,14 @@ linters:
               desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/planobservation
               desc: show does not use the configuration declaration, reconciliation, or change plan
-        plan-without-github-stub:
+        plan-without-github:
           list-mode: lax
           files:
             - "${base-path}/internal/changeplan/**"
           deny:
-            - pkg: github.com/tmknom/reco/internal/githubtest
-              desc: the plan takes observation results, so its tests pass them without the GitHub stub
+            # 前方一致で internal/githubtest も禁じ、計画のテストは GitHub のスタブなしで観測結果を渡す
+            - pkg: github.com/tmknom/reco/internal/github
+              desc: the plan takes observation results and does not know GitHub access
             - pkg: net/http
               desc: the plan takes observation results and does not communicate with GitHub
         json-output-without-plan:
@@ -158,7 +155,7 @@ linters:
             - "${base-path}/internal/jsonoutput/**"
           allow:
             - github.com/tmknom/reco/internal/setting
-            - github.com/tmknom/reco/internal/github
+            - github.com/tmknom/reco/internal/observation
             - github.com/tmknom/reco/internal/invariant
             - github.com/tmknom/reco/internal/jsonoutputtest
           deny:
@@ -179,7 +176,9 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal/github
               desc: the declaration does not know the repository on GitHub or its current values
-        observation-without-declaration:
+            - pkg: github.com/tmknom/reco/internal/observation
+              desc: the declaration does not know the repository on GitHub or its current values
+        github-without-declaration:
           list-mode: lax
           files:
             - "${base-path}/internal/github/**"
@@ -188,6 +187,19 @@ linters:
               desc: the observation does not know the management scope
             - pkg: github.com/tmknom/reco/internal/changeplan
               desc: the observation does not know the management scope
+        observation-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/observation/**"
+          allow:
+            - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/repository
+            - github.com/tmknom/reco/internal/invariant
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: the observation model does not know GitHub access, the management scope, or the change plan
+            - pkg: net/http
+              desc: the observation model does not know HTTP
         shared-terms-standalone:
           list-mode: lax
           files:
@@ -254,9 +266,6 @@ linters:
         # 接頭辞の並びは internal/github のテストが読み、Client の公開メソッドがどれかで始まることを確かめる
         - pattern: ^github\.Client\.(Update|Create|Delete|Add|Remove)\w*$
           msg: only internal/apply sends update requests
-        # 計画は観測結果を受け取って判断するだけで、GitHub と通信しない。観測は計画を使う利用者の操作が行う
-        - pattern: ^github\.(New|Client(\.\w+)?)$
-          msg: the plan takes observation results and does not observe
         # 不変条件の破れで止まる意図を名前で示すため、panic は internal/invariant の関数を通して呼ぶ
         - pattern: ^panic$
           msg: only internal/invariant calls panic

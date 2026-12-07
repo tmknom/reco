@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -78,8 +79,8 @@ func TestDecodePrivateForkPullRequestWorkflows(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodePrivateForkPullRequestWorkflows([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodePrivateForkPullRequestWorkflows() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodePrivateForkPullRequestWorkflows() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodePrivateForkPullRequestWorkflows() error = %q, want it to contain %q", err, tc.errContains)
@@ -98,11 +99,11 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &PrivateForkPullRequestWorkflows{Conditions: Observed(setting.PrivateForkPullRequestWorkflowConditions{
+		want := &observation.PrivateForkPullRequestWorkflows{Conditions: observation.Observed(setting.PrivateForkPullRequestWorkflowConditions{
 			RunWorkflowsFromForkPullRequests: true, RequireApprovalForForkPullRequestWorkflows: true,
 		})}
 		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
@@ -120,11 +121,11 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &PrivateForkPullRequestWorkflows{Conditions: Unavailable[setting.PrivateForkPullRequestWorkflowConditions](UnavailablePublicRepository)}
+		want := &observation.PrivateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))}
 		if !reflect.DeepEqual(observed.PrivateForkPullRequestWorkflows, want) {
 			t.Errorf("Observe().PrivateForkPullRequestWorkflows = %+v, want %+v", observed.PrivateForkPullRequestWorkflows, want)
 		}
@@ -140,9 +141,9 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "422 after observing private is unprocessable", response: githubtest.Response{Status: http.StatusUnprocessableEntity}, want: ErrUnprocessable},
-		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: ErrRedirect},
-		{name: "missing condition is unexpected response", response: githubtest.OK(`{}`), want: ErrUnexpectedResponse},
+		{name: "422 after observing private is unprocessable", response: githubtest.Response{Status: http.StatusUnprocessableEntity}, want: observation.ErrUnprocessable},
+		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: observation.ErrRedirect},
+		{name: "missing condition is unexpected response", response: githubtest.OK(`{}`), want: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,12 +153,12 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaPrivateForkPullRequestWorkflows))
 			const wantFetch = "fetch private fork pull request workflows owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})

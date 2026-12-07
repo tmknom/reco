@@ -1,13 +1,13 @@
 package changeplan
 
-import "github.com/tmknom/reco/internal/github"
+import "github.com/tmknom/reco/internal/observation"
 
 // EnvironmentIdentityBasis は、Environment そのものの変更前提で、存在に加えて確かめる同一性の基準 (ドメインモデルのリポジトリリソースの同一性)。
 // ゼロ値は基準がないことを表し、存在しない Environment と、Environment そのもの以外の管理の単位が当たる。
 // 基準の形を取り違えた値を作れないよう、フィールドを公開せずコンストラクタでだけ作る。
 type EnvironmentIdentityBasis struct {
 	basis identityBasisForm
-	id    github.EnvironmentID
+	id    observation.EnvironmentID
 }
 
 type identityBasisForm int
@@ -20,7 +20,7 @@ const (
 )
 
 // ObservedEnvironmentIdentityBasis は、計画時に存在を観測した Environment の ID を基準にする。
-func ObservedEnvironmentIdentityBasis(id github.EnvironmentID) EnvironmentIdentityBasis {
+func ObservedEnvironmentIdentityBasis(id observation.EnvironmentID) EnvironmentIdentityBasis {
 	return EnvironmentIdentityBasis{basis: identityObserved, id: id}
 }
 
@@ -37,7 +37,7 @@ func CreatedByPrecedingChange() EnvironmentIdentityBasis {
 }
 
 // ID は、計画時に観測した ID を基準に持つときだけ、その ID と真を返す。
-func (i EnvironmentIdentityBasis) ID() (github.EnvironmentID, bool) {
+func (i EnvironmentIdentityBasis) ID() (observation.EnvironmentID, bool) {
 	return i.id, i.basis == identityObserved
 }
 

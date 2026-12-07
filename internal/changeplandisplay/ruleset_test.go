@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -53,7 +53,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 	protect := rulesetUnit(t, "protect")
 	update := func(observed, desired setting.Ruleset) changeplan.SettingPlan {
 		return changeplan.SettingPlan{
-			Unit: protect, Observed: github.Observed(setting.RulesetValue(observed)), Desired: setting.RulesetValue(desired),
+			Unit: protect, Observed: observation.Observed(setting.RulesetValue(observed)), Desired: setting.RulesetValue(desired),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		}
 	}
@@ -87,7 +87,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows absent -> present and the whole declared value in the declared order",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "protect-default-branch"), Observed: github.Observed(setting.Absent()),
+				Unit: rulesetUnit(t, "protect-default-branch"), Observed: observation.Observed(setting.Absent()),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Conditions:   refName([]string{"~DEFAULT_BRANCH"}, []string{}),
@@ -107,7 +107,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation quotes and escapes each pattern and shows a deploy key without an id",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled,
 					Conditions: refName([]string{"refs/heads/main", "~ALL"}, []string{"refs/heads/a\"b\n"}),
@@ -360,7 +360,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows non_fast_forward and required_status_checks with quoted checks",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(setting.NonFastForwardRule(), statusChecks(true, true, test, lint, setting.StatusCheck{Context: "a\"b\n"}))),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
@@ -372,7 +372,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows do_not_enforce_on_create false and empty checks",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(statusChecks(false, false))),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
@@ -383,7 +383,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows required_deployments with quoted environments in the declared order",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(deployments("staging", "a\"b\n"), deployments())),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
@@ -401,7 +401,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows code_scanning with quoted tools and their thresholds in the declared order",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(codeScanning(codeQL, spoofing))),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
@@ -420,7 +420,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation requiring absent environments shows the absent names and how to fix it",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(deployments("production", "qa"))),
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableEnvironmentsAbsent([]string{"production", "qa"})),
 			},
@@ -466,7 +466,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "creation shows allowed_merge_methods in the declared order and require_extra_approval_for_unattributed_changes true after the other parameters",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()),
+				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(pullRequest(setting.PullRequestParameters{AllowedMergeMethods: []setting.AllowedMergeMethod{squash, rebase}, RequireExtraApprovalForUnattributedChanges: true}))),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
@@ -487,14 +487,14 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "ruleset with uninterpreted parts shows the state, the whole declared value, the applicability, and each part in the observed order",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "strict-review"), Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts),
+				Unit: rulesetUnit(t, "strict-review"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Conditions: refName([]string{"~DEFAULT_BRANCH"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{deletion},
 				}),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]github.UninterpretedPart{
-					{Kind: github.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
-					{Kind: github.UninterpretedRuleType, Name: "workflows"},
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{
+					{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
+					{Kind: observation.UninterpretedRuleType, Name: "workflows"},
 				})),
 			},
 			want: "  rulesets.strict-review: (uninterpreted parts) -> present\n" +
@@ -511,7 +511,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "ruleset whose existence is unknown shows the state, the whole declared value, and why it is not applicable",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "legacy"), Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown),
+				Unit: rulesetUnit(t, "legacy"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled,
 					Conditions: refName([]string{"~ALL"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{},
@@ -530,7 +530,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "ruleset of a private repository shows the state, the whole declared value, and the rulesets key to remove",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "protect-default-branch"), Observed: github.Unavailable[setting.Value](github.UnavailablePrivateRepository),
+				Unit: rulesetUnit(t, "protect-default-branch"), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Conditions: refName([]string{"~DEFAULT_BRANCH"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{deletion},
@@ -550,7 +550,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			name: "deletion shows present -> absent and the whole observed value in the returned order with duplicates, conditions {} and defaults",
 			s: changeplan.SettingPlan{
 				Unit: protect,
-				Observed: github.Observed(setting.RulesetValue(setting.Ruleset{
+				Observed: observation.Observed(setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementEvaluate,
 					Conditions:   setting.RulesetConditions{},
 					BypassActors: []setting.BypassActor{role(1, setting.BypassModeAlways), role(1, setting.BypassModeAlways)},
@@ -566,9 +566,9 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "declared absence with uninterpreted parts shows the state -> absent without value lines",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "legacy"), Observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts),
+				Unit: rulesetUnit(t, "legacy"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts),
 				Desired:  setting.Absent(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: "  rulesets.legacy: (uninterpreted parts) -> absent\n" +
 				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
@@ -606,35 +606,35 @@ func TestPlannedChangeText_RulesetInvariantsPanic(t *testing.T) {
 		{
 			name: "mismatch whose values differ only in order has no difference to show",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.RulesetValue(value)), Desired: setting.RulesetValue(reordered),
+				Unit: protect, Observed: observation.Observed(setting.RulesetValue(value)), Desired: setting.RulesetValue(reordered),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 		},
 		{
 			name: "value update to a declared value without ref_name panics",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.RulesetValue(value)), Desired: setting.RulesetValue(withoutRefName),
+				Unit: protect, Observed: observation.Observed(setting.RulesetValue(value)), Desired: setting.RulesetValue(withoutRefName),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 		},
 		{
 			name: "creation of a declared value without ref_name panics",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()), Desired: setting.RulesetValue(withoutRefName),
+				Unit: protect, Observed: observation.Observed(setting.Absent()), Desired: setting.RulesetValue(withoutRefName),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 		},
 		{
 			name: "not comparable with a declared value without ref_name panics",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), Desired: setting.RulesetValue(withoutRefName),
+				Unit: protect, Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.RulesetValue(withoutRefName),
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
 			},
 		},
 		{
 			name: "creation with an undefined rule type has no format",
 			s: changeplan.SettingPlan{
-				Unit: protect, Observed: github.Observed(setting.Absent()), Desired: setting.RulesetValue(withUndefinedRule),
+				Unit: protect, Observed: observation.Observed(setting.Absent()), Desired: setting.RulesetValue(withUndefinedRule),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 			},
 		},

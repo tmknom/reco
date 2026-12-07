@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -56,10 +57,10 @@ type repositoryAttributes struct {
 
 // decodeRepository はリポジトリの応答本文を、観測結果と、観測結果に変換しない値に変換する。
 // 欠落の理由を応答から確認できないため、欠けた値を既定値で補わず、契約外の応答として返す。
-func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, error) {
+func decodeRepository(data []byte) (observation.Result, repositoryAttributes, error) {
 	p, fields, err := decodePayload[repositoryPayload](data)
 	if err != nil {
-		return ObservationResult{}, repositoryAttributes{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.Result{}, repositoryAttributes{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireFields(fields, "",
 		required("id", p.ID),
@@ -83,13 +84,13 @@ func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, err
 		required("archived", p.Archived),
 		required("private", p.Private),
 	); err != nil {
-		return ObservationResult{}, repositoryAttributes{}, err
+		return observation.Result{}, repositoryAttributes{}, err
 	}
 	general, err := decodeGeneral(p)
 	if err != nil {
-		return ObservationResult{}, repositoryAttributes{}, err
+		return observation.Result{}, repositoryAttributes{}, err
 	}
-	return ObservationResult{RepositoryID: repository.ID(*p.ID), General: general}, repositoryAttributes{
+	return observation.Result{RepositoryID: repository.ID(*p.ID), General: general}, repositoryAttributes{
 		archived:            *p.Archived,
 		private:             *p.Private,
 		admin:               p.Permissions != nil && p.Permissions.Admin != nil && *p.Permissions.Admin,
@@ -98,36 +99,36 @@ func decodeRepository(data []byte) (ObservationResult, repositoryAttributes, err
 }
 
 // decodeGeneral は、必須のフィールドがそろった応答 p から General の観測値を組み立てる。
-func decodeGeneral(p repositoryPayload) (General, error) {
+func decodeGeneral(p repositoryPayload) (observation.General, error) {
 	webCommitSignoffRequired, err := optionalBoolObservation("web_commit_signoff_required", p.WebCommitSignoffRequired)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	description, err := decodeNullableText("description", p.Description)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	homepage, err := decodeNullableText("homepage", p.Homepage)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	topics, err := decodeTopics(p.Topics)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	isTemplate, err := optionalBoolObservation("is_template", p.IsTemplate)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	hasPullRequests, err := optionalBoolObservation("has_pull_requests", p.HasPullRequests)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
 	pullRequestCreationPolicy, err := optionalEnumObservation("pull_request_creation_policy", p.PullRequestCreationPolicy, setting.ParsePullRequestCreationPolicy)
 	if err != nil {
-		return General{}, err
+		return observation.General{}, err
 	}
-	return General{
+	return observation.General{
 		AllowAutoMerge:            *p.AllowAutoMerge,
 		DeleteBranchOnMerge:       *p.DeleteBranchOnMerge,
 		AllowSquashMerge:          *p.AllowSquashMerge,
@@ -152,30 +153,30 @@ func decodeGeneral(p repositoryPayload) (General, error) {
 
 // observeSquashMergeCommitDefault は、squash merge のタイトルと本文の組を観測結果にする。
 // GitHub は API バージョンを変えずに列挙の値を足すため、知らない値は観測操作の失敗にせず、組だけを観測不能にする。
-func observeSquashMergeCommitDefault(title, message string) SettingObservation[setting.SquashMergeCommitDefault] {
+func observeSquashMergeCommitDefault(title, message string) observation.SettingObservation[setting.SquashMergeCommitDefault] {
 	t, titleOK := setting.ParseSquashMergeCommitTitle(title)
 	m, messageOK := setting.ParseSquashMergeCommitMessage(message)
 	if !titleOK || !messageOK {
-		return Unavailable[setting.SquashMergeCommitDefault](UnavailableUnknownValue)
+		return observation.Unavailable[setting.SquashMergeCommitDefault](observation.UnverifiableUnknownValue)
 	}
-	return Observed(setting.SquashMergeCommitDefault{Title: t, Message: m})
+	return observation.Observed(setting.SquashMergeCommitDefault{Title: t, Message: m})
 }
 
 // observeMergeCommitDefault は、merge commit のタイトルと本文の組を観測結果にする。知らない値の扱いは observeSquashMergeCommitDefault と同じ。
-func observeMergeCommitDefault(title, message string) SettingObservation[setting.MergeCommitDefault] {
+func observeMergeCommitDefault(title, message string) observation.SettingObservation[setting.MergeCommitDefault] {
 	t, titleOK := setting.ParseMergeCommitTitle(title)
 	m, messageOK := setting.ParseMergeCommitMessage(message)
 	if !titleOK || !messageOK {
-		return Unavailable[setting.MergeCommitDefault](UnavailableUnknownValue)
+		return observation.Unavailable[setting.MergeCommitDefault](observation.UnverifiableUnknownValue)
 	}
-	return Observed(setting.MergeCommitDefault{Title: t, Message: m})
+	return observation.Observed(setting.MergeCommitDefault{Title: t, Message: m})
 }
 
 // decodeNullableText は、公式の仕様で必須で null を許す文字列 raw を読み、null を空文字列にする。欠落は呼び出し側が先に確かめる。
 func decodeNullableText(field string, raw json.RawMessage) (string, error) {
 	var text *string
 	if err := json.Unmarshal(raw, &text); err != nil {
-		return "", fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, field, err)
+		return "", fmt.Errorf("%w: %s: %w", observation.ErrUnexpectedResponse, field, err)
 	}
 	if text == nil {
 		return "", nil
@@ -185,20 +186,20 @@ func decodeNullableText(field string, raw json.RawMessage) (string, error) {
 
 // decodeTopics は、Topics の未解釈の値 raw を観測結果にする。
 // 要素を *string で受けるのは、null の要素を空文字列の Topic と読まないためである。
-func decodeTopics(raw json.RawMessage) (SettingObservation[[]string], error) {
+func decodeTopics(raw json.RawMessage) (observation.SettingObservation[[]string], error) {
 	elements, returned, err := optionalValue[[]*string]("topics", raw)
 	if err != nil {
-		return SettingObservation[[]string]{}, err
+		return observation.SettingObservation[[]string]{}, err
 	}
 	if !returned {
-		return Unavailable[[]string](UnavailableNotReturned), nil
+		return observation.Unavailable[[]string](observation.UnverifiableNotReturned), nil
 	}
 	topics := make([]string, 0, len(elements))
 	for _, element := range elements {
 		if element == nil {
-			return SettingObservation[[]string]{}, fmt.Errorf("%w: null element in topics", ErrUnexpectedResponse)
+			return observation.SettingObservation[[]string]{}, fmt.Errorf("%w: null element in topics", observation.ErrUnexpectedResponse)
 		}
 		topics = append(topics, *element)
 	}
-	return Observed(topics), nil
+	return observation.Observed(topics), nil
 }

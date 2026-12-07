@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -17,7 +17,7 @@ func TestSettingPlan_Notes(t *testing.T) {
 	plan := func(observed, desired conditions, result ReconciliationResult) SettingPlan {
 		return SettingPlan{
 			Unit:     setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows),
-			Observed: github.Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(observed)),
+			Observed: observation.Observed(setting.PrivateForkPullRequestWorkflowConditionsValue(observed)),
 			Desired:  setting.PrivateForkPullRequestWorkflowConditionsValue(desired),
 			Judgment: judgmentOf(result),
 		}
@@ -64,7 +64,7 @@ func TestSettingPlan_Notes(t *testing.T) {
 			name: "not comparable conditions on a public repository note nothing",
 			plan: SettingPlan{
 				Unit:     setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows),
-				Observed: github.Unavailable[setting.Value](github.UnavailablePublicRepository),
+				Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
 				Desired:  setting.PrivateForkPullRequestWorkflowConditionsValue(conditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}),
 				Judgment: NotComparableJudgment(Applicable()),
 			},
@@ -85,16 +85,16 @@ func TestSettingPlan_Notes(t *testing.T) {
 		},
 		{
 			name: "default branch mismatch notes that what relies on the default branch moves",
-			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Judgment: MismatchJudgment(Applicable())},
+			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: observation.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Judgment: MismatchJudgment(Applicable())},
 			want: []PlannedChangeNote{NoteDefaultBranchChanged},
 		},
 		{
 			name: "default branch match notes nothing",
-			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: github.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Judgment: MatchJudgment()},
+			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: observation.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("main"), Judgment: MatchJudgment()},
 		},
 		{
 			name: "setting other than the conditions notes nothing",
-			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.CanApprovePullRequestReviews), Observed: github.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
+			plan: SettingPlan{Unit: setting.RepositorySettingUnit(setting.CanApprovePullRequestReviews), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())},
 		},
 	}
 	for _, tc := range cases {
@@ -117,7 +117,7 @@ func oidcKeys(immutable *bool, keys ...string) setting.OIDCSubjectCustomization 
 func oidcPlan(observed, desired setting.OIDCSubjectCustomization, result ReconciliationResult) SettingPlan {
 	return SettingPlan{
 		Unit:     setting.RepositorySettingUnit(setting.OIDCSubject),
-		Observed: github.Observed(setting.OIDCSubjectCustomizationValue(observed)),
+		Observed: observation.Observed(setting.OIDCSubjectCustomizationValue(observed)),
 		Desired:  setting.OIDCSubjectCustomizationValue(desired),
 		Judgment: judgmentOf(result),
 	}

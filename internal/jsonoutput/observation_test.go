@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -18,24 +18,24 @@ func TestObservationOf(t *testing.T) {
 	cases := []struct {
 		name     string
 		key      setting.Key
-		observed github.SettingObservation[setting.Value]
+		observed observation.SettingObservation[setting.Value]
 		want     string
 	}{
 		{
 			name: "an observed setting has only the value", key: setting.DeleteBranchOnMerge,
-			observed: github.Observed(setting.BoolValue(true)), want: `{"value": true}`,
+			observed: observation.Observed(setting.BoolValue(true)), want: `{"value": true}`,
 		},
 		{
 			name: "an existing variable has the existence and the value", key: setting.RepositoryVariable,
-			observed: github.Observed(setting.VariableValue("1.27")), want: `{"existence": "present", "value": "1.27"}`,
+			observed: observation.Observed(setting.VariableValue("1.27")), want: `{"existence": "present", "value": "1.27"}`,
 		},
 		{
 			name: "a ruleset with uninterpreted parts exists and has the reason", key: setting.RulesetResource,
-			observed: github.Unavailable[setting.Value](github.UnavailableUninterpretedParts), want: `{"existence": "present", "unavailable_reason": "uninterpreted_parts"}`,
+			observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), want: `{"existence": "present", "unavailable_reason": "uninterpreted_parts"}`,
 		},
 		{
 			name: "a ruleset whose existence is unknown has only the reason", key: setting.RulesetResource,
-			observed: github.Unavailable[setting.Value](github.UnavailableExistenceUnknown), want: `{"unavailable_reason": "existence_unknown"}`,
+			observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), want: `{"unavailable_reason": "existence_unknown"}`,
 		},
 	}
 	for _, tc := range cases {

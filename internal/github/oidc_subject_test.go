@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -70,7 +71,7 @@ func TestDecodeOIDCSubject(t *testing.T) {
 		if err != nil {
 			t.Fatalf("decodeOIDCSubject() error = %v", err)
 		}
-		if want := Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned); !reflect.DeepEqual(got, want) {
+		if want := observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned); !reflect.DeepEqual(got, want) {
 			t.Errorf("decodeOIDCSubject() = %+v, want %+v", got, want)
 		}
 	})
@@ -89,8 +90,8 @@ func TestDecodeOIDCSubject(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeOIDCSubject([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeOIDCSubject() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeOIDCSubject() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeOIDCSubject() error = %q, want it to contain %q", err, tc.errContains)
@@ -116,11 +117,11 @@ func TestObserveOIDCSubject(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
 			if err != nil {
 				t.Fatalf("Observe() error = %v", err)
 			}
-			want := &OIDCSubject{Customization: Observed(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)})}
+			want := &observation.OIDCSubject{Customization: observation.Observed(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: new(true)})}
 			if !reflect.DeepEqual(observed.OIDCSubject, want) {
 				t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
 			}
@@ -136,8 +137,8 @@ func TestObserveOIDCSubject(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: ErrRedirect},
-		{name: "missing use_default is unexpected response", response: githubtest.OK(`{"use_immutable_subject": false}`), want: ErrUnexpectedResponse},
+		{name: "301 is redirect", response: githubtest.Response{Status: http.StatusMovedPermanently}, want: observation.ErrRedirect},
+		{name: "missing use_default is unexpected response", response: githubtest.OK(`{"use_immutable_subject": false}`), want: observation.ErrUnexpectedResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,12 +148,12 @@ func TestObserveOIDCSubject(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaOIDCSubject))
 			const wantFetch = "fetch oidc subject owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})
@@ -171,11 +172,11 @@ func TestObserveOIDCSubjectNotReturned(t *testing.T) {
 	}))
 	c := New(testToken, WithBaseURL(s.URL()))
 
-	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaOIDCSubject, setting.AreaRepositoryVariables))
+	observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaOIDCSubject, setting.AreaRepositoryVariables))
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
-	want := &OIDCSubject{Customization: Unavailable[setting.OIDCSubjectCustomization](UnavailableNotReturned)}
+	want := &observation.OIDCSubject{Customization: observation.Unavailable[setting.OIDCSubjectCustomization](observation.UnverifiableNotReturned)}
 	if !reflect.DeepEqual(observed.OIDCSubject, want) {
 		t.Errorf("Observe().OIDCSubject = %+v, want %+v", observed.OIDCSubject, want)
 	}
@@ -198,7 +199,7 @@ func TestObserveOIDCSubjectOrder(t *testing.T) {
 	c := New(testToken, WithBaseURL(s.URL()))
 
 	_, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
-		ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables, setting.AreaOIDCSubject, setting.AreaRetention))
+		observation.ScopeOf(nil).WithAreas(setting.AreaRepositoryVariables, setting.AreaOIDCSubject, setting.AreaRetention))
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}

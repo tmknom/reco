@@ -9,6 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -82,30 +83,55 @@ func applicabilityLines(s changeplan.SettingPlan) string {
 }
 
 // repositoryStateText は、比較不能な変更予定の現在に示す、観測不能の理由から分かる状態を返す。
-func repositoryStateText(reason github.UnavailableReason) string {
-	switch reason {
-	case github.UnavailableActionsDisabled:
-		return "(GitHub Actions disabled)"
-	case github.UnavailableNotInUse:
-		return "(not in use)"
-	case github.UnavailablePublicRepository:
-		return "(public repository)"
-	case github.UnavailableEnvironmentAbsent:
-		return "(environment absent)"
-	case github.UnavailableExistenceUnknown:
-		return "(existence unknown)"
-	case github.UnavailablePrivateRepository:
-		return "(private repository)"
-	case github.UnavailableUninterpretedParts:
-		return "(uninterpreted parts)"
-	case github.UnavailableUnknownValue:
-		return UnknownValueText
-	case github.UnavailableNotReturned:
-		return "(not returned)"
-	case github.UnavailableDefaultSetupNotConfigured:
-		return "(default setup not configured)"
+func repositoryStateText(reason observation.UnavailableReason) string {
+	switch reason := reason.(type) {
+	case observation.UnverifiableReason:
+		return unverifiableStateText(reason)
+	case observation.UpperSettingStateCondition:
+		return upperSettingStateText(reason)
+	case observation.VisibilityCondition:
+		switch reason.Visibility() {
+		case observation.VisibilityPublic:
+			return "(public repository)"
+		case observation.VisibilityPrivate:
+			return "(private repository)"
+		}
+	case observation.ParentExistenceCondition:
+		if reason.Parent() == setting.EnvironmentResource {
+			return "(environment absent)"
+		}
 	}
 	return invariant.UnhandledCase[string](reason)
+}
+
+func unverifiableStateText(reason observation.UnverifiableReason) string {
+	switch reason {
+	case observation.UnverifiableExistenceUnknown:
+		return "(existence unknown)"
+	case observation.UnverifiableUninterpretedParts:
+		return "(uninterpreted parts)"
+	case observation.UnverifiableUnknownValue:
+		return UnknownValueText
+	case observation.UnverifiableNotReturned:
+		return "(not returned)"
+	}
+	return invariant.UnhandledCase[string](reason)
+}
+
+// upperSettingStateText は、上位の設定の状態の取得条件 condition から分かる状態を返す。
+// setting.Key の switch にすると exhaustive がすべての設定の case を求めるため、if で比べる。
+func upperSettingStateText(condition observation.UpperSettingStateCondition) string {
+	upper := condition.Upper()
+	if upper == setting.ActionsEnabled {
+		return "(GitHub Actions disabled)"
+	}
+	if upper == setting.AllowedActions {
+		return "(not in use)"
+	}
+	if upper == setting.DefaultSetupState {
+		return "(default setup not configured)"
+	}
+	return invariant.UnhandledCase[string](condition)
 }
 
 // NotApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
@@ -258,20 +284,20 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 			return "GitHub discards the current selected_actions (" + lost.String() + ")"
 		}
 		switch reason := effect.Observed.UnavailableReason(); reason {
-		case github.UnavailableActionsDisabled:
+		case observation.UpperSettingState(setting.ActionsEnabled):
 			return `GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (` + unreadWhileDisabled + `)`
-		case github.UnavailableNotReturned:
+		case observation.UnverifiableNotReturned:
 			// ポリシーは selected と観測しており、許可条件の値だけが返らなかった
 			return "GitHub discards the current selected_actions (GitHub did not return the value)"
 		default:
-			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %d", int(reason))
+			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %v", reason)
 		}
 	case changeplan.SideEffectPreventSelfReviewDiscarded:
 		// 観測値は計画時に真と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub also discards prevent_self_review, which is currently " + current.String()
 		}
-		requireUnavailableReason("prevent self review side effect", effect.Observed.UnavailableReason(), github.UnavailableNotReturned)
+		requireUnavailableReason("prevent self review side effect", effect.Observed.UnavailableReason(), observation.UnverifiableNotReturned)
 		return "GitHub may also discard prevent_self_review (GitHub did not return its current value)"
 	case changeplan.SideEffectDependencyGraphEnabled:
 		return "GitHub also enables the dependency graph"
@@ -283,7 +309,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
 		}
 		// 観測は Dependabot security updates を知らない値でだけ観測不能にする
-		requireUnavailableReason("security updates side effect", effect.Observed.UnavailableReason(), github.UnavailableUnknownValue)
+		requireUnavailableReason("security updates side effect", effect.Observed.UnavailableReason(), observation.UnverifiableUnknownValue)
 		return "GitHub may also disable dependabot_security_updates (reco does not know its current value)"
 	case changeplan.SideEffectPushProtectionDisabled:
 		// 観測値は計画時に有効と観測した値である
@@ -315,7 +341,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 
 // defaultSetupDiscardedText は、Default setup を未構成にする変更で失われる設定 name の副作用の文を返す。
 // 知らない値と返らなかった値の観測不能は、値を推測せずに失われることだけを示す。
-func defaultSetupDiscardedText(name string, observed github.SettingObservation[setting.Value]) string {
+func defaultSetupDiscardedText(name string, observed observation.SettingObservation[setting.Value]) string {
 	if current, ok := observed.Value(); ok {
 		return "GitHub discards the current " + name + " of the default setup (" + current.String() + ")"
 	}
@@ -325,22 +351,22 @@ func defaultSetupDiscardedText(name string, observed github.SettingObservation[s
 
 // unknownOrNotReturnedText は、副作用が及ぶ設定 subject の観測不能の理由 reason から、値を示せない理由の文として、知らない値なら unknown を、返らなかった値なら notReturned を返す。
 // 観測はその副作用の設定をこの二つの理由でだけ観測不能にするため、ほかの理由を別の理由の文言で黙って示さないよう止まる。
-func unknownOrNotReturnedText(subject string, reason github.UnavailableReason, unknown, notReturned string) string {
+func unknownOrNotReturnedText(subject string, reason observation.UnavailableReason, unknown, notReturned string) string {
 	switch reason {
-	case github.UnavailableUnknownValue:
+	case observation.UnverifiableUnknownValue:
 		return unknown
-	case github.UnavailableNotReturned:
+	case observation.UnverifiableNotReturned:
 		return notReturned
 	default:
-		return invariant.Violated[string]("changeplandisplay: %s is unavailable for an unexpected reason %d", subject, int(reason))
+		return invariant.Violated[string]("changeplandisplay: %s is unavailable for an unexpected reason %v", subject, reason)
 	}
 }
 
 // requireUnavailableReason は、副作用が及ぶ設定 subject の観測不能の理由 reason が、観測がその設定を観測不能にする唯一の理由 want であることを確かめる。
 // ほかの理由を want の文言で黙って示さないよう止まる。
-func requireUnavailableReason(subject string, reason, want github.UnavailableReason) {
+func requireUnavailableReason(subject string, reason, want observation.UnavailableReason) {
 	if reason != want {
-		invariant.Violated[struct{}]("changeplandisplay: %s is unavailable for an unexpected reason %d", subject, int(reason))
+		invariant.Violated[struct{}]("changeplandisplay: %s is unavailable for an unexpected reason %v", subject, reason)
 	}
 }
 

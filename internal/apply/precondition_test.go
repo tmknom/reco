@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -13,23 +13,23 @@ import (
 //
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesAnticipatedValue(t *testing.T) {
-	disabled := github.Unavailable[setting.Value](github.UnavailableActionsDisabled)
-	notInUse := github.Unavailable[setting.Value](github.UnavailableNotInUse)
+	disabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
+	notInUse := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.AllowedActions))
 	criteria := func(patterns ...string) setting.Value {
 		return setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{PatternsAllowed: patterns})
 	}
 	cases := []struct {
 		name        string
 		anticipated changeplan.AnticipatedValue
-		current     github.SettingObservation[setting.Value]
+		current     observation.SettingObservation[setting.Value]
 		want        bool
 	}{
 		{name: "unavailable for the same reason is the same", anticipated: changeplan.AnticipateUnchanged(disabled), current: disabled, want: true},
 		{name: "unavailable for another reason differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: notInUse, want: false},
-		{name: "observed value where unavailable was approved differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: github.Observed(criteria("a/*")), want: false},
+		{name: "observed value where unavailable was approved differs", anticipated: changeplan.AnticipateUnchanged(disabled), current: observation.Observed(criteria("a/*")), want: false},
 		{name: "unavailable where a value was approved differs", anticipated: changeplan.AnticipateValue(criteria("a/*")), current: disabled, want: false},
-		{name: "another observed value differs", anticipated: changeplan.AnticipateValue(criteria("a/*")), current: github.Observed(criteria("b/*")), want: false},
-		{name: "observed values differing only in the order of patterns are the same", anticipated: changeplan.AnticipateValue(criteria("a/*", "b/*")), current: github.Observed(criteria("b/*", "a/*")), want: true},
+		{name: "another observed value differs", anticipated: changeplan.AnticipateValue(criteria("a/*")), current: observation.Observed(criteria("b/*")), want: false},
+		{name: "observed values differing only in the order of patterns are the same", anticipated: changeplan.AnticipateValue(criteria("a/*", "b/*")), current: observation.Observed(criteria("b/*", "a/*")), want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,34 +67,34 @@ func TestCheckPrecondition(t *testing.T) {
 	operation := allowAutoMergeChange().Operations[0]
 	cases := []struct {
 		name        string
-		observed    github.ObservationResult
+		observed    observation.Result
 		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
 			name:     "same identity and current value hold",
-			observed: github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: false}},
+			observed: observation.Result{RepositoryID: 1, General: observation.General{AllowAutoMerge: false}},
 			want:     preconditionHeld,
 		},
 		{
 			name:     "changed value of another setting alone holds",
-			observed: github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: false, DeleteBranchOnMerge: true}},
+			observed: observation.Result{RepositoryID: 1, General: observation.General{AllowAutoMerge: false, DeleteBranchOnMerge: true}},
 			want:     preconditionHeld,
 		},
 		{
 			name:     "different ID alone is an identity mismatch",
-			observed: github.ObservationResult{RepositoryID: 2, General: github.General{AllowAutoMerge: false}},
+			observed: observation.Result{RepositoryID: 2, General: observation.General{AllowAutoMerge: false}},
 			want:     preconditionIdentityMismatch,
 		},
 		{
 			name:        "changed current value alone is a current value change of the setting even if it equals the desired value",
-			observed:    github.ObservationResult{RepositoryID: 1, General: github.General{AllowAutoMerge: true}},
+			observed:    observation.Result{RepositoryID: 1, General: observation.General{AllowAutoMerge: true}},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: setting.AllowAutoMerge,
 		},
 		{
 			name:     "different ID and current value is an identity mismatch",
-			observed: github.ObservationResult{RepositoryID: 2, General: github.General{AllowAutoMerge: true}},
+			observed: observation.Result{RepositoryID: 2, General: observation.General{AllowAutoMerge: true}},
 			want:     preconditionIdentityMismatch,
 		},
 	}
@@ -109,24 +109,24 @@ func TestCheckPrecondition(t *testing.T) {
 	// デフォルトブランチの変更は、計画時の観測値に加えて、宣言したブランチの存在を確かめる
 	branchCases := []struct {
 		name        string
-		observed    github.ObservationResult
+		observed    observation.Result
 		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
 			name:     "default branch unchanged with the declared branch existing holds",
-			observed: github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "main"}, NamedBranch: &github.BranchExistence{Name: "develop", Exists: true}},
+			observed: observation.Result{RepositoryID: 1, General: observation.General{DefaultBranch: "main"}, NamedBranch: &observation.BranchExistence{Name: "develop", Exists: true}},
 			want:     preconditionHeld,
 		},
 		{
 			name:     "declared branch deleted after the approval is an absent declared branch",
-			observed: github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "main"}, NamedBranch: &github.BranchExistence{Name: "develop", Exists: false}},
+			observed: observation.Result{RepositoryID: 1, General: observation.General{DefaultBranch: "main"}, NamedBranch: &observation.BranchExistence{Name: "develop", Exists: false}},
 			want:     preconditionDeclaredBranchAbsent,
 		},
 		{
 			// 宣言したブランチと同じ名前に変わっていれば存在を読まないため、存在より先に現在値を比べる
 			name:        "default branch changed to the declared branch is a current value change",
-			observed:    github.ObservationResult{RepositoryID: 1, General: github.General{DefaultBranch: "develop"}},
+			observed:    observation.Result{RepositoryID: 1, General: observation.General{DefaultBranch: "develop"}},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: setting.DefaultBranch,
 		},
@@ -146,7 +146,7 @@ func TestCheckPrecondition(t *testing.T) {
 		change changeplan.LogicalChange
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
-		observed    *github.ActionsPermissions
+		observed    *observation.ActionsPermissions
 		want        preconditionOutcome
 		wantChanged setting.Key
 	}{
@@ -189,7 +189,7 @@ func TestCheckPrecondition(t *testing.T) {
 	}
 	for _, tc := range actionsCases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, ActionsPermissions: tc.observed}
+			observed := observation.Result{RepositoryID: 1, ActionsPermissions: tc.observed}
 			if got := checkPrecondition(1, tc.change.Operations[tc.index], observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) {
 				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key(), tc.want, tc.wantChanged)
 			}
@@ -203,7 +203,7 @@ func TestCheckPrecondition(t *testing.T) {
 			}
 		}()
 		empty := changeplan.UpdateOperation{Kind: changeplan.SettingUpdate, Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Value: setting.BoolValue(true)}
-		checkPrecondition(1, empty, github.ObservationResult{RepositoryID: 1}, createdEnvironmentBases{})
+		checkPrecondition(1, empty, observation.Result{RepositoryID: 1}, createdEnvironmentBases{})
 	})
 }
 
@@ -216,7 +216,7 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 		name     string
 		change   changeplan.LogicalChange
 		index    int
-		observed *github.ActionsPermissions
+		observed *observation.ActionsPermissions
 		want     bool
 	}{
 		{
@@ -257,7 +257,7 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, ActionsPermissions: tc.observed}
+			observed := observation.Result{RepositoryID: 1, ActionsPermissions: tc.observed}
 			if got := precedingUpdateNotReflected(1, tc.change.Operations[:tc.index], observed, createdEnvironmentBases{}); got != tc.want {
 				t.Errorf("precedingUpdateNotReflected() = %v, want %v", got, tc.want)
 			}
@@ -269,7 +269,7 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 		name         string
 		change       changeplan.LogicalChange
 		index        int
-		environments *github.Environments
+		environments *observation.Environments
 		want         bool
 	}{
 		{
@@ -289,7 +289,7 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 	}
 	for _, tc := range environmentCases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, Environments: tc.environments}
+			observed := observation.Result{RepositoryID: 1, Environments: tc.environments}
 			if got := precedingUpdateNotReflected(1, tc.change.Operations[:tc.index], observed, createdEnvironmentBases{}); got != tc.want {
 				t.Errorf("precedingUpdateNotReflected() = %v, want %v", got, tc.want)
 			}
@@ -303,8 +303,8 @@ func TestPrecedingUpdateNotReflected(t *testing.T) {
 func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	name := mustEnvironmentName(t, "production")
 	unit := setting.EnvironmentUnit(name)
-	lookup := func(existing ...github.Environment) github.EnvironmentObservation {
-		return github.Environments{Existing: existing}.Lookup(name)
+	lookup := func(existing ...observation.Environment) observation.EnvironmentObservation {
+		return observation.Environments{Existing: existing}.Lookup(name)
 	}
 	absentBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}
 	approvedBasis := changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present()), EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7)}
@@ -317,41 +317,41 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	cases := []struct {
 		name    string
 		basis   changeplan.PreconditionBasis
-		current []github.Environment
+		current []observation.Environment
 		created createdEnvironmentBases
 		want    bool
 	}{
-		{name: "absent at approval and still absent is the same", basis: absentBasis, current: []github.Environment{observedEnvironment(9, "staging", setting.DeploymentBranchPolicyAll)}, want: true},
-		{name: "absent at approval and existing now differs", basis: absentBasis, current: []github.Environment{approved}, want: false},
-		{name: "absent at approval and existence unknown now differs", basis: absentBasis, current: []github.Environment{undetermined}, want: false},
+		{name: "absent at approval and still absent is the same", basis: absentBasis, current: []observation.Environment{observedEnvironment(9, "staging", setting.DeploymentBranchPolicyAll)}, want: true},
+		{name: "absent at approval and existing now differs", basis: absentBasis, current: []observation.Environment{approved}, want: false},
+		{name: "absent at approval and existence unknown now differs", basis: absentBasis, current: []observation.Environment{undetermined}, want: false},
 		{
 			name: "existing with the same ID is the same even if the spelling and the mode differ", basis: approvedBasis,
-			current: []github.Environment{observedEnvironment(7, "PRODUCTION", setting.DeploymentBranchPolicyProtectedBranches)}, want: true,
+			current: []observation.Environment{observedEnvironment(7, "PRODUCTION", setting.DeploymentBranchPolicyProtectedBranches)}, want: true,
 		},
-		{name: "existing with another ID differs", basis: approvedBasis, current: []github.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)}, want: false},
+		{name: "existing with another ID differs", basis: approvedBasis, current: []observation.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)}, want: false},
 		{name: "existing at approval and absent now differs", basis: approvedBasis, want: false},
-		{name: "created without a base ID yet is as expected when it exists", basis: createdBasis, current: []github.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicySelected)}, want: true},
+		{name: "created without a base ID yet is as expected when it exists", basis: createdBasis, current: []observation.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicySelected)}, want: true},
 		{
 			name: "created with an ID other than the base is not as expected", basis: createdBasis, created: createdBase,
-			current: []github.Environment{observedEnvironment(9, "production", setting.DeploymentBranchPolicySelected)}, want: false,
+			current: []observation.Environment{observedEnvironment(9, "production", setting.DeploymentBranchPolicySelected)}, want: false,
 		},
 		{
 			name: "created with the base ID is as expected", basis: createdBasis, created: createdBase,
-			current: []github.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)}, want: true,
+			current: []observation.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)}, want: true,
 		},
 		{
 			name: "created by a preceding change with the ID read after its creation is as expected", basis: createdByChangeBasis, created: createdByChange,
-			current: []github.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyProtectedBranches)}, want: true,
+			current: []observation.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyProtectedBranches)}, want: true,
 		},
 		{
 			// 作り直された Environment も作成直後の値を持つため、ID でだけ見分けられる
 			name: "created by a preceding change and recreated with another ID is not as expected", basis: createdByChangeBasis, created: createdByChange,
-			current: []github.Environment{observedEnvironment(9, "production", setting.DeploymentBranchPolicyAll)}, want: false,
+			current: []observation.Environment{observedEnvironment(9, "production", setting.DeploymentBranchPolicyAll)}, want: false,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.current...)}
+			observed := observation.Result{RepositoryID: 1, Environments: environments(tc.current...)}
 			if got := matchesPreconditionBasis(tc.basis, observed, tc.created); got != tc.want {
 				t.Errorf("matchesPreconditionBasis() = %v, want %v", got, tc.want)
 			}
@@ -363,14 +363,14 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 	panicCases := []struct {
 		name    string
 		basis   changeplan.PreconditionBasis
-		current []github.Environment
+		current []observation.Environment
 	}{
 		{
 			name:    "existence unknown at approval panics even if still unknown",
-			basis:   changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableExistenceUnknown))},
-			current: []github.Environment{undetermined},
+			basis:   changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown))},
+			current: []observation.Environment{undetermined},
 		},
-		{name: "zero value at approval panics even if the environment exists", basis: changeplan.PreconditionBasis{Unit: unit}, current: []github.Environment{approved}},
+		{name: "zero value at approval panics even if the environment exists", basis: changeplan.PreconditionBasis{Unit: unit}, current: []observation.Environment{approved}},
 		{name: "existing at approval without an identity panics even if absent now", basis: changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Present())}},
 		{
 			// 作成した Environment の基準として受け付けると、失われるものを比べずに削除し得る
@@ -380,7 +380,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 				b.AnticipatedEnvironmentDeletionLoss = &changeplan.EnvironmentDeletionLoss{}
 				return b
 			}(),
-			current: []github.Environment{approved},
+			current: []observation.Environment{approved},
 		},
 		{
 			name: "loss shown at approval with absence panics even if still absent",
@@ -394,7 +394,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 			// 先行する論理的な設定変更が完了しなければ後続は開始しないため、基準のない形を受け付けると ID を比べずに更新し得る
 			name:    "created by a preceding change that recorded no environment panics even if the environment exists",
 			basis:   createdByChangeBasis,
-			current: []github.Environment{approved},
+			current: []observation.Environment{approved},
 		},
 	}
 	for _, tc := range panicCases {
@@ -404,7 +404,7 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 					t.Error("matchesPreconditionBasis() did not panic")
 				}
 			}()
-			matchesPreconditionBasis(tc.basis, github.ObservationResult{RepositoryID: 1, Environments: environments(tc.current...)}, createdEnvironmentBases{})
+			matchesPreconditionBasis(tc.basis, observation.Result{RepositoryID: 1, Environments: environments(tc.current...)}, createdEnvironmentBases{})
 		})
 	}
 }
@@ -414,99 +414,102 @@ func TestMatchesPreconditionBasis_EnvironmentExistence(t *testing.T) {
 //
 //trace:checks INV-001 INV-004 FR-010
 func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
-	region := github.Variable{Name: "REGION", Value: "ap-northeast-1"}
-	tier := github.Variable{Name: "TIER", Value: "1"}
-	deployKey := github.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}
-	token := github.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"}
+	region := observation.Variable{Name: "REGION", Value: "ap-northeast-1"}
+	tier := observation.Variable{Name: "TIER", Value: "1"}
+	deployKey := observation.EnvironmentSecret{Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}
+	token := observation.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"}
 	// with は、承認時の観測 deletableEnvironment を change で一か所だけ変えた現在の観測を作る
-	with := func(change func(e github.Environment) github.Environment) github.Environment {
+	with := func(change func(e observation.Environment) observation.Environment) observation.Environment {
 		return change(deletableEnvironment(7, "production"))
 	}
 	// empty は、変数も Secret もない以外は deletableEnvironment と同じ観測
-	empty := func() github.Environment {
+	empty := func() observation.Environment {
 		return withSecrets(withVariables(deletableEnvironment(7, "production")))
 	}
 	cases := []struct {
 		name     string
-		approved github.Environment
-		current  github.Environment
+		approved observation.Environment
+		current  observation.Environment
 		want     bool
 	}{
 		{name: "same loss is the same", approved: deletableEnvironment(7, "production"), current: deletableEnvironment(7, "production"), want: true},
 		{
 			name: "variables and secrets differing only in order are the same", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
+			current: with(func(e observation.Environment) observation.Environment {
 				return withSecrets(withVariables(e, tier, region), token, deployKey)
 			}), want: true,
 		},
 		{
 			name: "changed wait timer differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment { e.Protection.WaitTimer = github.Observed(31); return e }), want: false,
+			current: with(func(e observation.Environment) observation.Environment {
+				e.Protection.WaitTimer = observation.Observed(31)
+				return e
+			}), want: false,
 		},
 		{
 			// 承認のあとに知らない種類の保護ルールが現れた Environment は、失われる値を示せないため、同じとしない
 			name: "deleted value that became unavailable differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				e.UninterpretedProtectionRules = []github.UninterpretedPart{{Kind: github.UninterpretedProtectionRuleType, Name: "custom"}}
+			current: with(func(e observation.Environment) observation.Environment {
+				e.UninterpretedProtectionRules = []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: "custom"}}
 				return e
 			}),
 			want: false,
 		},
 		{
 			name: "added variable differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withVariables(e, region, tier, github.Variable{Name: "ZONE", Value: "a"})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withVariables(e, region, tier, observation.Variable{Name: "ZONE", Value: "a"})
 			}),
 			want: false,
 		},
-		{name: "removed variable differs", approved: deletableEnvironment(7, "production"), current: with(func(e github.Environment) github.Environment { return withVariables(e, region) }), want: false},
+		{name: "removed variable differs", approved: deletableEnvironment(7, "production"), current: with(func(e observation.Environment) observation.Environment { return withVariables(e, region) }), want: false},
 		{
 			// 件数は同じで、予定した変数の一つが別の名前に置き換わった
 			name: "variable replaced by another name differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withVariables(e, region, github.Variable{Name: "ZONE", Value: "1"})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withVariables(e, region, observation.Variable{Name: "ZONE", Value: "1"})
 			}), want: false,
 		},
 		{
 			name: "variable with a changed value differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withVariables(e, region, github.Variable{Name: "TIER", Value: "2"})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withVariables(e, region, observation.Variable{Name: "TIER", Value: "2"})
 			}), want: false,
 		},
 		{
 			name: "variable name differing only in case is the same", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withVariables(e, github.Variable{Name: "region", Value: "ap-northeast-1"}, tier)
+			current: with(func(e observation.Environment) observation.Environment {
+				return withVariables(e, observation.Variable{Name: "region", Value: "ap-northeast-1"}, tier)
 			}), want: true,
 		},
 		{
 			name: "added secret differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withSecrets(e, deployKey, token, github.EnvironmentSecret{Name: "NEW", UpdatedAt: "2026-01-03T00:00:00Z"})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withSecrets(e, deployKey, token, observation.EnvironmentSecret{Name: "NEW", UpdatedAt: "2026-01-03T00:00:00Z"})
 			}),
 			want: false,
 		},
-		{name: "removed secret differs", approved: deletableEnvironment(7, "production"), current: with(func(e github.Environment) github.Environment { return withSecrets(e, deployKey) }), want: false},
+		{name: "removed secret differs", approved: deletableEnvironment(7, "production"), current: with(func(e observation.Environment) observation.Environment { return withSecrets(e, deployKey) }), want: false},
 		{
 			// 件数は同じで、予定した Secret の一つが別の名前に置き換わった
 			name: "secret replaced by another name differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withSecrets(e, deployKey, github.EnvironmentSecret{Name: "OTHER", UpdatedAt: token.UpdatedAt})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withSecrets(e, deployKey, observation.EnvironmentSecret{Name: "OTHER", UpdatedAt: token.UpdatedAt})
 			}),
 			want: false,
 		},
 		{
 			// 登録し直された Secret は、値を読めなくても承認の前に示したものと同じとはいえない
 			name: "secret registered again differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withSecrets(e, deployKey, github.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-03T00:00:00Z"})
+			current: with(func(e observation.Environment) observation.Environment {
+				return withSecrets(e, deployKey, observation.EnvironmentSecret{Name: "TOKEN", UpdatedAt: "2026-01-03T00:00:00Z"})
 			}),
 			want: false,
 		},
 		{
 			name: "secret name differing only in case differs", approved: deletableEnvironment(7, "production"),
-			current: with(func(e github.Environment) github.Environment {
-				return withSecrets(e, github.EnvironmentSecret{Name: "deploy_key", UpdatedAt: deployKey.UpdatedAt}, token)
+			current: with(func(e observation.Environment) observation.Environment {
+				return withSecrets(e, observation.EnvironmentSecret{Name: "deploy_key", UpdatedAt: deployKey.UpdatedAt}, token)
 			}),
 			want: false,
 		},
@@ -524,18 +527,18 @@ func TestMatchesAnticipatedEnvironmentDeletionLoss(t *testing.T) {
 
 	// 読んでいない一覧を空として比べると、承認のあとに足された変数か Secret ごと消すため、更新直前の観測によらず観測の範囲の破れとして止める。
 	// 承認時の一覧を空にし、失われる値も変えて、空として比べる実装と、失われる値の違いで一覧を引かずに偽を返す実装を失敗させる
-	unread := func(change func(e *github.Environment)) github.Environment {
+	unread := func(change func(e *observation.Environment)) observation.Environment {
 		e := empty()
-		e.Protection.WaitTimer = github.Observed(31)
+		e.Protection.WaitTimer = observation.Observed(31)
 		change(&e)
 		return e
 	}
 	panicCases := []struct {
 		name    string
-		current github.Environment
+		current observation.Environment
 	}{
-		{name: "current without its variables read panics", current: unread(func(e *github.Environment) { e.Variables = nil })},
-		{name: "current without its secrets read panics", current: unread(func(e *github.Environment) { e.Secrets = nil })},
+		{name: "current without its variables read panics", current: unread(func(e *observation.Environment) { e.Variables = nil })},
+		{name: "current without its secrets read panics", current: unread(func(e *observation.Environment) { e.Secrets = nil })},
 	}
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -559,19 +562,19 @@ func TestMatchesPreconditionBasis_EnvironmentDeletion(t *testing.T) {
 	changed.Protection.AdminBypass = false
 	cases := []struct {
 		name    string
-		current []github.Environment
+		current []observation.Environment
 		want    bool
 	}{
-		{name: "same ID and the same loss is the same", current: []github.Environment{deletableEnvironment(7, "PRODUCTION")}, want: true},
-		{name: "same ID with a different loss differs", current: []github.Environment{changed}, want: false},
-		{name: "another ID with the same loss differs", current: []github.Environment{deletableEnvironment(8, "production")}, want: false},
+		{name: "same ID and the same loss is the same", current: []observation.Environment{deletableEnvironment(7, "PRODUCTION")}, want: true},
+		{name: "same ID with a different loss differs", current: []observation.Environment{changed}, want: false},
+		{name: "another ID with the same loss differs", current: []observation.Environment{deletableEnvironment(8, "production")}, want: false},
 		// 存在しない Environment は失われるものを引かずに不成立にする。引けば読んでいない一覧で panic する
-		{name: "absent environment differs", current: []github.Environment{deletableEnvironment(9, "staging")}, want: false},
-		{name: "only an undetermined name differs", current: []github.Environment{deletableEnvironment(7, "prodüction")}, want: false},
+		{name: "absent environment differs", current: []observation.Environment{deletableEnvironment(9, "staging")}, want: false},
+		{name: "only an undetermined name differs", current: []observation.Environment{deletableEnvironment(7, "prodüction")}, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.current...)}
+			observed := observation.Result{RepositoryID: 1, Environments: environments(tc.current...)}
 			if got := matchesPreconditionBasis(basis, observed, createdEnvironmentBases{}); got != tc.want {
 				t.Errorf("matchesPreconditionBasis() = %v, want %v", got, tc.want)
 			}
@@ -590,7 +593,7 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 	preventSelfReview := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, name)
 	cases := []struct {
 		name              string
-		approved, current github.Environment
+		approved, current observation.Environment
 		desired           setting.ReviewerSet
 		want              preconditionOutcome
 		wantChanged       setting.Unit
@@ -613,7 +616,7 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			operation := reviewersChange(t, "staging", tc.approved, tc.desired).Operations[0]
-			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.current)}
+			observed := observation.Result{RepositoryID: 1, Environments: environments(tc.current)}
 			if got := checkPrecondition(1, operation, observed, createdEnvironmentBases{}); got.outcome != tc.want || got.changedSetting != tc.wantChanged {
 				t.Errorf("checkPrecondition() = %v, %v, want %v, %v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
 			}
@@ -627,7 +630,7 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 		if basis.Unit != preventSelfReview {
 			t.Fatalf("last basis = %v, want %v", basis.Unit, preventSelfReview)
 		}
-		if !matchesPreconditionBasis(basis, github.ObservationResult{RepositoryID: 1, Environments: environments(staging)}, createdEnvironmentBases{}) {
+		if !matchesPreconditionBasis(basis, observation.Result{RepositoryID: 1, Environments: environments(staging)}, createdEnvironmentBases{}) {
 			t.Error("matchesPreconditionBasis() = false, want true")
 		}
 	})
@@ -670,28 +673,28 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 	cases := []struct {
 		name    string
 		basis   changeplan.PreconditionBasis
-		current []github.Ruleset
+		current []observation.Ruleset
 		want    bool
 	}{
-		{name: "same ID and same value is the same", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protect", approvedValue)}, want: true},
-		{name: "value differing only in order is the same", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protect", reordered)}, want: true},
-		{name: "name differing only in case with the same ID and value is the same", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "PROTECT", approvedValue)}, want: true},
-		{name: "same value with another ID differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(43, "protect", approvedValue)}, want: false},
-		{name: "same ID with an added bypass actor the declaration does not change differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protect", added)}, want: false},
+		{name: "same ID and same value is the same", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "protect", approvedValue)}, want: true},
+		{name: "value differing only in order is the same", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "protect", reordered)}, want: true},
+		{name: "name differing only in case with the same ID and value is the same", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "PROTECT", approvedValue)}, want: true},
+		{name: "same value with another ID differs", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(43, "protect", approvedValue)}, want: false},
+		{name: "same ID with an added bypass actor the declaration does not change differs", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "protect", added)}, want: false},
 		{name: "deleted ruleset differs", basis: approvedBasis, want: false},
-		{name: "same ID under another name differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "renamed", approvedValue)}, want: false},
+		{name: "same ID under another name differs", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "renamed", approvedValue)}, want: false},
 		{
 			name: "same ID with uninterpreted parts differs", basis: approvedBasis,
-			current: []github.Ruleset{github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})},
+			current: []observation.Ruleset{observation.UninterpretedRuleset(42, "protect", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})},
 			want:    false,
 		},
-		{name: "only an undetermined name differs", basis: approvedBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protëct", approvedValue)}, want: false},
-		{name: "absent at approval and still absent is the same", basis: absentBasis, current: []github.Ruleset{github.InterpretedRuleset(7, "other", approvedValue)}, want: true},
-		{name: "absent at approval and existing now differs", basis: absentBasis, current: []github.Ruleset{github.InterpretedRuleset(42, "protect", approvedValue)}, want: false},
+		{name: "only an undetermined name differs", basis: approvedBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "protëct", approvedValue)}, want: false},
+		{name: "absent at approval and still absent is the same", basis: absentBasis, current: []observation.Ruleset{observation.InterpretedRuleset(7, "other", approvedValue)}, want: true},
+		{name: "absent at approval and existing now differs", basis: absentBasis, current: []observation.Ruleset{observation.InterpretedRuleset(42, "protect", approvedValue)}, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, Rulesets: &github.Rulesets{Existing: github.Observed(tc.current)}}
+			observed := observation.Result{RepositoryID: 1, Rulesets: &observation.Rulesets{Existing: observation.Observed(tc.current)}}
 			if got := matchesPreconditionBasis(tc.basis, observed, createdEnvironmentBases{}); got != tc.want {
 				t.Errorf("matchesPreconditionBasis() = %v, want %v", got, tc.want)
 			}
@@ -700,23 +703,23 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 
 	// changeplan が作らない基準。承認の前に適用不能として止める観測不能と、ID の基準のない値を伴う存在は、
 	// 更新直前の観測を基準を受け付けたときに成立する側の形にしても、不変条件の破れとして止める
-	uninterpreted := github.UninterpretedRuleset(42, "protect", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: "workflows"}})
+	uninterpreted := observation.UninterpretedRuleset(42, "protect", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})
 	panicCases := []struct {
 		name    string
 		basis   changeplan.PreconditionBasis
-		current []github.Ruleset
+		current []observation.Ruleset
 	}{
 		{
 			name:    "existing at approval without an identity panics even if the same ruleset exists",
 			basis:   changeplan.PreconditionBasis{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.RulesetValue(approvedValue))},
-			current: []github.Ruleset{github.InterpretedRuleset(42, "protect", approvedValue)},
+			current: []observation.Ruleset{observation.InterpretedRuleset(42, "protect", approvedValue)},
 		},
 		{
 			name: "uninterpreted at approval panics even if still uninterpreted with the same ID",
 			basis: changeplan.PreconditionBasis{
-				Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(github.Unavailable[setting.Value](github.UnavailableUninterpretedParts)), RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
+				Unit: unit, AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts)), RulesetIdentityBasis: changeplan.ObservedRulesetIdentityBasis(42),
 			},
-			current: []github.Ruleset{uninterpreted},
+			current: []observation.Ruleset{uninterpreted},
 		},
 	}
 	for _, tc := range panicCases {
@@ -726,7 +729,7 @@ func TestMatchesPreconditionBasis_Ruleset(t *testing.T) {
 					t.Error("matchesPreconditionBasis() did not panic")
 				}
 			}()
-			observed := github.ObservationResult{RepositoryID: 1, Rulesets: &github.Rulesets{Existing: github.Observed(tc.current)}}
+			observed := observation.Result{RepositoryID: 1, Rulesets: &observation.Rulesets{Existing: observation.Observed(tc.current)}}
 			matchesPreconditionBasis(tc.basis, observed, createdEnvironmentBases{})
 		})
 	}
@@ -744,19 +747,19 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 	}
 	stagingPolicy := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
 	approvedStaging := observedEnvironment(7, "Staging", setting.DeploymentBranchPolicyAll)
-	selected := func(id github.EnvironmentID, patterns ...string) github.Environment {
+	selected := func(id observation.EnvironmentID, patterns ...string) observation.Environment {
 		e := observedEnvironment(id, "Staging", setting.DeploymentBranchPolicySelected)
-		var read github.DeploymentPatterns
+		var read observation.DeploymentPatterns
 		for _, p := range patterns {
 			read.Existing = append(read.Existing, setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: p})
 		}
-		observedPatterns := github.Observed(read)
+		observedPatterns := observation.Observed(read)
 		e.DeploymentPatterns = &observedPatterns
 		return e
 	}
 	protectedStaging := approvedStaging
-	protectedStaging.Protection = github.EnvironmentProtection{
-		WaitTimer: github.Observed(30), ReviewerSet: github.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: github.Observed(false), AdminBypass: true,
+	protectedStaging.Protection = observation.EnvironmentProtection{
+		WaitTimer: observation.Observed(30), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(nil)), PreventSelfReview: observation.Observed(false), AdminBypass: true,
 	}
 	main, feature := branchPattern("main"), branchPattern("feature/*")
 	// 外す DELETE feature/*（基準 [main, feature/*]）、足す POST release/*（基準 [main]）の順
@@ -768,53 +771,53 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		change changeplan.LogicalChange
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
-		observed    github.ObservationResult
+		observed    observation.Result
 		want        preconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
 			name:     "creation holds when no environment of the same name exists",
 			change:   creationChange(t, "production"),
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(approvedStaging)},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(approvedStaging)},
 			want:     preconditionHeld,
 		},
 		{
 			name:        "creation with the environment created since approval is a change of the environment",
 			change:      creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyProtectedBranches))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyProtectedBranches))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:        "creation with an environment of a name differing only in case is a change of the environment",
 			change:      creationChange(t, "production"),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:        "creation with an undetermined name is a change of the environment",
 			change:      creationChange(t, "production"),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(8, "prodüction", setting.DeploymentBranchPolicyAll))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(8, "prodüction", setting.DeploymentBranchPolicyAll))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:     "creation in another repository is an identity mismatch",
 			change:   creationChange(t, "production"),
-			observed: github.ObservationResult{RepositoryID: 2, Environments: environments()},
+			observed: observation.Result{RepositoryID: 2, Environments: environments()},
 			want:     preconditionIdentityMismatch,
 		},
 		{
 			name:     "mode change holds with the same ID and mode",
 			change:   modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(approvedStaging)},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(approvedStaging)},
 			want:     preconditionHeld,
 		},
 		{
 			name:   "mode change holds when only the protection changed and an undetermined name appeared",
 			change: modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(
+			observed: observation.Result{RepositoryID: 1, Environments: environments(
 				observedEnvironment(8, "prodüction", setting.DeploymentBranchPolicyAll), protectedStaging,
 			)},
 			want: preconditionHeld,
@@ -822,55 +825,55 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		{
 			name:     "mode change holds when the patterns differ only in order",
 			change:   modeChange(t, "staging", selected(7, "main", "release"), setting.DeploymentBranchPolicyProtectedBranches),
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(selected(7, "release", "main"))},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(selected(7, "release", "main"))},
 			want:     preconditionHeld,
 		},
 		{
 			name:        "mode change with another set of patterns is a change of the mode",
 			change:      modeChange(t, "staging", selected(7, "main"), setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(selected(7, "main", "release"))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(selected(7, "main", "release"))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
 		{
 			name:        "mode change with another mode is a change of the mode",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(7, "Staging", setting.DeploymentBranchPolicyProtectedBranches))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(7, "Staging", setting.DeploymentBranchPolicyProtectedBranches))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
 		{
 			name:        "mode change of an environment recreated with another ID is a change of the environment",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyAll))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyAll))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:        "mode change of an environment recreated with another mode is reported as a change of the environment first",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyProtectedBranches))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyProtectedBranches))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:        "mode change of an environment that no longer exists is a change of the environment",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments()},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments()},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:     "pattern removal holds when only the IDs of the patterns differ",
 			change:   replacement,
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, feature}, 20, 21))},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, feature}, 20, 21))},
 			want:     preconditionHeld,
 		},
 		{
 			name:        "pattern addition with a pattern outside the expected set is a change of the policy",
 			change:      replacement,
 			index:       1,
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, branchPattern("other/*")}, 10, 12))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, branchPattern("other/*")}, 10, 12))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
@@ -878,27 +881,27 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			name:        "pattern addition to an environment recreated with another ID is a change of the environment even if the set is as expected",
 			change:      replacement,
 			index:       1,
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(selectedEnvironment(8, "Staging", []setting.DeploymentPattern{main}, 10))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(selectedEnvironment(8, "Staging", []setting.DeploymentPattern{main}, 10))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:     "reviewers update holds with the same ID and reviewers",
 			change:   reviewersChange(t, "staging", withReviewers(approvedStaging, false, 1), reviewerSet(2)),
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1))},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1))},
 			want:     preconditionHeld,
 		},
 		{
 			name:        "reviewers update with reviewers changed since approval is a change of the reviewers",
 			change:      reviewersChange(t, "staging", withReviewers(approvedStaging, false, 1), reviewerSet(2)),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1, 3))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(withReviewers(approvedStaging, false, 1, 3))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging),
 		},
 		{
 			name:        "can_admins_bypass update with the value changed since approval is a change of can_admins_bypass",
 			change:      protectionItemChange(t, "staging", withAdminBypass(approvedStaging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)),
-			observed:    github.ObservationResult{RepositoryID: 1, Environments: environments(withAdminBypass(approvedStaging, false))},
+			observed:    observation.Result{RepositoryID: 1, Environments: environments(withAdminBypass(approvedStaging, false))},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, staging),
 		},
@@ -906,7 +909,7 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			name:     "pattern addition after a creation reads only that the preceding update created the environment",
 			change:   creation,
 			index:    1,
-			observed: github.ObservationResult{RepositoryID: 1, Environments: environments(selectedEnvironment(8, "production", nil))},
+			observed: observation.Result{RepositoryID: 1, Environments: environments(selectedEnvironment(8, "production", nil))},
 			want:     preconditionHeld,
 		},
 	}
@@ -928,33 +931,33 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 	cases := []struct {
 		name        string
 		change      changeplan.LogicalChange
-		variables   *github.Variables
+		variables   *observation.Variables
 		want        preconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
 			name:      "creation holds when only another variable exists",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
-			variables: variables(github.Variable{Name: "OTHER", Value: "x"}),
+			variables: variables(observation.Variable{Name: "OTHER", Value: "x"}),
 			want:      preconditionHeld,
 		},
 		{
 			name:        "creation with the variable created since approval with the declared value is a change of the variable",
 			change:      variableCreationChange(t, "GO_VERSION", "1.27"),
-			variables:   variables(github.Variable{Name: "GO_VERSION", Value: "1.27"}),
+			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
 			want:        preconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 		{
 			name:      "value change holds when the value is the planned value",
 			change:    variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
-			variables: variables(github.Variable{Name: "GO_VERSION", Value: "1.26"}),
+			variables: variables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}),
 			want:      preconditionHeld,
 		},
 		{
 			name:        "value change with the declared value since approval is a change of the variable",
 			change:      variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
-			variables:   variables(github.Variable{Name: "GO_VERSION", Value: "1.27"}),
+			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
 			want:        preconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
@@ -969,7 +972,7 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 			// 承認の前に示していない値を失わせない
 			name:        "deletion with another value since approval is a change of the variable",
 			change:      variableDeletionChange(t, "GO_VERSION", "1.26"),
-			variables:   variables(github.Variable{Name: "GO_VERSION", Value: "1.27"}),
+			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
 			want:        preconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
@@ -983,7 +986,7 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, RepositoryVariables: tc.variables}
+			observed := observation.Result{RepositoryID: 1, RepositoryVariables: tc.variables}
 			got := checkPrecondition(1, tc.change.Operations[0], observed, createdEnvironmentBases{})
 			if got.outcome != tc.want || got.changedSetting != tc.wantChanged {
 				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
@@ -1000,7 +1003,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	existence := setting.EnvironmentUnit(production)
 	region := setting.EnvironmentVariableUnit(production, mustVariableName(t, "REGION"))
-	planned := github.Variable{Name: "REGION", Value: "ap-northeast-1"}
+	planned := observation.Variable{Name: "REGION", Value: "ap-northeast-1"}
 	approved := withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), planned)
 	valueChange := environmentVariableValueChange(t, "production", approved, "REGION", "ap-northeast-1", "ap-northeast-3")
 	creation := createdEnvironmentVariableChange(t, "production", "REGION", "ap-northeast-1")
@@ -1009,7 +1012,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 	cases := []struct {
 		name     string
 		change   changeplan.LogicalChange
-		existing []github.Environment
+		existing []observation.Environment
 		// created は、先行する論理的な設定変更が作成した Environment。計画時に存在した Environment の変更では持たない。
 		created     createdEnvironmentBases
 		want        preconditionOutcome
@@ -1018,7 +1021,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 		{
 			name:     "value change holds when the environment and the value are as planned",
 			change:   valueChange,
-			existing: []github.Environment{approved},
+			existing: []observation.Environment{approved},
 			want:     preconditionHeld,
 		},
 		{
@@ -1032,14 +1035,14 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			// 作り直された Environment の変数は、計画時と同じ値でも承認した変更の相手ではない
 			name:        "value change of an environment recreated with another ID is a change of the environment even if the value is as planned",
 			change:      valueChange,
-			existing:    []github.Environment{withVariables(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll), planned)},
+			existing:    []observation.Environment{withVariables(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll), planned)},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
 			name:        "value change with another value since approval is a change of the variable",
 			change:      valueChange,
-			existing:    []github.Environment{withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), github.Variable{Name: "REGION", Value: "us-east-1"})},
+			existing:    []observation.Environment{withVariables(observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "REGION", Value: "us-east-1"})},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: region,
 		},
@@ -1047,14 +1050,14 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			// 作り直された Environment の同じ名前と値の変数は、承認した削除の相手ではない
 			name:        "deletion in an environment recreated with another ID is a change of the environment even if the value is as planned",
 			change:      deletion,
-			existing:    []github.Environment{withVariables(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll), planned)},
+			existing:    []observation.Environment{withVariables(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll), planned)},
 			want:        preconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
 			name:     "creation in a created environment holds when the environment exists with the ID read after its creation without the variable",
 			change:   creation,
-			existing: []github.Environment{withVariables(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), github.Variable{Name: "OTHER", Value: "x"})},
+			existing: []observation.Environment{withVariables(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), observation.Variable{Name: "OTHER", Value: "x"})},
 			created:  createdProduction,
 			want:     preconditionHeld,
 		},
@@ -1069,7 +1072,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 		{
 			name:        "creation in a created environment with the variable created with the declared value is a change of the variable",
 			change:      creation,
-			existing:    []github.Environment{withVariables(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), planned)},
+			existing:    []observation.Environment{withVariables(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), planned)},
 			created:     createdProduction,
 			want:        preconditionCurrentValueChanged,
 			wantChanged: region,
@@ -1077,7 +1080,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := github.ObservationResult{RepositoryID: 1, Environments: environments(tc.existing...)}
+			observed := observation.Result{RepositoryID: 1, Environments: environments(tc.existing...)}
 			got := checkPrecondition(1, tc.change.Operations[0], observed, tc.created)
 			if got.outcome != tc.want || got.changedSetting != tc.wantChanged {
 				t.Errorf("checkPrecondition() = %v, %+v, want %v, %+v", got.outcome, got.changedSetting, tc.want, tc.wantChanged)
@@ -1091,18 +1094,18 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 //trace:checks INV-004 FR-010
 func TestEnvironmentCreatedIn(t *testing.T) {
 	creation := creationWithPatternsChange(t, "production", selectedPolicy(branchPattern("main"), tagPattern("v*")))
-	observedWith := func(id github.EnvironmentID) github.ObservationResult {
-		return github.ObservationResult{RepositoryID: 1, Environments: environments(selectedEnvironment(id, "Production", nil))}
+	observedWith := func(id observation.EnvironmentID) observation.Result {
+		return observation.Result{RepositoryID: 1, Environments: environments(selectedEnvironment(id, "Production", nil))}
 	}
 	t.Run("creation with one read before the update has no base yet", func(t *testing.T) {
 		// 作成の直前の観測を引けば、そこにある Environment が基準になってしまうことを、存在する Environment を置いて確かめる
-		before := []github.ObservationResult{observedWith(7)}
-		if got := environmentCreatedIn(creation, before); !reflect.DeepEqual(got, github.EnvironmentObservation{}) {
+		before := []observation.Result{observedWith(7)}
+		if got := environmentCreatedIn(creation, before); !reflect.DeepEqual(got, observation.EnvironmentObservation{}) {
 			t.Errorf("environmentCreatedIn() = %+v, want the zero value", got)
 		}
 	})
 	t.Run("creation with later reads is the environment read before the first update after the creation", func(t *testing.T) {
-		before := []github.ObservationResult{{RepositoryID: 1, Environments: environments()}, observedWith(8), observedWith(9)}
+		before := []observation.Result{{RepositoryID: 1, Environments: environments()}, observedWith(8), observedWith(9)}
 		got, ok := environmentCreatedIn(creation, before).Existing()
 		if !ok || got.ID != 8 {
 			t.Errorf("environmentCreatedIn() = %+v, %v, want the environment with ID 8", got, ok)
@@ -1110,8 +1113,8 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 	})
 	t.Run("change without a creation has no base", func(t *testing.T) {
 		change := deploymentPatternsChange(t, "production", observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), selectedPolicy(branchPattern("main")))
-		before := []github.ObservationResult{observedWith(8), observedWith(8)}
-		if got := environmentCreatedIn(change, before); !reflect.DeepEqual(got, github.EnvironmentObservation{}) {
+		before := []observation.Result{observedWith(8), observedWith(8)}
+		if got := environmentCreatedIn(change, before); !reflect.DeepEqual(got, observation.EnvironmentObservation{}) {
 			t.Errorf("environmentCreatedIn() = %+v, want the zero value", got)
 		}
 	})
@@ -1121,7 +1124,7 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 				t.Error("environmentCreatedIn() did not panic")
 			}
 		}()
-		environmentCreatedIn(creation, []github.ObservationResult{{RepositoryID: 1, Environments: environments()}, {RepositoryID: 1, Environments: environments()}})
+		environmentCreatedIn(creation, []observation.Result{{RepositoryID: 1, Environments: environments()}, {RepositoryID: 1, Environments: environments()}})
 	})
 	t.Run("change without a creation expecting a created environment panics", func(t *testing.T) {
 		change := deploymentPatternsChange(t, "production", observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll), selectedPolicy(branchPattern("main")))
@@ -1133,12 +1136,12 @@ func TestEnvironmentCreatedIn(t *testing.T) {
 				t.Error("environmentCreatedIn() did not panic")
 			}
 		}()
-		environmentCreatedIn(change, []github.ObservationResult{observedWith(8)})
+		environmentCreatedIn(change, []observation.Result{observedWith(8)})
 	})
 }
 
 // lossOf は、削除で失われるものまで読んだ観測 e から、changeplan と同じく削除で失われるものを作る。
-func lossOf(t *testing.T, e github.Environment) changeplan.EnvironmentDeletionLoss {
+func lossOf(t *testing.T, e observation.Environment) changeplan.EnvironmentDeletionLoss {
 	t.Helper()
 	deletedValue, ok := e.DeletedValue().Value()
 	if !ok {
@@ -1148,6 +1151,6 @@ func lossOf(t *testing.T, e github.Environment) changeplan.EnvironmentDeletionLo
 }
 
 // createdEnvironmentsOf は、同じ対象リポジトリの先行する論理的な設定変更が、existing の Environment を作成したときの基準。
-func createdEnvironmentsOf(existing ...github.Environment) createdEnvironmentBases {
-	return createdEnvironmentBases{byPrecedingChanges: createdEnvironments{environments: github.Environments{Existing: existing}}}
+func createdEnvironmentsOf(existing ...observation.Environment) createdEnvironmentBases {
+	return createdEnvironmentBases{byPrecedingChanges: createdEnvironments{environments: observation.Environments{Existing: existing}}}
 }

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -25,7 +25,7 @@ func environmentDeletedValueLines(s changeplan.SettingPlan) string {
 
 // environmentVariablesText は、削除で一緒に消える変数を、二重引用符で囲んでエスケープした名前と値の並びで返す。
 // 名前も値も利用者か GitHub が決める文字列のため、改行や制御文字が変更計画の行を偽装しないようにする。
-func environmentVariablesText(variables []github.Variable) string {
+func environmentVariablesText(variables []observation.Variable) string {
 	texts := make([]string, len(variables))
 	for i, v := range variables {
 		texts[i] = strconv.Quote(v.Name) + ": " + strconv.Quote(v.Value)
@@ -34,7 +34,7 @@ func environmentVariablesText(variables []github.Variable) string {
 }
 
 // environmentSecretsText は、削除で一緒に消える Secret を、二重引用符で囲んでエスケープした名前の並びで返す。
-func environmentSecretsText(secrets []github.EnvironmentSecret) string {
+func environmentSecretsText(secrets []observation.EnvironmentSecret) string {
 	texts := make([]string, len(secrets))
 	for i, secret := range secrets {
 		texts[i] = strconv.Quote(secret.Name)

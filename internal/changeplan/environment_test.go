@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -16,10 +16,10 @@ import (
 //trace:checks INV-004
 func TestRepositoryPlan_EnvironmentChangeOfModeMismatchPanicsWithoutMatchedExistence(t *testing.T) {
 	staging := mustEnvironmentName(t, "staging")
-	creation := SettingPlan{Unit: setting.EnvironmentUnit(staging), Observed: github.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
+	creation := SettingPlan{Unit: setting.EnvironmentUnit(staging), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	all := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))
 	protected := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches))
-	modeChange := SettingPlan{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging), Observed: github.Observed(all), Desired: protected, Judgment: MismatchJudgment(Applicable())}
+	modeChange := SettingPlan{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging), Observed: observation.Observed(all), Desired: protected, Judgment: MismatchJudgment(Applicable())}
 	r := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{creation, modeChange}}
 	defer func() {
 		if recover() == nil {
@@ -35,9 +35,9 @@ func TestRepositoryPlan_EnvironmentChangeOfModeMismatchPanicsWithoutMatchedExist
 //trace:checks INV-001 INV-004 FR-011
 func TestEnvironmentDeletionOf(t *testing.T) {
 	unit := setting.EnvironmentUnit(mustEnvironmentName(t, "legacy"))
-	loss := &EnvironmentDeletionLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []github.Variable{{Name: "REGION", Value: "eu"}}}
+	loss := &EnvironmentDeletionLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []observation.Variable{{Name: "REGION", Value: "eu"}}}
 	deletion := SettingPlan{
-		Unit: unit, Observed: github.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7),
+		Unit: unit, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7),
 		Judgment: MismatchJudgment(Applicable()), EnvironmentDeletionLoss: loss,
 	}
 

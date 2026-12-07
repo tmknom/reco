@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 //trace:checks FR-014
@@ -16,16 +16,16 @@ func TestCauseOf(t *testing.T) {
 		kind error
 		want Cause
 	}{
-		{kind: github.ErrUnauthorized, want: "unauthorized"},
-		{kind: github.ErrForbidden, want: "forbidden"},
-		{kind: github.ErrRateLimited, want: "rate_limited"},
-		{kind: github.ErrNotFound, want: "not_found"},
-		{kind: github.ErrUnprocessable, want: "unprocessable"},
-		{kind: github.ErrConflict, want: "conflict"},
-		{kind: github.ErrRedirect, want: "redirect"},
-		{kind: github.ErrUnexpectedResponse, want: "unexpected_response"},
-		{kind: github.ErrCommunicationFailure, want: "communication_failure"},
-		{kind: github.ErrArchivedRepository, want: "archived_repository"},
+		{kind: observation.ErrUnauthorized, want: "unauthorized"},
+		{kind: observation.ErrForbidden, want: "forbidden"},
+		{kind: observation.ErrRateLimited, want: "rate_limited"},
+		{kind: observation.ErrNotFound, want: "not_found"},
+		{kind: observation.ErrUnprocessable, want: "unprocessable"},
+		{kind: observation.ErrConflict, want: "conflict"},
+		{kind: observation.ErrRedirect, want: "redirect"},
+		{kind: observation.ErrUnexpectedResponse, want: "unexpected_response"},
+		{kind: observation.ErrCommunicationFailure, want: "communication_failure"},
+		{kind: observation.ErrArchivedRepository, want: "archived_repository"},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.want), func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestCauseOf(t *testing.T) {
 
 func TestCauseOf_CoversEveryFailureKind(t *testing.T) {
 	seen := map[Cause]error{}
-	for _, kind := range github.ObservationFailureKinds() {
+	for _, kind := range observation.FailureKinds() {
 		cause, ok := CauseOf(kind)
 		if !ok {
 			t.Errorf("CauseOf(%v) has no cause", kind)

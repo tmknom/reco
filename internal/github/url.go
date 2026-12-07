@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -96,7 +97,7 @@ func deploymentBranchPoliciesURL(environment *url.URL) *url.URL {
 }
 
 // deploymentBranchPolicyURL は、Environment の URL environment から、その ID が id の個別パターンの URL を返す。
-func deploymentBranchPolicyURL(environment *url.URL, id DeploymentPatternID) *url.URL {
+func deploymentBranchPolicyURL(environment *url.URL, id observation.DeploymentPatternID) *url.URL {
 	return appendPathElement(deploymentBranchPoliciesURL(environment), strconv.FormatInt(int64(id), 10))
 }
 
@@ -199,7 +200,7 @@ func (c *Client) rulesetsExcludingParentsURL(reference repository.Reference) *ur
 }
 
 // rulesetURL は、ID が id の Ruleset の URL を返す。
-func (c *Client) rulesetURL(reference repository.Reference, id RulesetID) *url.URL {
+func (c *Client) rulesetURL(reference repository.Reference, id observation.RulesetID) *url.URL {
 	u := c.repositoryURL(reference)
 	u.Path += "/rulesets/" + strconv.FormatInt(int64(id), 10)
 	return u

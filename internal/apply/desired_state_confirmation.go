@@ -2,8 +2,8 @@ package apply
 
 import (
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -49,7 +49,7 @@ const (
 // 確認結果の表示は、理由だけでなく管理設定の種類からも文言を選ぶため、二つを組で持つ。
 type unavailableManagedSetting struct {
 	unit   setting.Unit
-	reason github.UnavailableReason
+	reason observation.UnavailableReason
 }
 
 func confirmationMatched() desiredStateConfirmation {
@@ -79,7 +79,7 @@ func confirmationIdentityMismatch() desiredStateConfirmation {
 }
 
 // confirmationUnavailable は、期待値 desired の管理設定 unit が理由 reason で観測不能だったことによる確認失敗を返す。
-func confirmationUnavailable(unit setting.Unit, reason github.UnavailableReason, desired setting.Value) desiredStateConfirmation {
+func confirmationUnavailable(unit setting.Unit, reason observation.UnavailableReason, desired setting.Value) desiredStateConfirmation {
 	return desiredStateConfirmation{
 		outcome:     desiredStateUnavailable,
 		unavailable: unavailableManagedSetting{unit: unit, reason: reason},
@@ -89,14 +89,26 @@ func confirmationUnavailable(unit setting.Unit, reason github.UnavailableReason,
 
 // unavailableConfirmationFailure は、期待値 desired と比べる設定が理由 reason で観測不能だったときの、確認失敗の形を返す。
 // 分け方はドメインモデルの期待状態の確認結果に従う。解釈しない部分を含むリポジトリリソースが残っても、期待値が存在しないことなら効いていないことが確定する。
-func unavailableConfirmationFailure(reason github.UnavailableReason, desired setting.Value) confirmationFailureKind {
-	switch reason {
-	case github.UnavailableActionsDisabled, github.UnavailableNotInUse, github.UnavailablePublicRepository, github.UnavailablePrivateRepository,
-		github.UnavailableEnvironmentAbsent, github.UnavailableDefaultSetupNotConfigured:
+func unavailableConfirmationFailure(reason observation.UnavailableReason, desired setting.Value) confirmationFailureKind {
+	switch reason := reason.(type) {
+	case observation.UnverifiableReason:
+		return unverifiableConfirmationFailure(reason, desired)
+	case observation.UpperSettingStateCondition:
 		return confirmationFailureNotInEffect
-	case github.UnavailableExistenceUnknown, github.UnavailableUnknownValue, github.UnavailableNotReturned:
+	case observation.VisibilityCondition:
+		return confirmationFailureNotInEffect
+	case observation.ParentExistenceCondition:
+		return confirmationFailureNotInEffect
+	}
+	return invariant.UnhandledCase[confirmationFailureKind](reason)
+}
+
+// unverifiableConfirmationFailure は、値を確かめられない理由 reason による確認失敗の形を返す。
+func unverifiableConfirmationFailure(reason observation.UnverifiableReason, desired setting.Value) confirmationFailureKind {
+	switch reason {
+	case observation.UnverifiableExistenceUnknown, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
 		return confirmationFailureNotConfirmed
-	case github.UnavailableUninterpretedParts:
+	case observation.UnverifiableUninterpretedParts:
 		if desired.Equal(setting.Absent()) {
 			return confirmationFailureNotInEffect
 		}
@@ -109,7 +121,7 @@ func unavailableConfirmationFailure(reason github.UnavailableReason, desired set
 // 観測できた値に期待値と異なるものがあれば、ほかの設定が観測不能でも不一致にする。
 // そうでなく期待値と比べる設定に観測不能があれば、値を確認できていないため確認失敗にし、期待状態の並びで最初に観測不能だった管理設定を伴わせる。
 // 期待状態のない論理的な設定変更を一致にすると何も確かめずに完了になるため止まる。
-func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed github.ObservationResult) desiredStateConfirmation {
+func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed observation.Result) desiredStateConfirmation {
 	if len(change.DesiredState) == 0 {
 		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm")
 	}
@@ -129,7 +141,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 }
 
 // mismatchedManagedSettings は、change の期待状態のうち、observed で期待値と異なる値を観測した管理設定を、期待状態の並びで返す。観測不能だった管理設定は含めない。
-func mismatchedManagedSettings(change changeplan.LogicalChange, observed github.ObservationResult) []setting.Unit {
+func mismatchedManagedSettings(change changeplan.LogicalChange, observed observation.Result) []setting.Unit {
 	var mismatched []setting.Unit
 	for _, managed := range change.DesiredState {
 		if changeplan.ReconcileSetting(managed.Desired, observed.Setting(managed.Unit)) == changeplan.Mismatch {

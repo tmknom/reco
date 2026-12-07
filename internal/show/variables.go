@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 // writeRepositoryVariables は actions.variables を書く。
-func writeRepositoryVariables(b *strings.Builder, v github.Variables) {
+func writeRepositoryVariables(b *strings.Builder, v observation.Variables) {
 	if len(v.Existing) == 0 {
 		b.WriteString("      # variables: none\n")
 		return
@@ -17,7 +17,7 @@ func writeRepositoryVariables(b *strings.Builder, v github.Variables) {
 }
 
 // writeEnvironmentVariables は environments[].variables を書く。
-func writeEnvironmentVariables(b *strings.Builder, v github.Variables) {
+func writeEnvironmentVariables(b *strings.Builder, v observation.Variables) {
 	if len(v.Existing) == 0 {
 		b.WriteString("        # variables: none\n")
 		return
@@ -26,7 +26,7 @@ func writeEnvironmentVariables(b *strings.Builder, v github.Variables) {
 }
 
 // writeVariableLines は、variables のキーと変数ごとの name と value の行を、各行の先頭に prefix を付けて書く。
-func writeVariableLines(b *strings.Builder, prefix string, v github.Variables) {
+func writeVariableLines(b *strings.Builder, prefix string, v observation.Variables) {
 	b.WriteString(prefix + "variables:\n")
 	for _, variable := range v.Existing {
 		fmt.Fprintf(b, "%s  - name: %s\n%s    value: %s\n", prefix, quote(variable.Name), prefix, quote(variable.Value))

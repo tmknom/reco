@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -18,11 +19,11 @@ func TestDecodeActionsAccess(t *testing.T) {
 	successes := []struct {
 		name string
 		body string
-		want SettingObservation[setting.AccessLevel]
+		want observation.SettingObservation[setting.AccessLevel]
 	}{
-		{name: "defined access_level is read", body: `{"access_level": "user"}`, want: Observed(setting.AccessUser)},
+		{name: "defined access_level is read", body: `{"access_level": "user"}`, want: observation.Observed(setting.AccessUser)},
 		// GitHub が列挙に値を足しても、観測操作を失敗させず、この設定だけを観測不能にする
-		{name: "unknown access_level is unavailable as an unknown value", body: `{"access_level": "enterprise"}`, want: Unavailable[setting.AccessLevel](UnavailableUnknownValue)},
+		{name: "unknown access_level is unavailable as an unknown value", body: `{"access_level": "enterprise"}`, want: observation.Unavailable[setting.AccessLevel](observation.UnverifiableUnknownValue)},
 	}
 	for _, tc := range successes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,8 +50,8 @@ func TestDecodeActionsAccess(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeActionsAccess([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeActionsAccess() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeActionsAccess() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeActionsAccess() error = %q, want it to contain %q", err, tc.errContains)
@@ -82,21 +83,21 @@ func TestObserveActionsAccessFailure(t *testing.T) {
 			access: func(w http.ResponseWriter, _ *http.Request) {
 				http.Error(w, bodyMarker, http.StatusUnprocessableEntity)
 			},
-			want: ErrUnprocessable,
+			want: observation.ErrUnprocessable,
 		},
 		{
 			name: "301 is redirect and is not followed",
 			access: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, location, http.StatusMovedPermanently)
 			},
-			want: ErrRedirect,
+			want: observation.ErrRedirect,
 		},
 		{
 			name: "200 without access_level is unexpected response",
 			access: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{}`))
 			},
-			want: ErrUnexpectedResponse,
+			want: observation.ErrUnexpectedResponse,
 		},
 	}
 	for _, tc := range cases {
@@ -108,11 +109,11 @@ func TestObserveActionsAccessFailure(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(privateRepositoryBody))
 			})
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaActionsAccess))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaActionsAccess))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Observe() error = %v, want %v", err, tc.want)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value without the observed General", observed)
 			}
 			msg := err.Error()

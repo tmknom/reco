@@ -337,7 +337,7 @@ func codeScanningDefaultSetupObservation(body githubtest.CodeScanningDefaultSetu
 func TestRun_DisablingActionsWithDefaultSetup(t *testing.T) {
 	const disablingSource = "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: false\n"
 	reads := []string{getRepository, "GET /repos/owner/repo/actions/permissions", getCodeScanningDefaultSetup}
-	observation := func(state string) []response {
+	readsWith := func(state string) []response {
 		return []response{okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup(state)}
 	}
 	cases := []struct {
@@ -360,7 +360,7 @@ func TestRun_DisablingActionsWithDefaultSetup(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, shown, server, err := runApproved(t, disablingSource, &delayRecorder{}, observation(tc.planned), observation(tc.beforeUpdate))
+			out, shown, server, err := runApproved(t, disablingSource, &delayRecorder{}, readsWith(tc.planned), readsWith(tc.beforeUpdate))
 			if err == nil {
 				t.Fatal("Run() error = nil, want the precondition failure")
 			}

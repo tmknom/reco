@@ -8,72 +8,73 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 QR-002
 func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
-	notConfigured := CodeScanningDefaultSetup{
-		State:       Observed(setting.CodeScanningDefaultSetupNotConfigured),
-		Languages:   Unavailable[[]string](UnavailableDefaultSetupNotConfigured),
-		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableDefaultSetupNotConfigured),
-		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableDefaultSetupNotConfigured),
+	notConfigured := observation.CodeScanningDefaultSetup{
+		State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+		Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
+		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
+		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
 	}
-	unknownState := CodeScanningDefaultSetup{
-		State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailableUnknownValue),
-		Languages:   Unavailable[[]string](UnavailableUnknownValue),
-		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableUnknownValue),
-		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableUnknownValue),
+	unknownState := observation.CodeScanningDefaultSetup{
+		State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableUnknownValue),
+		Languages:   observation.Unavailable[[]string](observation.UnverifiableUnknownValue),
+		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue),
+		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableUnknownValue),
 	}
-	notReturnedState := CodeScanningDefaultSetup{
-		State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailableNotReturned),
-		Languages:   Unavailable[[]string](UnavailableNotReturned),
-		QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableNotReturned),
-		ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableNotReturned),
+	notReturnedState := observation.CodeScanningDefaultSetup{
+		State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableNotReturned),
+		Languages:   observation.Unavailable[[]string](observation.UnverifiableNotReturned),
+		QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableNotReturned),
+		ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableNotReturned),
 	}
 	successes := []struct {
 		name string
 		body string
-		want CodeScanningDefaultSetup
+		want observation.CodeScanningDefaultSetup
 	}{
 		{
 			name: "configured setup has all four observed values with languages in the returned order",
 			body: `{"state": "configured", "languages": ["go", "actions"], "query_suite": "extended", "threat_model": "remote_and_local"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go", "actions"}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteExtended),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go", "actions"}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteExtended),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
 			},
 		},
 		{
 			name: "empty languages are an observed empty list",
 			body: `{"state": "configured", "languages": [], "query_suite": "default", "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
 			name: "duplicated languages are kept",
 			body: `{"state": "configured", "languages": ["go", "go"], "query_suite": "default", "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go", "go"}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go", "go"}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
 			name: "language reco does not list is observed as returned",
 			body: `{"state": "configured", "languages": ["rust"], "query_suite": "default", "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"rust"}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"rust"}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
@@ -89,21 +90,21 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		{
 			name: "unknown query suite makes only the query suite unavailable",
 			body: `{"state": "configured", "languages": ["go"], "query_suite": "security-extended", "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go"}),
-				QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableUnknownValue),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go"}),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
 			name: "unknown threat model makes only the threat model unavailable",
 			body: `{"state": "configured", "languages": ["go"], "query_suite": "default", "threat_model": "local"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go"}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableUnknownValue),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go"}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableUnknownValue),
 			},
 		},
 		{
@@ -114,31 +115,31 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 		{
 			name: "missing languages on a configured setup makes only languages not returned",
 			body: `{"state": "configured", "query_suite": "default", "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Unavailable[[]string](UnavailableNotReturned),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Unavailable[[]string](observation.UnverifiableNotReturned),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
 			name: "missing query suite on a configured setup makes only the query suite not returned",
 			body: `{"state": "configured", "languages": ["go"], "threat_model": "remote"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go"}),
-				QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableNotReturned),
-				ThreatModel: Observed(setting.CodeScanningThreatModelRemote),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go"}),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableNotReturned),
+				ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemote),
 			},
 		},
 		{
 			name: "missing threat model on a configured setup makes only the threat model not returned",
 			body: `{"state": "configured", "languages": ["go"], "query_suite": "default"}`,
-			want: CodeScanningDefaultSetup{
-				State:       Observed(setting.CodeScanningDefaultSetupConfigured),
-				Languages:   Observed([]string{"go"}),
-				QuerySuite:  Observed(setting.CodeScanningQuerySuiteDefault),
-				ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableNotReturned),
+			want: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+				Languages:   observation.Observed([]string{"go"}),
+				QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteDefault),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableNotReturned),
 			},
 		},
 		{
@@ -204,8 +205,8 @@ func TestDecodeCodeScanningDefaultSetup(t *testing.T) {
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := decodeCodeScanningDefaultSetup([]byte(tc.body))
-			if !errors.Is(err, ErrUnexpectedResponse) {
-				t.Fatalf("decodeCodeScanningDefaultSetup() error = %v, want %v", err, ErrUnexpectedResponse)
+			if !errors.Is(err, observation.ErrUnexpectedResponse) {
+				t.Fatalf("decodeCodeScanningDefaultSetup() error = %v, want %v", err, observation.ErrUnexpectedResponse)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
 				t.Errorf("decodeCodeScanningDefaultSetup() error = %q, want it to contain %q", err, tc.errContains)
@@ -231,15 +232,15 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 		c := New(testToken, WithBaseURL(s.URL()))
 
 		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"),
-			scopeOfAllResources(setting.AreaRulesets, setting.AreaCodeScanningDefaultSetup, setting.AreaPrivateVulnerabilityReporting))
+			observation.ScopeOf(nil).WithAreas(setting.AreaRulesets, setting.AreaCodeScanningDefaultSetup, setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &CodeScanningDefaultSetup{
-			State:       Observed(setting.CodeScanningDefaultSetupNotConfigured),
-			Languages:   Unavailable[[]string](UnavailableDefaultSetupNotConfigured),
-			QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailableDefaultSetupNotConfigured),
-			ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailableDefaultSetupNotConfigured),
+		want := &observation.CodeScanningDefaultSetup{
+			State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+			Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
+			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
+			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
 		}
 		if !reflect.DeepEqual(observed.CodeScanningDefaultSetup, want) {
 			t.Errorf("Observe().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
@@ -261,15 +262,15 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := &CodeScanningDefaultSetup{
-			State:       Unavailable[setting.CodeScanningDefaultSetupState](UnavailablePrivateRepository),
-			Languages:   Unavailable[[]string](UnavailablePrivateRepository),
-			QuerySuite:  Unavailable[setting.CodeScanningQuerySuite](UnavailablePrivateRepository),
-			ThreatModel: Unavailable[setting.CodeScanningThreatModel](UnavailablePrivateRepository),
+		want := &observation.CodeScanningDefaultSetup{
+			State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			Languages:   observation.Unavailable[[]string](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 		}
 		if !reflect.DeepEqual(observed.CodeScanningDefaultSetup, want) {
 			t.Errorf("Observe().CodeScanningDefaultSetup = %+v, want %+v", observed.CodeScanningDefaultSetup, want)
@@ -287,7 +288,7 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 		}))
 		c := New(testToken, WithBaseURL(s.URL()))
 
-		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
+		observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaPrivateVulnerabilityReporting))
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
@@ -305,8 +306,8 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 		response githubtest.Response
 		want     error
 	}{
-		{name: "forbidden on a public repository is forbidden", response: githubtest.Response{Status: http.StatusForbidden}, want: ErrForbidden},
-		{name: "not found on a public repository is not found", response: githubtest.Response{Status: http.StatusNotFound}, want: ErrNotFound},
+		{name: "forbidden on a public repository is forbidden", response: githubtest.Response{Status: http.StatusForbidden}, want: observation.ErrForbidden},
+		{name: "not found on a public repository is not found", response: githubtest.Response{Status: http.StatusNotFound}, want: observation.ErrNotFound},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,12 +317,12 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 			}))
 			c := New(testToken, WithBaseURL(s.URL()))
 
-			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
+			observed, err := c.Observe(t.Context(), mustReference(t, "owner/repo"), observation.ScopeOf(nil).WithAreas(setting.AreaCodeScanningDefaultSetup))
 			const wantFetch = "fetch code scanning default setup owner/repo"
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), wantFetch) {
 				t.Fatalf("Observe() error = %v, want %v from %s", err, tc.want, wantFetch)
 			}
-			if !reflect.DeepEqual(observed, ObservationResult{}) {
+			if !reflect.DeepEqual(observed, observation.Result{}) {
 				t.Errorf("Observe() = %+v, want the zero value", observed)
 			}
 		})

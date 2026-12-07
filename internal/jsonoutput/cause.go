@@ -3,7 +3,7 @@ package jsonoutput
 import (
 	"errors"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 )
 
 // Cause は、観測操作か更新要求が失敗した種類の JSON の語。開いた列挙で、種類が増えると値が増える。
@@ -34,25 +34,25 @@ func Causes() []Cause {
 // 一つの err が二つの種類を包むときは、上の case から先に当たった種類にする。
 func CauseOf(err error) (Cause, bool) {
 	switch {
-	case errors.Is(err, github.ErrUnauthorized):
+	case errors.Is(err, observation.ErrUnauthorized):
 		return CauseUnauthorized, true
-	case errors.Is(err, github.ErrForbidden):
+	case errors.Is(err, observation.ErrForbidden):
 		return CauseForbidden, true
-	case errors.Is(err, github.ErrRateLimited):
+	case errors.Is(err, observation.ErrRateLimited):
 		return CauseRateLimited, true
-	case errors.Is(err, github.ErrNotFound):
+	case errors.Is(err, observation.ErrNotFound):
 		return CauseNotFound, true
-	case errors.Is(err, github.ErrUnprocessable):
+	case errors.Is(err, observation.ErrUnprocessable):
 		return CauseUnprocessable, true
-	case errors.Is(err, github.ErrConflict):
+	case errors.Is(err, observation.ErrConflict):
 		return CauseConflict, true
-	case errors.Is(err, github.ErrRedirect):
+	case errors.Is(err, observation.ErrRedirect):
 		return CauseRedirect, true
-	case errors.Is(err, github.ErrUnexpectedResponse):
+	case errors.Is(err, observation.ErrUnexpectedResponse):
 		return CauseUnexpectedResponse, true
-	case errors.Is(err, github.ErrCommunicationFailure):
+	case errors.Is(err, observation.ErrCommunicationFailure):
 		return CauseCommunicationFailure, true
-	case errors.Is(err, github.ErrArchivedRepository):
+	case errors.Is(err, observation.ErrArchivedRepository):
 		return CauseArchivedRepository, true
 	}
 	return "", false

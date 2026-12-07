@@ -4,30 +4,30 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 QR-002
 func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 	const configuredState = "      code_scanning_default_setup:\n        state: configured\n"
-	configured := func(languages []string) github.CodeScanningDefaultSetup {
-		return github.CodeScanningDefaultSetup{
-			State:       github.Observed(setting.CodeScanningDefaultSetupConfigured),
-			Languages:   github.Observed(languages),
-			QuerySuite:  github.Observed(setting.CodeScanningQuerySuiteExtended),
-			ThreatModel: github.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
+	configured := func(languages []string) observation.CodeScanningDefaultSetup {
+		return observation.CodeScanningDefaultSetup{
+			State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
+			Languages:   observation.Observed(languages),
+			QuerySuite:  observation.Observed(setting.CodeScanningQuerySuiteExtended),
+			ThreatModel: observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
 		}
 	}
 	unknownQuerySuite := configured([]string{"go"})
-	unknownQuerySuite.QuerySuite = github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue)
+	unknownQuerySuite.QuerySuite = observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue)
 	unknownThreatModel := configured([]string{"go"})
-	unknownThreatModel.ThreatModel = github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableUnknownValue)
+	unknownThreatModel.ThreatModel = observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableUnknownValue)
 	languagesNotReturned := configured(nil)
-	languagesNotReturned.Languages = github.Unavailable[[]string](github.UnavailableNotReturned)
+	languagesNotReturned.Languages = observation.Unavailable[[]string](observation.UnverifiableNotReturned)
 	cases := []struct {
 		name  string
-		setup github.CodeScanningDefaultSetup
+		setup observation.CodeScanningDefaultSetup
 		want  string
 	}{
 		{
@@ -59,11 +59,11 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 		},
 		{
 			name: "not configured state is a value line without the other settings",
-			setup: github.CodeScanningDefaultSetup{
-				State:       github.Observed(setting.CodeScanningDefaultSetupNotConfigured),
-				Languages:   github.Unavailable[[]string](github.UnavailableDefaultSetupNotConfigured),
-				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableDefaultSetupNotConfigured),
-				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured),
+			setup: observation.CodeScanningDefaultSetup{
+				State:       observation.Observed(setting.CodeScanningDefaultSetupNotConfigured),
+				Languages:   observation.Unavailable[[]string](observation.UpperSettingState(setting.DefaultSetupState)),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UpperSettingState(setting.DefaultSetupState)),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
 			},
 			want: "      code_scanning_default_setup:\n        state: not-configured\n",
 		},
@@ -87,31 +87,31 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 		},
 		{
 			name: "private repository comments out the whole mapping with the reason at the state",
-			setup: github.CodeScanningDefaultSetup{
-				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailablePrivateRepository),
-				Languages:   github.Unavailable[[]string](github.UnavailablePrivateRepository),
-				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository),
-				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailablePrivateRepository),
+			setup: observation.CodeScanningDefaultSetup{
+				State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+				Languages:   observation.Unavailable[[]string](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			},
 			want: "      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)\n",
 		},
 		{
 			name: "unknown state comments out the whole mapping without the other settings",
-			setup: github.CodeScanningDefaultSetup{
-				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableUnknownValue),
-				Languages:   github.Unavailable[[]string](github.UnavailableUnknownValue),
-				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableUnknownValue),
-				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableUnknownValue),
+			setup: observation.CodeScanningDefaultSetup{
+				State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableUnknownValue),
+				Languages:   observation.Unavailable[[]string](observation.UnverifiableUnknownValue),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableUnknownValue),
 			},
 			want: "      # code_scanning_default_setup:\n      #   state: unavailable (GitHub returned a value that reco does not know)\n",
 		},
 		{
 			name: "state not returned comments out the whole mapping without the other settings",
-			setup: github.CodeScanningDefaultSetup{
-				State:       github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableNotReturned),
-				Languages:   github.Unavailable[[]string](github.UnavailableNotReturned),
-				QuerySuite:  github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailableNotReturned),
-				ThreatModel: github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableNotReturned),
+			setup: observation.CodeScanningDefaultSetup{
+				State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UnverifiableNotReturned),
+				Languages:   observation.Unavailable[[]string](observation.UnverifiableNotReturned),
+				QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableNotReturned),
+				ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableNotReturned),
 			},
 			want: "      # code_scanning_default_setup:\n      #   state: unavailable (GitHub did not return the value)\n",
 		},
@@ -136,33 +136,33 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 
 	panics := []struct {
 		name  string
-		setup github.CodeScanningDefaultSetup
+		setup observation.CodeScanningDefaultSetup
 	}{
 		{
 			name:  "state unavailable for a reason the observation does not give panics",
-			setup: github.CodeScanningDefaultSetup{State: github.Unavailable[setting.CodeScanningDefaultSetupState](github.UnavailableActionsDisabled)},
+			setup: observation.CodeScanningDefaultSetup{State: observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.UpperSettingState(setting.ActionsEnabled))},
 		},
 		{
 			name: "query suite unavailable for a reason other than an unknown value or not returned panics",
-			setup: func() github.CodeScanningDefaultSetup {
+			setup: func() observation.CodeScanningDefaultSetup {
 				s := configured([]string{"go"})
-				s.QuerySuite = github.Unavailable[setting.CodeScanningQuerySuite](github.UnavailablePrivateRepository)
+				s.QuerySuite = observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate))
 				return s
 			}(),
 		},
 		{
 			name: "threat model unavailable for a reason other than an unknown value or not returned panics",
-			setup: func() github.CodeScanningDefaultSetup {
+			setup: func() observation.CodeScanningDefaultSetup {
 				s := configured([]string{"go"})
-				s.ThreatModel = github.Unavailable[setting.CodeScanningThreatModel](github.UnavailableDefaultSetupNotConfigured)
+				s.ThreatModel = observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState))
 				return s
 			}(),
 		},
 		{
 			name: "languages unavailable for a reason other than not returned panics",
-			setup: func() github.CodeScanningDefaultSetup {
+			setup: func() observation.CodeScanningDefaultSetup {
 				s := configured(nil)
-				s.Languages = github.Unavailable[[]string](github.UnavailableUnknownValue)
+				s.Languages = observation.Unavailable[[]string](observation.UnverifiableUnknownValue)
 				return s
 			}(),
 		},

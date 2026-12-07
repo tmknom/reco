@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/tmknom/reco/internal/observation"
 )
 
 type requiredField struct {
@@ -65,7 +67,7 @@ func decodeRequired[T any](raw json.RawMessage, path string) (T, error) {
 		return v, missingOrNullError(nil, []string{path})
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
-		return v, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, path, err)
+		return v, fmt.Errorf("%w: %s: %w", observation.ErrUnexpectedResponse, path, err)
 	}
 	return v, nil
 }
@@ -83,7 +85,7 @@ func missingOrNullError(missing, null []string) error {
 	if len(reasons) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: %s", ErrUnexpectedResponse, strings.Join(reasons, "; "))
+	return fmt.Errorf("%w: %s", observation.ErrUnexpectedResponse, strings.Join(reasons, "; "))
 }
 
 // isAbsent は、キーの欠落か null の値かを返す。欠落した値は nil、null の値は "null" の RawMessage になる。

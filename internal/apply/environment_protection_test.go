@@ -15,6 +15,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/githubtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -402,12 +403,12 @@ func reviewerSetMismatch(t *testing.T, name string) []changeplan.SettingPlan {
 	environment := mustEnvironmentName(t, name)
 	return []changeplan.SettingPlan{
 		{
-			Unit: setting.EnvironmentUnit(environment), Observed: github.Observed(setting.Present()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: observation.Observed(setting.Present()), Desired: setting.Present(),
 			EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(7), Judgment: changeplan.MatchJudgment(),
 		},
 		{
 			Unit:     setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment),
-			Observed: github.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
+			Observed: observation.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
 			Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}})), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 	}
@@ -419,11 +420,11 @@ func noReviewersOfCreation(t *testing.T, name string) []changeplan.SettingPlan {
 	environment := mustEnvironmentName(t, name)
 	return []changeplan.SettingPlan{
 		{
-			Unit: setting.EnvironmentUnit(environment), Observed: github.Observed(setting.Absent()), Desired: setting.Present(),
+			Unit: setting.EnvironmentUnit(environment), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(),
 			Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 		},
 		{
-			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: github.Unavailable[setting.Value](github.UnavailableEnvironmentAbsent),
+			Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource)),
 			Desired: setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		},
 	}

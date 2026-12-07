@@ -1,16 +1,13 @@
-package github
+package setting
 
-import (
-	"github.com/tmknom/reco/internal/invariant"
-	"github.com/tmknom/reco/internal/setting"
-)
+import "github.com/tmknom/reco/internal/invariant"
 
 // UpdateEndpoint は、GitHub が更新要求を受け付ける単位である更新エンドポイント。
 // Environment を宛先とする更新エンドポイントは Environment ごとに別のため、その種類だけが宛先の Environment の名前を持つ。
 // 名前を持つ種類と持たない種類を取り違えないよう、フィールドを公開せず UpdateEndpointOf と Environment の各コンストラクタでだけ作る。
 type UpdateEndpoint struct {
 	kind        updateEndpointKind
-	environment setting.EnvironmentName
+	environment EnvironmentName
 }
 
 // updateEndpointKind は、更新エンドポイントの種類。
@@ -40,7 +37,7 @@ const (
 // EndpointObservedSetting は、更新エンドポイントで reco が観測する一つの設定と、その値のうち観測する部分。
 // 方式だけを観測するのはデプロイ元制限だけのため、フィールドを公開せず ObservedSettings でだけ作る。
 type EndpointObservedSetting struct {
-	unit setting.Unit
+	unit Unit
 	part ObservedPart
 }
 
@@ -55,22 +52,58 @@ const (
 )
 
 // UpdateEndpointOf は、key の設定を変える更新要求を受け付ける更新エンドポイントを返す。
-func UpdateEndpointOf(key setting.Key) UpdateEndpoint {
-	return UpdateEndpoint{kind: updateRequestOf(key).endpoint}
+// リポジトリリソースの更新エンドポイントは宛先の名前が要るため、設定の識別だけで引くこの関数では扱わずに止まる。
+func UpdateEndpointOf(key Key) UpdateEndpoint {
+	switch key {
+	case DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch,
+		SquashMergeCommit, MergeCommit, HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired,
+		Description, Homepage, IsTemplate, HasPullRequests, PullRequestCreation, DefaultBranch,
+		SecretScanningEnabled, RepositoryPushProtection:
+		return UpdateEndpoint{kind: repositoryEndpoint}
+	case Topics:
+		return UpdateEndpoint{kind: topicsEndpoint}
+	case ActionsEnabled, AllowedActions, SHAPinningRequired:
+		return UpdateEndpoint{kind: actionsPermissionsEndpoint}
+	case SelectedActions:
+		return UpdateEndpoint{kind: selectedActionsEndpoint}
+	case DefaultWorkflowPermissions, CanApprovePullRequestReviews:
+		return UpdateEndpoint{kind: workflowPermissionsEndpoint}
+	case ActionsAccessLevel:
+		return UpdateEndpoint{kind: actionsAccessEndpoint}
+	case ForkPullRequestApproval:
+		return UpdateEndpoint{kind: forkPullRequestApprovalEndpoint}
+	case PrivateForkPullRequestWorkflows:
+		return UpdateEndpoint{kind: privateForkPullRequestWorkflowsEndpoint}
+	case RetentionDays:
+		return UpdateEndpoint{kind: retentionEndpoint}
+	case OIDCSubject:
+		return UpdateEndpoint{kind: oidcSubjectEndpoint}
+	case DependabotAlerts:
+		return UpdateEndpoint{kind: dependabotAlertsEndpoint}
+	case DependabotSecurityUpdates:
+		return UpdateEndpoint{kind: dependabotSecurityUpdatesEndpoint}
+	case PrivateVulnerabilityReportingEnabled:
+		return UpdateEndpoint{kind: privateVulnerabilityReportingEndpoint}
+	case DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel:
+		return UpdateEndpoint{kind: codeScanningDefaultSetupEndpoint}
+	case RepositoryVariable, EnvironmentResource, EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass, EnvironmentVariable, RulesetResource:
+		return invariant.Violated[UpdateEndpoint]("setting: no update endpoint for %s without the name of its repository resource", key)
+	}
+	return invariant.UnhandledCase[UpdateEndpoint](key)
 }
 
 // EnvironmentEndpoint は、宣言の名前 name の Environment を作り、そのデプロイ元制限の方式と保護設定を受け付ける更新エンドポイント (Environment の PUT) を返す。
-func EnvironmentEndpoint(name setting.EnvironmentName) UpdateEndpoint {
+func EnvironmentEndpoint(name EnvironmentName) UpdateEndpoint {
 	return UpdateEndpoint{kind: environmentEndpoint, environment: name}
 }
 
 // DeploymentPatternAdditionEndpoint は、宣言の名前 name の Environment に個別パターンを加える更新エンドポイントを返す。
-func DeploymentPatternAdditionEndpoint(name setting.EnvironmentName) UpdateEndpoint {
+func DeploymentPatternAdditionEndpoint(name EnvironmentName) UpdateEndpoint {
 	return UpdateEndpoint{kind: deploymentPatternAdditionEndpoint, environment: name}
 }
 
 // DeploymentPatternRemovalEndpoint は、宣言の名前 name の Environment から個別パターンを取り除く更新エンドポイントを返す。
-func DeploymentPatternRemovalEndpoint(name setting.EnvironmentName) UpdateEndpoint {
+func DeploymentPatternRemovalEndpoint(name EnvironmentName) UpdateEndpoint {
 	return UpdateEndpoint{kind: deploymentPatternRemovalEndpoint, environment: name}
 }
 
@@ -85,57 +118,57 @@ func (e UpdateEndpoint) ObservedSettings() []EndpointObservedSetting {
 	switch e.kind {
 	case repositoryEndpoint:
 		return wholeValuesOf(
-			setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
-			setting.SquashMergeCommit, setting.MergeCommit,
-			setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
-			setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch,
-			setting.SecretScanningEnabled, setting.RepositoryPushProtection,
+			DeleteBranchOnMerge, AllowAutoMerge, AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge, AllowUpdateBranch,
+			SquashMergeCommit, MergeCommit,
+			HasIssues, HasProjects, HasWiki, WebCommitSignoffRequired,
+			Description, Homepage, IsTemplate, HasPullRequests, PullRequestCreation, DefaultBranch,
+			SecretScanningEnabled, RepositoryPushProtection,
 		)
 	case workflowPermissionsEndpoint:
-		return wholeValuesOf(setting.DefaultWorkflowPermissions, setting.CanApprovePullRequestReviews)
+		return wholeValuesOf(DefaultWorkflowPermissions, CanApprovePullRequestReviews)
 	case actionsPermissionsEndpoint:
-		return wholeValuesOf(setting.ActionsEnabled, setting.AllowedActions, setting.SHAPinningRequired)
+		return wholeValuesOf(ActionsEnabled, AllowedActions, SHAPinningRequired)
 	case selectedActionsEndpoint:
-		return wholeValuesOf(setting.SelectedActions)
+		return wholeValuesOf(SelectedActions)
 	case actionsAccessEndpoint:
-		return wholeValuesOf(setting.ActionsAccessLevel)
+		return wholeValuesOf(ActionsAccessLevel)
 	case forkPullRequestApprovalEndpoint:
-		return wholeValuesOf(setting.ForkPullRequestApproval)
+		return wholeValuesOf(ForkPullRequestApproval)
 	case privateForkPullRequestWorkflowsEndpoint:
-		return wholeValuesOf(setting.PrivateForkPullRequestWorkflows)
+		return wholeValuesOf(PrivateForkPullRequestWorkflows)
 	case retentionEndpoint:
-		return wholeValuesOf(setting.RetentionDays)
+		return wholeValuesOf(RetentionDays)
 	case oidcSubjectEndpoint:
-		return wholeValuesOf(setting.OIDCSubject)
+		return wholeValuesOf(OIDCSubject)
 	case dependabotAlertsEndpoint:
-		return wholeValuesOf(setting.DependabotAlerts)
+		return wholeValuesOf(DependabotAlerts)
 	case dependabotSecurityUpdatesEndpoint:
-		return wholeValuesOf(setting.DependabotSecurityUpdates)
+		return wholeValuesOf(DependabotSecurityUpdates)
 	case privateVulnerabilityReportingEndpoint:
-		return wholeValuesOf(setting.PrivateVulnerabilityReportingEnabled)
+		return wholeValuesOf(PrivateVulnerabilityReportingEnabled)
 	case codeScanningDefaultSetupEndpoint:
-		return wholeValuesOf(setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel)
+		return wholeValuesOf(DefaultSetupState, DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel)
 	case topicsEndpoint:
-		return wholeValuesOf(setting.Topics)
+		return wholeValuesOf(Topics)
 	case environmentEndpoint:
-		in := func(key setting.Key) setting.Unit { return setting.EnvironmentSettingUnit(key, e.environment) }
+		in := func(key Key) Unit { return EnvironmentSettingUnit(key, e.environment) }
 		return []EndpointObservedSetting{
-			{unit: in(setting.EnvironmentDeploymentBranchPolicy), part: ObservedDeploymentBranchPolicyMode},
-			{unit: in(setting.EnvironmentWaitTimer), part: ObservedWholeValue},
-			{unit: in(setting.EnvironmentReviewerSet), part: ObservedWholeValue},
-			{unit: in(setting.EnvironmentPreventSelfReview), part: ObservedWholeValue},
-			{unit: in(setting.EnvironmentAdminBypass), part: ObservedWholeValue},
+			{unit: in(EnvironmentDeploymentBranchPolicy), part: ObservedDeploymentBranchPolicyMode},
+			{unit: in(EnvironmentWaitTimer), part: ObservedWholeValue},
+			{unit: in(EnvironmentReviewerSet), part: ObservedWholeValue},
+			{unit: in(EnvironmentPreventSelfReview), part: ObservedWholeValue},
+			{unit: in(EnvironmentAdminBypass), part: ObservedWholeValue},
 		}
 	case deploymentPatternAdditionEndpoint, deploymentPatternRemovalEndpoint:
 		// reco がここで観測するのは個別パターンの集合だが、個別パターンだけを観測する部分を設けず、デプロイ元制限の値の全体とする。
 		// 個別パターンを送る論理的な設定変更は必ずデプロイ元制限を変えるため、変更対象外の設定として比べることがない。
-		return []EndpointObservedSetting{{unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, e.environment), part: ObservedWholeValue}}
+		return []EndpointObservedSetting{{unit: EnvironmentSettingUnit(EnvironmentDeploymentBranchPolicy, e.environment), part: ObservedWholeValue}}
 	}
 	return invariant.UnhandledCase[[]EndpointObservedSetting](e.kind)
 }
 
 // Unit は、観測する設定の管理の単位を返す。
-func (s EndpointObservedSetting) Unit() setting.Unit {
+func (s EndpointObservedSetting) Unit() Unit {
 	return s.unit
 }
 
@@ -145,10 +178,10 @@ func (s EndpointObservedSetting) Part() ObservedPart {
 }
 
 // wholeValuesOf は、リポジトリ設定 keys を、この並びで値の全体を観測する設定にして返す。
-func wholeValuesOf(keys ...setting.Key) []EndpointObservedSetting {
+func wholeValuesOf(keys ...Key) []EndpointObservedSetting {
 	settings := make([]EndpointObservedSetting, len(keys))
 	for i, key := range keys {
-		settings[i] = EndpointObservedSetting{unit: setting.RepositorySettingUnit(key), part: ObservedWholeValue}
+		settings[i] = EndpointObservedSetting{unit: RepositorySettingUnit(key), part: ObservedWholeValue}
 	}
 	return settings
 }

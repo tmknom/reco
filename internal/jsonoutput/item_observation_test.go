@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -16,11 +16,11 @@ func TestVariableItemObservation(t *testing.T) {
 	variableItem := jsonoutputtest.Strict(t, schemaPath, definitionRoot("variable_item"))
 	cases := []struct {
 		name     string
-		variable github.Variable
+		variable observation.Variable
 		want     string
 	}{
-		{name: "a variable has its value", variable: github.Variable{Name: "GO_VERSION", Value: "1.26"}, want: `{"value": "1.26"}`},
-		{name: "an empty value is the value, not its absence", variable: github.Variable{Name: "EMPTY", Value: ""}, want: `{"value": ""}`},
+		{name: "a variable has its value", variable: observation.Variable{Name: "GO_VERSION", Value: "1.26"}, want: `{"value": "1.26"}`},
+		{name: "an empty value is the value, not its absence", variable: observation.Variable{Name: "EMPTY", Value: ""}, want: `{"value": ""}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,17 +47,17 @@ func TestRulesetItemObservation(t *testing.T) {
 	interpreted := setting.Ruleset{Target: setting.RulesetTargetTag, Enforcement: setting.RulesetEnforcementEvaluate, Rules: []setting.RulesetRule{setting.DeletionRule()}}
 	cases := []struct {
 		name    string
-		ruleset github.Ruleset
+		ruleset observation.Ruleset
 		want    string
 	}{
 		{
 			name:    "an interpreted ruleset has its value",
-			ruleset: github.InterpretedRuleset(1, "main", interpreted),
+			ruleset: observation.InterpretedRuleset(1, "main", interpreted),
 			want:    `{"value": {"target": "tag", "enforcement": "evaluate", "conditions": {}, "bypass_actors": [], "rules": [{"type": "deletion"}]}}`,
 		},
 		{
 			name:    "a ruleset with uninterpreted parts has only the reason",
-			ruleset: github.UninterpretedRuleset(2, "strict-review", []github.UninterpretedPart{{Kind: github.UninterpretedRuleType, Name: marker}}),
+			ruleset: observation.UninterpretedRuleset(2, "strict-review", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: marker}}),
 			want:    `{"unavailable_reason": "uninterpreted_parts"}`,
 		},
 	}

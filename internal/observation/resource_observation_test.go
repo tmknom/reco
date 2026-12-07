@@ -1,4 +1,4 @@
-package github
+package observation
 
 import (
 	"reflect"
@@ -29,12 +29,12 @@ func TestLookupResource(t *testing.T) {
 		{
 			name:  "only an undetermined name is unavailable as existence unknown",
 			items: []string{undetermined},
-			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableExistenceUnknown},
+			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnverifiableExistenceUnknown},
 		},
 		{
 			name:  "a different name after an undetermined name is still unavailable",
 			items: []string{undetermined, "staging"},
-			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnavailableExistenceUnknown},
+			want:  resourceObservation[string]{state: resourceUnavailable, reason: UnverifiableExistenceUnknown},
 		},
 		{
 			name:  "an undetermined name before the same name does not hide the same name",

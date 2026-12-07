@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -14,16 +15,16 @@ import (
 //
 //trace:checks FR-013
 func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
-	errRead := fmt.Errorf("read owner/repo: %w", github.ErrUnexpectedResponse)
-	errForbidden := fmt.Errorf("update owner/repo: %w", github.ErrForbidden)
-	errRedirect := fmt.Errorf("update owner/repo: %w", github.ErrRedirect)
-	errReadForbidden := fmt.Errorf("read owner/repo: %w", github.ErrForbidden)
+	errRead := fmt.Errorf("read owner/repo: %w", observation.ErrUnexpectedResponse)
+	errForbidden := fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)
+	errRedirect := fmt.Errorf("update owner/repo: %w", observation.ErrRedirect)
+	errReadForbidden := fmt.Errorf("read owner/repo: %w", observation.ErrForbidden)
 	internal := errors.New("internal error: broken")
 	single, two := allowAutoMergeChange(), toSelectedChange()
 	succeeded := []operationRecord{started(github.UpdateSucceeded), started(github.UpdateSucceeded)}
 	outside := []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
-	actionsDisabled := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableActionsDisabled, allowedActionsChange().DesiredState[0].Desired)
-	unknownValue := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), github.UnavailableUnknownValue, allowedActionsChange().DesiredState[0].Desired)
+	actionsDisabled := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().DesiredState[0].Desired)
+	unknownValue := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableUnknownValue, allowedActionsChange().DesiredState[0].Desired)
 
 	cases := []struct {
 		name   string
@@ -81,7 +82,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 			record: changeRecord{
 				change: single,
 				operations: []operationRecord{
-					startedFailing(github.UpdateUnknown, executionFailure{err: fmt.Errorf("%w: %w", github.ErrCommunicationFailure, errors.New("context canceled")), interrupted: true}),
+					startedFailing(github.UpdateUnknown, executionFailure{err: fmt.Errorf("%w: %w", observation.ErrCommunicationFailure, errors.New("context canceled")), interrupted: true}),
 				},
 			},
 			want: blockingInterrupted,
@@ -107,7 +108,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 				change: single, operations: []operationRecord{startedFailing(github.UpdateUnknown, executionFailure{err: errRedirect})},
 				confirmation: confirmationObservationFailed(executionFailure{err: errReadForbidden}),
 			},
-			want: blockingUpdateOutcomeUnknown, wantFailure: github.ErrRedirect, wantNotFailure: github.ErrForbidden,
+			want: blockingUpdateOutcomeUnknown, wantFailure: observation.ErrRedirect, wantNotFailure: observation.ErrForbidden,
 		},
 		{
 			name: "changed current value before the second update is a current value change even if the state matches",
@@ -230,7 +231,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 			name: "unavailable confirmation without a failure kind panics",
 			record: changeRecord{
 				change: single, operations: succeeded[:1],
-				confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), reason: github.UnavailableUnknownValue}},
+				confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), reason: observation.UnverifiableUnknownValue}},
 			},
 		},
 		{
@@ -256,7 +257,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 func TestRepositoryRecord_FirstBlockingEvent(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	stopped := []changeRecord{{change: allowAutoMergeChange()}, {change: deleteBranchOnMergeChange()}}
-	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: github.ErrForbidden})}}
+	rejected := changeRecord{change: allowAutoMergeChange(), operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: observation.ErrForbidden})}}
 	cases := []struct {
 		name   string
 		record repositoryRecord

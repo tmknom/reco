@@ -2,8 +2,8 @@ package changeplan
 
 import (
 	"github.com/tmknom/reco/internal/configuration"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -38,7 +38,7 @@ func rulesetChangeOf(s SettingPlan) LogicalChange {
 // AnticipatedRulesetID は、Ruleset の値の変更と削除の宛先の、承認時に予定した ID を返す。
 // 宛先は更新直前の観測から引かず、計画時に観測した ID に固定する (INV-004)。
 // 更新操作の管理の単位の変更前提に、観測した ID の基準がなければ、宛先を決められないため止まる。
-func (o UpdateOperation) AnticipatedRulesetID() github.RulesetID {
+func (o UpdateOperation) AnticipatedRulesetID() observation.RulesetID {
 	for _, basis := range o.PreconditionBases {
 		if !basis.Unit.Same(o.Unit) {
 			continue
@@ -47,5 +47,5 @@ func (o UpdateOperation) AnticipatedRulesetID() github.RulesetID {
 			return id
 		}
 	}
-	return invariant.Violated[github.RulesetID]("changeplan: %s has no observed ID to send the update to", o.Unit.String())
+	return invariant.Violated[observation.RulesetID]("changeplan: %s has no observed ID to send the update to", o.Unit.String())
 }

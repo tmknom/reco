@@ -11,9 +11,9 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -23,7 +23,7 @@ func TestWriteFailureResultOnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observationFailure := &github.ObservationError{Repository: target, Err: fmt.Errorf("fetch repository owner/repo: %w", github.ErrNotFound)}
+	observationFailure := &observation.Failure{Repository: target, Err: fmt.Errorf("fetch repository owner/repo: %w", observation.ErrNotFound)}
 
 	t.Run("the failure result is written when the operation fails before writing", func(t *testing.T) {
 		var stdout bytes.Buffer
@@ -70,7 +70,7 @@ func TestWriteFailureResultOnError(t *testing.T) {
 
 	t.Run("failing to write the failure result keeps the operation's error", func(t *testing.T) {
 		got := writeFailureResultOnError(t.Context(), failingWriter{err: errors.New("stdout closed")}, func(context.Context, io.Writer) error { return observationFailure })
-		if !errors.Is(got, github.ErrNotFound) {
+		if !errors.Is(got, observation.ErrNotFound) {
 			t.Errorf("writeFailureResultOnError() error = %v, want it to wrap the operation's error", got)
 		}
 		if got.Error() == observationFailure.Error() {
@@ -85,7 +85,7 @@ func TestFailureDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observationFailure := func(err error) error { return &github.ObservationError{Repository: target, Err: err} }
+	observationFailure := func(err error) error { return &observation.Failure{Repository: target, Err: err} }
 	cases := []struct {
 		name string
 		err  error
@@ -101,7 +101,7 @@ func TestFailureDetail(t *testing.T) {
 		},
 		{
 			name:        "request cut off by an interrupt is interrupted, not a communication failure",
-			err:         observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w: %w", github.ErrCommunicationFailure, context.Canceled)),
+			err:         observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w: %w", observation.ErrCommunicationFailure, context.Canceled)),
 			interrupted: true,
 			want:        jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInterrupted},
 		},
@@ -117,12 +117,12 @@ func TestFailureDetail(t *testing.T) {
 		},
 		{
 			name: "request failure is observation failed with its cause and the repository the error carries",
-			err:  fmt.Errorf("plan: %w", observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", github.ErrNotFound))),
+			err:  fmt.Errorf("plan: %w", observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", observation.ErrNotFound))),
 			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseNotFound, Repository: "Owner/Repo"},
 		},
 		{
 			name: "archived repository is observation failed",
-			err:  observationFailure(fmt.Errorf("repository Owner/Repo: %w", github.ErrArchivedRepository)),
+			err:  observationFailure(fmt.Errorf("repository Owner/Repo: %w", observation.ErrArchivedRepository)),
 			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseArchivedRepository, Repository: "Owner/Repo"},
 		},
 		{
@@ -137,7 +137,7 @@ func TestFailureDetail(t *testing.T) {
 		},
 		{
 			name: "kind of failure outside an observation error is internal error, since no repository is known",
-			err:  fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", github.ErrNotFound),
+			err:  fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", observation.ErrNotFound),
 			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
 		},
 		{

@@ -1,4 +1,4 @@
-package github
+package observation
 
 import "github.com/tmknom/reco/internal/setting"
 
@@ -34,7 +34,7 @@ func lookupResource[T any](items []T, nameOf func(T) string, compare func(observ
 		}
 	}
 	if undetermined {
-		return resourceObservation[T]{state: resourceUnavailable, reason: UnavailableExistenceUnknown}
+		return resourceObservation[T]{state: resourceUnavailable, reason: UnverifiableExistenceUnknown}
 	}
 	return resourceObservation[T]{state: resourceAbsent}
 }

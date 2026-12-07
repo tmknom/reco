@@ -7,12 +7,13 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // rulesetSummary は、Ruleset の一覧の要素のうち reco が読む ID と名前である。一覧の要素は値を持たないため、値は詳細で読む。
 type rulesetSummary struct {
-	id   RulesetID
+	id   observation.RulesetID
 	name string
 }
 
@@ -35,20 +36,20 @@ func decodeRulesetSummaries(items []json.RawMessage) ([]rulesetSummary, error) {
 	for i, item := range items {
 		p, fields, err := decodePayload[rulesetSummaryPayload](item)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+			return nil, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 		}
 		if err := requireFields(fields, "", required("id", p.ID), required("name", p.Name)); err != nil {
 			return nil, err
 		}
 		if *p.Name == "" {
-			return nil, fmt.Errorf("%w: unsupported value: name", ErrUnexpectedResponse)
+			return nil, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
 		}
 		key := simpleFoldKey(*p.Name)
 		if _, duplicate := seen[key]; duplicate {
-			return nil, fmt.Errorf("%w: duplicate ruleset name %q", ErrUnexpectedResponse, *p.Name)
+			return nil, fmt.Errorf("%w: duplicate ruleset name %q", observation.ErrUnexpectedResponse, *p.Name)
 		}
 		seen[key] = struct{}{}
-		summaries[i] = rulesetSummary{id: RulesetID(*p.ID), name: *p.Name}
+		summaries[i] = rulesetSummary{id: observation.RulesetID(*p.ID), name: *p.Name}
 	}
 	return summaries, nil
 }
@@ -56,52 +57,52 @@ func decodeRulesetSummaries(items []json.RawMessage) ([]rulesetSummary, error) {
 // decodeRuleset は Ruleset の詳細の応答本文を、値か、解釈しなかったもののどちらかを持つ観測結果に変換する。
 // どの形を取得契約に適合しない応答とし、何を解釈しない部分とし、どの順に集めるかは、Rulesets の設計の取得契約と解釈しない部分に従う。
 // 取得契約にないトップレベルのフィールドは読まない。取得契約に適合しない値は応答本文の一部のため、文言に入れない。
-func decodeRuleset(data []byte) (Ruleset, error) {
+func decodeRuleset(data []byte) (observation.Ruleset, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return Ruleset{}, fmt.Errorf("%w: %w", ErrUnexpectedResponse, err)
+		return observation.Ruleset{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if err := requireKeys(fields, "", rulesetRequiredFields...); err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	id, err := decodeRequired[int64](fields["id"], "id")
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	name, err := decodeRequired[string](fields["name"], "name")
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	target, targetParts, err := decodeRulesetTarget(fields["target"])
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	rawEnforcement, err := decodeRequired[string](fields["enforcement"], "enforcement")
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
-	var enforcementParts []UninterpretedPart
+	var enforcementParts []observation.UninterpretedPart
 	enforcement, ok := setting.ParseRulesetEnforcement(rawEnforcement)
 	if !ok {
-		enforcementParts = append(enforcementParts, UninterpretedPart{Kind: UninterpretedEnforcement, Name: rawEnforcement})
+		enforcementParts = append(enforcementParts, observation.UninterpretedPart{Kind: observation.UninterpretedEnforcement, Name: rawEnforcement})
 	}
 	conditions, conditionsParts, err := decodeRulesetConditions(fields["conditions"])
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	actors, actorsParts, err := decodeBypassActors(fields["bypass_actors"])
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	rules, rulesParts, err := decodeRulesetRules(fields["rules"])
 	if err != nil {
-		return Ruleset{}, err
+		return observation.Ruleset{}, err
 	}
 	parts := slices.Concat(targetParts, enforcementParts, conditionsParts, actorsParts, rulesParts)
 	if len(parts) > 0 {
-		return UninterpretedRuleset(RulesetID(id), name, firstOfEachPart(parts)), nil
+		return observation.UninterpretedRuleset(observation.RulesetID(id), name, firstOfEachPart(parts)), nil
 	}
-	return InterpretedRuleset(RulesetID(id), name, setting.Ruleset{
+	return observation.InterpretedRuleset(observation.RulesetID(id), name, setting.Ruleset{
 		Target:       target,
 		Enforcement:  enforcement,
 		Conditions:   conditions,
@@ -111,20 +112,20 @@ func decodeRuleset(data []byte) (Ruleset, error) {
 }
 
 // decodeRulesetTarget は target を読む。
-func decodeRulesetTarget(raw json.RawMessage) (setting.RulesetTarget, []UninterpretedPart, error) {
+func decodeRulesetTarget(raw json.RawMessage) (setting.RulesetTarget, []observation.UninterpretedPart, error) {
 	rawTarget, parts, err := decodeIfReturned[string](raw, "target")
 	if err != nil || len(parts) > 0 {
 		return "", parts, err
 	}
 	target, ok := setting.ParseRulesetTarget(rawTarget)
 	if !ok {
-		return "", []UninterpretedPart{{Kind: UninterpretedTarget, Name: rawTarget}}, nil
+		return "", []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: rawTarget}}, nil
 	}
 	return target, nil, nil
 }
 
 // decodeRulesetConditions は conditions を読む。解釈しなかったキーは名前の順に並べる。
-func decodeRulesetConditions(raw json.RawMessage) (setting.RulesetConditions, []UninterpretedPart, error) {
+func decodeRulesetConditions(raw json.RawMessage) (setting.RulesetConditions, []observation.UninterpretedPart, error) {
 	fields, parts, err := decodeIfReturned[map[string]json.RawMessage](raw, "conditions")
 	if err != nil || len(parts) > 0 {
 		return setting.RulesetConditions{}, parts, err
@@ -132,7 +133,7 @@ func decodeRulesetConditions(raw json.RawMessage) (setting.RulesetConditions, []
 	var conditions setting.RulesetConditions
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
 		if key != "ref_name" {
-			parts = append(parts, UninterpretedPart{Kind: UninterpretedConditionsKey, Name: key})
+			parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedConditionsKey, Name: key})
 			continue
 		}
 		refName, refNameParts, err := decodeRefNameCondition(fields[key])
@@ -146,7 +147,7 @@ func decodeRulesetConditions(raw json.RawMessage) (setting.RulesetConditions, []
 }
 
 // decodeRefNameCondition は ref_name を読む。include と exclude 以外のキーは、ref_name の中のキーと分かる名前で持つ。
-func decodeRefNameCondition(raw json.RawMessage) (setting.RefNameCondition, []UninterpretedPart, error) {
+func decodeRefNameCondition(raw json.RawMessage) (setting.RefNameCondition, []observation.UninterpretedPart, error) {
 	fields, err := decodeObject(raw, "conditions.ref_name")
 	if err != nil {
 		return setting.RefNameCondition{}, nil, err
@@ -161,14 +162,14 @@ func decodeRefNameCondition(raw json.RawMessage) (setting.RefNameCondition, []Un
 	}
 	parts := slices.Concat(includeParts, excludeParts)
 	for _, key := range unreadKeys(fields, "include", "exclude") {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedConditionsKey, Name: "ref_name." + key})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedConditionsKey, Name: "ref_name." + key})
 	}
 	return setting.RefNameCondition{Include: include, Exclude: exclude}, parts, nil
 }
 
 // decodeRefNamePatterns は include か exclude のパターンを、受け取った順のまま重複も残して読む。
 // 要素を *string で受けるのは、null の要素を空文字列のパターンと読まないため。
-func decodeRefNamePatterns(raw json.RawMessage, path string) ([]string, []UninterpretedPart, error) {
+func decodeRefNamePatterns(raw json.RawMessage, path string) ([]string, []observation.UninterpretedPart, error) {
 	values, parts, err := decodeIfReturned[[]*string](raw, path)
 	if err != nil || len(parts) > 0 {
 		return nil, parts, err
@@ -176,7 +177,7 @@ func decodeRefNamePatterns(raw json.RawMessage, path string) ([]string, []Uninte
 	patterns := make([]string, len(values))
 	for i, v := range values {
 		if v == nil {
-			return nil, nil, fmt.Errorf("%w: unsupported value: %s", ErrUnexpectedResponse, path)
+			return nil, nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, path)
 		}
 		patterns[i] = *v
 	}
@@ -184,13 +185,13 @@ func decodeRefNamePatterns(raw json.RawMessage, path string) ([]string, []Uninte
 }
 
 // decodeBypassActors は bypass_actors の要素を応答の順に読む。解釈しない部分を持つ要素は値にしない。
-func decodeBypassActors(raw json.RawMessage) ([]setting.BypassActor, []UninterpretedPart, error) {
+func decodeBypassActors(raw json.RawMessage) ([]setting.BypassActor, []observation.UninterpretedPart, error) {
 	items, err := decodeRequired[[]json.RawMessage](raw, "bypass_actors")
 	if err != nil {
 		return nil, nil, err
 	}
 	actors := make([]setting.BypassActor, 0, len(items))
-	var parts []UninterpretedPart
+	var parts []observation.UninterpretedPart
 	for _, item := range items {
 		actor, actorParts, err := decodeBypassActor(item)
 		if err != nil {
@@ -207,7 +208,7 @@ func decodeBypassActors(raw json.RawMessage) ([]setting.BypassActor, []Uninterpr
 
 // decodeBypassActor は Bypass の一つの要素を読む。
 // 扱わない actor_type の要素は、ほかの項目の形が主体の種類ごとに違い得るため、ほかの項目を確かめない。
-func decodeBypassActor(raw json.RawMessage) (setting.BypassActor, []UninterpretedPart, error) {
+func decodeBypassActor(raw json.RawMessage) (setting.BypassActor, []observation.UninterpretedPart, error) {
 	fields, err := decodeObject(raw, "bypass_actors")
 	if err != nil {
 		return setting.BypassActor{}, nil, err
@@ -218,7 +219,7 @@ func decodeBypassActor(raw json.RawMessage) (setting.BypassActor, []Uninterprete
 	}
 	actorType, ok := setting.ParseBypassActorType(rawType)
 	if !ok {
-		return setting.BypassActor{}, []UninterpretedPart{{Kind: UninterpretedBypassActorType, Name: rawType}}, nil
+		return setting.BypassActor{}, []observation.UninterpretedPart{{Kind: observation.UninterpretedBypassActorType, Name: rawType}}, nil
 	}
 	actorID, idParts, err := decodeBypassActorID(actorType, fields["actor_id"])
 	if err != nil {
@@ -230,17 +231,17 @@ func decodeBypassActor(raw json.RawMessage) (setting.BypassActor, []Uninterprete
 	}
 	parts := slices.Concat(idParts, modeParts)
 	for _, key := range unreadKeys(fields, "actor_type", "actor_id", "bypass_mode") {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedBypassActorKey, Name: key})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedBypassActorKey, Name: key})
 	}
 	return setting.BypassActor{ActorType: actorType, ActorID: actorID, BypassMode: mode}, parts, nil
 }
 
 // decodeBypassActorID は主体の種類ごとに actor_id を読む。DeployKey は ID を持たないため、ID を 0 とする。
-func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage) (int64, []UninterpretedPart, error) {
+func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage) (int64, []observation.UninterpretedPart, error) {
 	switch actorType {
 	case setting.BypassActorDeployKey:
 		if !isAbsent(raw) {
-			return 0, nil, fmt.Errorf("%w: unsupported value: bypass_actors.actor_id", ErrUnexpectedResponse)
+			return 0, nil, fmt.Errorf("%w: unsupported value: bypass_actors.actor_id", observation.ErrUnexpectedResponse)
 		}
 		return 0, nil, nil
 	case setting.BypassActorRepositoryRole, setting.BypassActorUser, setting.BypassActorIntegration:
@@ -250,20 +251,20 @@ func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage)
 }
 
 // decodeBypassMode は bypass_mode を読む。
-func decodeBypassMode(raw json.RawMessage) (setting.BypassMode, []UninterpretedPart, error) {
+func decodeBypassMode(raw json.RawMessage) (setting.BypassMode, []observation.UninterpretedPart, error) {
 	rawMode, parts, err := decodeIfReturned[string](raw, "bypass_actors.bypass_mode")
 	if err != nil || len(parts) > 0 {
 		return "", parts, err
 	}
 	mode, ok := setting.ParseBypassMode(rawMode)
 	if !ok {
-		return "", []UninterpretedPart{{Kind: UninterpretedBypassMode, Name: rawMode}}, nil
+		return "", []observation.UninterpretedPart{{Kind: observation.UninterpretedBypassMode, Name: rawMode}}, nil
 	}
 	return mode, nil, nil
 }
 
 // decodeRulesetRules は rules の要素を応答の順に読む。解釈しない部分を持つ要素は値にしない。
-func decodeRulesetRules(raw json.RawMessage) ([]setting.RulesetRule, []UninterpretedPart, error) {
+func decodeRulesetRules(raw json.RawMessage) ([]setting.RulesetRule, []observation.UninterpretedPart, error) {
 	items, parts, err := decodeIfReturned[[]json.RawMessage](raw, "rules")
 	if err != nil || len(parts) > 0 {
 		return nil, parts, err
@@ -284,7 +285,7 @@ func decodeRulesetRules(raw json.RawMessage) ([]setting.RulesetRule, []Uninterpr
 }
 
 // decodeRulesetRule はルールの一つの要素を読む。扱わないルール型の要素は、パラメータの形が型ごとに違うため、ほかの項目を確かめない。
-func decodeRulesetRule(raw json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodeRulesetRule(raw json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	fields, err := decodeObject(raw, "rules")
 	if err != nil {
 		return setting.RulesetRule{}, nil, err
@@ -295,13 +296,13 @@ func decodeRulesetRule(raw json.RawMessage) (setting.RulesetRule, []Uninterprete
 	}
 	ruleType, ok := setting.ParseRulesetRuleType(rawType)
 	if !ok {
-		return setting.RulesetRule{}, []UninterpretedPart{{Kind: UninterpretedRuleType, Name: rawType}}, nil
+		return setting.RulesetRule{}, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: rawType}}, nil
 	}
 	return decodeHandledRulesetRule(ruleType, fields)
 }
 
 // decodeHandledRulesetRule は、reco が解釈するルール型 ruleType の要素 fields を読む。
-func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	switch ruleType {
 	case setting.RulesetRulePullRequest:
 		return decodeRuleWithParameters(ruleType, fields, decodePullRequestRule)
@@ -331,8 +332,8 @@ func decodeHandledRulesetRule(ruleType setting.RulesetRuleType, fields map[strin
 func decodeRuleWithParameters(
 	ruleType setting.RulesetRuleType,
 	fields map[string]json.RawMessage,
-	decode func(parameters map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error),
-) (setting.RulesetRule, []UninterpretedPart, error) {
+	decode func(parameters map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error),
+) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	parameters, notReturned, err := decodeIfReturned[map[string]json.RawMessage](fields["parameters"], "rules.parameters")
 	if err != nil {
 		return setting.RulesetRule{}, nil, err
@@ -350,7 +351,7 @@ func decodeRuleWithParameters(
 
 // decodePullRequestRule は pull_request のルールのパラメータを読む。GitHub の API で必須の5項目は、欠けると値を作れないため、欠落を契約外の応答とする。
 // 宣言できる allowed_merge_methods と require_extra_approval_for_unattributed_changes は、読めないときだけ解釈しない部分とする（Rulesets の設計の解釈しない部分）。
-func decodePullRequestRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodePullRequestRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	count, err := decodeRequired[int](parameters["required_approving_review_count"], "rules.parameters.required_approving_review_count")
 	if err != nil {
 		return setting.RulesetRule{}, nil, err
@@ -388,7 +389,7 @@ func decodePullRequestRule(parameters map[string]json.RawMessage) (setting.Rules
 
 // pullRequestParameterParts は、pull_request のパラメータのうち解釈しないものを、読めなかったパラメータ unread、required_reviewers、ほかのキーの名前の順で返す。
 // 宣言できない required_reviewers を既定値のときだけ解釈できたとする理由は、Rulesets の設計の解釈しない部分にある。
-func pullRequestParameterParts(parameters map[string]json.RawMessage, unread []string) []UninterpretedPart {
+func pullRequestParameterParts(parameters map[string]json.RawMessage, unread []string) []observation.UninterpretedPart {
 	// 読めない値はゼロ値の空の配列になり、既定値の [] と区別できないため、読めたかも確かめる
 	if reviewers, ok := decodeOptional[[]json.RawMessage](parameters["required_reviewers"]); !ok || len(reviewers) > 0 {
 		unread = append(unread, "required_reviewers")
@@ -396,16 +397,16 @@ func pullRequestParameterParts(parameters map[string]json.RawMessage, unread []s
 	unread = append(unread, unreadKeys(parameters,
 		"required_approving_review_count", "dismiss_stale_reviews_on_push", "require_code_owner_review", "require_last_push_approval", "required_review_thread_resolution",
 		"allowed_merge_methods", "require_extra_approval_for_unattributed_changes", "required_reviewers")...)
-	parts := make([]UninterpretedPart, len(unread))
+	parts := make([]observation.UninterpretedPart, len(unread))
 	for i, name := range unread {
-		parts[i] = UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: name}
+		parts[i] = observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: name}
 	}
 	return parts
 }
 
 // decodeRequiredStatusChecksRule は required_status_checks のルールのパラメータを読む。GitHub の API で必須の項目は、欠けると値を作れないため、欠落を契約外の応答とする。
 // 宣言できる do_not_enforce_on_create は、どちらの値も値に含め、読めないときだけ解釈しない部分とする（Rulesets の設計の解釈しない部分）。
-func decodeRequiredStatusChecksRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodeRequiredStatusChecksRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	items, err := decodeRequired[[]json.RawMessage](parameters["required_status_checks"], "rules.parameters.required_status_checks")
 	if err != nil {
 		return setting.RulesetRule{}, nil, err
@@ -429,9 +430,9 @@ func decodeRequiredStatusChecksRule(parameters map[string]json.RawMessage) (sett
 		unread = append(unread, checkUnread...)
 	}
 	unread = append(unread, unreadKeys(parameters, "required_status_checks", "strict_required_status_checks_policy", "do_not_enforce_on_create")...)
-	var parts []UninterpretedPart
+	var parts []observation.UninterpretedPart
 	for _, name := range unread {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredStatusChecks, Name: name})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredStatusChecks, Name: name})
 	}
 	return setting.RequiredStatusChecksRule(setting.RequiredStatusChecksParameters{
 		RequiredStatusChecks:             checks,
@@ -470,7 +471,7 @@ func decodeStatusCheck(raw json.RawMessage) (setting.StatusCheck, []string, erro
 // decodeRequiredDeploymentsRule は required_deployments のルールのパラメータを読む。GitHub の API で必須の required_deployment_environments は、欠けると値を作れないため、欠落を契約外の応答とする。
 // 名前は、存在しない Environment の名前も、宣言が受け付けない名前も、受け取ったまま値に含める（Rulesets の設計の解釈しない部分）。
 // 要素を *string で受けるのは、null の要素を空文字列と読まないため。
-func decodeRequiredDeploymentsRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodeRequiredDeploymentsRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	const environmentsPath = "rules.parameters.required_deployment_environments"
 	names, err := decodeRequired[[]*string](parameters["required_deployment_environments"], environmentsPath)
 	if err != nil {
@@ -479,20 +480,20 @@ func decodeRequiredDeploymentsRule(parameters map[string]json.RawMessage) (setti
 	environments := make([]string, len(names))
 	for i, name := range names {
 		if name == nil {
-			return setting.RulesetRule{}, nil, fmt.Errorf("%w: unsupported value: %s", ErrUnexpectedResponse, environmentsPath)
+			return setting.RulesetRule{}, nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, environmentsPath)
 		}
 		environments[i] = *name
 	}
-	var parts []UninterpretedPart
+	var parts []observation.UninterpretedPart
 	for _, name := range unreadKeys(parameters, "required_deployment_environments") {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: name})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleRequiredDeployments, Name: name})
 	}
 	return setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}), parts, nil
 }
 
 // decodeCodeScanningRule は code_scanning のルールのパラメータを読む。GitHub の API で必須の項目は、欠けると値を作れないため、欠落を契約外の応答とする。
 // 宣言できる2つのしきい値は、定義にない値のときだけ解釈しない部分とする（Rulesets の設計の解釈しない部分）。
-func decodeCodeScanningRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []UninterpretedPart, error) {
+func decodeCodeScanningRule(parameters map[string]json.RawMessage) (setting.RulesetRule, []observation.UninterpretedPart, error) {
 	items, err := decodeRequired[[]json.RawMessage](parameters["code_scanning_tools"], "rules.parameters.code_scanning_tools")
 	if err != nil {
 		return setting.RulesetRule{}, nil, err
@@ -508,9 +509,9 @@ func decodeCodeScanningRule(parameters map[string]json.RawMessage) (setting.Rule
 		unread = append(unread, toolUnread...)
 	}
 	unread = append(unread, unreadKeys(parameters, "code_scanning_tools")...)
-	var parts []UninterpretedPart
+	var parts []observation.UninterpretedPart
 	for _, name := range unread {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: name})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRuleCodeScanning, Name: name})
 	}
 	// 定義にないしきい値を持つツールでルールを作ると CodeScanningRule の不変条件を破るため、解釈しない部分があればルールを作らない
 	if len(parts) > 0 {
@@ -576,10 +577,10 @@ func decodeAllowedMergeMethods(raw json.RawMessage) ([]setting.AllowedMergeMetho
 }
 
 // ruleKeyParts は、ルールの要素の known 以外のキーを、ルール型 ruleType の解釈しないキーとして返す。
-func ruleKeyParts(fields map[string]json.RawMessage, ruleType setting.RulesetRuleType, known ...string) []UninterpretedPart {
-	var parts []UninterpretedPart
+func ruleKeyParts(fields map[string]json.RawMessage, ruleType setting.RulesetRuleType, known ...string) []observation.UninterpretedPart {
+	var parts []observation.UninterpretedPart
 	for _, key := range unreadKeys(fields, known...) {
-		parts = append(parts, UninterpretedPart{Kind: UninterpretedRuleKey, Rule: ruleType, Name: key})
+		parts = append(parts, observation.UninterpretedPart{Kind: observation.UninterpretedRuleKey, Rule: ruleType, Name: key})
 	}
 	return parts
 }
@@ -596,9 +597,9 @@ func unreadKeys(fields map[string]json.RawMessage, known ...string) []string {
 }
 
 // firstOfEachPart は、同じ種類、ルール型、名前の解釈しなかったものを、最初の一つだけ残して並びのまま返す。
-func firstOfEachPart(parts []UninterpretedPart) []UninterpretedPart {
-	seen := make(map[UninterpretedPart]struct{}, len(parts))
-	var unique []UninterpretedPart
+func firstOfEachPart(parts []observation.UninterpretedPart) []observation.UninterpretedPart {
+	seen := make(map[observation.UninterpretedPart]struct{}, len(parts))
+	var unique []observation.UninterpretedPart
 	for _, p := range parts {
 		if _, duplicate := seen[p]; duplicate {
 			continue
@@ -610,25 +611,25 @@ func firstOfEachPart(parts []UninterpretedPart) []UninterpretedPart {
 }
 
 // notReturnedPart は、返らなかったフィールド field を解釈しなかったものとして返す。
-func notReturnedPart(field string) []UninterpretedPart {
-	return []UninterpretedPart{{Kind: UninterpretedFieldNotReturned, Name: field}}
+func notReturnedPart(field string) []observation.UninterpretedPart {
+	return []observation.UninterpretedPart{{Kind: observation.UninterpretedFieldNotReturned, Name: field}}
 }
 
 // decodeObject は raw をオブジェクトとして読む。null も、キーを持たないオブジェクトと読まず、契約外の応答とする。
 func decodeObject(raw json.RawMessage, path string) (map[string]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrUnexpectedResponse, path, err)
+		return nil, fmt.Errorf("%w: %s: %w", observation.ErrUnexpectedResponse, path, err)
 	}
 	if fields == nil {
-		return nil, fmt.Errorf("%w: unsupported value: %s", ErrUnexpectedResponse, path)
+		return nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, path)
 	}
 	return fields, nil
 }
 
 // decodeIfReturned は、公式の仕様が省略を許すが、返れば取得契約が型を求める項目 raw を T として読む。
 // 欠落は、既定値で補わず、path を名前とする返らなかったフィールドにする。null と型違いは省略ではないため、decodeRequired と同じく契約外の応答とする。
-func decodeIfReturned[T any](raw json.RawMessage, path string) (T, []UninterpretedPart, error) {
+func decodeIfReturned[T any](raw json.RawMessage, path string) (T, []observation.UninterpretedPart, error) {
 	if raw == nil {
 		var zero T
 		return zero, notReturnedPart(path), nil

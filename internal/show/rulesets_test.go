@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -28,17 +28,17 @@ func TestWriteRulesets(t *testing.T) {
 	}
 	const allMethodsWithExtraApprovalLines = "              allowed_merge_methods:\n                - merge\n                - squash\n                - rebase\n" +
 		"              require_extra_approval_for_unattributed_changes: true\n"
-	observed := func(rulesets ...github.Ruleset) github.Rulesets {
-		return github.Rulesets{Existing: github.Observed(rulesets)}
+	observed := func(rulesets ...observation.Ruleset) observation.Rulesets {
+		return observation.Rulesets{Existing: observation.Observed(rulesets)}
 	}
 	cases := []struct {
 		name string
-		in   github.Rulesets
+		in   observation.Rulesets
 		want string
 	}{
 		{
 			name: "private repository is shown as unavailable in a comment",
-			in:   github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailablePrivateRepository)},
+			in:   observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))},
 			want: "    # rulesets: unavailable (the repository is private)\n",
 		},
 		{
@@ -48,7 +48,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "an interpreted ruleset is shown with all its parts and the deploy key without actor_id",
-			in: observed(github.InterpretedRuleset(1, "protect-default-branch", active(
+			in: observed(observation.InterpretedRuleset(1, "protect-default-branch", active(
 				setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"~DEFAULT_BRANCH"}}},
 				[]setting.BypassActor{
 					{ActorType: setting.BypassActorRepositoryRole, ActorID: 5, BypassMode: setting.BypassModeAlways},
@@ -84,7 +84,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "opposite values of the enforcement, the pull_request parameters, and the actor are shown as observed",
-			in: observed(github.InterpretedRuleset(1, "n", setting.Ruleset{
+			in: observed(observation.InterpretedRuleset(1, "n", setting.Ruleset{
 				Target:       setting.RulesetTargetBranch,
 				Enforcement:  setting.RulesetEnforcementEvaluate,
 				Conditions:   emptyRefName,
@@ -121,7 +121,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "non_fast_forward and required_status_checks are shown with quoted checks in the returned order with duplicates",
-			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+			in: observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
 				setting.NonFastForwardRule(),
 				setting.RequiredStatusChecksRule(setting.RequiredStatusChecksParameters{
 					RequiredStatusChecks:             []setting.StatusCheck{{Context: "test"}, {Context: "lint", IntegrationID: 15368}, {Context: "a\"b\n# x:"}, {Context: "test"}},
@@ -145,7 +145,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "required_signatures and required_linear_history are shown by type only",
-			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+			in: observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
 				setting.RequiredSignaturesRule(),
 				setting.RequiredLinearHistoryRule(),
 			}))),
@@ -157,7 +157,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "creation and update are shown by type only",
-			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+			in: observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
 				setting.CreationRule(),
 				setting.UpdateRule(),
 			}))),
@@ -169,7 +169,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "required_deployments is shown with quoted environments in the returned order with duplicates",
-			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+			in: observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
 				setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"staging", "a\"b\n", "staging"}}),
 				setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{}}),
 			}))),
@@ -182,7 +182,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "code_scanning is shown with quoted tools and their thresholds in the returned order with duplicates",
-			in: observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
+			in: observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, []setting.RulesetRule{
 				setting.CodeScanningRule(setting.CodeScanningParameters{CodeScanningTools: []setting.CodeScanningTool{
 					{Tool: "CodeQL", AlertsThreshold: setting.AlertsThresholdErrors, SecurityAlertsThreshold: setting.SecurityAlertsThresholdHighOrHigher},
 					{Tool: "a\"b\n", AlertsThreshold: setting.AlertsThresholdNone, SecurityAlertsThreshold: setting.SecurityAlertsThresholdCritical},
@@ -201,17 +201,17 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "conditions without ref_name is shown as an empty mapping",
-			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
+			in:   observed(observation.InterpretedRuleset(1, "n", active(setting.RulesetConditions{}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n        conditions: {}\n        bypass_actors: []\n        rules: []\n",
 		},
 		{
 			name: "empty include, exclude, bypass_actors, and rules are shown as empty sequences",
-			in:   observed(github.InterpretedRuleset(1, "n", active(emptyRefName, nil, nil))),
+			in:   observed(observation.InterpretedRuleset(1, "n", active(emptyRefName, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n" + emptyBody,
 		},
 		{
 			name: "include and exclude patterns are shown one quoted pattern per line in the returned order",
-			in: observed(github.InterpretedRuleset(1, "n", active(
+			in: observed(observation.InterpretedRuleset(1, "n", active(
 				setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"b", "a"}, Exclude: []string{"c"}}}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
 				"        conditions:\n          ref_name:\n            include:\n              - \"b\"\n              - \"a\"\n" +
@@ -219,7 +219,7 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "an interpreted tag ruleset is shown with its target and tag patterns",
-			in: observed(github.InterpretedRuleset(1, "protect-tags", setting.Ruleset{
+			in: observed(observation.InterpretedRuleset(1, "protect-tags", setting.Ruleset{
 				Target:       setting.RulesetTargetTag,
 				Enforcement:  setting.RulesetEnforcementActive,
 				Conditions:   setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"~ALL"}, Exclude: []string{"refs/tags/wip/*"}}},
@@ -233,9 +233,9 @@ func TestWriteRulesets(t *testing.T) {
 		{
 			name: "interpreted and uninterpreted rulesets are shown in the listed order",
 			in: observed(
-				github.InterpretedRuleset(1, "first", active(emptyRefName, nil, nil)),
-				github.UninterpretedRuleset(2, "second", []github.UninterpretedPart{{Kind: github.UninterpretedTarget, Name: "push"}}),
-				github.InterpretedRuleset(3, "third", active(emptyRefName, nil, nil)),
+				observation.InterpretedRuleset(1, "first", active(emptyRefName, nil, nil)),
+				observation.UninterpretedRuleset(2, "second", []observation.UninterpretedPart{{Kind: observation.UninterpretedTarget, Name: "push"}}),
+				observation.InterpretedRuleset(3, "third", active(emptyRefName, nil, nil)),
 			),
 			want: "    rulesets:\n      - name: \"first\"\n" + emptyBody +
 				"      - name: \"second\"\n" + unavailableLine + "        #   target: \"push\"\n" +
@@ -243,15 +243,15 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "every kind of uninterpreted part is shown in its line form in the given order",
-			in: observed(github.UninterpretedRuleset(1, "n", []github.UninterpretedPart{
-				{Kind: github.UninterpretedTarget, Name: "push"},
-				{Kind: github.UninterpretedConditionsKey, Name: "ref_name.extra"},
-				{Kind: github.UninterpretedBypassActorType, Name: "Team"},
-				{Kind: github.UninterpretedBypassMode, Name: "never"},
-				{Kind: github.UninterpretedBypassActorKey, Name: "note"},
-				{Kind: github.UninterpretedRuleType, Name: "tag_name_pattern"},
-				{Kind: github.UninterpretedRuleKey, Rule: setting.RulesetRuleDeletion, Name: "extra"},
-				{Kind: github.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
+			in: observed(observation.UninterpretedRuleset(1, "n", []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedTarget, Name: "push"},
+				{Kind: observation.UninterpretedConditionsKey, Name: "ref_name.extra"},
+				{Kind: observation.UninterpretedBypassActorType, Name: "Team"},
+				{Kind: observation.UninterpretedBypassMode, Name: "never"},
+				{Kind: observation.UninterpretedBypassActorKey, Name: "note"},
+				{Kind: observation.UninterpretedRuleType, Name: "tag_name_pattern"},
+				{Kind: observation.UninterpretedRuleKey, Rule: setting.RulesetRuleDeletion, Name: "extra"},
+				{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
 			})),
 			want: "    rulesets:\n      - name: \"n\"\n" + unavailableLine +
 				"        #   target: \"push\"\n" +
@@ -265,20 +265,20 @@ func TestWriteRulesets(t *testing.T) {
 		},
 		{
 			name: "a ruleset name with a quote, a newline, and a key-like text is escaped into one line",
-			in:   observed(github.InterpretedRuleset(1, "a\"b\n# x:", active(emptyRefName, nil, nil))),
+			in:   observed(observation.InterpretedRuleset(1, "a\"b\n# x:", active(emptyRefName, nil, nil))),
 			want: "    rulesets:\n      - name: \"a\\\"b\\n# x:\"\n" + emptyBody,
 		},
 		{
 			name: "a pattern with a quote and a newline is escaped into one line",
-			in:   observed(github.InterpretedRuleset(1, "n", active(setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"\"\n    general:"}}}, nil, nil))),
+			in:   observed(observation.InterpretedRuleset(1, "n", active(setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"\"\n    general:"}}}, nil, nil))),
 			want: "    rulesets:\n      - name: \"n\"\n        target: branch\n        enforcement: active\n" +
 				"        conditions:\n          ref_name:\n            include:\n              - \"\\\"\\n    general:\"\n" +
 				"            exclude: []\n        bypass_actors: []\n        rules: []\n",
 		},
 		{
 			name: "an uninterpreted part name with a newline and a bidirectional control is escaped into one line",
-			in: observed(github.UninterpretedRuleset(1, "n", []github.UninterpretedPart{
-				{Kind: github.UninterpretedRuleType, Name: "x\n      - name: \"y\"\u202e"},
+			in: observed(observation.UninterpretedRuleset(1, "n", []observation.UninterpretedPart{
+				{Kind: observation.UninterpretedRuleType, Name: "x\n      - name: \"y\"\u202e"},
 			})),
 			want: "    rulesets:\n      - name: \"n\"\n" + unavailableLine + "        #   rule type: \"x\\n      - name: \\\"y\\\"\\u202e\"\n",
 		},
@@ -295,20 +295,20 @@ func TestWriteRulesets(t *testing.T) {
 
 	panics := []struct {
 		name string
-		in   github.Rulesets
+		in   observation.Rulesets
 	}{
 		{
 			name: "rulesets unavailable for a reason other than private panics",
-			in:   github.Rulesets{Existing: github.Unavailable[[]github.Ruleset](github.UnavailableActionsDisabled)},
+			in:   observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.UpperSettingState(setting.ActionsEnabled))},
 		},
 		{
 			name: "an undefined kind of uninterpreted part panics",
-			in:   observed(github.UninterpretedRuleset(1, "n", []github.UninterpretedPart{{Kind: github.UninterpretedKind(99), Name: "x"}})),
+			in:   observed(observation.UninterpretedRuleset(1, "n", []observation.UninterpretedPart{{Kind: observation.UninterpretedKind(99), Name: "x"}})),
 		},
 		{
 			// setting の外からは、ゼロ値だけが定義にないルール型のルールになる
 			name: "a rule of an undefined rule type panics",
-			in: observed(github.InterpretedRuleset(1, "n", setting.Ruleset{
+			in: observed(observation.InterpretedRuleset(1, "n", setting.Ruleset{
 				Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive, Rules: []setting.RulesetRule{{}},
 			})),
 		},
