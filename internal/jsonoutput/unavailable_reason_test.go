@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -16,8 +17,8 @@ func TestUnavailableReason(t *testing.T) {
 		{reason: observation.UpperSettingState(setting.ActionsEnabled), want: "actions_disabled"},
 		{reason: observation.UpperSettingState(setting.DefaultSetupState), want: "default_setup_not_configured"},
 		{reason: observation.UpperSettingState(setting.AllowedActions), want: "not_in_use"},
-		{reason: observation.RepositoryVisibility(observation.VisibilityPublic), want: "public_repository"},
-		{reason: observation.RepositoryVisibility(observation.VisibilityPrivate), want: "private_repository"},
+		{reason: observation.RepositoryVisibility(repository.VisibilityPublic), want: "public_repository"},
+		{reason: observation.RepositoryVisibility(repository.VisibilityPrivate), want: "private_repository"},
 		{reason: observation.ParentExistence(setting.EnvironmentResource), want: "environment_absent"},
 		{reason: observation.UnverifiableExistenceUnknown, want: "existence_unknown"},
 		{reason: observation.UnverifiableUninterpretedParts, want: "uninterpreted_parts"},

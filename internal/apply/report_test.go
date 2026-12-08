@@ -13,6 +13,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -28,9 +29,9 @@ func TestUnavailableConfirmationText(t *testing.T) {
 	}{
 		{name: "actions disabled is not in effect", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: observation.UpperSettingState(setting.ActionsEnabled), want: "not in effect (GitHub Actions is disabled)"},
 		{name: "policy other than selected is not in effect", unit: setting.RepositorySettingUnit(setting.SelectedActions), reason: observation.UpperSettingState(setting.AllowedActions), want: `not in effect (allowed_actions is not "selected")`},
-		{name: "public repository is not in effect", unit: setting.RepositorySettingUnit(setting.ActionsAccessLevel), reason: observation.RepositoryVisibility(observation.VisibilityPublic), want: "not in effect (the repository is public)"},
+		{name: "public repository is not in effect", unit: setting.RepositorySettingUnit(setting.ActionsAccessLevel), reason: observation.RepositoryVisibility(repository.VisibilityPublic), want: "not in effect (the repository is public)"},
 		{name: "absent environment is not in effect", unit: variable, reason: observation.ParentExistence(setting.EnvironmentResource), want: "not in effect (the environment does not exist)"},
-		{name: "private repository is not in effect", unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate), want: "not in effect (the repository is private)"},
+		{name: "private repository is not in effect", unit: ruleset, reason: observation.RepositoryVisibility(repository.VisibilityPrivate), want: "not in effect (the repository is private)"},
 		{name: "default setup not configured is not in effect", unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), reason: observation.UpperSettingState(setting.DefaultSetupState), want: "not in effect (default setup not configured)"},
 		// 判定できない名前と解釈しない部分は、宣言が効いていないのではなく reco が確かめられなかったことを表すため、not in effect と示さない
 		{name: "environment existence unknown is not confirmed as environment existence", unit: variable, reason: observation.UnverifiableExistenceUnknown, want: "not confirmed (environment existence unknown)"},
@@ -66,13 +67,13 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		{name: "existence unknown of a setting without a name panics", confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.UnverifiableExistenceUnknown, setting.BoolValue(true))},
 		{name: "uninterpreted parts of a setting other than a ruleset panic", confirmation: confirmationUnavailable(variable, observation.UnverifiableUninterpretedParts, setting.VariableValue("tokyo"))},
 		{name: "uninterpreted parts of a setting other than a ruleset against the absence panic", confirmation: confirmationUnavailable(variable, observation.UnverifiableUninterpretedParts, setting.Absent())},
-		{name: "not-in-effect reason of a not-confirmed failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate)}, failure: confirmationFailureNotConfirmed}},
+		{name: "not-in-effect reason of a not-confirmed failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(repository.VisibilityPrivate)}, failure: confirmationFailureNotConfirmed}},
 		{name: "undefined reason of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset}, failure: confirmationFailureNotInEffect}},
 		{name: "not-confirmed reason of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.UnverifiableUnknownValue}, failure: confirmationFailureNotInEffect}},
 		{name: "zero upper setting state condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.UpperSettingStateCondition{}}, failure: confirmationFailureNotInEffect}},
 		{name: "zero visibility condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.VisibilityCondition{}}, failure: confirmationFailureNotInEffect}},
 		{name: "zero parent existence condition of a not-in-effect failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.ParentExistenceCondition{}}, failure: confirmationFailureNotInEffect}},
-		{name: "undefined failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(observation.VisibilityPrivate)}}},
+		{name: "undefined failure panics", confirmation: desiredStateConfirmation{outcome: desiredStateUnavailable, unavailable: unavailableManagedSetting{unit: ruleset, reason: observation.RepositoryVisibility(repository.VisibilityPrivate)}}},
 	}
 	for _, tc := range panicCases {
 		t.Run(tc.name, func(t *testing.T) {

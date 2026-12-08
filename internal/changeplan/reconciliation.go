@@ -101,8 +101,9 @@ func planOrderArea(key setting.Key) setting.Area {
 // 照合はこの範囲で観測した観測結果を前提にし、範囲の外を引くと止まる。
 // 存在を宣言した管理設定の期待値が参照するもの (references) の存在を適用可能性で判断するため、参照先がブランチなら名指して存在を読み、
 // Environment なら名前を一つ以上持つときに Environments の領域を加える。Environment は environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
-// Actions の有効状態か Actions 許可ポリシーを宣言したときは、CodeQL Default setup の領域を加える。
-// Actions を無効にする変更予定の副作用と、有効にする変更予定の再開する設定を判断するためで、code_scanning_default_setup を宣言していなくても読む (Actions の設計の観測)。
+// 値を変える副作用の起こす設定か、起こす設定を含む状態に持つ設定を宣言したときは、受ける設定の領域を加える。
+// 起こす設定を保たれる状態の外にする変更予定の副作用と、保たれる状態に戻す変更予定の再開する設定を判断するためで、受ける設定を宣言していなくても読む
+// (Actions を宣言したときの CodeQL Default setup。Actions の設計の観測)。
 // 存在しないことを宣言した Environment は削除で失われるものまで読む。
 func planScope(desired configuration.DesiredState, definitions settingdef.Definitions) observation.Scope {
 	var units []setting.Unit
@@ -118,10 +119,25 @@ func planScope(desired configuration.DesiredState, definitions settingdef.Defini
 			scope = withReference(scope, r, r.Names(managed.Desired))
 		}
 	}
-	if desired.ActionsPermissions.Enabled != nil || desired.ActionsPermissions.AllowedActions != nil {
-		scope = scope.WithAreas(setting.AreaCodeScanningDefaultSetup)
+	for _, managed := range desired.ManagedSettings() {
+		scope = scope.WithAreas(affectedAreasOf(managed.Unit.Key(), definitions)...)
 	}
 	return scope.WithEnvironmentDeletionLosses(environmentsDeclaredAbsent(desired)...)
+}
+
+// affectedAreasOf は、key の設定か、key の期待値が含む状態の設定が起こす、値を変える副作用の受ける設定の領域を返す。
+func affectedAreasOf(key setting.Key, definitions settingdef.Definitions) []setting.Area {
+	causes := []setting.Key{key}
+	for _, implied := range definitions.ImpliedStatesOf(key) {
+		causes = append(causes, implied.Implied)
+	}
+	var areas []setting.Area
+	for _, cause := range causes {
+		for _, e := range definitions.ValueSideEffectsCausedBy(cause) {
+			areas = append(areas, e.Affected().Area())
+		}
+	}
+	return areas
 }
 
 // withReference は、観測の範囲 scope に、参照 r が名指すもの names の存在を読むものを加えて返す。

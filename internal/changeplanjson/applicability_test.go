@@ -53,7 +53,7 @@ func TestApplicabilityOf(t *testing.T) {
 			name: "a planned change that is not comparable and not applicable has the reason and the message of the display",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnresolvedCondition(shaPinningCondition())),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
 				return map[string]any{"state": "not_applicable", "reason": "actions_disabled", "message": changeplandisplay.NotApplicableReasonText(s, applicabilityOfPlan(s))}
@@ -74,6 +74,12 @@ func TestApplicabilityOf(t *testing.T) {
 	}
 }
 
+// shaPinningCondition は、設定の定義の、sha_pinning_required を Actions の有効のあいだだけ観測できる取得条件を返す。
+func shaPinningCondition() settingdef.RetrievalUnderUpperState {
+	c, _ := settingdef.All().UpperStateRetrievalOf(setting.SHAPinningRequired)
+	return c
+}
+
 //trace:checks FR-007 FR-014 QR-002
 func TestNotApplicableReasonWord(t *testing.T) {
 	enabled := setting.BoolValue(true)
@@ -83,18 +89,31 @@ func TestNotApplicableReasonWord(t *testing.T) {
 	}
 	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
 	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
+	definitions := settingdef.All()
+	unchangeable := func(key setting.Key) changeplan.Applicability {
+		c, _ := definitions.VisibilityRetrievalOf(key)
+		return changeplan.NotApplicableUnchangeable(c)
+	}
+	languagesCondition, _ := definitions.UpperStateRetrievalOf(setting.DefaultSetupLanguages)
 	cases := []struct {
 		in   changeplan.Applicability
 		want string
 	}{
-		{in: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled), want: "actions_disabled"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicablePublicRepository), want: "public_repository"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown), want: "existence_unknown"},
+		{in: changeplan.NotApplicableUnresolvedCondition(shaPinningCondition()), want: "actions_disabled"},
+		{in: unchangeable(setting.ActionsAccessLevel), want: "public_repository"},
+		{in: changeplan.NotApplicableUnverifiableValue(observation.UnverifiableExistenceUnknown, nil), want: "existence_unknown"},
 		{in: unsatisfied(setting.DependabotSecurityUpdates, setting.DependabotAlerts), want: "dependabot_alerts_disabled"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicablePrivateRepository), want: "private_repository"},
+		{in: unchangeable(setting.SecretScanningEnabled), want: "private_repository"},
 		{in: changeplan.NotApplicableUnsatisfiedPrerequisite(secretScanning), want: "secret_scanning_disabled"},
 		{in: changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge}), want: "no_merge_method_enabled"},
-		{in: changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}), want: "uninterpreted_parts"},
+		{
+			in:   changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
+			want: "uninterpreted_parts",
+		},
+		{
+			in:   changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
+			want: "uninterpreted_parts",
+		},
 		{in: changeplan.NotApplicableAboveMaximum(90), want: "above_maximum_allowed"},
 		{
 			in:   changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())),
@@ -102,12 +121,12 @@ func TestNotApplicableReasonWord(t *testing.T) {
 		},
 		{in: unsatisfied(setting.SquashMergeCommit, setting.AllowSquashMerge), want: "merge_method_disabled"},
 		{in: unsatisfied(setting.MergeCommit, setting.AllowMergeCommit), want: "merge_method_disabled"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicableUnknownValue), want: "unknown_value"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicableNotReturned), want: "not_returned"},
+		{in: changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUnknownValue, nil), want: "unknown_value"},
+		{in: changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil), want: "not_returned"},
 		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue), want: "secret_scanning_unknown"},
 		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned), want: "secret_scanning_not_returned"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupNotConfigured), want: "default_setup_not_configured"},
-		{in: changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupResumable), want: "default_setup_resumable"},
+		{in: changeplan.NotApplicableUnresolvedCondition(languagesCondition), want: "default_setup_not_configured"},
+		{in: changeplan.NotApplicableResumedValue(definitions.ValueSideEffectsOn(setting.DefaultSetupState)[0]), want: "default_setup_resumable"},
 		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}), want: "deployment_environments_absent"},
 		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"}), want: "declared_branch_absent"},
 	}
@@ -145,6 +164,15 @@ func TestNotApplicableReasonWord_WithoutWordPanics(t *testing.T) {
 			return combinationNotAcceptedWord(settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}})
 		}},
 		{name: "reference to an undefined target", word: func() string { return referenceAbsentWord(0) }},
+		{name: "resumed value of a setting other than the default setup state", word: func() string {
+			e := settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.ActionsEnabled, settingdef.RequiresValue(enabled), setting.HasIssues, setting.BoolValue(false)).RestoredOnReturn()
+			return notApplicableReasonWord(changeplan.NotApplicableResumedValue(e))
+		}},
+		{name: "resumed default setup state by a setting other than actions enabled", word: func() string {
+			e := settingdef.ValueChangedOutside(settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, setting.HasIssues, settingdef.RequiresValue(enabled), setting.DefaultSetupState,
+				setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)).RestoredOnReturn()
+			return notApplicableReasonWord(changeplan.NotApplicableResumedValue(e))
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

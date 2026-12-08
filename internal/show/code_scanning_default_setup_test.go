@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -79,7 +80,7 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 		},
 		{
 			name:  "private repository comments out the whole mapping with the reason at the state",
-			setup: observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			setup: observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want:  "      # code_scanning_default_setup:\n      #   state: unavailable (the repository is private)\n",
 		},
 		{
@@ -117,18 +118,18 @@ func TestWriteCodeScanningDefaultSetup(t *testing.T) {
 	}{
 		{
 			name:  "state unavailable for a reason the observation does not give panics",
-			setup: observationtest.DefaultSetupUnavailable(observation.UpperSettingState(setting.ActionsEnabled)),
+			setup: observationtest.DefaultSetupUnavailable(observation.UnverifiableUninterpretedParts),
 		},
 		{
 			name: "query suite unavailable for a reason other than an unknown value or not returned panics",
 			setup: observationtest.DefaultSetupConfigured(
-				observation.Observed([]string{"go"}), observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate)), remoteAndLocal,
+				observation.Observed([]string{"go"}), observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(repository.VisibilityPrivate)), remoteAndLocal,
 			),
 		},
 		{
 			name: "threat model unavailable for a reason other than an unknown value or not returned panics",
 			setup: observationtest.DefaultSetupConfigured(
-				observation.Observed([]string{"go"}), extended, observation.Unavailable[setting.CodeScanningThreatModel](observation.UpperSettingState(setting.DefaultSetupState)),
+				observation.Observed([]string{"go"}), extended, observation.Unavailable[setting.CodeScanningThreatModel](observation.UnverifiableUninterpretedParts),
 			),
 		},
 		{

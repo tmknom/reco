@@ -4,7 +4,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestResultBuilder_Build は、範囲の領域の設定をすべて渡した観測結果だけを組み、渡した観測結果をそのまま引けることを確かめる。
@@ -166,6 +168,11 @@ func TestResultBuilder_SetMaximumAllowed(t *testing.T) {
 		b := NewResultBuilder(1, ScopeOf(nil).WithAreas(setting.AreaEnvironments))
 		assertPanics(t, func() { b.SetMaximumAllowed(setting.EnvironmentWaitTimer, 400) })
 	})
+	// 上限は設定できる値の範囲を持つ設定だけが持つ
+	t.Run("a maximum of a setting without a value range stops", func(t *testing.T) {
+		b := NewResultBuilder(1, ScopeOf(nil))
+		assertPanics(t, func() { b.SetMaximumAllowed(setting.HasWiki, 400) })
+	})
 	t.Run("the same maximum twice stops", func(t *testing.T) {
 		b := NewResultBuilder(1, ScopeOf(nil).WithAreas(setting.AreaRetention))
 		b.SetMaximumAllowed(setting.RetentionDays, 90)
@@ -173,14 +180,180 @@ func TestResultBuilder_SetMaximumAllowed(t *testing.T) {
 	})
 }
 
-// TestResultBuilder_BuildDoesNotShareWithTheBuilder は、Build のあとに ResultBuilder へ渡した値が、返した観測結果を変えないことを確かめる。
+// TestResultBuilder_UpperStateRetrieval は、上位の設定の状態の取得条件の下位の設定が、上位の観測結果と矛盾する観測結果なら組まないことを確かめる。
+// 上位が求める状態を満たす観測値なら下位はその上位を理由に観測不能にならず、満たさない観測値ならその上位を理由に観測不能になり、
+// 上位が観測不能なら下位は同じ理由の観測不能になる（ドメインモデルの取得条件）。
 //
 //trace:checks FR-004
-func TestResultBuilder_BuildDoesNotShareWithTheBuilder(t *testing.T) {
-	b := NewResultBuilder(1, ScopeOf(nil))
-	setSettingsOf(b, setting.AreaGeneral)
-	observed := b.Build()
-	// 値の範囲を持たない設定の上限は、Build のあとにも受け取れる
-	b.SetMaximumAllowed(setting.HasWiki, 400)
-	assertPanics(t, func() { _ = observed.MaximumAllowed(setting.RepositorySettingUnit(setting.HasWiki)) })
+func TestResultBuilder_UpperStateRetrieval(t *testing.T) {
+	byActions := Unavailable[setting.Value](UpperSettingState(setting.ActionsEnabled))
+	byPolicy := Unavailable[setting.Value](UpperSettingState(setting.AllowedActions))
+	byState := Unavailable[setting.Value](UpperSettingState(setting.DefaultSetupState))
+	notReturned := Unavailable[setting.Value](UnverifiableNotReturned)
+	unknown := Unavailable[setting.Value](UnverifiableUnknownValue)
+	private := Unavailable[setting.Value](RepositoryVisibility(repository.VisibilityPrivate))
+	enabled := Observed(setting.BoolValue(true))
+	disabled := Observed(setting.BoolValue(false))
+	all := Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))
+	selected := Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))
+	configured := Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+	notConfigured := Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
+	cases := []struct {
+		name  string
+		given map[setting.Key]SettingObservation[setting.Value]
+		valid bool
+	}{
+		{
+			name:  "the lower settings of disabled actions unavailable by the actions state are built",
+			given: actionsPermissions(disabled, byActions, byActions, byActions),
+			valid: true,
+		},
+		{
+			name:  "the lower settings of enabled actions observed or unavailable by another upper setting are built",
+			given: actionsPermissions(enabled, all, byPolicy, notReturned),
+			valid: true,
+		},
+		{
+			name:  "a lower setting of a satisfied upper setting unavailable for its own reason is built",
+			given: actionsPermissions(enabled, selected, unknown, enabled),
+			valid: true,
+		},
+		{
+			name:  "a lower setting of a satisfied upper setting unavailable by the upper setting stops",
+			given: actionsPermissions(enabled, byActions, byActions, enabled),
+		},
+		{
+			name:  "a lower setting of an unsatisfied upper setting observed stops",
+			given: actionsPermissions(disabled, all, byPolicy, byActions),
+		},
+		{
+			name:  "a lower setting of an unsatisfied upper setting unavailable for another reason stops",
+			given: actionsPermissions(disabled, byActions, byActions, notReturned),
+		},
+		{
+			name:  "a lower setting of an observed selected policy unavailable by the policy stops",
+			given: actionsPermissions(enabled, selected, byPolicy, enabled),
+		},
+		{
+			name:  "the lower settings of an unconfigured default setup unavailable by the state are built",
+			given: defaultSetup(notConfigured, byState, byState, byState),
+			valid: true,
+		},
+		{
+			name:  "the lower settings of a configured default setup observed are built",
+			given: defaultSetup(configured, Observed(setting.CodeScanningLanguagesValue([]string{"go"})), notReturned, unknown),
+			valid: true,
+		},
+		{
+			name:  "the lower settings of an unavailable upper setting with the same reason are built",
+			given: defaultSetup(private, private, private, private),
+			valid: true,
+		},
+		// 上位が知らない値なら、取得条件を判断できない下位も同じ知らない値の理由になる
+		{
+			name:  "the lower settings of an upper setting with an unknown value with the same reason are built",
+			given: defaultSetup(unknown, unknown, unknown, unknown),
+			valid: true,
+		},
+		{
+			name:  "a lower setting of an unavailable upper setting observed stops",
+			given: defaultSetup(unknown, Observed(setting.CodeScanningLanguagesValue([]string{"go"})), unknown, unknown),
+		},
+		{
+			name:  "a lower setting of an unavailable upper setting with another reason stops",
+			given: defaultSetup(private, private, byState, private),
+		},
+		// 下位の下位は、上位を通して上位の上位の理由を引き継ぐ
+		{
+			name:  "a lower setting of a lower setting unavailable with a reason other than its upper setting stops",
+			given: actionsPermissions(disabled, byActions, byPolicy, byActions),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := builderWith(tc.given)
+			if tc.valid {
+				assertNoPanic(t, func() { b.Build() })
+				return
+			}
+			assertPanics(t, func() { b.Build() })
+		})
+	}
+}
+
+// TestResultBuilder_CheckRetrievalConditionsInScope は、上位の設定の状態の取得条件の組を、範囲にある設定だけで確かめることを、テスト用の事実で確かめる。
+// テスト用の事実は、範囲にある General の設定と、範囲の外の領域の Dependabot alerts を組にする。
+func TestResultBuilder_CheckRetrievalConditionsInScope(t *testing.T) {
+	enabled := settingdef.RequiresValue(setting.BoolValue(true))
+	t.Run("a lower setting outside the scope is not checked against its upper setting", func(t *testing.T) {
+		d := settingdef.Definitions{UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{settingdef.KeptOutside(setting.DependabotAlerts, setting.HasIssues, enabled)}}
+		b := builderWith(map[setting.Key]SettingObservation[setting.Value]{setting.HasIssues: Observed(setting.BoolValue(false))})
+		assertNoPanic(t, func() { b.checkRetrievalConditions(d) })
+	})
+	t.Run("a lower setting is not checked against its upper setting outside the scope", func(t *testing.T) {
+		d := settingdef.Definitions{UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{settingdef.KeptOutside(setting.HasIssues, setting.DependabotAlerts, enabled)}}
+		b := builderWith(map[setting.Key]SettingObservation[setting.Value]{setting.HasIssues: Unavailable[setting.Value](UnverifiableNotReturned)})
+		assertNoPanic(t, func() { b.checkRetrievalConditions(d) })
+	})
+}
+
+// TestResultBuilder_RetrievalConditionReason は、取得条件を理由とする観測不能が、その取得条件の事実を持つ設定か、その下位の設定にだけ付いた観測結果を組むことを確かめる。
+// 公開範囲の理由は、設定か上位の連なりがその公開範囲で観測できない事実を持つ設定にだけ付く。
+//
+//trace:checks FR-004
+func TestResultBuilder_RetrievalConditionReason(t *testing.T) {
+	public := Unavailable[setting.Value](RepositoryVisibility(repository.VisibilityPublic))
+	private := Unavailable[setting.Value](RepositoryVisibility(repository.VisibilityPrivate))
+	enabled := Observed(setting.BoolValue(true))
+	cases := []struct {
+		name  string
+		given map[setting.Key]SettingObservation[setting.Value]
+		valid bool
+	}{
+		{name: "a visibility reason of a setting with the visibility retrieval condition is built", given: map[setting.Key]SettingObservation[setting.Value]{setting.ActionsAccessLevel: public}, valid: true},
+		{name: "a visibility reason of the other visibility stops", given: map[setting.Key]SettingObservation[setting.Value]{setting.ActionsAccessLevel: private}},
+		{name: "a visibility reason of a setting without a visibility retrieval condition stops", given: map[setting.Key]SettingObservation[setting.Value]{setting.HasWiki: private}},
+		{name: "a visibility reason of the lower setting of an upper setting with the visibility retrieval condition is built", given: defaultSetup(private, private, private, private), valid: true},
+		{
+			name:  "an upper setting state reason of a setting outside the chain of the upper setting stops",
+			given: actionsPermissions(enabled, Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Unavailable[setting.Value](UpperSettingState(setting.AllowedActions)), Unavailable[setting.Value](UpperSettingState(setting.DefaultSetupState))),
+		},
+		{name: "an upper setting state reason of a setting without an upper setting stops", given: map[setting.Key]SettingObservation[setting.Value]{setting.HasWiki: Unavailable[setting.Value](UpperSettingState(setting.ActionsEnabled))}},
+		{name: "a parent existence reason of a repository setting stops", given: map[setting.Key]SettingObservation[setting.Value]{setting.HasWiki: Unavailable[setting.Value](ParentExistence(setting.EnvironmentResource))}},
+		{name: "a setting observation without a value or a reason stops", given: map[setting.Key]SettingObservation[setting.Value]{setting.HasWiki: {}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := builderWith(tc.given)
+			if tc.valid {
+				assertNoPanic(t, func() { b.Build() })
+				return
+			}
+			assertPanics(t, func() { b.Build() })
+		})
+	}
+
+	// Ruleset の一覧の観測不能は、Ruleset の公開範囲の取得条件で確かめる
+	rulesets := []struct {
+		name   string
+		reason UnavailableReason
+		valid  bool
+	}{
+		{name: "rulesets unavailable in a private repository are built", reason: RepositoryVisibility(repository.VisibilityPrivate), valid: true},
+		{name: "rulesets unavailable for an unverifiable reason are built", reason: UnverifiableNotReturned, valid: true},
+		{name: "rulesets unavailable in a public repository stop", reason: RepositoryVisibility(repository.VisibilityPublic)},
+		{name: "rulesets unavailable by an upper setting state stop", reason: UpperSettingState(setting.ActionsEnabled)},
+	}
+	for _, tc := range rulesets {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewResultBuilder(1, ScopeOf(nil).WithAreas(setting.AreaRulesets))
+			setSettingsOf(b, setting.AreaGeneral)
+			b.SetRulesets(Rulesets{Existing: Unavailable[[]Ruleset](tc.reason)})
+			if tc.valid {
+				assertNoPanic(t, func() { b.Build() })
+				return
+			}
+			assertPanics(t, func() { b.Build() })
+		})
+	}
 }

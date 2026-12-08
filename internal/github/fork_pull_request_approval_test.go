@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -26,8 +27,8 @@ func TestForkPullRequestApproval_RecordSettings(t *testing.T) {
 		},
 		{
 			name:     "approval_policy keeps the unavailable reason",
-			observed: forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))},
-			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observed: forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(repository.VisibilityPrivate))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		},
 	}
 	for _, tc := range cases {
@@ -122,7 +123,7 @@ func TestObserveForkPullRequestApproval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		want := forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](observation.RepositoryVisibility(repository.VisibilityPrivate))}
 		if got, want := settingsOfArea(observed, setting.AreaForkPullRequestApproval), recordedSettings(setting.AreaForkPullRequestApproval, want); !reflect.DeepEqual(got, want) {
 			t.Errorf("Observe() fork pull request approval = %+v, want %+v", got, want)
 		}

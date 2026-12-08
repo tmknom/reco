@@ -25,6 +25,9 @@ func general() Definitions {
 		// GitHub は、存在しないブランチの名前を送る更新を 422 で拒否して値を変えない。reco はブランチを作らない。
 		// General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		References: []Reference{ReferenceToBranch(setting.DefaultBranch, setting.Value.DefaultBranch)},
+		// デフォルトブランチを前提にするものが新しいブランチに移るため、向きによらず注記を添える。
+		// General の設計の適用可能性と副作用
+		PlannedChangeNotes: []PlannedChangeNote{NoteOnEveryChange(setting.DefaultBranch, NoteDefaultBranchChanged)},
 		// 変更予定ごとに送ると、先に送る無効化が全無効の要求になって拒否されるが、一つの要求なら両方が反映される。
 		// General の設計の論理的な設定変更と更新操作。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		ChangeGroupings: []ChangeGrouping{{Grouping: MergeMethodsGrouping, Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},

@@ -1,7 +1,6 @@
 // Package observationtest は、観測結果を使う package のテストに、GitHub Access が組むのと同じ形の観測結果を渡す。
-// 上位の設定の状態と組で決まる設定（Actions の実行許可の4設定、CodeQL Default setup の4設定）は、組の規則を満たす関数でだけ指定でき、
-// 利用側のテストが GitHub Access のデコードでは生じない矛盾した組を作れないようにする。
-// 組の規則は GitHub Access のデコードの規則の写しで、食い違えば GitHub Access のテストが同じ状態の応答をデコードした結果と比べて検出する。
+// 上位の設定の状態と組で決まる設定（Actions の実行許可の4設定、CodeQL Default setup の4設定）は、組を一度に指定する関数を持つ。
+// 組が矛盾する観測結果は、observation.ResultBuilder が設定の定義の取得条件で確かめて止める。
 // 範囲にある領域で指定しなかった設定、一覧、設定できる値の範囲の上限は基準の値になり、範囲の外の領域の設定を指定すると止まる。
 // 観測結果は範囲を持つ設定の領域を読めば上限を持つため、上限にも基準の値を置く。
 package observationtest
@@ -9,7 +8,6 @@ package observationtest
 import (
 	"slices"
 
-	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -32,10 +30,6 @@ type fixture struct {
 	namedBranchExists   *bool
 }
 
-// pairedKeys は、上位の設定の状態と組で決まり、組の規則を持つ関数でだけ指定できる設定である。
-var pairedKeys = append([]setting.Key{setting.ActionsEnabled, setting.AllowedActions, setting.SelectedActions, setting.SHAPinningRequired, setting.DefaultSetupState},
-	setting.DefaultSetupSettingsUnderState()...)
-
 // ResultOf は、指定した設定とリポジトリリソースが属する領域と General だけを読んだ観測結果を返す。
 // 範囲を問わない、規則を持つ関数を直接呼ぶテストが使う。範囲を確かめる使い方（計画の対象に渡すなど）は ResultIn を使う。
 func ResultOf(options ...Option) observation.Result {
@@ -53,15 +47,13 @@ func RepositoryID(id repository.ID) Option {
 	return func(f *fixture) { f.id = id }
 }
 
-// Setting は、リポジトリ設定 key を観測値 value にする。組で決まる設定は、組の規則を持つ関数で指定させるため止まる。
+// Setting は、リポジトリ設定 key を観測値 value にする。
 func Setting(key setting.Key, value setting.Value) Option {
-	requireUnpaired(key)
 	return withSetting(key, observation.Observed(value))
 }
 
-// Unavailable は、リポジトリ設定 key を理由 reason の観測不能にする。組で決まる設定は、組の規則を持つ関数で指定させるため止まる。
+// Unavailable は、リポジトリ設定 key を理由 reason の観測不能にする。
 func Unavailable(key setting.Key, reason observation.UnavailableReason) Option {
-	requireUnpaired(key)
 	return withSetting(key, observation.Unavailable[setting.Value](reason))
 }
 
@@ -165,14 +157,7 @@ func (f *fixture) addArea(area setting.Area) {
 	}
 }
 
-// requireUnpaired は、key が組で決まる設定なら止まる。
-func requireUnpaired(key setting.Key) {
-	if slices.Contains(pairedKeys, key) {
-		invariant.Violated[struct{}]("observationtest: %s is paired with its upper setting and is given only through its pair function", key)
-	}
-}
-
-// withSetting は、リポジトリ設定 key を観測結果 o にする指定を返す。組の規則を確かめないため、組の規則を持つ関数と Setting、Unavailable からだけ呼ぶ。
+// withSetting は、リポジトリ設定 key を観測結果 o にする指定を返す。
 func withSetting(key setting.Key, o observation.SettingObservation[setting.Value]) Option {
 	return func(f *fixture) {
 		f.addArea(key.Area())

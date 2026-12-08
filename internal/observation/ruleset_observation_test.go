@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -33,8 +34,8 @@ func TestRulesetObservation_SettingObservation(t *testing.T) {
 		},
 		{
 			name:        "a private repository is unavailable as private",
-			observation: unavailableRulesetObservation(RepositoryVisibility(VisibilityPrivate)),
-			want:        Unavailable[setting.Value](RepositoryVisibility(VisibilityPrivate)),
+			observation: unavailableRulesetObservation(RepositoryVisibility(repository.VisibilityPrivate)),
+			want:        Unavailable[setting.Value](RepositoryVisibility(repository.VisibilityPrivate)),
 		},
 		{
 			name:        "an undetermined name is unavailable as existence unknown",
@@ -114,7 +115,7 @@ func TestRulesetObservation_Existing(t *testing.T) {
 		{name: "an existing interpreted ruleset is returned with its ID and name", observation: existingRulesetObservation(interpreted), want: interpreted, wantOK: true},
 		{name: "an existing ruleset with uninterpreted parts is returned", observation: existingRulesetObservation(uninterpreted), want: uninterpreted, wantOK: true},
 		{name: "an absent ruleset is not returned", observation: absentRulesetObservation()},
-		{name: "an unavailable ruleset is not returned", observation: unavailableRulesetObservation(RepositoryVisibility(VisibilityPrivate))},
+		{name: "an unavailable ruleset is not returned", observation: unavailableRulesetObservation(RepositoryVisibility(repository.VisibilityPrivate))},
 		{name: "the zero value is not returned", observation: RulesetObservation{}},
 	}
 	for _, tc := range cases {

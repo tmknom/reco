@@ -1,17 +1,41 @@
 package settingdef
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 // testDefinitions は、現行の設定の関係に依存しない、引くメソッドのテスト用の事実。
+// 取得条件は HasWiki を上位、HasIssues をその下位、HasProjects を HasIssues の下位とする連なりと、HasWiki の下位の IsTemplate である。
 func testDefinitions() Definitions {
-	enabled := setting.BoolValue(true)
+	enabled, disabled := setting.BoolValue(true), setting.BoolValue(false)
 	return Definitions{
-		Dependencies: []Dependency{{Prerequisite: setting.HasIssues, Dependent: setting.HasWiki, DisabledDependent: setting.BoolValue(false)}},
+		UpperStateRetrievals: []RetrievalUnderUpperState{
+			KeptOutside(setting.HasIssues, setting.HasWiki, RequiresValue(enabled)),
+			DiscardedOutside(setting.HasProjects, setting.HasIssues, RequiresValue(enabled), SideEffectSelectedActionsDiscarded),
+			KeptOutside(setting.IsTemplate, setting.HasWiki, RequiresValue(enabled)),
+		},
+		VisibilityRetrievals: []RetrievalInVisibility{
+			{Setting: setting.HasWiki, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+			{Setting: setting.AllowAutoMerge, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
+		},
+		ParentRetrievals: []RetrievalUnderParent{{Setting: setting.EnvironmentWaitTimer, Parent: setting.EnvironmentResource}},
+		ImpliedStates:    []ImpliedState{{Setting: setting.Topics, Implied: setting.HasWiki, Value: enabled}},
+		ValueSideEffects: []ValueSideEffect{
+			ValueChangedOutside(SideEffectPreventSelfReviewDiscarded, setting.HasWiki, RequiresValue(enabled), setting.AllowRebaseMerge, disabled).RestoredOnReturn(),
+			ValueChangedOutside(SideEffectDefaultSetupTreatedAsNotConfigured, setting.HasIssues, RequiresValue(enabled), setting.AllowUpdateBranch, disabled),
+		},
+		UnobservedSideEffects: []UnobservedSideEffect{{Kind: SideEffectDependencyGraphEnabled, Cause: setting.HasIssues, Desired: enabled}},
+		PlannedChangeNotes: []PlannedChangeNote{
+			NoteOnEveryChange(setting.Description, NoteDefaultBranchChanged),
+			NoteWhen(setting.Description, NoteOIDCSubjectChanged, func(observed, desired setting.Value) bool { return !observed.Bool() && desired.Bool() }),
+		},
+		UnknownValueNotations: []UnknownValueNotation{{Setting: setting.Homepage, Notation: "enabled: false with paused: true"}},
+		Dependencies:          []Dependency{{Prerequisite: setting.HasIssues, Dependent: setting.HasWiki, DisabledDependent: disabled, DisabledKind: SideEffectPushProtectionDisabled}},
 		UpdatePrerequisites: []UpdatePrerequisite{
 			RejectedWithout(setting.HasWiki, setting.HasIssues, RequiresValue(enabled)),
 			UnchangedWithout(setting.HasWiki, setting.HasProjects, enabled),
@@ -83,6 +107,168 @@ func TestDefinitions_GroupingOf(t *testing.T) {
 	}
 }
 
+func TestDefinitions_UpperStateRetrievalOf(t *testing.T) {
+	d := testDefinitions()
+	if got, ok := d.UpperStateRetrievalOf(setting.HasProjects); !ok || got.Lower() != setting.HasProjects || got.Upper() != setting.HasIssues {
+		t.Errorf("UpperStateRetrievalOf(%s) = (%+v, %v), want the condition under %s", setting.HasProjects, got, ok, setting.HasIssues)
+	}
+	if _, ok := d.UpperStateRetrievalOf(setting.HasWiki); ok {
+		t.Errorf("UpperStateRetrievalOf(%s) found a condition, want none", setting.HasWiki)
+	}
+}
+
+func TestDefinitions_UpperStateRetrievalExplaining(t *testing.T) {
+	cases := []struct {
+		name      string
+		lower     setting.Key
+		upper     setting.Key
+		wantLower setting.Key
+		wantOK    bool
+	}{
+		{name: "the direct upper returns the condition of the setting", lower: setting.HasProjects, upper: setting.HasIssues, wantLower: setting.HasProjects, wantOK: true},
+		{name: "an upper two levels up returns the condition of the setting under it", lower: setting.HasProjects, upper: setting.HasWiki, wantLower: setting.HasIssues, wantOK: true},
+		{name: "an upper outside the chain is not found", lower: setting.IsTemplate, upper: setting.HasIssues},
+	}
+	d := testDefinitions()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := d.UpperStateRetrievalExplaining(tc.lower, tc.upper)
+			if ok != tc.wantOK || (ok && (got.Lower() != tc.wantLower || got.Upper() != tc.upper)) {
+				t.Errorf("UpperStateRetrievalExplaining(%s, %s) = (%+v, %v), want the condition of %s under %s (%v)", tc.lower, tc.upper, got, ok, tc.wantLower, tc.upper, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestDefinitions_UpperStateRetrievalsUnder(t *testing.T) {
+	d := testDefinitions()
+	got := d.UpperStateRetrievalsUnder(setting.HasWiki)
+	if len(got) != 2 || got[0].Lower() != setting.HasIssues || got[1].Lower() != setting.IsTemplate {
+		t.Errorf("UpperStateRetrievalsUnder(%s) = %+v, want the conditions of %s and %s in order", setting.HasWiki, got, setting.HasIssues, setting.IsTemplate)
+	}
+	if got := d.UpperStateRetrievalsUnder(setting.HasProjects); got != nil {
+		t.Errorf("UpperStateRetrievalsUnder(%s) = %+v, want nil", setting.HasProjects, got)
+	}
+}
+
+func TestDefinitions_LowerSettingsOf(t *testing.T) {
+	d := testDefinitions()
+	if got, want := d.LowerSettingsOf(setting.HasWiki), []setting.Key{setting.HasIssues, setting.IsTemplate}; !slices.Equal(got, want) {
+		t.Errorf("LowerSettingsOf(%s) = %v, want %v", setting.HasWiki, got, want)
+	}
+	if got := d.LowerSettingsOf(setting.HasProjects); got != nil {
+		t.Errorf("LowerSettingsOf(%s) = %v, want nil", setting.HasProjects, got)
+	}
+}
+
+// TestDefinitions_DescendantsOf は、下位の設定に下位の下位を含めることを確かめる。並びは使う側が管理の単位の並びにするため、比べない。
+func TestDefinitions_DescendantsOf(t *testing.T) {
+	d := testDefinitions()
+	got := slices.Sorted(slices.Values(d.DescendantsOf(setting.HasWiki)))
+	if want := slices.Sorted(slices.Values([]setting.Key{setting.HasIssues, setting.HasProjects, setting.IsTemplate})); !slices.Equal(got, want) {
+		t.Errorf("DescendantsOf(%s) = %v, want %v", setting.HasWiki, got, want)
+	}
+	if got := d.DescendantsOf(setting.HasProjects); got != nil {
+		t.Errorf("DescendantsOf(%s) = %v, want nil", setting.HasProjects, got)
+	}
+}
+
+func TestDefinitions_VisibilityRetrievalOf(t *testing.T) {
+	cases := []struct {
+		name              string
+		key               setting.Key
+		wantOwner         setting.Key
+		wantFound         bool
+		wantUnavailableIn repository.Visibility
+	}{
+		{name: "a setting with its own fact returns it", key: setting.AllowAutoMerge, wantOwner: setting.AllowAutoMerge, wantFound: true, wantUnavailableIn: repository.VisibilityPublic},
+		{name: "a lower setting returns the fact of its upper", key: setting.HasIssues, wantOwner: setting.HasWiki, wantFound: true, wantUnavailableIn: repository.VisibilityPrivate},
+		{name: "a setting two levels down returns the fact of the top", key: setting.HasProjects, wantOwner: setting.HasWiki, wantFound: true, wantUnavailableIn: repository.VisibilityPrivate},
+		{name: "a setting without any fact in its chain is not found", key: setting.DeleteBranchOnMerge},
+	}
+	d := testDefinitions()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := d.VisibilityRetrievalOf(tc.key)
+			if ok != tc.wantFound || (ok && (got.Setting != tc.wantOwner || got.UnavailableIn != tc.wantUnavailableIn)) {
+				t.Errorf("VisibilityRetrievalOf(%s) = (%+v, %v), want the fact of %s (%v)", tc.key, got, ok, tc.wantOwner, tc.wantFound)
+			}
+		})
+	}
+}
+
+func TestDefinitions_ImpliedStatesOf(t *testing.T) {
+	d := testDefinitions()
+	if got := d.ImpliedStatesOf(setting.Topics); len(got) != 1 || got[0].Implied != setting.HasWiki {
+		t.Errorf("ImpliedStatesOf(%s) = %+v, want the state of %s", setting.Topics, got, setting.HasWiki)
+	}
+	if got := d.ImpliedStatesOf(setting.HasWiki); got != nil {
+		t.Errorf("ImpliedStatesOf(%s) = %+v, want nil", setting.HasWiki, got)
+	}
+}
+
+// TestDefinitions_ValueSideEffectsCausedBy は、設定の依存関係から導いた副作用を、明示した副作用より前に返すことを確かめる。
+func TestDefinitions_ValueSideEffectsCausedBy(t *testing.T) {
+	d := testDefinitions()
+	got := d.ValueSideEffectsCausedBy(setting.HasIssues)
+	if len(got) != 2 || got[0].Affected() != setting.HasWiki || got[1].Affected() != setting.AllowUpdateBranch {
+		t.Errorf("ValueSideEffectsCausedBy(%s) = %+v, want the effects on %s and %s in order", setting.HasIssues, got, setting.HasWiki, setting.AllowUpdateBranch)
+	}
+	if got := d.ValueSideEffectsCausedBy(setting.HasProjects); got != nil {
+		t.Errorf("ValueSideEffectsCausedBy(%s) = %+v, want nil", setting.HasProjects, got)
+	}
+}
+
+// TestDefinitions_ValueSideEffectsOn は、設定の依存関係から導いた副作用が、依存関係の属性を持つことを確かめる。
+func TestDefinitions_ValueSideEffectsOn(t *testing.T) {
+	d := testDefinitions()
+	got := d.ValueSideEffectsOn(setting.HasWiki)
+	if len(got) != 1 {
+		t.Fatalf("ValueSideEffectsOn(%s) = %+v, want the effect derived from the dependency", setting.HasWiki, got)
+	}
+	e := got[0]
+	if e.Kind() != SideEffectPushProtectionDisabled || e.Cause() != setting.HasIssues || !e.Kept().SatisfiedBy(setting.BoolValue(true)) || e.Kept().SatisfiedBy(setting.BoolValue(false)) ||
+		!e.After().Equal(setting.BoolValue(false)) || e.IsRestoredOnReturn() {
+		t.Errorf("ValueSideEffectsOn(%s) = %+v, want the effect of disabling %s", setting.HasWiki, e, setting.HasIssues)
+	}
+	if got := d.ValueSideEffectsOn(setting.AllowRebaseMerge); len(got) != 1 || got[0].Cause() != setting.HasWiki || !got[0].IsRestoredOnReturn() {
+		t.Errorf("ValueSideEffectsOn(%s) = %+v, want the explicit effect restored on return", setting.AllowRebaseMerge, got)
+	}
+	if got := d.ValueSideEffectsOn(setting.HasIssues); got != nil {
+		t.Errorf("ValueSideEffectsOn(%s) = %+v, want nil", setting.HasIssues, got)
+	}
+}
+
+func TestDefinitions_UnobservedSideEffectsOf(t *testing.T) {
+	d := testDefinitions()
+	if got := d.UnobservedSideEffectsOf(setting.HasIssues); len(got) != 1 || got[0].Kind != SideEffectDependencyGraphEnabled {
+		t.Errorf("UnobservedSideEffectsOf(%s) = %+v, want the effect on the dependency graph", setting.HasIssues, got)
+	}
+	if got := d.UnobservedSideEffectsOf(setting.HasWiki); got != nil {
+		t.Errorf("UnobservedSideEffectsOf(%s) = %+v, want nil", setting.HasWiki, got)
+	}
+}
+
+func TestDefinitions_PlannedChangeNotesOf(t *testing.T) {
+	d := testDefinitions()
+	if got := d.PlannedChangeNotesOf(setting.Description); len(got) != 2 || got[0].Kind() != NoteDefaultBranchChanged || got[1].Kind() != NoteOIDCSubjectChanged {
+		t.Errorf("PlannedChangeNotesOf(%s) = %+v, want the two notes in order", setting.Description, got)
+	}
+	if got := d.PlannedChangeNotesOf(setting.HasWiki); got != nil {
+		t.Errorf("PlannedChangeNotesOf(%s) = %+v, want nil", setting.HasWiki, got)
+	}
+}
+
+func TestDefinitions_UnknownValueNotationOf(t *testing.T) {
+	d := testDefinitions()
+	if got, ok := d.UnknownValueNotationOf(setting.Homepage); !ok || got.Notation != "enabled: false with paused: true" {
+		t.Errorf("UnknownValueNotationOf(%s) = (%+v, %v), want the notation", setting.Homepage, got, ok)
+	}
+	if _, ok := d.UnknownValueNotationOf(setting.HasWiki); ok {
+		t.Errorf("UnknownValueNotationOf(%s) found a notation, want none", setting.HasWiki)
+	}
+}
+
 // TestAll_ReturnsNewSlices は、呼び出し側が要素を書き換えても、次の All が変わらないことを確かめる。
 func TestAll_ReturnsNewSlices(t *testing.T) {
 	first := All()
@@ -148,6 +334,30 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	for _, g := range d.ChangeGroupings {
 		keys = append(keys, g.Members...)
 	}
+	for _, c := range d.UpperStateRetrievals {
+		keys = append(keys, c.Lower(), c.Upper())
+	}
+	for _, c := range d.VisibilityRetrievals {
+		keys = append(keys, c.Setting)
+	}
+	for _, c := range d.ParentRetrievals {
+		keys = append(keys, c.Setting, c.Parent)
+	}
+	for _, s := range d.ImpliedStates {
+		keys = append(keys, s.Setting, s.Implied)
+	}
+	for _, e := range d.ValueSideEffects {
+		keys = append(keys, e.Cause(), e.Affected())
+	}
+	for _, e := range d.UnobservedSideEffects {
+		keys = append(keys, e.Cause)
+	}
+	for _, n := range d.PlannedChangeNotes {
+		keys = append(keys, n.Setting())
+	}
+	for _, n := range d.UnknownValueNotations {
+		keys = append(keys, n.Setting)
+	}
 	for _, key := range keys {
 		if !slices.Contains(setting.Keys(), key) {
 			t.Errorf("%q is not a management unit", key)
@@ -155,11 +365,24 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	}
 }
 
-// TestAll_SettingBelongsToOneFactOfEachKind は、一つの設定が、二つ以上の組み合わせの制約、値の範囲、まとめ方に属さないことを確かめる。
+// TestAll_SettingBelongsToOneFactOfEachKind は、一つの設定が、二つ以上の組み合わせの制約、値の範囲、まとめ方、
+// 下位とする上位の設定の状態の取得条件、公開範囲の取得条件、属する先の取得条件、知らない値になる応答の表記に属さないことを確かめる。
 // 引くメソッドは最初の一つだけを返すため。
 func TestAll_SettingBelongsToOneFactOfEachKind(t *testing.T) {
 	d := All()
 	kinds := map[string][][]setting.Key{}
+	for _, c := range d.UpperStateRetrievals {
+		kinds["upper state retrieval"] = append(kinds["upper state retrieval"], []setting.Key{c.Lower()})
+	}
+	for _, c := range d.VisibilityRetrievals {
+		kinds["visibility retrieval"] = append(kinds["visibility retrieval"], []setting.Key{c.Setting})
+	}
+	for _, c := range d.ParentRetrievals {
+		kinds["parent retrieval"] = append(kinds["parent retrieval"], []setting.Key{c.Setting})
+	}
+	for _, n := range d.UnknownValueNotations {
+		kinds["unknown value notation"] = append(kinds["unknown value notation"], []setting.Key{n.Setting})
+	}
 	for _, c := range d.CombinationConstraints {
 		kinds["combination constraint"] = append(kinds["combination constraint"], c.Members)
 	}
@@ -198,7 +421,7 @@ func TestAll_CombinationConstraintIsGroupedInOneRequest(t *testing.T) {
 func TestAll_SettingsUnderDefaultSetupStateRequireConfigured(t *testing.T) {
 	d := All()
 	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
-	for _, key := range setting.DefaultSetupSettingsUnderState() {
+	for _, key := range d.LowerSettingsOf(setting.DefaultSetupState) {
 		if !slices.ContainsFunc(d.PrerequisitesOf(key), func(p UpdatePrerequisite) bool {
 			return p.Prerequisite() == setting.DefaultSetupState && p.Required().SatisfiedBy(configured)
 		}) {
@@ -302,6 +525,294 @@ func TestAll_ChangeGroupings(t *testing.T) {
 		g, ok := d.GroupingOf(tc.members[0])
 		if !ok || g.Grouping != tc.grouping || !slices.Equal(g.Members, tc.members) || g.Requests != tc.requests {
 			t.Errorf("GroupingOf(%s) = (%+v, %v), want %d of %v with requests %d", tc.members[0], g, ok, tc.grouping, tc.members, tc.requests)
+		}
+	}
+}
+
+// TestAll_UpperStateRetrievals は、上位の設定の状態の取得条件ごとに、下位、上位、求める状態と、状態の外で下位の値を捨てるときの副作用の種類を確かめる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストで、事実だけを足す変更もここで失敗させる。
+func TestAll_UpperStateRetrievals(t *testing.T) {
+	enabled := RequiresValue(setting.BoolValue(true))
+	selected := RequiresValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))
+	configured := RequiresValue(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
+	type fact struct {
+		lower, upper setting.Key
+		required     RequiredState
+		// discards は状態の外で下位の値を捨てる形であることで、kind は捨てる形の副作用の種類。
+		discards bool
+		kind     SideEffectKind
+	}
+	want := []fact{
+		{lower: setting.AllowedActions, upper: setting.ActionsEnabled, required: enabled},
+		{lower: setting.SelectedActions, upper: setting.AllowedActions, required: selected, discards: true, kind: SideEffectSelectedActionsDiscarded},
+		{lower: setting.SHAPinningRequired, upper: setting.ActionsEnabled, required: enabled},
+		{lower: setting.DefaultSetupLanguages, upper: setting.DefaultSetupState, required: configured, discards: true, kind: SideEffectDefaultSetupLanguagesDiscarded},
+		{lower: setting.DefaultSetupQuerySuite, upper: setting.DefaultSetupState, required: configured, discards: true, kind: SideEffectDefaultSetupQuerySuiteDiscarded},
+		{lower: setting.DefaultSetupThreatModel, upper: setting.DefaultSetupState, required: configured, discards: true, kind: SideEffectDefaultSetupThreatModelDiscarded},
+	}
+	var got []fact
+	for _, c := range All().UpperStateRetrievals {
+		kind, discards := c.DiscardedSideEffect()
+		got = append(got, fact{lower: c.Lower(), upper: c.Upper(), required: c.Required(), discards: discards, kind: kind})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("UpperStateRetrievals = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_VisibilityRetrievals は、公開範囲の取得条件ごとに、設定、観測できない公開範囲、その意味を確かめる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_VisibilityRetrievals(t *testing.T) {
+	want := []RetrievalInVisibility{
+		{Setting: setting.ActionsAccessLevel, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
+		{Setting: setting.ForkPullRequestApproval, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotAppliedByGitHub},
+		{Setting: setting.PrivateForkPullRequestWorkflows, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
+		{Setting: setting.SecretScanningEnabled, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+		{Setting: setting.RepositoryPushProtection, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+		{Setting: setting.PrivateVulnerabilityReportingEnabled, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+		{Setting: setting.DefaultSetupState, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+		{Setting: setting.RulesetResource, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+	}
+	if got := All().VisibilityRetrievals; !reflect.DeepEqual(got, want) {
+		t.Errorf("VisibilityRetrievals = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_ParentRetrievals は、Environment の中の設定と Environment Variable が、Environment を属する先とすることを確かめる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_ParentRetrievals(t *testing.T) {
+	var want []RetrievalUnderParent
+	for _, key := range append(setting.EnvironmentSettingUnits(), setting.EnvironmentVariable) {
+		want = append(want, RetrievalUnderParent{Setting: key, Parent: setting.EnvironmentResource})
+	}
+	if got := All().ParentRetrievals; !reflect.DeepEqual(got, want) {
+		t.Errorf("ParentRetrievals = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_ImpliedStates は、Actions 許可ポリシーの期待値が Actions の有効を含むことを確かめる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_ImpliedStates(t *testing.T) {
+	want := []ImpliedState{{Setting: setting.AllowedActions, Implied: setting.ActionsEnabled, Value: setting.BoolValue(true)}}
+	if got := All().ImpliedStates; !reflect.DeepEqual(got, want) {
+		t.Errorf("ImpliedStates = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_ValueSideEffects は、値を変える副作用ごとに、種類、起こす設定、保たれる状態、受ける設定、副作用のあとの値、起こす設定を戻すと戻るかを確かめる。
+// 設定の依存関係から導いたものを含め、起こす設定を管理の単位の並びで引く。事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_ValueSideEffects(t *testing.T) {
+	enabled := RequiresValue(setting.BoolValue(true))
+	type fact struct {
+		kind             SideEffectKind
+		cause            setting.Key
+		kept             RequiredState
+		affected         setting.Key
+		after            setting.Value
+		restoredOnReturn bool
+	}
+	want := []fact{
+		{
+			kind: SideEffectDefaultSetupTreatedAsNotConfigured, cause: setting.ActionsEnabled, kept: enabled, affected: setting.DefaultSetupState,
+			after: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), restoredOnReturn: true,
+		},
+		{
+			kind: SideEffectDependabotSecurityUpdatesDisabled, cause: setting.DependabotAlerts, kept: enabled, affected: setting.DependabotSecurityUpdates,
+			after: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
+		},
+		{kind: SideEffectPushProtectionDisabled, cause: setting.SecretScanningEnabled, kept: enabled, affected: setting.RepositoryPushProtection, after: setting.BoolValue(false)},
+		{
+			kind: SideEffectPreventSelfReviewDiscarded, cause: setting.EnvironmentReviewerSet, kept: RequiresReviewers(), affected: setting.EnvironmentPreventSelfReview,
+			after: setting.BoolValue(false),
+		},
+	}
+	d := All()
+	var got []fact
+	for _, cause := range append(setting.RepositorySettingUnits(), setting.EnvironmentSettingUnits()...) {
+		for _, e := range d.ValueSideEffectsCausedBy(cause) {
+			got = append(got, fact{kind: e.Kind(), cause: e.Cause(), kept: e.Kept(), affected: e.Affected(), after: e.After(), restoredOnReturn: e.IsRestoredOnReturn()})
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("value side effects = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_UnobservedSideEffects は、Dependabot alerts の期待値ごとに、Dependency graph に起きる変化の種類を確かめる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_UnobservedSideEffects(t *testing.T) {
+	want := []UnobservedSideEffect{
+		{Kind: SideEffectDependencyGraphEnabled, Cause: setting.DependabotAlerts, Desired: setting.BoolValue(true)},
+		{Kind: SideEffectDependencyGraphDisabled, Cause: setting.DependabotAlerts, Desired: setting.BoolValue(false)},
+	}
+	if got := All().UnobservedSideEffects; !reflect.DeepEqual(got, want) {
+		t.Errorf("UnobservedSideEffects = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_PlannedChangeNotes は、変更予定の注記ごとの設定と種類を、事実の並びで確かめる。並びは同じ設定に添える注記の並びになる。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_PlannedChangeNotes(t *testing.T) {
+	type fact struct {
+		setting setting.Key
+		kind    PlannedChangeNoteKind
+	}
+	want := []fact{
+		{setting: setting.DefaultBranch, kind: NoteDefaultBranchChanged},
+		{setting: setting.PrivateForkPullRequestWorkflows, kind: NoteWriteTokensSentToForkWorkflows},
+		{setting: setting.PrivateForkPullRequestWorkflows, kind: NoteSecretsAndVariablesSentToForkWorkflows},
+		{setting: setting.OIDCSubject, kind: NoteOIDCSubjectChanged},
+	}
+	var got []fact
+	for _, n := range All().PlannedChangeNotes {
+		got = append(got, fact{setting: n.Setting(), kind: n.Kind()})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("PlannedChangeNotes = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_PlannedChangeNotesOnEveryChange は、デフォルトブランチと subject のカスタマイズの注記が、向きによらず不一致なら添わることを確かめる。
+func TestAll_PlannedChangeNotesOnEveryChange(t *testing.T) {
+	d := All()
+	cases := []struct {
+		key               setting.Key
+		observed, desired setting.Value
+	}{
+		{key: setting.DefaultBranch, observed: setting.DefaultBranchValue("main"), desired: setting.DefaultBranchValue("develop")},
+		{key: setting.OIDCSubject, observed: setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}), desired: setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{})},
+	}
+	for _, tc := range cases {
+		notes := d.PlannedChangeNotesOf(tc.key)
+		if len(notes) != 1 || !notes[0].Applies(tc.observed, tc.desired) || !notes[0].Applies(tc.desired, tc.observed) {
+			t.Errorf("notes of %s = %+v, want one note applying in both directions", tc.key, notes)
+		}
+	}
+}
+
+// TestAll_PrivateForkPullRequestWorkflowNotes は、実行条件の注記が、変更前に送っていなかったものを送る変更にだけ添わることを、実行条件の4つの組み合わせで確かめる。
+// 変更前に送っていたとは、実行を許可し、かつ送る項目が真であることで、期待値は送る項目だけで比べる。入力検証が、送る宣言が実行の許可を伴うことを保証するため。
+func TestAll_PrivateForkPullRequestWorkflowNotes(t *testing.T) {
+	conditions := func(run, write, secrets bool) setting.Value {
+		return setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{
+			RunWorkflowsFromForkPullRequests: run, SendWriteTokensToWorkflows: write, SendSecretsAndVariables: secrets,
+		})
+	}
+	cases := []struct {
+		name     string
+		observed setting.Value
+		desired  setting.Value
+		want     []PlannedChangeNoteKind
+	}{
+		{name: "sending both from not running adds both notes", observed: conditions(false, false, false), desired: conditions(true, true, true), want: []PlannedChangeNoteKind{NoteWriteTokensSentToForkWorkflows, NoteSecretsAndVariablesSentToForkWorkflows}},
+		{name: "sending both while not running before adds both notes even if the items were true", observed: conditions(false, true, true), desired: conditions(true, true, true), want: []PlannedChangeNoteKind{NoteWriteTokensSentToForkWorkflows, NoteSecretsAndVariablesSentToForkWorkflows}},
+		{name: "sending only what was not sent adds only that note", observed: conditions(true, true, false), desired: conditions(true, true, true), want: []PlannedChangeNoteKind{NoteSecretsAndVariablesSentToForkWorkflows}},
+		{name: "stopping to send adds no note", observed: conditions(true, true, true), desired: conditions(true, false, false), want: nil},
+	}
+	notes := All().PlannedChangeNotesOf(setting.PrivateForkPullRequestWorkflows)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []PlannedChangeNoteKind
+			for _, n := range notes {
+				if n.Applies(tc.observed, tc.desired) {
+					got = append(got, n.Kind())
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("applying notes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAll_UnknownValueNotations は、知らない値になる応答の表記を確かめる。
+// 事実の属性を GitHub リポジトリ API 仕様の記述と照合する仕様のテストである。
+func TestAll_UnknownValueNotations(t *testing.T) {
+	want := []UnknownValueNotation{{Setting: setting.DependabotSecurityUpdates, Notation: "enabled: false with paused: true"}}
+	if got := All().UnknownValueNotations; !reflect.DeepEqual(got, want) {
+		t.Errorf("UnknownValueNotations = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_RetrievalAndPrerequisiteRequireSameState は、取得条件の下位の設定が、同じ上位を前提の設定とする更新の前提を持つなら、
+// 求める状態が同じであることを確かめる。食い違うと、観測できる状態と更新を受け付ける状態がずれ、不一致の変更予定が前提を確かめられなくなるため。
+func TestAll_RetrievalAndPrerequisiteRequireSameState(t *testing.T) {
+	d := All()
+	for _, c := range d.UpperStateRetrievals {
+		for _, p := range d.PrerequisitesOf(c.Lower()) {
+			if p.Prerequisite() == c.Upper() && !reflect.DeepEqual(p.Required(), c.Required()) {
+				t.Errorf("%s requires %+v of %s for the retrieval but %+v for the update", c.Lower(), c.Required(), c.Upper(), p.Required())
+			}
+		}
+	}
+}
+
+// TestAll_RetrievalStaysInUpperArea は、取得条件の下位の設定が上位と同じ設定の領域にあることを確かめる。
+// 計画時の観測は領域ごとに取得するため、上位の観測結果を読む規則が範囲の外を読まないようにする。
+func TestAll_RetrievalStaysInUpperArea(t *testing.T) {
+	for _, c := range All().UpperStateRetrievals {
+		if c.Lower().Area() != c.Upper().Area() {
+			t.Errorf("%s is in area %v, but its upper %s is in %v", c.Lower(), c.Lower().Area(), c.Upper(), c.Upper().Area())
+		}
+	}
+}
+
+// TestAll_EverySideEffectKindHasOneSource は、副作用の種類ごとに、それを作る事実 (捨てる形の取得条件、値を変える副作用、設定の依存関係、観測しない設定の副作用) が
+// ちょうど一つあるか、Environment の削除の規則が使う種類であることを確かめる。種類を足して事実を足し忘れると、その副作用を示さないまま承認を求めるため。
+func TestAll_EverySideEffectKindHasOneSource(t *testing.T) {
+	d := All()
+	sources := map[SideEffectKind]int{}
+	for _, c := range d.UpperStateRetrievals {
+		if kind, ok := c.DiscardedSideEffect(); ok {
+			sources[kind]++
+		}
+	}
+	for _, e := range d.ValueSideEffects {
+		sources[e.Kind()]++
+	}
+	for _, dependency := range d.Dependencies {
+		sources[dependency.DisabledKind]++
+	}
+	for _, e := range d.UnobservedSideEffects {
+		sources[e.Kind]++
+	}
+	environmentDeletion := []SideEffectKind{SideEffectEnvironmentVariablesDeleted, SideEffectEnvironmentSecretsDeleted}
+	for _, kind := range SideEffectKinds() {
+		want := 1
+		if slices.Contains(environmentDeletion, kind) {
+			want = 0
+		}
+		if sources[kind] != want {
+			t.Errorf("side effect kind %d has %d facts, want %d", kind, sources[kind], want)
+		}
+	}
+}
+
+// TestAll_ImpliedStateSatisfiesRetrieval は、期待値が含む状態の値が、含まれる設定を上位とする取得条件の求める状態を満たすことを確かめる。
+// 含む状態で取得条件を解消する規則が、この関係を前提にするため。
+func TestAll_ImpliedStateSatisfiesRetrieval(t *testing.T) {
+	d := All()
+	for _, s := range d.ImpliedStates {
+		for _, c := range d.UpperStateRetrievalsUnder(s.Implied) {
+			if !c.Required().SatisfiedBy(s.Value) {
+				t.Errorf("implied state %v of %s does not satisfy the condition of %s", s.Value, s.Implied, c.Lower())
+			}
+		}
+	}
+}
+
+// TestAll_RestoredSideEffectKeepsRetrievalState は、起こす設定を戻すと戻る副作用の保たれる状態が、起こす設定を上位とする保つ形の取得条件の求める状態と同じことを確かめる。
+// 再開する設定を、同じ状態に入る変更から導くため。
+func TestAll_RestoredSideEffectKeepsRetrievalState(t *testing.T) {
+	d := All()
+	for _, e := range d.ValueSideEffects {
+		if !e.IsRestoredOnReturn() {
+			continue
+		}
+		for _, c := range d.UpperStateRetrievalsUnder(e.Cause()) {
+			if _, discarded := c.DiscardedSideEffect(); !discarded && !reflect.DeepEqual(c.Required(), e.Kept()) {
+				t.Errorf("side effect on %s keeps %+v of %s, but the condition of %s requires %+v", e.Affected(), e.Kept(), e.Cause(), c.Lower(), c.Required())
+			}
 		}
 	}
 }

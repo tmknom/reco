@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -308,14 +309,14 @@ func TestWriteEnvironments(t *testing.T) {
 		{
 			name: "deployment branch policy unavailable for a reason other than an unknown value or not returned panics",
 			environment: withoutVariables(observation.Environment{Name: "production", DeploymentBranchPolicyMode: selectedMode, Protection: unprotected}.WithDeploymentPatterns(
-				observation.Unavailable[observation.DeploymentPatterns](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+				observation.Unavailable[observation.DeploymentPatterns](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			)),
 		},
 		{
 			name: "reviewers unavailable for a reason other than an unknown value or not returned panics",
 			environment: withoutVariables(observation.Environment{
 				Name: "production", DeploymentBranchPolicyMode: allMode, Protection: observation.EnvironmentProtection{
-					WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.RepositoryVisibility(observation.VisibilityPrivate)), PreventSelfReview: observation.Observed(false),
+					WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.RepositoryVisibility(repository.VisibilityPrivate)), PreventSelfReview: observation.Observed(false),
 				},
 			}),
 		},

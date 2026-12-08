@@ -6,6 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
@@ -28,14 +29,25 @@ func applicabilityOf(s changeplan.SettingPlan, a changeplan.Applicability) appli
 }
 
 // notApplicableReasonWord は、適用不能の判断 a の理由の語を返す。理由だけで決まる語は reasonWord から、
-// 前提、組み合わせ、参照先を伴う理由の語は、伴う事実から導く。
+// 取得条件、値を確かめられない理由、副作用、前提、組み合わせ、参照先を伴う理由の語は、伴う事実か値から導く。
+// 取得条件と値を確かめられない理由は、観測不能の理由と同じ事実を同じ語にするため、観測不能の理由の語 (jsonoutput.UnavailableReason) から引く。
 func notApplicableReasonWord(a changeplan.Applicability) string {
 	switch reason := a.Reason(); reason {
-	case changeplan.NotApplicableActionsDisabled, changeplan.NotApplicablePublicRepository, changeplan.NotApplicableExistenceUnknown, changeplan.NotApplicablePrivateRepository,
-		changeplan.NotApplicableUninterpretedParts, changeplan.NotApplicableUnknownValue, changeplan.NotApplicableNotReturned,
-		changeplan.NotApplicableDefaultSetupNotConfigured, changeplan.NotApplicableDefaultSetupResumable, changeplan.NotApplicableOutOfRange:
+	case changeplan.NotApplicableOutOfRange:
 		word, _ := reasonWord(reason)
 		return word
+	case changeplan.NotApplicableRetrievalConditionUnresolved:
+		c, _ := a.RetrievalCondition()
+		return jsonoutput.UnavailableReason(observation.UpperSettingState(c.Upper()))
+	case changeplan.NotApplicableUnchangeableCondition:
+		c, _ := a.VisibilityRetrieval()
+		return jsonoutput.UnavailableReason(observation.RepositoryVisibility(c.UnavailableIn))
+	case changeplan.NotApplicableUnverifiable, changeplan.NotApplicableDeletedValueUnshowable:
+		unverifiable, _ := a.UnverifiableReason()
+		return jsonoutput.UnavailableReason(unverifiable)
+	case changeplan.NotApplicableResumedValueMayDiffer:
+		e, _ := a.ResumedBy()
+		return resumedValueWord(e)
 	case changeplan.NotApplicablePrerequisiteUnsatisfied:
 		p, _ := a.Prerequisite()
 		return unsatisfiedPrerequisiteWord(p)
@@ -51,34 +63,27 @@ func notApplicableReasonWord(a changeplan.Applicability) string {
 	return invariant.UnhandledCase[string](a.Reason())
 }
 
-// reasonWord は、理由 reason だけで決まる語と真を返す。伴う事実から語を導く理由では偽を返す。観測不能の理由と同じ事実は、同じ語にする。
+// reasonWord は、理由 reason だけで決まる語と真を返す。伴う事実か値から語を導く理由では偽を返す。
 func reasonWord(reason changeplan.NotApplicableReason) (string, bool) {
 	switch reason {
-	case changeplan.NotApplicableActionsDisabled:
-		return "actions_disabled", true
-	case changeplan.NotApplicablePublicRepository:
-		return "public_repository", true
-	case changeplan.NotApplicableExistenceUnknown:
-		return "existence_unknown", true
-	case changeplan.NotApplicablePrivateRepository:
-		return "private_repository", true
-	case changeplan.NotApplicableUninterpretedParts:
-		return "uninterpreted_parts", true
-	case changeplan.NotApplicableUnknownValue:
-		return "unknown_value", true
-	case changeplan.NotApplicableNotReturned:
-		return "not_returned", true
-	case changeplan.NotApplicableDefaultSetupNotConfigured:
-		return "default_setup_not_configured", true
-	case changeplan.NotApplicableDefaultSetupResumable:
-		return "default_setup_resumable", true
 	case changeplan.NotApplicableOutOfRange:
 		return "above_maximum_allowed", true
-	case changeplan.NotApplicablePrerequisiteUnsatisfied, changeplan.NotApplicablePrerequisiteUnverifiable,
-		changeplan.NotApplicableCombinationNotAccepted, changeplan.NotApplicableReferenceAbsent:
+	case changeplan.NotApplicableRetrievalConditionUnresolved, changeplan.NotApplicableUnchangeableCondition, changeplan.NotApplicableUnverifiable,
+		changeplan.NotApplicableDeletedValueUnshowable, changeplan.NotApplicableResumedValueMayDiffer, changeplan.NotApplicablePrerequisiteUnsatisfied,
+		changeplan.NotApplicablePrerequisiteUnverifiable, changeplan.NotApplicableCombinationNotAccepted, changeplan.NotApplicableReferenceAbsent:
 		return "", false
 	}
 	return invariant.UnhandledCase[string](reason), false
+}
+
+// resumedValueWord は、戻る副作用 e の受ける設定の効力が戻り得ることの語を、起こす設定と受ける設定の組から返す。
+// 表示の文と同じ組で照らし、表示と JSON が同じ組にだけ結論を示すようにする。
+// setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。語を持たない組は止まる。
+func resumedValueWord(e settingdef.ValueSideEffect) string {
+	if e.Cause() == setting.ActionsEnabled && e.Affected() == setting.DefaultSetupState {
+		return "default_setup_resumable"
+	}
+	return invariant.Violated[string]("changeplanjson: %s resumed by %s has no word", e.Affected(), e.Cause())
 }
 
 // unsatisfiedPrerequisiteWord は、更新の前提 p が成り立たないことの語を、前提の設定から返す。

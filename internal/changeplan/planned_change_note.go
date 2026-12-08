@@ -1,51 +1,25 @@
 package changeplan
 
-import "github.com/tmknom/reco/internal/setting"
+import "github.com/tmknom/reco/internal/settingdef"
 
-// PlannedChangeNote は、変更予定の注記の種類。宣言した変更が GitHub 上で意味する事実を表し、文言は表示が決める。
-// ゼロ値は定義済みの注記と取り違えないよう、定数は 1 から始める。
-type PlannedChangeNote int
-
-const (
-	// NoteWriteTokensSentToForkWorkflows は、Fork からの Pull Request で起動したワークフローに、書き込み権限を持つ GITHUB_TOKEN が渡ること。
-	NoteWriteTokensSentToForkWorkflows PlannedChangeNote = iota + 1
-	// NoteSecretsAndVariablesSentToForkWorkflows は、Fork からの Pull Request で起動したワークフローが、Secrets と Variables を使えること。
-	NoteSecretsAndVariablesSentToForkWorkflows
-	// NoteOIDCSubjectChanged は、OIDC トークンの subject クレームの組み立て方が変わること。
-	NoteOIDCSubjectChanged
-	// NoteDefaultBranchChanged は、デフォルトブランチを前提にするものが新しいブランチに移ること。
-	NoteDefaultBranchChanged
-)
-
-// PlannedChangeNotes は、すべての変更予定の注記の種類を宣言の並びで返す。
-func PlannedChangeNotes() []PlannedChangeNote {
-	return []PlannedChangeNote{
-		NoteWriteTokensSentToForkWorkflows, NoteSecretsAndVariablesSentToForkWorkflows, NoteOIDCSubjectChanged, NoteDefaultBranchChanged,
-	}
+// Notes は、この変更予定に添える変更予定の注記の種類を、設定の定義の事実の並びで返す。なければ nil を返す。
+// 計画の観測値と期待値と設定の定義だけで決まるため、フィールドに持たず導く。
+func (s SettingPlan) Notes() []settingdef.PlannedChangeNoteKind {
+	return notesOf(s, settingdef.All())
 }
 
-// Notes は、この変更予定に添える変更予定の注記を、YAML 設定仕様の表の並びで返す。なければ nil を返す。
-// subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、不一致なら一つの注記を添える。デフォルトブランチも、向きによらず不一致なら一つの注記を添える。
-// 実行条件の注記では、観測値は実行の許可と合わせて比べるが、期待値は、送信を true とする宣言が実行の許可を伴うことを入力検証が保証するため、送信の値だけで比べる。
-// 計画の観測値と期待値だけで決まるため、フィールドに持たず導く。
-func (s SettingPlan) Notes() []PlannedChangeNote {
-	if s.Unit.Key() == setting.OIDCSubject && s.Judgment.Result() == Mismatch {
-		return []PlannedChangeNote{NoteOIDCSubjectChanged}
-	}
-	if s.Unit.Key() == setting.DefaultBranch && s.Judgment.Result() == Mismatch {
-		return []PlannedChangeNote{NoteDefaultBranchChanged}
-	}
-	if s.Unit.Key() != setting.PrivateForkPullRequestWorkflows || s.Judgment.Result() != Mismatch {
+// notesOf は、不一致の変更予定 s に、設定の定義 d の注記の事実のうち、計画時の観測値と期待値が遷移の条件を満たすものの種類を、事実の並びで返す。
+// 注記は計画時の観測値から期待値への遷移の事実のため、観測値のない比較不能な変更予定と、変更予定でない一致には添えない。
+func notesOf(s SettingPlan, d settingdef.Definitions) []settingdef.PlannedChangeNoteKind {
+	if s.Judgment.Result() != Mismatch {
 		return nil
 	}
 	observed, _ := s.Observed.Value()
-	before, after := observed.PrivateForkPullRequestWorkflowConditions(), s.Desired.PrivateForkPullRequestWorkflowConditions()
-	var notes []PlannedChangeNote
-	if !(before.RunWorkflowsFromForkPullRequests && before.SendWriteTokensToWorkflows) && after.SendWriteTokensToWorkflows {
-		notes = append(notes, NoteWriteTokensSentToForkWorkflows)
-	}
-	if !(before.RunWorkflowsFromForkPullRequests && before.SendSecretsAndVariables) && after.SendSecretsAndVariables {
-		notes = append(notes, NoteSecretsAndVariablesSentToForkWorkflows)
+	var notes []settingdef.PlannedChangeNoteKind
+	for _, n := range d.PlannedChangeNotesOf(s.Unit.Key()) {
+		if n.Applies(observed, s.Desired) {
+			notes = append(notes, n.Kind())
+		}
 	}
 	return notes
 }

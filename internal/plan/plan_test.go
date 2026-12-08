@@ -163,7 +163,7 @@ func TestPresentPlan(t *testing.T) {
 	t.Run("write failure of a plan that is not applicable returns both the write failure and the reason", func(t *testing.T) {
 		notApplicable := changeplan.SettingPlan{
 			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+			Judgment: changeplan.NotComparableJudgment(shaPinningUnresolved()),
 		}
 		failing := cfg
 		failing.Out = failingWriter{}

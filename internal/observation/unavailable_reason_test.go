@@ -7,7 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestUnverifiableReasons は、UnverifiableReasons が unavailable_reason.go で宣言したすべての値を確かめられない理由を宣言の並びで返すことを確かめる。
@@ -44,12 +46,34 @@ func TestRetrievalConditions(t *testing.T) {
 		UpperSettingState(setting.ActionsEnabled),
 		UpperSettingState(setting.AllowedActions),
 		UpperSettingState(setting.DefaultSetupState),
-		RepositoryVisibility(VisibilityPublic),
-		RepositoryVisibility(VisibilityPrivate),
+		RepositoryVisibility(repository.VisibilityPublic),
+		RepositoryVisibility(repository.VisibilityPrivate),
 		ParentExistence(setting.EnvironmentResource),
 	}
 	if got := RetrievalConditions(); !slices.Equal(got, want) {
 		t.Errorf("RetrievalConditions() = %v, want %v", got, want)
+	}
+}
+
+// TestRetrievalConditionsOf は、取得条件の一覧を、設定の定義にある事実だけから導くことを、テスト用の事実で確かめる。
+// テスト用の事実は、公開範囲の取得条件を公開の一つだけにし、上位と属する先を二つの事実で重ねる。
+func TestRetrievalConditionsOf(t *testing.T) {
+	enabled := settingdef.RequiresValue(setting.BoolValue(true))
+	d := settingdef.Definitions{
+		UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{
+			settingdef.KeptOutside(setting.HasIssues, setting.HasWiki, enabled),
+			settingdef.KeptOutside(setting.HasProjects, setting.HasWiki, enabled),
+		},
+		VisibilityRetrievals: []settingdef.RetrievalInVisibility{{Setting: setting.HasWiki, UnavailableIn: repository.VisibilityPublic, Meaning: settingdef.VisibilityNotAppliedByGitHub}},
+		ParentRetrievals:     []settingdef.RetrievalUnderParent{{Setting: setting.HasIssues, Parent: setting.HasWiki}, {Setting: setting.HasProjects, Parent: setting.HasWiki}},
+	}
+	want := []UnavailableReason{
+		UpperSettingStateCondition{upper: setting.HasWiki},
+		VisibilityCondition{visibility: repository.VisibilityPublic},
+		ParentExistenceCondition{parent: setting.HasWiki},
+	}
+	if got := retrievalConditionsOf(d); !slices.Equal(got, want) {
+		t.Errorf("retrievalConditionsOf() = %v, want %v", got, want)
 	}
 }
 
@@ -61,8 +85,11 @@ func TestRetrievalConditionConstructors(t *testing.T) {
 		build func()
 	}{
 		{name: "upper setting state of a setting that is not an upper setting panics", build: func() { _ = UpperSettingState(setting.HasWiki) }},
-		{name: "undefined repository visibility panics", build: func() { _ = RepositoryVisibility(Visibility(0)) }},
+		{name: "undefined repository visibility panics", build: func() { _ = RepositoryVisibility(repository.Visibility(0)) }},
 		{name: "parent existence of a kind that is not a parent panics", build: func() { _ = ParentExistence(setting.RulesetResource) }},
+		// 下位の設定は、ほかの設定の上位にも属する先にもならない
+		{name: "upper setting state of a lower setting panics", build: func() { _ = UpperSettingState(setting.SelectedActions) }},
+		{name: "parent existence of a setting in an environment panics", build: func() { _ = ParentExistence(setting.EnvironmentWaitTimer) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,7 +113,7 @@ func TestUnavailableReason_Equality(t *testing.T) {
 	}{
 		{name: "same upper setting state conditions are equal", a: UpperSettingState(setting.ActionsEnabled), b: UpperSettingState(setting.ActionsEnabled), want: true},
 		{name: "upper setting state conditions of different settings differ", a: UpperSettingState(setting.ActionsEnabled), b: UpperSettingState(setting.AllowedActions), want: false},
-		{name: "visibility conditions of different visibilities differ", a: RepositoryVisibility(VisibilityPublic), b: RepositoryVisibility(VisibilityPrivate), want: false},
+		{name: "visibility conditions of different visibilities differ", a: RepositoryVisibility(repository.VisibilityPublic), b: RepositoryVisibility(repository.VisibilityPrivate), want: false},
 		{name: "unverifiable reason and retrieval condition differ", a: UnverifiableNotReturned, b: UpperSettingState(setting.ActionsEnabled), want: false},
 	}
 	for _, tc := range cases {
@@ -108,8 +135,8 @@ func TestRetrievalConditionAccessors(t *testing.T) {
 	})
 
 	t.Run("repository visibility returns the observed visibility", func(t *testing.T) {
-		if got := RepositoryVisibility(VisibilityPrivate).Visibility(); got != VisibilityPrivate {
-			t.Errorf("Visibility() = %v, want %v", got, VisibilityPrivate)
+		if got := RepositoryVisibility(repository.VisibilityPrivate).Visibility(); got != repository.VisibilityPrivate {
+			t.Errorf("Visibility() = %v, want %v", got, repository.VisibilityPrivate)
 		}
 	})
 
@@ -120,44 +147,32 @@ func TestRetrievalConditionAccessors(t *testing.T) {
 	})
 }
 
+// TestUnavailableForVisibility は、設定の定義の公開範囲の取得条件から、設定が観測できない公開範囲なら理由と真を、観測できる公開範囲なら偽を返すことを確かめる。
+//
 //trace:checks FR-004 QR-002
-func TestUnavailableInPrivateRepository(t *testing.T) {
+func TestUnavailableForVisibility(t *testing.T) {
 	cases := []struct {
 		name            string
+		key             setting.Key
 		private         bool
 		wantReason      UnavailableReason
 		wantUnavailable bool
 	}{
-		{name: "private repository is unavailable as private", private: true, wantReason: RepositoryVisibility(VisibilityPrivate), wantUnavailable: true},
-		{name: "public repository is available", private: false},
+		{name: "a setting unavailable in private repositories is unavailable as private", key: setting.ForkPullRequestApproval, private: true, wantReason: RepositoryVisibility(repository.VisibilityPrivate), wantUnavailable: true},
+		{name: "a setting unavailable in private repositories is available in a public repository", key: setting.ForkPullRequestApproval, private: false},
+		{name: "a setting unavailable in public repositories is unavailable as public", key: setting.ActionsAccessLevel, private: false, wantReason: RepositoryVisibility(repository.VisibilityPublic), wantUnavailable: true},
+		{name: "a setting unavailable in public repositories is available in a private repository", key: setting.ActionsAccessLevel, private: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := UnavailableInPrivateRepository(tc.private)
+			reason, unavailable := UnavailableForVisibility(tc.key, tc.private)
 			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("UnavailableInPrivateRepository(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
+				t.Errorf("UnavailableForVisibility(%s, %t) = (%v, %t), want (%v, %t)", tc.key, tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
 			}
 		})
 	}
-}
-
-//trace:checks FR-004 QR-002
-func TestUnavailableInPublicRepository(t *testing.T) {
-	cases := []struct {
-		name            string
-		private         bool
-		wantReason      UnavailableReason
-		wantUnavailable bool
-	}{
-		{name: "public repository is unavailable as public", private: false, wantReason: RepositoryVisibility(VisibilityPublic), wantUnavailable: true},
-		{name: "private repository is available", private: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reason, unavailable := UnavailableInPublicRepository(tc.private)
-			if reason != tc.wantReason || unavailable != tc.wantUnavailable {
-				t.Errorf("UnavailableInPublicRepository(%t) = (%v, %t), want (%v, %t)", tc.private, reason, unavailable, tc.wantReason, tc.wantUnavailable)
-			}
-		})
-	}
+	// 公開範囲の取得条件を持たない設定の判定は、設定の定義と GitHub Access の食い違いのため止まる
+	t.Run("a setting without a visibility retrieval condition stops", func(t *testing.T) {
+		assertPanics(t, func() { _, _ = UnavailableForVisibility(setting.HasWiki, true) })
+	})
 }

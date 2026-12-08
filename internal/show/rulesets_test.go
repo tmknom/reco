@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -37,7 +38,7 @@ func TestWriteRulesets(t *testing.T) {
 	}{
 		{
 			name: "private repository is shown as unavailable in a comment",
-			in:   observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			in:   observationtest.RulesetsUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want: "    # rulesets: unavailable (the repository is private)\n",
 		},
 		{
@@ -298,7 +299,7 @@ func TestWriteRulesets(t *testing.T) {
 	}{
 		{
 			name: "rulesets unavailable for a reason other than private panics",
-			in:   observationtest.RulesetsUnavailable(observation.UpperSettingState(setting.ActionsEnabled)),
+			in:   observationtest.RulesetsUnavailable(observation.UnverifiableNotReturned),
 		},
 		{
 			name: "an undefined kind of uninterpreted part panics",

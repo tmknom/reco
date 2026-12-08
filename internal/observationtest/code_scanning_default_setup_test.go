@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -12,7 +13,7 @@ import (
 // 未構成なら下位の3設定は状態を理由とする観測不能、状態が観測不能なら4つとも同じ理由になる。
 func TestDefaultSetup(t *testing.T) {
 	byState := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.DefaultSetupState))
-	private := observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate))
+	private := observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate))
 	cases := []struct {
 		name   string
 		option Option
@@ -41,7 +42,7 @@ func TestDefaultSetup(t *testing.T) {
 		},
 		{
 			name:   "an unavailable state makes all four unavailable with the same reason",
-			option: DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			option: DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want:   [4]observation.SettingObservation[setting.Value]{private, private, private, private},
 		},
 	}

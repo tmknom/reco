@@ -23,7 +23,7 @@ func (w privateForkPullRequestWorkflows) recordSettings(b *observation.ResultBui
 // observePrivateForkPullRequestWorkflows は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ実行条件を読み取る。
 // 非公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
 func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, reference repository.Reference, private bool) (privateForkPullRequestWorkflows, error) {
-	if reason, unavailable := observation.UnavailableInPublicRepository(private); unavailable {
+	if reason, unavailable := observation.UnavailableForVisibility(setting.PrivateForkPullRequestWorkflows, private); unavailable {
 		return privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.privateForkPullRequestWorkflowsURL(reference), nil, http.StatusOK)

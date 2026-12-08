@@ -8,6 +8,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
@@ -35,7 +36,7 @@ func TestJudge(t *testing.T) {
 		{
 			name: "not comparable is not comparable with its applicability",
 			in:   reconciledSetting{Unit: unit, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), Desired: setting.BoolValue(true), Result: NotComparable},
-			want: NotComparableJudgment(NotApplicable(NotApplicableUnknownValue)),
+			want: NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 		},
 	}
 	for _, tc := range cases {
@@ -63,9 +64,12 @@ func TestJudgeApplicability(t *testing.T) {
 		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Observed: observation.Unavailable[setting.Value](reason), Result: NotComparable}
 	}
 	shaPinningDisabled := notComparable(setting.SHAPinningRequired, observation.UpperSettingState(setting.ActionsEnabled))
+	selectingPolicy := func(observed observation.SettingObservation[setting.Value]) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed, setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))
+	}
 	generalMismatch := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	enablesActions := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
-	accessLevelPublic := notComparable(setting.ActionsAccessLevel, observation.RepositoryVisibility(observation.VisibilityPublic))
+	accessLevelPublic := notComparable(setting.ActionsAccessLevel, observation.RepositoryVisibility(repository.VisibilityPublic))
 	notConfigured := observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
 	configuresDefaultSetup := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
@@ -107,14 +111,17 @@ func TestJudgeApplicability(t *testing.T) {
 			want: Applicable(),
 		},
 		{
-			name: "selected_actions not comparable because it is not in use under the policy is applicable",
-			in:   notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions)),
-			want: Applicable(),
+			// 入力検証が、selected_actions の宣言に allowed_actions: selected の宣言を求める
+			name:     "selected_actions not comparable because it is not in use under the policy is applicable",
+			in:       notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions)),
+			settings: []reconciledSetting{selectingPolicy(observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))), notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions))},
+			want:     Applicable(),
 		},
 		{
-			name: "selected_actions not comparable because actions is disabled is applicable",
-			in:   notComparable(setting.SelectedActions, observation.UpperSettingState(setting.ActionsEnabled)),
-			want: Applicable(),
+			name:     "selected_actions not comparable because actions is disabled is applicable",
+			in:       notComparable(setting.SelectedActions, observation.UpperSettingState(setting.ActionsEnabled)),
+			settings: []reconciledSetting{selectingPolicy(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))), notComparable(setting.SelectedActions, observation.UpperSettingState(setting.ActionsEnabled))},
+			want:     Applicable(),
 		},
 		{
 			name:     "sha_pinning_required mismatch is applicable without a declaration enabling actions",
@@ -126,7 +133,7 @@ func TestJudgeApplicability(t *testing.T) {
 			name:     "sha_pinning_required not comparable because actions is disabled is not applicable when actions stays disabled",
 			in:       shaPinningDisabled,
 			settings: []reconciledSetting{generalMismatch, shaPinningDisabled},
-			want:     NotApplicable(NotApplicableActionsDisabled),
+			want:     unresolvedConditionOf(setting.SHAPinningRequired),
 		},
 		{
 			name:     "sha_pinning_required not comparable because actions is disabled is applicable when the same plan enables actions",
@@ -137,54 +144,54 @@ func TestJudgeApplicability(t *testing.T) {
 		{
 			name: "access_level not comparable because the repository is public is not applicable",
 			in:   accessLevelPublic,
-			want: NotApplicable(NotApplicablePublicRepository),
+			want: unchangeableConditionOf(setting.ActionsAccessLevel),
 		},
 		{
 			name:     "access_level not comparable because the repository is public stays not applicable when the same plan enables actions",
 			in:       accessLevelPublic,
 			settings: []reconciledSetting{enablesActions, accessLevelPublic},
-			want:     NotApplicable(NotApplicablePublicRepository),
+			want:     unchangeableConditionOf(setting.ActionsAccessLevel),
 		},
 		{
 			name: "environment whose existence cannot be determined is not applicable",
 			in:   existenceUnknownEnvironment,
-			want: NotApplicable(NotApplicableExistenceUnknown),
+			want: unverifiableValue(observation.UnverifiableExistenceUnknown),
 		},
 		{
 			name:     "mode of an environment whose existence cannot be determined is not applicable",
 			in:       environmentPolicy(production, observation.UnverifiableExistenceUnknown),
 			settings: []reconciledSetting{existenceUnknownEnvironment, environmentPolicy(production, observation.UnverifiableExistenceUnknown)},
-			want:     NotApplicable(NotApplicableExistenceUnknown),
+			want:     unverifiableValue(observation.UnverifiableExistenceUnknown),
 		},
 		{
 			name: "secret_scanning not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			want: NotApplicable(NotApplicablePrivateRepository),
+			in:   notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			want: unchangeableConditionOf(setting.SecretScanningEnabled),
 		},
 		{
 			name: "push protection not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.RepositoryPushProtection, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			want: NotApplicable(NotApplicablePrivateRepository),
+			in:   notComparable(setting.RepositoryPushProtection, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			want: unchangeableConditionOf(setting.RepositoryPushProtection),
 		},
 		{
 			name: "private_vulnerability_reporting not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			want: NotApplicable(NotApplicablePrivateRepository),
+			in:   notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			want: unchangeableConditionOf(setting.PrivateVulnerabilityReportingEnabled),
 		},
 		{
 			name: "default setup state not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.DefaultSetupState, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			want: NotApplicable(NotApplicablePrivateRepository),
+			in:   notComparable(setting.DefaultSetupState, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			want: unchangeableConditionOf(setting.DefaultSetupState),
 		},
 		{
-			name: "default setup query suite not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.DefaultSetupQuerySuite, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			want: NotApplicable(NotApplicablePrivateRepository),
+			name: "default setup query suite not comparable because the repository is private is not applicable with the condition of the state",
+			in:   notComparable(setting.DefaultSetupQuerySuite, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			want: unchangeableConditionOf(setting.DefaultSetupState),
 		},
 		{
 			name: "default setup languages not comparable because default setup is not configured are not applicable without configuring it",
 			in:   notComparable(setting.DefaultSetupLanguages, observation.UpperSettingState(setting.DefaultSetupState)),
-			want: NotApplicable(NotApplicableDefaultSetupNotConfigured),
+			want: unresolvedConditionOf(setting.DefaultSetupLanguages),
 		},
 		{
 			name:     "default setup query suite not comparable because default setup is not configured is applicable when the plan configures it",
@@ -215,15 +222,15 @@ func TestJudgeApplicability(t *testing.T) {
 		},
 		{
 			name:     "approval_policy not comparable because the repository is private is not applicable even if the plan enables actions",
-			in:       notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			settings: []reconciledSetting{enablesActions, notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate))},
-			want:     NotApplicable(NotApplicablePrivateRepository),
+			in:       notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			settings: []reconciledSetting{enablesActions, notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate))},
+			want:     unchangeableConditionOf(setting.ForkPullRequestApproval),
 		},
 		{
 			name:     "private fork pull request workflows not comparable because the repository is public is not applicable even if the plan enables actions",
-			in:       notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPublic)),
-			settings: []reconciledSetting{enablesActions, notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPublic))},
-			want:     NotApplicable(NotApplicablePublicRepository),
+			in:       notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic)),
+			settings: []reconciledSetting{enablesActions, notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic))},
+			want:     unchangeableConditionOf(setting.PrivateForkPullRequestWorkflows),
 		},
 		{
 			name:     "mode of an absent environment created in the same plan is applicable",
@@ -241,17 +248,17 @@ func TestJudgeApplicability(t *testing.T) {
 			name:     "variable of an environment whose existence cannot be determined is not applicable",
 			in:       environmentVariable(production, observation.UnverifiableExistenceUnknown),
 			settings: []reconciledSetting{existenceUnknownEnvironment, environmentVariable(production, observation.UnverifiableExistenceUnknown)},
-			want:     NotApplicable(NotApplicableExistenceUnknown),
+			want:     unverifiableValue(observation.UnverifiableExistenceUnknown),
 		},
 		{
 			name: "allowed_actions not comparable because of an unknown value is not applicable",
 			in:   notComparable(setting.AllowedActions, observation.UnverifiableUnknownValue),
-			want: NotApplicable(NotApplicableUnknownValue),
+			want: unverifiableValue(observation.UnverifiableUnknownValue),
 		},
 		{
 			name: "default setup state not comparable because the value was not returned is not applicable",
 			in:   notComparable(setting.DefaultSetupState, observation.UnverifiableNotReturned),
-			want: NotApplicable(NotApplicableNotReturned),
+			want: unverifiableValue(observation.UnverifiableNotReturned),
 		},
 	}
 	for _, tc := range cases {
@@ -277,9 +284,9 @@ func TestJudgeApplicability(t *testing.T) {
 		{name: "not comparable setting without a fetch condition panics", in: notComparable(setting.AllowAutoMerge, observation.UpperSettingState(setting.ActionsEnabled))},
 		{name: "sha_pinning_required not comparable for a reason other than disabled actions panics", in: notComparable(setting.SHAPinningRequired, observation.UpperSettingState(setting.AllowedActions))},
 		{name: "access_level not comparable for a reason other than a public repository panics", in: notComparable(setting.ActionsAccessLevel, observation.UpperSettingState(setting.ActionsEnabled))},
-		{name: "setting other than access_level not comparable because the repository is public panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(observation.VisibilityPublic))},
-		{name: "approval_policy not comparable for a reason other than a private repository panics", in: notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPublic))},
-		{name: "private fork pull request workflows not comparable for a reason other than a public repository panics", in: notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPrivate))},
+		{name: "setting other than access_level not comparable because the repository is public panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(repository.VisibilityPublic))},
+		{name: "approval_policy not comparable for a reason other than a private repository panics", in: notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPublic))},
+		{name: "private fork pull request workflows not comparable for a reason other than a public repository panics", in: notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		{
 			name:     "mode of an absent environment without its creation in the plan panics",
 			in:       environmentPolicy(production, observation.ParentExistence(setting.EnvironmentResource)),
@@ -297,9 +304,9 @@ func TestJudgeApplicability(t *testing.T) {
 			in:       reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource)), Desired: setting.Present(), Result: NotComparable},
 			settings: []reconciledSetting{creation(production)},
 		},
-		{name: "setting other than those available only on public repositories not comparable because the repository is private panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(observation.VisibilityPrivate))},
-		{name: "secret scanning not comparable for a reason other than a private repository panics", in: notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPublic))},
-		{name: "private_vulnerability_reporting not comparable for a reason other than a private repository panics", in: notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(observation.VisibilityPublic))},
+		{name: "setting other than those available only on public repositories not comparable because the repository is private panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(repository.VisibilityPrivate))},
+		{name: "secret scanning not comparable for a reason other than a private repository panics", in: notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPublic))},
+		{name: "private_vulnerability_reporting not comparable for a reason other than a private repository panics", in: notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(repository.VisibilityPublic))},
 		{name: "default setup state not comparable for a reason other than a private repository panics", in: notComparable(setting.DefaultSetupState, observation.UpperSettingState(setting.DefaultSetupState))},
 	}
 	for _, tc := range panics {
@@ -326,12 +333,12 @@ func TestJudgeApplicability(t *testing.T) {
 		}
 		absentEnvironmentVariable := environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource))
 		rows := map[observation.UnavailableReason]row{
-			observation.UpperSettingState(setting.ActionsEnabled):           {in: shaPinningDisabled, settings: []reconciledSetting{enablesActions, shaPinningDisabled}},
-			observation.UpperSettingState(setting.AllowedActions):           {in: notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions))},
-			observation.UpperSettingState(setting.DefaultSetupState):        {in: notComparable(setting.DefaultSetupLanguages, observation.UpperSettingState(setting.DefaultSetupState))},
-			observation.RepositoryVisibility(observation.VisibilityPublic):  {in: accessLevelPublic},
-			observation.RepositoryVisibility(observation.VisibilityPrivate): {in: notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate))},
-			observation.ParentExistence(setting.EnvironmentResource):        {in: absentEnvironmentVariable, settings: []reconciledSetting{creation(production), absentEnvironmentVariable}},
+			observation.UpperSettingState(setting.ActionsEnabled):          {in: shaPinningDisabled, settings: []reconciledSetting{enablesActions, shaPinningDisabled}},
+			observation.UpperSettingState(setting.AllowedActions):          {in: notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions))},
+			observation.UpperSettingState(setting.DefaultSetupState):       {in: notComparable(setting.DefaultSetupLanguages, observation.UpperSettingState(setting.DefaultSetupState))},
+			observation.RepositoryVisibility(repository.VisibilityPublic):  {in: accessLevelPublic},
+			observation.RepositoryVisibility(repository.VisibilityPrivate): {in: notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate))},
+			observation.ParentExistence(setting.EnvironmentResource):       {in: absentEnvironmentVariable, settings: []reconciledSetting{creation(production), absentEnvironmentVariable}},
 		}
 		for _, condition := range observation.RetrievalConditions() {
 			r, ok := rows[condition]
@@ -352,8 +359,8 @@ func TestJudgeApplicability(t *testing.T) {
 	// 観測は属する先の存在を Environment にだけ作るため、ほかの種類の属する先は、Environment の中の設定でも遷移表にない組として扱う
 	t.Run("absence of a parent other than an environment is outside the transition table even with the creation of the environment in the plan", func(t *testing.T) {
 		in := environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource))
-		if got, ok := parentExistenceApplicability(in, []reconciledSetting{creation(production), in}, observation.Result{}, settingdef.All(), setting.RulesetResource); ok {
-			t.Errorf("parentExistenceApplicability() = %+v, true, want false", got)
+		if got, ok := absentParentApplicability(in, []reconciledSetting{creation(production), in}, observation.Result{}, settingdef.All(), setting.RulesetResource); ok {
+			t.Errorf("absentParentApplicability() = %+v, true, want false", got)
 		}
 	})
 }
@@ -389,15 +396,16 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 		{name: "deletion that can show what it loses is applicable", in: deletion(&EnvironmentDeletionLoss{}), want: Applicable()},
 		{
 			name: "deletion without the loss with uninterpreted parts is not applicable because of the uninterpreted parts",
-			in:   unshowableDeletion(observation.UnverifiableUninterpretedParts, uninterpreted), want: NotApplicableUninterpreted([]observation.UninterpretedPart{uninterpreted}),
+			in:   unshowableDeletion(observation.UnverifiableUninterpretedParts, uninterpreted),
+			want: NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{uninterpreted}),
 		},
 		{
 			name: "deletion without the loss because of an unknown value is not applicable because of the unknown value",
-			in:   unshowableDeletion(observation.UnverifiableUnknownValue), want: NotApplicable(NotApplicableUnknownValue),
+			in:   unshowableDeletion(observation.UnverifiableUnknownValue), want: NotApplicableUnshowableDeletedValue(observation.UnverifiableUnknownValue, nil),
 		},
 		{
 			name: "deletion without the loss because a value was not returned is not applicable because the value was not returned",
-			in:   unshowableDeletion(observation.UnverifiableNotReturned), want: NotApplicable(NotApplicableNotReturned),
+			in:   unshowableDeletion(observation.UnverifiableNotReturned), want: NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil),
 		},
 		{
 			name: "creation without the loss is applicable",
@@ -534,18 +542,21 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 		want Applicability
 	}{
 		{name: "creation of an absent ruleset is applicable", in: mismatch(setting.Absent()), want: Applicable()},
-		{name: "ruleset not comparable because the repository is private is not applicable", in: notComparable(observation.RepositoryVisibility(observation.VisibilityPrivate)), want: NotApplicable(NotApplicablePrivateRepository)},
-		{name: "ruleset whose existence cannot be determined is not applicable", in: notComparable(observation.UnverifiableExistenceUnknown), want: NotApplicable(NotApplicableExistenceUnknown)},
-		{name: "ruleset with uninterpreted parts is not applicable", in: withParts(notComparable(observation.UnverifiableUninterpretedParts)), want: NotApplicableUninterpreted(parts)},
+		{name: "ruleset not comparable because the repository is private is not applicable", in: notComparable(observation.RepositoryVisibility(repository.VisibilityPrivate)), want: unchangeableConditionOf(setting.RulesetResource)},
+		{name: "ruleset whose existence cannot be determined is not applicable", in: notComparable(observation.UnverifiableExistenceUnknown), want: unverifiableValue(observation.UnverifiableExistenceUnknown)},
+		{name: "ruleset with uninterpreted parts is not applicable", in: withParts(notComparable(observation.UnverifiableUninterpretedParts)), want: NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts)},
 		{
 			name: "value change of an observed ruleset is applicable",
 			in:   statusChecksPlan(statusChecksRuleset(false, true), statusChecksRuleset(false, false)),
 			want: Applicable(),
 		},
 		{name: "deletion of an observed ruleset is applicable", in: absentDeclared(observation.Observed(setting.RulesetValue(statusChecksRuleset(false, true)))), want: Applicable()},
-		{name: "declared absence not comparable because of uninterpreted parts is not applicable", in: withParts(absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts))), want: NotApplicableUninterpreted(parts)},
-		{name: "declared absence not comparable because the name cannot be determined is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown)), want: NotApplicable(NotApplicableExistenceUnknown)},
-		{name: "declared absence not comparable because the repository is private is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate))), want: NotApplicable(NotApplicablePrivateRepository)},
+		{
+			name: "declared absence not comparable because of uninterpreted parts is not applicable", in: withParts(absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts))),
+			want: NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts),
+		},
+		{name: "declared absence not comparable because the name cannot be determined is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown)), want: unverifiableValue(observation.UnverifiableExistenceUnknown)},
+		{name: "declared absence not comparable because the repository is private is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate))), want: unchangeableConditionOf(setting.RulesetResource)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -561,8 +572,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 		in   reconciledSetting
 	}{
 		{name: "ruleset not comparable because actions is disabled panics", in: notComparable(observation.UpperSettingState(setting.ActionsEnabled))},
-		{name: "repository setting not comparable because of uninterpreted parts panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), setting.BoolValue(true))},
-		{name: "repository setting not comparable because a name cannot be compared panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), setting.BoolValue(true))},
+		{name: "repository setting not comparable because of uninterpreted parts without any part panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), setting.BoolValue(true))},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
@@ -606,7 +616,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 			name:     "an unknown value with alerts enabled is not applicable because of the unknown value",
 			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 			observed: unknownUpdates,
-			want:     NotApplicable(NotApplicableUnknownValue),
+			want:     unverifiableValue(observation.UnverifiableUnknownValue),
 		},
 		{
 			name:     "enabling with alerts enabled and undeclared is applicable",
@@ -781,7 +791,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	t.Run("enabling with secret scanning unavailable for a reason the observation does not make panics", func(t *testing.T) {
 		in := boolPlan(setting.RepositoryPushProtection, false, true)
 		observed := observationtest.ResultOf(
-			observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(false)),
 		)
 		defer func() {
@@ -791,29 +801,6 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 		}()
 		judge(in, []reconciledSetting{in}, observed, settingdef.All())
 	})
-}
-
-func TestExpectsActionsEnabled(t *testing.T) {
-	reconciled := func(key setting.Key, desired setting.Value, result ReconciliationResult) reconciledSetting {
-		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Desired: desired, Result: result}
-	}
-	cases := []struct {
-		name     string
-		settings []reconciledSetting
-		want     bool
-	}{
-		{name: "general settings alone do not expect actions enabled", settings: []reconciledSetting{reconciled(setting.AllowAutoMerge, setting.BoolValue(true), Mismatch)}, want: false},
-		{name: "matched allowed_actions expects actions enabled", settings: []reconciledSetting{reconciled(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Match)}, want: true},
-		{name: "enabled declared true expects actions enabled", settings: []reconciledSetting{reconciled(setting.ActionsEnabled, setting.BoolValue(true), Match)}, want: true},
-		{name: "enabled declared false does not expect actions enabled", settings: []reconciledSetting{reconciled(setting.ActionsEnabled, setting.BoolValue(false), Mismatch)}, want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := expectsActionsEnabled(tc.settings); got != tc.want {
-				t.Errorf("expectsActionsEnabled() = %v, want %v", got, tc.want)
-			}
-		})
-	}
 }
 
 // TestJudgeApplicability_EnablingActionsWithDefaultSetupState は、公開リポジトリで Actions を有効にする変更予定を、
@@ -844,13 +831,13 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 		}
 	}
 	privateState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)), Desired: notConfiguredValue, Result: NotComparable,
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)), Desired: notConfiguredValue, Result: NotComparable,
 	}
 	notReturnedState := reconciledSetting{
 		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), Desired: notConfiguredValue, Result: NotComparable,
 	}
 	public := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
-	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)))
+	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
 	stateNotReturned := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableNotReturned))
 	cases := []struct {
 		name string
@@ -863,12 +850,12 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 		{
 			name: "reenabling actions with state not-configured on a public repository is not applicable", in: reenabling,
 			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: NotApplicable(NotApplicableDefaultSetupResumable),
+			want: resumedDefaultSetup(),
 		},
 		{
 			name: "policy enabling actions with state not-configured on a public repository is not applicable", in: enablingPolicy,
 			others: []reconciledSetting{selectedActions, declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: NotApplicable(NotApplicableDefaultSetupResumable),
+			want: resumedDefaultSetup(),
 		},
 		{
 			name: "selected_actions under the enabling policy stays applicable because the policy enables actions", in: selectedActions,
@@ -890,7 +877,7 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 			// 状態が返らなくても公開リポジトリの Default setup は観測していて、残していた構成が戻り得る
 			name: "reenabling actions with state not-configured whose current state was not returned is not applicable", in: reenabling,
 			others: []reconciledSetting{notReturnedState}, observed: stateNotReturned,
-			want: NotApplicable(NotApplicableDefaultSetupResumable),
+			want: resumedDefaultSetup(),
 		},
 		{
 			name: "policy change on enabled actions with state not-configured is applicable", in: policyMismatch,
@@ -1007,7 +994,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 			name:     "not comparable because of an unknown value is not applicable",
 			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), mergeCommitPlan.Desired),
 			observed: observedMergeMethods(false, true, false),
-			want:     NotApplicable(NotApplicableUnknownValue),
+			want:     unverifiableValue(observation.UnverifiableUnknownValue),
 		},
 	}
 	for _, tc := range cases {
@@ -1026,7 +1013,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 				t.Error("judge() did not panic")
 			}
 		}()
-		in := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+		in := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
 		judge(in, []reconciledSetting{in}, observation.Result{}, settingdef.All())
 	})
@@ -1056,7 +1043,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 		{
 			name: "web_commit_signoff_required not comparable because the value was not returned is not applicable",
 			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), setting.BoolValue(false)),
-			want: NotApplicable(NotApplicableNotReturned),
+			want: unverifiableValue(observation.UnverifiableNotReturned),
 		},
 	}
 	for _, tc := range cases {
@@ -1074,7 +1061,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 	}{
 		{
 			name: "web_commit_signoff_required not comparable for another reason panics",
-			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)), setting.BoolValue(true)),
+			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPublic)), setting.BoolValue(true)),
 		},
 	}
 	for _, tc := range panics {
@@ -1222,40 +1209,23 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	}
 }
 
-// TestNotApplicable_PanicsOnReasonWithAccompaniment は、理由がないか、伴うものを持つ理由を NotApplicable で作ろうとすると止まることを確かめる。
-// 伴うものを持つ理由は、伴うものとともにしか作れない。
-func TestNotApplicable_PanicsOnReasonWithAccompaniment(t *testing.T) {
-	cases := []struct {
-		name   string
-		reason NotApplicableReason
-	}{
-		{name: "missing reason", reason: 0},
-		{name: "unsatisfied prerequisite must be built with its prerequisite", reason: NotApplicablePrerequisiteUnsatisfied},
-		{name: "unverifiable prerequisite must be built with its prerequisite and reason", reason: NotApplicablePrerequisiteUnverifiable},
-		{name: "combination not accepted must be built with its constraint", reason: NotApplicableCombinationNotAccepted},
-		{name: "out of range must be built with the maximum", reason: NotApplicableOutOfRange},
-		{name: "reference absent must be built with the absent names", reason: NotApplicableReferenceAbsent},
-		{name: "uninterpreted parts must be built with NotApplicableUninterpreted", reason: NotApplicableUninterpretedParts},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("NotApplicable() did not panic")
-				}
-			}()
-			_ = NotApplicable(tc.reason)
-		})
-	}
-}
-
 // TestNotApplicableConstructors_PanicWithoutAccompaniment は、伴うものを持つ理由のコンストラクタが、表示が対処を示せない伴うもので止まることを確かめる。
 func TestNotApplicableConstructors_PanicWithoutAccompaniment(t *testing.T) {
 	prerequisite := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, setting.BoolValue(true))
+	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
 	cases := []struct {
 		name  string
 		build func()
 	}{
+		{name: "unverifiable value of uninterpreted parts without any part", build: func() {
+			_ = NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, nil)
+		}},
+		{name: "unverifiable value of an unknown value with uninterpreted parts", build: func() {
+			_ = NotApplicableUnverifiableValue(observation.UnverifiableUnknownValue, parts)
+		}},
+		{name: "unshowable deleted value of uninterpreted parts without any part", build: func() {
+			_ = NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, nil)
+		}},
 		{name: "combination without unmanaged settings", build: func() { _ = NotApplicableCombination(settingdef.CombinationConstraint{}, nil) }},
 		{name: "absent reference without names", build: func() { _ = NotApplicableAbsentReference(settingdef.ReferenceEnvironment, nil) }},
 		{name: "unverifiable prerequisite for uninterpreted parts", build: func() {
@@ -1277,36 +1247,59 @@ func TestNotApplicableConstructors_PanicWithoutAccompaniment(t *testing.T) {
 	}
 }
 
-func TestNotApplicableUninterpreted_PanicsWithoutParts(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("NotApplicableUninterpreted() did not panic")
-		}
-	}()
-	_ = NotApplicableUninterpreted(nil)
-}
-
 func TestApplicability(t *testing.T) {
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
 	prerequisite := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, setting.BoolValue(true))
 	constraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}
+	enabled := settingdef.RequiresValue(setting.BoolValue(true))
+	condition := settingdef.KeptOutside(setting.HasIssues, setting.HasWiki, enabled)
+	visibility := settingdef.RetrievalInVisibility{Setting: setting.HasWiki, UnavailableIn: repository.VisibilityPrivate, Meaning: settingdef.VisibilityNotManagedByReco}
+	resumedBy := settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.HasWiki, enabled, setting.HasIssues, setting.BoolValue(false)).RestoredOnReturn()
 	cases := []struct {
-		name                string
-		in                  Applicability
-		wantApplicable      bool
-		wantReason          NotApplicableReason
-		wantPrerequisite    bool
-		wantUnverifiable    observation.UnverifiableReason
-		wantCombination     bool
-		wantUnmanaged       []setting.Key
-		wantMaximum         int
-		wantReferenceTarget settingdef.ReferenceTarget
-		wantAbsentNames     []string
-		wantParts           []observation.UninterpretedPart
+		name                     string
+		in                       Applicability
+		wantApplicable           bool
+		wantReason               NotApplicableReason
+		wantRetrievalCondition   bool
+		wantVisibilityRetrieval  bool
+		wantUnverifiableReason   observation.UnverifiableReason
+		wantResumedBy            bool
+		wantPrerequisite         bool
+		wantUnverifiable         observation.UnverifiableReason
+		wantCombination          bool
+		wantUnmanaged            []setting.Key
+		wantMaximum              int
+		wantReferenceTarget      settingdef.ReferenceTarget
+		wantAbsentNames          []string
+		wantParts                []observation.UninterpretedPart
+		wantUnverifiableReasonOK bool
 	}{
 		{name: "zero value is not applicable and has no reason", in: Applicability{}},
 		{name: "applicable has no reason", in: Applicable(), wantApplicable: true},
-		{name: "not applicable has its reason", in: NotApplicable(NotApplicablePublicRepository), wantReason: NotApplicablePublicRepository},
+		{
+			name: "unresolved retrieval condition has the condition", in: NotApplicableUnresolvedCondition(condition),
+			wantReason: NotApplicableRetrievalConditionUnresolved, wantRetrievalCondition: true,
+		},
+		{
+			name: "unchangeable condition has the visibility retrieval condition", in: NotApplicableUnchangeable(visibility),
+			wantReason: NotApplicableUnchangeableCondition, wantVisibilityRetrieval: true,
+		},
+		{
+			name: "unverifiable value has the reason", in: NotApplicableUnverifiableValue(observation.UnverifiableNotReturned, nil),
+			wantReason: NotApplicableUnverifiable, wantUnverifiableReason: observation.UnverifiableNotReturned, wantUnverifiableReasonOK: true,
+		},
+		{
+			name: "unverifiable value of uninterpreted parts has the reason and the parts", in: NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts),
+			wantReason: NotApplicableUnverifiable, wantUnverifiableReason: observation.UnverifiableUninterpretedParts, wantUnverifiableReasonOK: true, wantParts: parts,
+		},
+		{
+			name: "unshowable deleted value has the reason", in: NotApplicableUnshowableDeletedValue(observation.UnverifiableUnknownValue, nil),
+			wantReason: NotApplicableDeletedValueUnshowable, wantUnverifiableReason: observation.UnverifiableUnknownValue, wantUnverifiableReasonOK: true,
+		},
+		{
+			name: "resumed value has the side effect", in: NotApplicableResumedValue(resumedBy),
+			wantReason: NotApplicableResumedValueMayDiffer, wantResumedBy: true,
+		},
 		{
 			name: "unsatisfied prerequisite has the prerequisite", in: NotApplicableUnsatisfiedPrerequisite(prerequisite),
 			wantReason: NotApplicablePrerequisiteUnsatisfied, wantPrerequisite: true,
@@ -1327,10 +1320,6 @@ func TestApplicability(t *testing.T) {
 			name: "absent reference has the target and the names", in: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"qa", "development"}),
 			wantReason: NotApplicableReferenceAbsent, wantReferenceTarget: settingdef.ReferenceEnvironment, wantAbsentNames: []string{"qa", "development"},
 		},
-		{
-			name: "uninterpreted parts has the parts", in: NotApplicableUninterpreted(parts),
-			wantReason: NotApplicableUninterpretedParts, wantParts: parts,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1339,6 +1328,18 @@ func TestApplicability(t *testing.T) {
 			}
 			if got := tc.in.Reason(); got != tc.wantReason {
 				t.Errorf("Reason() = %d, want %d", got, tc.wantReason)
+			}
+			if got, ok := tc.in.RetrievalCondition(); ok != tc.wantRetrievalCondition || (ok && !reflect.DeepEqual(got, condition)) {
+				t.Errorf("RetrievalCondition() = %+v, %t, want the condition %t", got, ok, tc.wantRetrievalCondition)
+			}
+			if got, ok := tc.in.VisibilityRetrieval(); ok != tc.wantVisibilityRetrieval || (ok && got != visibility) {
+				t.Errorf("VisibilityRetrieval() = %+v, %t, want the visibility retrieval condition %t", got, ok, tc.wantVisibilityRetrieval)
+			}
+			if got, ok := tc.in.UnverifiableReason(); ok != tc.wantUnverifiableReasonOK || got != tc.wantUnverifiableReason {
+				t.Errorf("UnverifiableReason() = %v, %t, want %v, %t", got, ok, tc.wantUnverifiableReason, tc.wantUnverifiableReasonOK)
+			}
+			if got, ok := tc.in.ResumedBy(); ok != tc.wantResumedBy || (ok && !reflect.DeepEqual(got, resumedBy)) {
+				t.Errorf("ResumedBy() = %+v, %t, want the side effect %t", got, ok, tc.wantResumedBy)
 			}
 			if got, ok := tc.in.Prerequisite(); ok != tc.wantPrerequisite || (ok && !reflect.DeepEqual(got, prerequisite)) {
 				t.Errorf("Prerequisite() = %+v, %t, want the prerequisite %t", got, ok, tc.wantPrerequisite)
@@ -1452,14 +1453,17 @@ func TestPrerequisiteApplicability(t *testing.T) {
 		})
 	}
 
-	// 前提の設定を観測できるリポジトリの取得が作らない理由を、確かめられないことや成り立たないことの理由で黙って示さない
+	// 前提の設定を観測できるリポジトリの取得が作らない理由を、確かめられないことや成り立たないことの理由で黙って示さない。
+	// 観測結果は取得条件の事実を持つ設定にだけその理由を付けるため、前提の設定を公開範囲の取得条件を持つ設定にする
 	t.Run("prerequisite unavailable for a retrieval condition panics", func(t *testing.T) {
+		observed := observationtest.ResultOf(observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)))
+		rejectedBySecretScanning := settingdef.RejectedWithout(setting.HasWiki, setting.SecretScanningEnabled, settingdef.RequiresValue(enabled))
 		defer func() {
 			if recover() == nil {
 				t.Error("prerequisiteApplicability() did not panic")
 			}
 		}()
-		prerequisiteApplicability(wiki, []reconciledSetting{wiki}, unavailableIssues(observation.RepositoryVisibility(observation.VisibilityPrivate)), []settingdef.UpdatePrerequisite{rejected})
+		prerequisiteApplicability(wiki, []reconciledSetting{wiki}, observed, []settingdef.UpdatePrerequisite{rejectedBySecretScanning})
 	})
 }
 
@@ -1781,4 +1785,144 @@ func TestReferenceApplicability(t *testing.T) {
 		}()
 		referenceApplicability(in, []reconciledSetting{in}, observation.Result{}, []settingdef.Reference{{}})
 	})
+}
+
+// TestRetrievalConditionApplicability は、取得条件が解消されないことの一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+// 観測不能の理由は観測が作れる上位の設定 (Actions の有効状態) で作り、テスト用の事実は次のとおりにする。
+// Wiki と Projects は Actions が有効のあいだだけ観測できる。
+// Projects と Pull Request の有効状態の期待値は Actions の有効を、テンプレートリポジトリの期待値は Actions の無効を含む。
+// Actions を無効にすると自動マージが無効になり、Actions を有効に戻すと残っていれば戻る。
+func TestRetrievalConditionApplicability(t *testing.T) {
+	enabled, disabled := setting.BoolValue(true), setting.BoolValue(false)
+	wikiCondition := settingdef.KeptOutside(setting.HasWiki, setting.ActionsEnabled, settingdef.RequiresValue(enabled))
+	restored := settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.ActionsEnabled, settingdef.RequiresValue(enabled), setting.AllowAutoMerge, disabled).RestoredOnReturn()
+	definitions := settingdef.Definitions{
+		UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{
+			wikiCondition,
+			settingdef.KeptOutside(setting.HasProjects, setting.ActionsEnabled, settingdef.RequiresValue(enabled)),
+		},
+		ImpliedStates: []settingdef.ImpliedState{
+			{Setting: setting.HasProjects, Implied: setting.ActionsEnabled, Value: enabled},
+			{Setting: setting.HasPullRequests, Implied: setting.ActionsEnabled, Value: enabled},
+			{Setting: setting.IsTemplate, Implied: setting.ActionsEnabled, Value: disabled},
+		},
+		ValueSideEffects: []settingdef.ValueSideEffect{restored},
+	}
+	actionsDisabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
+	notComparable := func(key setting.Key) reconciledSetting {
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Observed: actionsDisabled, Desired: enabled, Result: NotComparable}
+	}
+	declared := func(key setting.Key, desired setting.Value) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(desired), desired)
+	}
+	cases := []struct {
+		name string
+		in   reconciledSetting
+		// others は、in と同じリポジトリの計画に並ぶ、in 以外の照合した管理設定。
+		others []reconciledSetting
+		want   Applicability
+	}{
+		{name: "upper setting declared in the required state resolves the condition", in: notComparable(setting.HasWiki), others: []reconciledSetting{declared(setting.ActionsEnabled, enabled)}, want: Applicable()},
+		{name: "another declared setting implying the required state resolves the condition", in: notComparable(setting.HasWiki), others: []reconciledSetting{declared(setting.HasPullRequests, enabled)}, want: Applicable()},
+		{
+			name: "upper setting declared outside the required state does not resolve the condition", in: notComparable(setting.HasWiki), others: []reconciledSetting{declared(setting.ActionsEnabled, disabled)},
+			want: NotApplicableUnresolvedCondition(wikiCondition),
+		},
+		{name: "no declaration does not resolve the condition", in: notComparable(setting.HasWiki), want: NotApplicableUnresolvedCondition(wikiCondition)},
+		{
+			name: "another declared setting implying the upper setting outside the required state does not resolve the condition", in: notComparable(setting.HasWiki),
+			others: []reconciledSetting{declared(setting.IsTemplate, enabled)}, want: NotApplicableUnresolvedCondition(wikiCondition),
+		},
+		{name: "own desired value implying the required state resolves the condition", in: notComparable(setting.HasProjects), want: Applicable()},
+		{
+			name: "condition resolved by its own desired value with the resumed setting declared as after the side effect is not applicable", in: notComparable(setting.HasProjects),
+			others: []reconciledSetting{declared(setting.AllowAutoMerge, disabled)}, want: NotApplicableResumedValue(restored),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := retrievalConditionApplicability(tc.in, append([]reconciledSetting{tc.in}, tc.others...), definitions, setting.ActionsEnabled)
+			if !ok || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("retrievalConditionApplicability() = %+v, %t, want %+v, true", got, ok, tc.want)
+			}
+		})
+	}
+
+	t.Run("upper setting outside the chain of upper settings is not judged", func(t *testing.T) {
+		in := notComparable(setting.HasWiki)
+		if got, ok := retrievalConditionApplicability(in, []reconciledSetting{in}, definitions, setting.DefaultSetupState); ok {
+			t.Errorf("retrievalConditionApplicability() = %+v, true, want false", got)
+		}
+	})
+}
+
+// TestVisibilityApplicability は、reco が変えない条件の一般規則を、テスト用の事実で確かめる。
+// テスト用の事実は、Wiki は非公開リポジトリで観測できない。
+func TestVisibilityApplicability(t *testing.T) {
+	fact := settingdef.RetrievalInVisibility{Setting: setting.HasWiki, UnavailableIn: repository.VisibilityPrivate, Meaning: settingdef.VisibilityNotManagedByReco}
+	definitions := settingdef.Definitions{
+		VisibilityRetrievals: []settingdef.RetrievalInVisibility{fact},
+	}
+	in := func(key setting.Key) reconciledSetting {
+		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)), Result: NotComparable}
+	}
+	cases := []struct {
+		name       string
+		in         reconciledSetting
+		visibility repository.Visibility
+		want       Applicability
+		wantOK     bool
+	}{
+		{name: "setting unavailable in the visibility of its fact is not applicable with the fact", in: in(setting.HasWiki), visibility: repository.VisibilityPrivate, want: NotApplicableUnchangeable(fact), wantOK: true},
+		{name: "setting in the other visibility is not judged", in: in(setting.HasWiki), visibility: repository.VisibilityPublic},
+		{name: "setting without the fact is not judged", in: in(setting.HasProjects), visibility: repository.VisibilityPrivate},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := visibilityApplicability(tc.in, definitions, tc.visibility)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("visibilityApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+// TestResumedValueApplicability は、再開する値が期待値と違い得ることの一般規則を、テスト用の事実で確かめる。
+// テスト用の事実は、Wiki を無効にすると自動マージが無効になり、Wiki を有効に戻すと残っていれば戻る。
+func TestResumedValueApplicability(t *testing.T) {
+	enabled, disabled := setting.BoolValue(true), setting.BoolValue(false)
+	restored := settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.HasWiki, settingdef.RequiresValue(enabled), setting.AllowAutoMerge, disabled).RestoredOnReturn()
+	definitions := settingdef.Definitions{ValueSideEffects: []settingdef.ValueSideEffect{restored}}
+	mismatch := func(key setting.Key, desired setting.Value) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(!desired.Bool())), desired)
+	}
+	affected := func(key setting.Key, observed observation.SettingObservation[setting.Value], desired setting.Value) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observed, desired)
+	}
+	cases := []struct {
+		name     string
+		in       reconciledSetting
+		declared []reconciledSetting
+		want     Applicability
+		wantOK   bool
+	}{
+		{
+			name: "returning the cause with the affected setting declared as after the side effect is not applicable", in: mismatch(setting.HasWiki, enabled),
+			declared: []reconciledSetting{affected(setting.AllowAutoMerge, observation.Observed(disabled), disabled)}, want: NotApplicableResumedValue(restored), wantOK: true,
+		},
+		{name: "affected setting declared as another value is not judged", in: mismatch(setting.HasWiki, enabled), declared: []reconciledSetting{affected(setting.AllowAutoMerge, observation.Observed(disabled), enabled)}},
+		{name: "affected setting not declared is not judged", in: mismatch(setting.HasWiki, enabled)},
+		{
+			name: "affected setting unavailable for the visibility is not judged", in: mismatch(setting.HasWiki, enabled),
+			declared: []reconciledSetting{affected(setting.AllowAutoMerge, observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)), disabled)},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := resumedValueApplicability(tc.in, append([]reconciledSetting{tc.in}, tc.declared...), definitions)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("resumedValueApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
 }

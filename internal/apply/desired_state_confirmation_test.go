@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -76,8 +77,8 @@ func TestUnavailableConfirmationFailure(t *testing.T) {
 	}{
 		{name: "actions disabled is not in effect", reason: observation.UpperSettingState(setting.ActionsEnabled), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
 		{name: "not in use is not in effect", reason: observation.UpperSettingState(setting.AllowedActions), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "public repository is not in effect", reason: observation.RepositoryVisibility(observation.VisibilityPublic), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "private repository is not in effect", reason: observation.RepositoryVisibility(observation.VisibilityPrivate), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "public repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPublic), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
+		{name: "private repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPrivate), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
 		{name: "absent environment is not in effect", reason: observation.ParentExistence(setting.EnvironmentResource), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
 		{name: "default setup not configured is not in effect", reason: observation.UpperSettingState(setting.DefaultSetupState), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
 		{name: "existence unknown is not confirmed", reason: observation.UnverifiableExistenceUnknown, desired: ruleset, want: confirmationFailureNotConfirmed},

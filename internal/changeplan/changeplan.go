@@ -49,11 +49,8 @@ type SettingPlan struct {
 	SideEffects []SideEffect
 	// SettingsExpectedUnaffected は、副作用を示さなかった設定。変更前提にだけ含める。当たらなければ nil。
 	SettingsExpectedUnaffected []SettingExpectedUnaffected
-	// ResumedSettings は、Actions を有効にする変更予定に添える再開する設定のうち、GitHub が必ず値を残している Actions の設定。当たらなければ nil。
-	ResumedSettings []setting.Key
-	// ResumesDefaultSetup は、Actions を有効にする変更予定で、無効にする前に構成済みだった Default setup が再開し得ることを添えるか。
-	// 構成が残っているかを観測できないため、ResumedSettings と分けて持つ。
-	ResumesDefaultSetup bool
+	// ResumedSettings は、変更予定に添える再開する設定を、必ず残るもの、残っていれば戻るものの順に持つ。当たらなければ nil。
+	ResumedSettings []ResumedSetting
 	// EnvironmentDeletionLoss は、失われる値の全体を示せる Environment の削除の変更予定でだけ持つ。ほかの計画では nil。
 	EnvironmentDeletionLoss *EnvironmentDeletionLoss
 }
@@ -96,9 +93,29 @@ func (r RepositoryPlan) NotApplicableChanges() []SettingPlan {
 	return found
 }
 
-// EnablesActionsByPolicy は、この変更予定が Actions 許可ポリシーの変更として GitHub Actions を有効にするかを返す。
-func (s SettingPlan) EnablesActionsByPolicy() bool {
-	return enablesActionsByPolicy(s.Unit, s.Judgment.Result(), s.Observed)
+// ImpliedChange は、変更予定の期待値が含む状態のうち、その変更予定が変える設定と、変えたあとの値。
+type ImpliedChange struct {
+	Unit  setting.Unit
+	Value setting.Value
+}
+
+// ImpliedChanges は、この変更予定の期待値が含む状態のうち、この変更予定が変えるものを、設定の定義の事実の並びで返す。なければ nil を返す。
+// 計画の値と設定の定義だけで決まるため、フィールドに持たず導く。
+func (s SettingPlan) ImpliedChanges() []ImpliedChange {
+	return impliedChangesOf(s, settingdef.All())
+}
+
+// impliedChangesOf は、変更予定 s の期待値が含む状態のうち、s が変えるもの (期待値が含む状態による入り) を、設定の定義 d の事実から返す。
+// 入りは比較不能な変更予定にだけある (stateEntries)。
+func impliedChangesOf(s SettingPlan, d settingdef.Definitions) []ImpliedChange {
+	if s.Judgment.Result() != NotComparable {
+		return nil
+	}
+	var changes []ImpliedChange
+	for _, entry := range impliedStateEntries(s.Unit, s.Observed, d) {
+		changes = append(changes, ImpliedChange{Unit: relatedUnit(s.Unit, entry.key), Value: entry.value})
+	}
+	return changes
 }
 
 // IsConfirmedCreation は、この変更予定が確認済みの差分の作成 (存在しないと確かめたリポジトリリソースの不一致) かを返す。
@@ -144,6 +161,7 @@ func generateRepositoryPlan(target ObservedTarget, definitions settingdef.Defini
 }
 
 // planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。
+// 再開する設定は、副作用として示した設定を除くため、副作用のあとに求める。
 // settings は s と同じリポジトリの照合した管理設定で、observed は計画時の観測結果、definitions は設定の定義である。
 func planSetting(s reconciledSetting, settings []reconciledSetting, observed observation.Result, definitions settingdef.Definitions) SettingPlan {
 	effects, unaffected := sideEffects(s, observed, settings, definitions)
@@ -151,7 +169,7 @@ func planSetting(s reconciledSetting, settings []reconciledSetting, observed obs
 		Unit: s.Unit, Observed: s.Observed, EnvironmentIdentityBasis: s.EnvironmentIdentityBasis, RulesetIdentityBasis: s.RulesetIdentityBasis, Desired: s.Desired,
 		Judgment:    judge(s, settings, observed, definitions),
 		SideEffects: effects, SettingsExpectedUnaffected: unaffected,
-		ResumedSettings: resumedSettings(s, settings), ResumesDefaultSetup: resumesDefaultSetup(s, settings, observed),
+		ResumedSettings:         resumedSettings(s, settings, effects, observed, definitions),
 		EnvironmentDeletionLoss: s.EnvironmentDeletionLoss,
 	}
 }

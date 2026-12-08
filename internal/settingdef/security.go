@@ -1,6 +1,9 @@
 package settingdef
 
-import "github.com/tmknom/reco/internal/setting"
+import (
+	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
+)
 
 // security は、Security の設定の事実を返す。
 func security() Definitions {
@@ -14,17 +17,53 @@ func security() Definitions {
 		// Security の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled),
 	}
-	// GitHub は、未構成のリポジトリへの3設定だけの更新を 422 で拒否し、何も変えない。
-	// Security の設計の適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
-	for _, key := range setting.DefaultSetupSettingsUnderState() {
-		prerequisites = append(prerequisites, RejectedWithout(key, setting.DefaultSetupState, RequiresValue(configured)))
+	// Default setup の状態の下位の3設定と、状態を未構成にする変更が捨てる副作用の種類。取得条件と更新の前提を同じ並びから作る。
+	lowers := []struct {
+		key       setting.Key
+		discarded SideEffectKind
+	}{
+		{key: setting.DefaultSetupLanguages, discarded: SideEffectDefaultSetupLanguagesDiscarded},
+		{key: setting.DefaultSetupQuerySuite, discarded: SideEffectDefaultSetupQuerySuiteDiscarded},
+		{key: setting.DefaultSetupThreatModel, discarded: SideEffectDefaultSetupThreatModelDiscarded},
 	}
+	var retrievals []RetrievalUnderUpperState
+	for _, lower := range lowers {
+		// 未構成の Default setup は3設定を保存せず、構成済みから未構成にすると GitHub は3設定の値を捨てる。
+		// Security の設計の観測、適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
+		retrievals = append(retrievals, DiscardedOutside(lower.key, setting.DefaultSetupState, RequiresValue(configured), lower.discarded))
+		// GitHub は、未構成のリポジトリへの3設定だけの更新を 422 で拒否し、何も変えない。
+		// Security の設計の適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
+		prerequisites = append(prerequisites, RejectedWithout(lower.key, setting.DefaultSetupState, RequiresValue(configured)))
+	}
+	disabled := setting.BoolValue(false)
 	return Definitions{
+		UpperStateRetrievals: retrievals,
+		// reco は、非公開リポジトリでは Secret scanning の2設定、Private vulnerability reporting、Default setup の状態を観測しない。
+		// GitHub が設定を持ち得る非公開リポジトリもあるが、reco は公開範囲を取得条件にする。Default setup の下位の3設定は状態の条件を引き継ぐ。
+		// Security の設計の観測、適用可能性と副作用。GitHub リポジトリ API 仕様、GitHub Code scanning API 仕様
+		VisibilityRetrievals: []RetrievalInVisibility{
+			{Setting: setting.SecretScanningEnabled, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+			{Setting: setting.RepositoryPushProtection, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+			{Setting: setting.PrivateVulnerabilityReportingEnabled, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+			{Setting: setting.DefaultSetupState, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
+		},
+		// Dependabot alerts を有効にする更新は Dependency graph を有効にし、無効にする更新は無効にする。reco は Dependency graph を観測しない。
+		// Security の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、公式資料に記載がある
+		UnobservedSideEffects: []UnobservedSideEffect{
+			{Kind: SideEffectDependencyGraphEnabled, Cause: setting.DependabotAlerts, Desired: setting.BoolValue(true)},
+			{Kind: SideEffectDependencyGraphDisabled, Cause: setting.DependabotAlerts, Desired: disabled},
+		},
+		// Dependabot security updates の取得で、reco は enabled: false と paused: true の組だけを知らない値として読む。
+		// Security の設計の観測。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+		UnknownValueNotations: []UnknownValueNotation{{Setting: setting.DependabotSecurityUpdates, Notation: "enabled: false with paused: true"}},
 		// 前提の設定を無効にすると、GitHub が依存する設定も無効にする。並びは YAML 設定仕様の表の並び。
 		// Security の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		Dependencies: []Dependency{
-			{Prerequisite: setting.DependabotAlerts, Dependent: setting.DependabotSecurityUpdates, DisabledDependent: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)},
-			{Prerequisite: setting.SecretScanningEnabled, Dependent: setting.RepositoryPushProtection, DisabledDependent: setting.BoolValue(false)},
+			{
+				Prerequisite: setting.DependabotAlerts, Dependent: setting.DependabotSecurityUpdates,
+				DisabledDependent: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled), DisabledKind: SideEffectDependabotSecurityUpdatesDisabled,
+			},
+			{Prerequisite: setting.SecretScanningEnabled, Dependent: setting.RepositoryPushProtection, DisabledDependent: disabled, DisabledKind: SideEffectPushProtectionDisabled},
 		},
 		UpdatePrerequisites: prerequisites,
 		// GitHub は、構成の処理中の別の構成を 409 で拒否するため、Default setup の変更予定を一つの要求で送る。

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -27,8 +28,8 @@ func TestActionsAccess_RecordSettings(t *testing.T) {
 		},
 		{
 			name:     "access_level keeps the unavailable reason",
-			observed: actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
-			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
+			observed: actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(repository.VisibilityPublic))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPublic)),
 		},
 	}
 	for _, tc := range cases {

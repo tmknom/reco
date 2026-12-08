@@ -31,7 +31,7 @@ func (s codeScanningDefaultSetup) recordSettings(b *observation.ResultBuilder) {
 // observeCodeScanningDefaultSetup は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ Default setup を読み取る。
 // 公開と観測したあとの失敗は、403 と 404 を含めて観測不能にも未構成にも読み替えず error として返す。
 func (c *Client) observeCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, private bool) (codeScanningDefaultSetup, error) {
-	if reason, unavailable := observation.UnavailableInPrivateRepository(private); unavailable {
+	if reason, unavailable := observation.UnavailableForVisibility(setting.DefaultSetupState, private); unavailable {
 		return unavailableCodeScanningDefaultSetup(reason), nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.codeScanningDefaultSetupURL(reference), nil, http.StatusOK)

@@ -35,20 +35,3 @@ func isDeletion(result ReconciliationResult, desired setting.Value) bool {
 func isEnvironmentDeletion(unit setting.Unit, result ReconciliationResult, desired setting.Value) bool {
 	return unit.Key() == setting.EnvironmentResource && isDeletion(result, desired)
 }
-
-// enablesActions は、s が GitHub Actions を有効にする変更予定 (有効状態の宣言か Actions 許可ポリシーの変更) かを返す。
-// 読む処理ごとに条件を組み立てると、Actions を有効にする経路を足したときに判定が食い違うため、判定をここだけに置く。
-func enablesActions(s reconciledSetting) bool {
-	return reenablesActions(s) || enablesActionsByPolicy(s.Unit, s.Result, s.Observed)
-}
-
-// reenablesActions は、s が、無効の Actions を有効状態の宣言で有効にする変更予定かを返す。
-func reenablesActions(s reconciledSetting) bool {
-	return s.Unit.Key() == setting.ActionsEnabled && s.Result == Mismatch && s.Desired.Bool()
-}
-
-// enablesActionsByPolicy は、管理の単位 unit の変更予定が、Actions 許可ポリシーの変更として GitHub Actions を有効にするかを返す。
-// Actions 許可ポリシーの期待値は Actions が有効であることを含むため、Actions が無効で観測不能だったポリシーの変更予定が当たる。
-func enablesActionsByPolicy(unit setting.Unit, result ReconciliationResult, observed observation.SettingObservation[setting.Value]) bool {
-	return unit.Key() == setting.AllowedActions && result == NotComparable && observed.UnavailableReason() == observation.UpperSettingState(setting.ActionsEnabled)
-}

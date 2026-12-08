@@ -9,6 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // lostCriteria は、selectedToAllChange が失わせる選択方式の Actions 許可条件。
@@ -266,7 +267,7 @@ func reviewersChange(t *testing.T, name string, approved observation.Environment
 	if desired.HasNoReviewers() {
 		preventSelfReview := observed.Setting(setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, environment))
 		if value, _ := preventSelfReview.Value(); value.Bool() {
-			reviewers.SideEffects = []changeplan.SideEffect{{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: preventSelfReview}}
+			reviewers.SideEffects = []changeplan.SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: preventSelfReview}}
 		} else {
 			reviewers.SettingsExpectedUnaffected = []changeplan.SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: preventSelfReview}}
 		}
@@ -552,7 +553,7 @@ func enableActionsNotComparable() changeplan.SettingPlan {
 	return changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)),
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
-		SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectSelectedActionsDiscarded, Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))}},
+		SideEffects: []changeplan.SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))}},
 	}
 }
 
@@ -588,9 +589,10 @@ func toSelectedChange() changeplan.LogicalChange {
 
 // shaPinningRequiredNotApplicable は、Actions が無効で観測不能だった sha_pinning_required の、理由つきの適用不能な変更予定。
 func shaPinningRequiredNotApplicable() changeplan.SettingPlan {
+	c, _ := settingdef.All().UpperStateRetrievalOf(setting.SHAPinningRequired)
 	return changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnresolvedCondition(c)),
 	}
 }
 

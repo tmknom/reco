@@ -3,15 +3,12 @@ package show
 import (
 	"strings"
 
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
-
-// unknownSecurityUpdatesText は、Dependabot security updates が知らない値のときの、値の位置に示す文言。
-// 表示仕様の、返った組を示してよい場合に当たるため、unknownValueText を使わない。
-const unknownSecurityUpdatesText = "unavailable (GitHub returned " + github.UnknownSecurityUpdatesCombination + ", which reco does not know)"
 
 // writeDependabot は security の dependabot_alerts と dependabot_security_updates を書く。
 func writeDependabot(b *strings.Builder, observed observation.Result) {
@@ -38,7 +35,17 @@ func securityUpdatesSettingLine(o observation.SettingObservation[setting.Dependa
 		return keyLine("      ", key, securityUpdatesText(v))
 	}
 	requireUnknownValue(key, o.UnavailableReason())
-	return commentedKeyLine("      ", key, unknownSecurityUpdatesText)
+	return commentedKeyLine("      ", key, unknownValueNotationText(key))
+}
+
+// unknownValueNotationText は、知らない値になる応答が一つに限られる設定 key が知らない値のときの、値の位置に示す文言を、設定の定義の表記から返す。
+// 表示仕様の、返った組を示してよい場合に当たるため、unknownValueText を使わない。表記の事実を持たない設定は、返ったものを示せないため止まる。
+func unknownValueNotationText(key setting.Key) string {
+	n, ok := settingdef.All().UnknownValueNotationOf(key)
+	if !ok {
+		return invariant.Violated[string]("show: %s has no notation of its unknown value", key)
+	}
+	return "unavailable (GitHub returned " + n.Notation + ", which reco does not know)"
 }
 
 // securityUpdatesText は Dependabot security updates の値の表示を返す。
@@ -57,7 +64,7 @@ func securityUpdatesText(v setting.DependabotSecurityUpdatesState) string {
 // secretScanningSettingLine は、非公開に加えて、GitHub が知らない値を返したときと値を返さなかったときも観測不能になる真偽値の設定 key の行を返す。
 // 非公開以外の理由ではその行だけを YAML のコメントにし、値と非公開は publicRepositorySettingLine が扱う。
 func secretScanningSettingLine(key setting.Key, o observation.SettingObservation[bool]) string {
-	if _, ok := o.Value(); !ok && o.UnavailableReason() != observation.RepositoryVisibility(observation.VisibilityPrivate) {
+	if _, ok := o.Value(); !ok && o.UnavailableReason() != observation.RepositoryVisibility(repository.VisibilityPrivate) {
 		return commentedKeyLine("      ", key, unknownOrNotReturnedText(key, o.UnavailableReason()))
 	}
 	return publicRepositorySettingLine(key, o)
@@ -69,7 +76,7 @@ func publicRepositorySettingLine(key setting.Key, o observation.SettingObservati
 	if enabled, ok := o.Value(); ok {
 		return boolKeyLine("      ", key, enabled)
 	}
-	if reason := o.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPrivate) {
+	if reason := o.UnavailableReason(); reason != observation.RepositoryVisibility(repository.VisibilityPrivate) {
 		return invariant.Violated[string]("show: undefined unavailable reason %v for %s", reason, key)
 	}
 	return commentedKeyLine("      ", key, privateRepositoryText)

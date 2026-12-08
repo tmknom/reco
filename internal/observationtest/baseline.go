@@ -9,7 +9,7 @@ import (
 
 // baselineSettings は、範囲にある領域で指定しなかったリポジトリ設定の観測結果である。
 // テストが読まない設定を埋めるための値で、GitHub が返し得る組み合わせとは限らない（マージ方式がすべて無効、デフォルトブランチが空など）。
-// そのため、値を読むテストは、基準の値に頼らず指定する。組で決まる設定は、組の規則を持つ関数で作る。
+// そのため、値を読むテストは、基準の値に頼らず指定する。組で決まる設定は、組を一度に指定する関数で作る。
 func baselineSettings() map[setting.Key]observation.SettingObservation[setting.Value] {
 	immutable := false
 	settings := map[setting.Key]observation.SettingObservation[setting.Value]{

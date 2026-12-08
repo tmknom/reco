@@ -1,4 +1,4 @@
-// Package repository は、リポジトリを名前で指し示すリポジトリ指定を扱う。
+// Package repository は、すべての文脈が共有するリポジトリの語 (リポジトリ指定、識別子、公開範囲) を扱う。
 package repository
 
 import (

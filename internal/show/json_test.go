@@ -11,6 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -173,7 +174,7 @@ func TestObservationJSON_Resources(t *testing.T) {
 			base:         privateObservationOfAllAreas,
 			variables:    observationtest.RepositoryVariables(),
 			environments: observationtest.Environments(),
-			rulesets:     observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			rulesets:     observationtest.RulesetsUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want: `[
 				{"key": "actions.variables", "items": []},
 				{"key": "environments", "items": []},

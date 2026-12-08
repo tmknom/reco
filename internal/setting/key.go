@@ -2,7 +2,6 @@
 package setting
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/tmknom/reco/internal/invariant"
@@ -113,22 +112,6 @@ func RepositorySettingUnits() []Key {
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func EnvironmentSettingUnits() []Key {
 	return []Key{EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass}
-}
-
-// DefaultSetupSettingsUnderState は、CodeQL Default setup の状態を上位の設定とする、解析する言語、Query suite、Threat model を返す。
-// 未構成の Default setup はこの3設定を保存せず、GitHub は構成の検証の実行が終わるまでこれらの変更を取得に反映しない (Security の設計)。
-func DefaultSetupSettingsUnderState() []Key {
-	return []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
-}
-
-// ConfiguresDefaultSetup は、管理の単位 key の期待値 desired が、CodeQL Default setup を構成済みにする宣言 (状態を configured とする宣言) かを返す。
-func ConfiguresDefaultSetup(key Key, desired Value) bool {
-	return key == DefaultSetupState && desired.CodeScanningDefaultSetupState() == CodeScanningDefaultSetupConfigured
-}
-
-// IsUnderDefaultSetupState は、k が CodeQL Default setup の状態の下位の設定 (DefaultSetupSettingsUnderState) かを返す。
-func (k Key) IsUnderDefaultSetupState() bool {
-	return slices.Contains(DefaultSetupSettingsUnderState(), k)
 }
 
 // DeclaredKeyName は、k の設定を宣言する、設定ファイルの最も内側のキーを返す。

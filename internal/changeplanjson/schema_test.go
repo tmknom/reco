@@ -28,8 +28,8 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 		want []string
 	}{
 		{definition: "not_applicable_reason", open: true, want: knownNotApplicableReasonWords()},
-		{definition: "known_side_effect_kind", want: wordsOf(changeplan.SideEffectKinds(), sideEffectKindWord)},
-		{definition: "note_kind", open: true, want: wordsOf(changeplan.PlannedChangeNotes(), plannedChangeNoteWord)},
+		{definition: "known_side_effect_kind", want: wordsOf(settingdef.SideEffectKinds(), sideEffectKindWord)},
+		{definition: "note_kind", open: true, want: wordsOf(settingdef.PlannedChangeNoteKinds(), plannedChangeNoteWord)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.definition, func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 //trace:checks FR-007 FR-014 QR-002
 func TestSchema_SideEffectSettingsMatchGo(t *testing.T) {
 	branches := schemaDefinitions(t)["side_effect"].OneOf
-	for _, kind := range changeplan.SideEffectKinds() {
+	for _, kind := range settingdef.SideEffectKinds() {
 		word := sideEffectKindWord(kind)
 		t.Run(word, func(t *testing.T) {
 			i := slices.IndexFunc(branches, func(branch *jsonschema.Schema) bool { return acceptsKind(branch, word) })
@@ -62,7 +62,7 @@ func TestSchema_SideEffectSettingsMatchGo(t *testing.T) {
 				t.Fatalf("got no branch of side_effect for %s", word)
 			}
 			s := branches[i].Properties["setting"]
-			key, observed := kind.ObservedSetting()
+			key, observed := kind.ObservedSetting(settingdef.All())
 			if !observed {
 				if s == nil || s.Not == nil {
 					t.Errorf("the branch for %s allows a setting, want none", word)
@@ -91,9 +91,10 @@ func acceptsKind(branch *jsonschema.Schema, word string) bool {
 	return slices.ContainsFunc(kind.Enum, func(v any) bool { return fmt.Sprint(v) == word })
 }
 
-// knownNotApplicableReasonWords は、適用不能の理由の語のすべてを返す。理由だけで決まる語に、設定の定義の事実から導く語を足したもの。
-// 事実から導く語は、異なる事実が同じ語になり得る (二つのマージ方式の前提) ため重ねずに一つにする。
+// knownNotApplicableReasonWords は、適用不能の理由の語のすべてを返す。理由だけで決まる語に、設定の定義の事実と値を確かめられない理由から導く語を足したもの。
+// 導く語は、異なる事実が同じ語になり得る (二つのマージ方式の前提、同じ公開範囲の取得条件) ため重ねずに一つにする。
 // 前提の設定が取得条件の上位の設定でもある更新の前提は、成り立たなければ取得条件の理由になるため、前提の理由の語を持たない。
+// Actions 許可ポリシーを上位とする取得条件は、適用不能の理由の語を持たない。
 func knownNotApplicableReasonWords() []string {
 	var words []string
 	for _, reason := range changeplan.NotApplicableReasons() {
@@ -103,8 +104,28 @@ func knownNotApplicableReasonWords() []string {
 	}
 	definitions := settingdef.All()
 	var derived []string
+	for _, c := range definitions.UpperStateRetrievals {
+		if c.Upper() != setting.AllowedActions {
+			derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnresolvedCondition(c)))
+		}
+	}
+	for _, c := range definitions.VisibilityRetrievals {
+		derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnchangeable(c)))
+	}
+	for _, reason := range observation.UnverifiableReasons() {
+		var parts []observation.UninterpretedPart
+		if reason == observation.UnverifiableUninterpretedParts {
+			parts = []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
+		}
+		derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnverifiableValue(reason, parts)))
+	}
+	for _, e := range definitions.ValueSideEffects {
+		if e.IsRestoredOnReturn() {
+			derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableResumedValue(e)))
+		}
+	}
 	for _, p := range definitions.UpdatePrerequisites {
-		if slices.Contains([]setting.Key{setting.ActionsEnabled, setting.AllowedActions, setting.DefaultSetupState}, p.Prerequisite()) {
+		if len(definitions.UpperStateRetrievalsUnder(p.Prerequisite())) > 0 {
 			continue
 		}
 		derived = append(derived, unsatisfiedPrerequisiteWord(p))

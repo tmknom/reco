@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 )
 
 func TestUnknownOrNotReturnedText(t *testing.T) {
@@ -37,6 +38,6 @@ func TestUnknownOrNotReturnedText(t *testing.T) {
 				t.Error("unknownOrNotReturnedText() did not panic for the private repository reason")
 			}
 		}()
-		unknownOrNotReturnedText("reviewers", observation.RepositoryVisibility(observation.VisibilityPrivate))
+		unknownOrNotReturnedText("reviewers", observation.RepositoryVisibility(repository.VisibilityPrivate))
 	})
 }

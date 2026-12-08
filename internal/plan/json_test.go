@@ -31,7 +31,7 @@ func TestWriteJSON(t *testing.T) {
 	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 	notApplicable := changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+		Judgment: changeplan.NotComparableJudgment(shaPinningUnresolved()),
 	}
 	strict := jsonoutputtest.Strict(t, schemaPath, nil)
 

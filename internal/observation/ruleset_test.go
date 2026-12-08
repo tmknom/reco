@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -92,8 +93,8 @@ func TestRulesets_Lookup(t *testing.T) {
 	}{
 		{
 			name:     "a list unavailable for a private repository is unavailable for the same reason",
-			rulesets: Rulesets{Existing: Unavailable[[]Ruleset](RepositoryVisibility(VisibilityPrivate))},
-			want:     unavailableRulesetObservation(RepositoryVisibility(VisibilityPrivate)),
+			rulesets: Rulesets{Existing: Unavailable[[]Ruleset](RepositoryVisibility(repository.VisibilityPrivate))},
+			want:     unavailableRulesetObservation(RepositoryVisibility(repository.VisibilityPrivate)),
 		},
 		{
 			name:     "the same name with different case exists as the observed ruleset",

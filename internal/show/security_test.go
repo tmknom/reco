@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -58,10 +59,10 @@ func TestWriteDependabot(t *testing.T) {
 	t.Run("security updates unavailable for a reason other than an unknown value panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("writeDependabot() did not panic for security updates unavailable because the repository is private")
+				t.Error("writeDependabot() did not panic for security updates not returned")
 			}
 		}()
-		writeDependabot(&strings.Builder{}, dependabot(true, observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.RepositoryVisibility(observation.VisibilityPrivate))))
+		writeDependabot(&strings.Builder{}, dependabot(true, observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.UnverifiableNotReturned)))
 	})
 }
 
@@ -75,6 +76,16 @@ func TestSecurityUpdatesSettingLine_UndefinedValuePanics(t *testing.T) {
 	securityUpdatesSettingLine(observation.Observed(setting.DependabotSecurityUpdatesState(0)))
 }
 
+// 知らない値になる応答の表記の事実を持たない設定は、GitHub が返したものを示せず、別の表記で黙って示さない。
+func TestUnknownValueNotationText_WithoutNotationPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("unknownValueNotationText() did not panic for a setting without the notation")
+		}
+	}()
+	unknownValueNotationText(setting.DependabotAlerts)
+}
+
 //trace:checks FR-004 QR-002
 func TestWriteSecretScanning(t *testing.T) {
 	enabled := func(value bool) observationtest.Option {
@@ -83,7 +94,7 @@ func TestWriteSecretScanning(t *testing.T) {
 	pushProtection := func(value bool) observationtest.Option {
 		return observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(value))
 	}
-	private := observation.RepositoryVisibility(observation.VisibilityPrivate)
+	private := observation.RepositoryVisibility(repository.VisibilityPrivate)
 	cases := []struct {
 		name           string
 		secretScanning []observationtest.Option
@@ -134,11 +145,11 @@ func TestWriteSecretScanning(t *testing.T) {
 	t.Run("secret scanning unavailable for a reason other than private, an unknown value, or not returned panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("writeSecretScanning() did not panic for secret scanning unavailable while GitHub Actions is disabled")
+				t.Error("writeSecretScanning() did not panic for secret scanning with uninterpreted parts")
 			}
 		}()
 		writeSecretScanning(&strings.Builder{}, observationtest.ResultOf(
-			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UpperSettingState(setting.ActionsEnabled)), pushProtection(true),
+			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UnverifiableUninterpretedParts), pushProtection(true),
 		))
 	})
 }
@@ -157,7 +168,7 @@ func TestWritePrivateVulnerabilityReporting(t *testing.T) {
 		},
 		{
 			name:                          "reporting unavailable for the private repository is shown as unavailable in a comment",
-			privateVulnerabilityReporting: observationtest.Unavailable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			privateVulnerabilityReporting: observationtest.Unavailable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want:                          "      # private_vulnerability_reporting: unavailable (the repository is private)\n",
 		},
 	}

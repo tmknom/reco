@@ -3,7 +3,6 @@ package changeplanjson
 import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/jsonoutput"
-	"github.com/tmknom/reco/internal/setting"
 )
 
 // desired は、変更予定の期待値。設定は値だけを、リポジトリリソースは存在と、値を持つ種類なら値を持つ。
@@ -21,14 +20,14 @@ type impliedSetting struct {
 }
 
 // desiredOf は、変更予定 s の期待値を返す。
-// Actions を有効にすることを含めるのは、default の表示が (enables GitHub Actions) を添える変更予定と同じ判定のときだけにする。
+// 期待値が含む状態は、default の表示が期待値に添える文と同じく、変更予定が変えるもの (SettingPlan.ImpliedChanges) だけを含める。
 // 表示と JSON で、ほかにどの設定が変わるかの結論を食い違わせないため。
 func desiredOf(s changeplan.SettingPlan) desired {
 	existence, value := jsonoutput.EncodeValue(s.Unit.Key(), s.Desired)
 	d := desired{Existence: existence, Value: value}
-	if s.EnablesActionsByPolicy() {
-		_, enabled := jsonoutput.EncodeValue(setting.ActionsEnabled, setting.BoolValue(true))
-		d.ImpliedSettings = []impliedSetting{{Identifier: jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.ActionsEnabled)), Value: enabled}}
+	for _, c := range s.ImpliedChanges() {
+		_, implied := jsonoutput.EncodeValue(c.Unit.Key(), c.Value)
+		d.ImpliedSettings = append(d.ImpliedSettings, impliedSetting{Identifier: jsonoutput.IdentifierOf(c.Unit), Value: implied})
 	}
 	return d
 }

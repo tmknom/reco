@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -65,7 +66,7 @@ func TestWriteForkPullRequestApproval(t *testing.T) {
 		},
 		{
 			name:     "private repository comments out the whole key so that no empty mapping remains",
-			approval: observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			approval: observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want:     "      # fork_pr_contributor_approval:\n      #   approval_policy: unavailable (the repository is private)\n",
 		},
 		{
@@ -105,7 +106,7 @@ func TestWritePrivateForkPullRequestWorkflows(t *testing.T) {
 		},
 		{
 			name:      "public repository shows the setting group as one comment line",
-			workflows: observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPublic)),
+			workflows: observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic)),
 			want:      "      # fork_pr_workflows_private_repos: unavailable (the repository is public)\n",
 		},
 	}
@@ -122,35 +123,34 @@ func TestWritePrivateForkPullRequestWorkflows(t *testing.T) {
 
 // TestWriteActionsSettings_UndefinedReasonPanics は、観測が作らない理由の観測不能を、ほかの理由の文言で示さず、行を黙って省きもしないことを確かめる。
 // 対象の関数を直接呼び、ほかの行の書き込みが起こす panic と区別する。
+// 観測結果は取得条件の事実を持たない設定に取得条件の理由を付けられないため、観測が作らない理由には、この設定の取得が作らない値を確かめられない理由を使う。
 func TestWriteActionsSettings_UndefinedReasonPanics(t *testing.T) {
-	public := observation.RepositoryVisibility(observation.VisibilityPublic)
-	byActions := observation.UpperSettingState(setting.ActionsEnabled)
+	uninterpreted := observation.UnverifiableUninterpretedParts
+	notReturned := observation.UnverifiableNotReturned
 	cases := []struct {
 		name  string
 		write func(b *strings.Builder)
 	}{
 		{name: "allowed_actions unavailable for a reason other than disabled actions, an unknown value, or a value not returned panics", write: func(b *strings.Builder) {
-			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](public), observation.Observed(false))))
+			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](uninterpreted), observation.Observed(false))))
 		}},
 		{name: "selected_actions unavailable for a reason other than disabled actions, a policy other than selected, an unknown policy, or a value not returned panics", write: func(b *strings.Builder) {
-			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsSelecting(observation.Unavailable[setting.SelectedActionsCriteria](public), observation.Observed(false))))
+			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsSelecting(observation.Unavailable[setting.SelectedActionsCriteria](uninterpreted), observation.Observed(false))))
 		}},
 		{name: "sha_pinning_required unavailable for a reason other than disabled actions or a value not returned panics", write: func(b *strings.Builder) {
-			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Unavailable[bool](public))))
+			writeActionsPermissions(b, observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Unavailable[bool](uninterpreted))))
 		}},
 		{name: "default_workflow_permissions unavailable for a reason other than an unknown value panics", write: func(b *strings.Builder) {
-			writeWorkflowPermissions(b, observationtest.ResultOf(observationtest.Unavailable(setting.DefaultWorkflowPermissions, byActions)))
+			writeWorkflowPermissions(b, observationtest.ResultOf(observationtest.Unavailable(setting.DefaultWorkflowPermissions, notReturned)))
 		}},
 		{name: "access level unavailable for a reason other than public or an unknown value panics", write: func(b *strings.Builder) {
-			writeActionsAccess(b, observationtest.ResultOf(observationtest.Unavailable(setting.ActionsAccessLevel, byActions)))
+			writeActionsAccess(b, observationtest.ResultOf(observationtest.Unavailable(setting.ActionsAccessLevel, notReturned)))
 		}},
 		{name: "approval policy unavailable for a reason other than private or an unknown value panics", write: func(b *strings.Builder) {
-			writeForkPullRequestApproval(b, observationtest.ResultOf(observationtest.Unavailable(setting.ForkPullRequestApproval, public)))
+			writeForkPullRequestApproval(b, observationtest.ResultOf(observationtest.Unavailable(setting.ForkPullRequestApproval, notReturned)))
 		}},
 		{name: "private fork pull request workflow conditions unavailable for a reason other than public panic", write: func(b *strings.Builder) {
-			writePrivateForkPullRequestWorkflows(b, observationtest.ResultOf(
-				observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			))
+			writePrivateForkPullRequestWorkflows(b, observationtest.ResultOf(observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, notReturned)))
 		}},
 	}
 	for _, tc := range cases {

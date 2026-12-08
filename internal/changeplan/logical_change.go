@@ -122,13 +122,22 @@ func (c LogicalChange) Units() []setting.Unit {
 }
 
 // SettingsToChange は、ドメインモデルの「論理的な設定変更が変える設定」を返す。変更対象外の設定から除く範囲の一つである (ExcludedFromOutsideSettings)。
-// Units の管理の単位に、その期待値が含む状態の設定を足したもの。
+// Units の管理の単位に、その期待値が含む状態の設定を足したもの。計画の値と設定の定義だけで決まるため、フィールドに持たず導く。
 func (c LogicalChange) SettingsToChange() []setting.Unit {
-	units := c.Units()
-	if slices.Contains(units, setting.RepositorySettingUnit(setting.AllowedActions)) {
-		units = append(units, setting.RepositorySettingUnit(setting.ActionsEnabled))
+	return settingsToChange(c.Units(), settingdef.All())
+}
+
+// settingsToChange は、管理の単位 units の後ろに、それぞれの期待値が含む状態の設定のうちまだないものを、設定の定義 d の事実から units の並びで足して返す。
+func settingsToChange(units []setting.Unit, d settingdef.Definitions) []setting.Unit {
+	changed := slices.Clone(units)
+	for _, unit := range units {
+		for _, implied := range d.ImpliedStatesOf(unit.Key()) {
+			if impliedUnit := relatedUnit(unit, implied.Implied); !slices.ContainsFunc(changed, impliedUnit.Same) {
+				changed = append(changed, impliedUnit)
+			}
+		}
 	}
-	return units
+	return changed
 }
 
 // ExcludedFromOutsideSettings は、更新エンドポイントで reco が観測する設定のうち、変更対象外の設定から除くものを返す。
@@ -138,12 +147,13 @@ func (c LogicalChange) ExcludedFromOutsideSettings() []setting.Unit {
 }
 
 // ReflectsAfterProcessing は、この更新操作が、GitHub が受け付けたあとも処理を続け、その処理が終わるまで取得の結果に値を反映しない更新操作かを返す
-// (ドメインモデルの現在状態・観測結果・観測失敗)。当たるのは、Default setup の状態の下位の設定のどれかを送る更新操作である (Security の設計の更新方式)。
+// (ドメインモデルの現在状態・観測結果・観測失敗)。当たるのは、Default setup の状態の下位の設定 (設定の定義の取得条件) のどれかを送る更新操作である (Security の設計の更新方式)。
 func (o UpdateOperation) ReflectsAfterProcessing() bool {
 	switch o.Kind {
 	case DefaultSetupUpdate:
+		lowers := settingdef.All().LowerSettingsOf(setting.DefaultSetupState)
 		return slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
-			return s.Unit.Key().IsUnderDefaultSetupState()
+			return slices.Contains(lowers, s.Unit.Key())
 		})
 	case SettingUpdate, MergeMethodsUpdate,
 		EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
@@ -247,17 +257,13 @@ func (p Plan) notApplicableError() error {
 // 順に要求を送るまとめ方では、先頭のメンバーの変更予定と、それに続けて送る後続のメンバーの比較不能な変更予定を、先頭の位置で一つの論理的な設定変更にまとめ、
 // 先頭、後続の順に二つの更新操作で実現する (followerOf)。
 // 対にならない形は、設定宣言の組み合わせの規則と観測の取得条件のどちらかが破れたときにしか生じないため止まる。
-// Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
+// 期待値が含む状態の、含む側と含まれる側の設定の計画が、照合結果によらず同じリポジトリの計画に並ぶ形も (checkImpliedStates)、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
-// 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
 func (r RepositoryPlan) logicalChanges(definitions settingdef.Definitions) []LogicalChange {
-	_, hasEnabled := r.settingPlanOf(setting.RepositorySettingUnit(setting.ActionsEnabled))
-	if _, hasPolicy := r.settingPlanOf(setting.RepositorySettingUnit(setting.AllowedActions)); hasEnabled && hasPolicy {
-		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions)
-	}
+	r.checkImpliedStates(definitions)
 	var changes []LogicalChange
 	grouped := map[settingdef.Grouping]bool{}
-	for _, s := range moveDefaultSetupBeforeDisablingActions(executionOrder(r.Settings, definitions)) {
+	for _, s := range executionOrder(r.Settings, definitions) {
 		if !s.IsPlannedChange() {
 			continue
 		}
@@ -334,6 +340,17 @@ func checkBeforeApproval(change LogicalChange, definitions settingdef.Definition
 	}
 }
 
+// checkImpliedStates は、期待値が含む状態の事実 (definitions) ごとに、含む側と含まれる側の設定の計画が同じリポジトリの計画に並ばないことを確かめ、並べば止まる。
+// 含まれる設定の変更予定と含む側の変更予定の組を実行すると、含まれる設定の更新操作が、含む側を変える前の値で含まれる設定を変え、宣言していない状態を残し得るため。
+func (r RepositoryPlan) checkImpliedStates(definitions settingdef.Definitions) {
+	for _, implied := range definitions.ImpliedStates {
+		_, hasImplying := r.settingPlanOf(setting.RepositorySettingUnit(implied.Setting))
+		if _, hasImplied := r.settingPlanOf(setting.RepositorySettingUnit(implied.Implied)); hasImplying && hasImplied {
+			invariant.Violated[struct{}]("changeplan: plans of %s and %s are in the same repository plan", implied.Implied, implied.Setting)
+		}
+	}
+}
+
 // followsLeader は、順に要求を送るまとめ方 g の後続のメンバーの比較不能な変更予定 s が、同じ計画の先頭のメンバーの変更予定に続けて送る対 (followerOf) かを返す。
 func (r RepositoryPlan) followsLeader(s SettingPlan, g settingdef.ChangeGrouping, definitions settingdef.Definitions) bool {
 	leader, ok := r.settingPlanOf(relatedUnit(s.Unit, g.Members[0]))
@@ -355,7 +372,7 @@ func (r RepositoryPlan) settingPlanOf(unit setting.Unit) (SettingPlan, bool) {
 // 参照先が Environment なら存在を変更前提で確かめず、承認のあとに消えていれば GitHub が拒否して更新操作の失敗になる。
 func operationOf(s SettingPlan, definitions settingdef.Definitions) UpdateOperation {
 	var bases []PreconditionBasis
-	if anticipatesOwnValue(s) {
+	if anticipatesOwnValue(s, definitions) {
 		basis := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}
 		for _, r := range definitions.ReferencesOf(s.Unit.Key()) {
 			if r.Target() == settingdef.ReferenceBranch {
@@ -370,10 +387,16 @@ func operationOf(s SettingPlan, definitions settingdef.Definitions) UpdateOperat
 }
 
 // anticipatesOwnValue は、変更予定 s の更新操作が、s の計画時の観測結果を自身の基準に載せるかを返す。
-// sha_pinning_required は、計画時に Actions が無効で比較不能だった値を基準に載せない (ドメインモデルの承認と変更前提)。
-// 取得条件の事実を設定の定義に移すまで、設定を名指して判断する。
-func anticipatesOwnValue(s SettingPlan) bool {
-	return s.Unit.Key() != setting.SHAPinningRequired || s.Judgment.Result() == Mismatch
+// 上位の設定の状態の取得条件で比較不能な変更予定で、その取得条件を s 自身の期待値が含む状態ではなく、先行する別の論理的な設定変更が成り立たせるときは載せない
+// (ドメインモデルの承認と変更前提)。先行する変更が上位の設定を変えたあとの値は、計画時に観測できなかったため予定できない。
+// 自身の期待値が成り立たせるときは、変える前の観測不能を予定し、承認のあとに上位の設定が変わっていれば送らない。
+func anticipatesOwnValue(s SettingPlan, definitions settingdef.Definitions) bool {
+	reason, ok := upperSettingStateReason(s.Observed)
+	if !ok {
+		return true
+	}
+	c, ok := definitions.UpperStateRetrievalExplaining(s.Unit.Key(), reason.Upper())
+	return !ok || impliesRetrievalCondition(s.Unit.Key(), c, definitions)
 }
 
 // prerequisiteBases は、変更予定 s の期待値への変更が要する更新の前提 prerequisites のうち、満たさないときの応答が拒否でないものについて、

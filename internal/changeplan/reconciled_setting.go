@@ -43,3 +43,9 @@ func reconciledSettingOf(settings []reconciledSetting, unit setting.Unit) (recon
 	}
 	return reconciledSetting{}, false
 }
+
+// declaresUnit は、照合した管理設定 settings に管理の単位 unit のものがあるかを返す。
+func declaresUnit(settings []reconciledSetting, unit setting.Unit) bool {
+	_, ok := reconciledSettingOf(settings, unit)
+	return ok
+}

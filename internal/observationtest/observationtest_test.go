@@ -33,16 +33,6 @@ func TestResultIn(t *testing.T) {
 	}
 }
 
-// TestSetting_PairedKeys は、上位の設定の状態と組で決まる設定を、組の規則を持つ関数を通さずに指定すると止まることを確かめる。
-func TestSetting_PairedKeys(t *testing.T) {
-	t.Run("a paired key as a setting stops", func(t *testing.T) {
-		assertStops(t, func() { Setting(setting.ActionsEnabled, setting.BoolValue(true)) })
-	})
-	t.Run("a paired key as unavailable stops", func(t *testing.T) {
-		assertStops(t, func() { Unavailable(setting.DefaultSetupState, observation.UnverifiableNotReturned) })
-	})
-}
-
 // TestOptions は、指定した値が観測結果の対応する操作から引けることを確かめる。
 func TestOptions(t *testing.T) {
 	production := observation.Environment{ID: 1, Name: "production"}
@@ -55,7 +45,7 @@ func TestOptions(t *testing.T) {
 		}
 	})
 	t.Run("unavailable setting", func(t *testing.T) {
-		reason := observation.RepositoryVisibility(observation.VisibilityPrivate)
+		reason := observation.RepositoryVisibility(repository.VisibilityPrivate)
 		got := ResultOf(Unavailable(setting.SecretScanningEnabled, reason)).Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled))
 		if want := observation.Unavailable[setting.Value](reason); !reflect.DeepEqual(got, want) {
 			t.Errorf("Setting() = %+v, want %+v", got, want)
@@ -82,7 +72,7 @@ func TestOptions(t *testing.T) {
 		}
 	})
 	t.Run("unavailable rulesets", func(t *testing.T) {
-		reason := observation.RepositoryVisibility(observation.VisibilityPrivate)
+		reason := observation.RepositoryVisibility(repository.VisibilityPrivate)
 		if got, want := ResultOf(RulesetsUnavailable(reason)).Rulesets(), (observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](reason)}); !reflect.DeepEqual(got, want) {
 			t.Errorf("Rulesets() = %+v, want %+v", got, want)
 		}

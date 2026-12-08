@@ -62,53 +62,6 @@ func TestKeys(t *testing.T) {
 	}
 }
 
-// TestDefaultSetupSettingsUnderState は、Default setup の状態の下位の設定が、状態を含まない3設定であることを確かめる。
-func TestDefaultSetupSettingsUnderState(t *testing.T) {
-	want := []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
-	if got := DefaultSetupSettingsUnderState(); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
-		t.Errorf("DefaultSetupSettingsUnderState() = %v, want %v in any order", got, want)
-	}
-}
-
-// TestKey_IsUnderDefaultSetupState は、状態の下位の設定が状態そのものを含まないことを確かめる。
-func TestKey_IsUnderDefaultSetupState(t *testing.T) {
-	cases := []struct {
-		key  Key
-		want bool
-	}{
-		{key: DefaultSetupLanguages, want: true},
-		{key: DefaultSetupState, want: false},
-	}
-	for _, tc := range cases {
-		t.Run(string(tc.key), func(t *testing.T) {
-			if got := tc.key.IsUnderDefaultSetupState(); got != tc.want {
-				t.Errorf("IsUnderDefaultSetupState() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestConfiguresDefaultSetup は、構成済みにする宣言が、状態を configured とする宣言に限られることを確かめる。
-func TestConfiguresDefaultSetup(t *testing.T) {
-	cases := []struct {
-		name    string
-		key     Key
-		desired Value
-		want    bool
-	}{
-		{name: "state configured configures", key: DefaultSetupState, desired: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupConfigured), want: true},
-		{name: "state not-configured does not configure", key: DefaultSetupState, desired: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupNotConfigured), want: false},
-		{name: "a setting under the state does not configure", key: DefaultSetupQuerySuite, desired: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := ConfiguresDefaultSetup(tc.key, tc.desired); got != tc.want {
-				t.Errorf("ConfiguresDefaultSetup() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestKeyArea(t *testing.T) {
 	tests := []struct {
 		key  Key
