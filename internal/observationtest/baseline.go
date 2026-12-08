@@ -53,6 +53,12 @@ func baselineSettings() map[setting.Key]observation.SettingObservation[setting.V
 	return settings
 }
 
+// baselineMaximumAllowed は、範囲にある領域で指定しなかった、設定できる値の範囲の上限である。
+// 保持日数の上限は、個人アカウントが所有する非公開リポジトリで GitHub が返した値にする (GitHub Actions 権限 API 仕様)。上限を比べるテストは、基準の値に頼らず指定する。
+func baselineMaximumAllowed() map[setting.Key]int {
+	return map[setting.Key]int{setting.RetentionDays: 400}
+}
+
 // baselineRepositoryVariables、baselineEnvironments、baselineRulesets は、範囲が読む一覧を指定しなかったときの、一つもない一覧である。
 func baselineRepositoryVariables() observation.Variables {
 	return observation.Variables{}

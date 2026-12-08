@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // Plan は変更計画。
@@ -59,9 +60,10 @@ type SettingPlan struct {
 
 // Generate は、計画時の観測を終えた対象リポジトリ observed から、その並びで変更計画を生成する。GitHub とは通信しない。
 func Generate(observed []ObservedTarget) Plan {
+	definitions := settingdef.All()
 	repositories := make([]RepositoryPlan, 0, len(observed))
 	for _, target := range observed {
-		repositories = append(repositories, generateRepositoryPlan(target))
+		repositories = append(repositories, generateRepositoryPlan(target, definitions))
 	}
 	return Plan{Repositories: repositories}
 }
@@ -130,24 +132,24 @@ func (s SettingPlan) IsPlannedChange() bool {
 	return ok
 }
 
-// generateRepositoryPlan は、計画時の観測を終えた一つの対象リポジトリ target から、リポジトリの計画を生成する。
-func generateRepositoryPlan(target ObservedTarget) RepositoryPlan {
+// generateRepositoryPlan は、計画時の観測を終えた一つの対象リポジトリ target から、設定の定義 definitions の事実を使ってリポジトリの計画を生成する。
+func generateRepositoryPlan(target ObservedTarget, definitions settingdef.Definitions) RepositoryPlan {
 	declaration, observed := target.declaration, target.observed
 	reconciled := reconcile(declaration.DesiredState, observed)
 	var settings []SettingPlan
 	for _, s := range reconciled {
-		settings = append(settings, planSetting(s, reconciled, observed))
+		settings = append(settings, planSetting(s, reconciled, observed, definitions))
 	}
 	return RepositoryPlan{Target: declaration.Reference, RepositoryID: observed.RepositoryID(), Settings: settings}
 }
 
 // planSetting は、照合した管理設定 s に、適用可能性の判断と、副作用、再開する設定を添えて、管理設定の計画にする。
-// settings は s と同じリポジトリの照合した管理設定で、observed は計画時の観測結果である。
-func planSetting(s reconciledSetting, settings []reconciledSetting, observed observation.Result) SettingPlan {
-	effects, unaffected := sideEffects(s, observed, settings)
+// settings は s と同じリポジトリの照合した管理設定で、observed は計画時の観測結果、definitions は設定の定義である。
+func planSetting(s reconciledSetting, settings []reconciledSetting, observed observation.Result, definitions settingdef.Definitions) SettingPlan {
+	effects, unaffected := sideEffects(s, observed, settings, definitions)
 	return SettingPlan{
 		Unit: s.Unit, Observed: s.Observed, EnvironmentIdentityBasis: s.EnvironmentIdentityBasis, RulesetIdentityBasis: s.RulesetIdentityBasis, Desired: s.Desired,
-		Judgment:    judge(s, settings, observed),
+		Judgment:    judge(s, settings, observed, definitions),
 		SideEffects: effects, SettingsExpectedUnaffected: unaffected,
 		ResumedSettings: resumedSettings(s, settings), ResumesDefaultSetup: resumesDefaultSetup(s, settings, observed),
 		EnvironmentDeletionLoss: s.EnvironmentDeletionLoss,

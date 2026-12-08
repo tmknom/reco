@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestDocumentSecurity は、security の各設定がそれぞれ独立に宣言できることと、依存する設定を有効にできない組み合わせの拒否、判定の順序を確かめる。
@@ -297,12 +298,14 @@ func TestDeclaresSettingsUnderNotConfiguredState(t *testing.T) {
 // 拒否されないケースは、拒否される宣言 (前提の設定が false、依存する設定が true) の条件を 1 つだけ変えて作る。
 func TestDisablesPrerequisiteOfEnabled(t *testing.T) {
 	on, off := true, false
-	dependabot := setting.Dependencies()[0]
-	secretScanning := setting.Dependencies()[1]
+	dependabot := settingdef.Dependency{
+		Prerequisite: setting.DependabotAlerts, Dependent: setting.DependabotSecurityUpdates, DisabledDependent: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
+	}
+	secretScanning := settingdef.Dependency{Prerequisite: setting.SecretScanningEnabled, Dependent: setting.RepositoryPushProtection, DisabledDependent: setting.BoolValue(false)}
 	cases := []struct {
 		name       string
 		desired    DesiredState
-		dependency setting.Dependency
+		dependency settingdef.Dependency
 		want       bool
 	}{
 		{name: "disabled alerts with enabled security updates is rejected", desired: DesiredState{Dependabot: Dependabot{Alerts: &off, SecurityUpdates: &on}}, dependency: dependabot, want: true},

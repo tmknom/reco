@@ -54,11 +54,11 @@ func TestResult_Lists(t *testing.T) {
 	}
 }
 
-// TestResult_MaximumAllowed は、設定できる値の範囲を受け取らなかった管理の単位の上限を、0 で補わずに止まることを確かめる。
+// TestResult_MaximumAllowed は、設定できる値の範囲を受け取らなかった管理の単位 (範囲の外の領域の設定) の上限を、0 で補わずに止まることを確かめる。
 //
 //trace:checks FR-004
 func TestResult_MaximumAllowed(t *testing.T) {
-	observed := resultOf(ScopeOf(nil).WithAreas(setting.AreaRetention), func(*ResultBuilder) {})
+	observed := resultOf(ScopeOf(nil), func(*ResultBuilder) {})
 	assertPanics(t, func() { observed.MaximumAllowed(setting.RepositorySettingUnit(setting.RetentionDays)) })
 }
 
@@ -311,6 +311,7 @@ func TestResult_SettingOfRulesetResource(t *testing.T) {
 
 func TestResult_SettingOfUnknownSettingPanics(t *testing.T) {
 	observed := resultOf(EntireScope(), func(b *ResultBuilder) {
+		b.SetMaximumAllowed(setting.RetentionDays, 400)
 		b.SetRepositoryVariables(Variables{})
 		b.SetEnvironments(Environments{})
 		b.SetRulesets(Rulesets{Existing: Observed[[]Ruleset](nil)})

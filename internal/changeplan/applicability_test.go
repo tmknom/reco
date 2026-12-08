@@ -3,11 +3,13 @@ package changeplan
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestJudge は、照合結果を判断の照合結果に写し、変更予定にだけ適用可能性を持たせることを確かめる。
@@ -38,7 +40,7 @@ func TestJudge(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}); !reflect.DeepEqual(got, tc.want) {
+			if got := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All()); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -51,7 +53,7 @@ func TestJudge(t *testing.T) {
 			}
 		}()
 		in := reconciledSetting{Unit: unit, Desired: setting.BoolValue(true)}
-		_ = judge(in, []reconciledSetting{in}, observation.Result{})
+		_ = judge(in, []reconciledSetting{in}, observation.Result{}, settingdef.All())
 	})
 }
 
@@ -90,6 +92,8 @@ func TestJudgeApplicability(t *testing.T) {
 		in   reconciledSetting
 		// settings は、in と同じリポジトリの計画に並ぶ照合した管理設定。in を含む。
 		settings []reconciledSetting
+		// observed は、更新の前提の設定を読む変更予定の計画時の観測結果。読まない変更予定ではゼロ値。
+		observed observation.Result
 		want     Applicability
 	}{
 		{
@@ -113,9 +117,10 @@ func TestJudgeApplicability(t *testing.T) {
 			want: Applicable(),
 		},
 		{
-			name: "sha_pinning_required mismatch is applicable without a declaration enabling actions",
-			in:   reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
-			want: Applicable(),
+			name:     "sha_pinning_required mismatch is applicable without a declaration enabling actions",
+			in:       reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
+			observed: observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false))),
+			want:     Applicable(),
 		},
 		{
 			name:     "sha_pinning_required not comparable because actions is disabled is not applicable when actions stays disabled",
@@ -194,6 +199,9 @@ func TestJudgeApplicability(t *testing.T) {
 				Observed: observation.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault)),
 				Desired:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
 			},
+			observed: observationtest.ResultOf(observationtest.DefaultSetupConfigured(
+				observation.Observed([]string{"go"}), observation.Observed(setting.CodeScanningQuerySuiteDefault), observation.Observed(setting.CodeScanningThreatModelRemote),
+			)),
 			want: Applicable(),
 		},
 		{
@@ -252,7 +260,7 @@ func TestJudgeApplicability(t *testing.T) {
 			if settings == nil {
 				settings = []reconciledSetting{tc.in}
 			}
-			got, _ := judge(tc.in, settings, observation.Result{}).Applicability()
+			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -305,7 +313,7 @@ func TestJudgeApplicability(t *testing.T) {
 					t.Error("judge() did not panic")
 				}
 			}()
-			_ = judge(tc.in, settings, observation.Result{})
+			_ = judge(tc.in, settings, observation.Result{}, settingdef.All())
 		})
 	}
 
@@ -335,7 +343,7 @@ func TestJudgeApplicability(t *testing.T) {
 			if settings == nil {
 				settings = []reconciledSetting{r.in}
 			}
-			if got := judge(r.in, settings, observation.Result{}); got.Result() != NotComparable {
+			if got := judge(r.in, settings, observation.Result{}, settingdef.All()); got.Result() != NotComparable {
 				t.Errorf("judge() of %v = %+v, want a judgment of not comparable", condition, got)
 			}
 		}
@@ -344,7 +352,7 @@ func TestJudgeApplicability(t *testing.T) {
 	// 観測は属する先の存在を Environment にだけ作るため、ほかの種類の属する先は、Environment の中の設定でも遷移表にない組として扱う
 	t.Run("absence of a parent other than an environment is outside the transition table even with the creation of the environment in the plan", func(t *testing.T) {
 		in := environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource))
-		if got, ok := parentExistenceApplicability(in, []reconciledSetting{creation(production), in}, observation.Result{}, setting.RulesetResource); ok {
+		if got, ok := parentExistenceApplicability(in, []reconciledSetting{creation(production), in}, observation.Result{}, settingdef.All(), setting.RulesetResource); ok {
 			t.Errorf("parentExistenceApplicability() = %+v, true, want false", got)
 		}
 	})
@@ -399,7 +407,7 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, _ := judge(tc.in, []reconciledSetting{tc.in}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(tc.in, []reconciledSetting{tc.in}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -413,7 +421,7 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 				t.Error("judge() did not panic")
 			}
 		}()
-		judge(in, []reconciledSetting{in}, observed)
+		judge(in, []reconciledSetting{in}, observed, settingdef.All())
 	})
 }
 
@@ -431,6 +439,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	}
 	noRule := observedWith(unprotected())
 	withReviewer := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, true))
+	reviewerWithoutPrevention := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false))
 	ruleWithoutReviewers := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{}}, true))
 	unknownReviewers := observedWith(observation.EnvironmentProtection{
 		WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.UnverifiableUnknownValue), PreventSelfReview: observation.Observed(false),
@@ -446,7 +455,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 		return newReconciledSetting(reviewersUnit, observed.Setting(reviewersUnit), setting.ReviewerSetValue(setting.ReviewerSetOf(desired)))
 	}
 	creation := reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
-	notApplicable := NotApplicable(NotApplicableNoReviewers)
+	notApplicable := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()))
 	cases := []struct {
 		name     string
 		observed observation.Result
@@ -479,11 +488,16 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 			name: "true of an environment to create is applicable with a declared reviewer", observed: absent, in: prevent(absent, true),
 			others: []reconciledSetting{creation, reviewers(absent, user1)}, want: Applicable(),
 		},
+		{
+			// 担当者をすべて外す変更が自己承認の禁止を偽にするため、真にする更新をどちらの順に送っても期待値にならない
+			name: "true with declared no reviewers is not applicable even with an observed reviewer", observed: reviewerWithoutPrevention, in: prevent(reviewerWithoutPrevention, true),
+			others: []reconciledSetting{reviewers(reviewerWithoutPrevention)}, want: notApplicable,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := append([]reconciledSetting{tc.in}, tc.others...)
-			if got, _ := judge(tc.in, settings, tc.observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -535,7 +549,7 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -557,13 +571,14 @@ func TestJudgeApplicability_Rulesets(t *testing.T) {
 					t.Error("judge() did not panic")
 				}
 			}()
-			_ = judge(tc.in, []reconciledSetting{tc.in}, observation.Result{})
+			_ = judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All())
 		})
 	}
 }
 
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
+	alertsDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))))
 	updatesPlan := func(observed setting.DependabotSecurityUpdatesState, desired bool) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), observation.Observed(setting.DependabotSecurityUpdatesValue(observed)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesStateOf(desired)))
 	}
@@ -617,20 +632,20 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 			name:     "enabling with alerts disabled and undeclared is not applicable because alerts are disabled",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),
 			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
+			want:     alertsDisabled,
 		},
 		{
 			name:     "disabling with alerts disabled and undeclared is not applicable because GitHub rejects it too",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
 			observed: observationOf(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
+			want:     alertsDisabled,
 		},
 		{
 			name:     "disabling with alerts disabled and declared false is not applicable",
 			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
 			alerts:   []reconciledSetting{alertsPlan(false, false)},
 			observed: observationOf(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     NotApplicable(NotApplicableDependabotAlertsDisabled),
+			want:     alertsDisabled,
 		},
 		{
 			name:     "alerts mismatch is applicable",
@@ -642,7 +657,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.alerts, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed).Applicability()
+			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -652,6 +667,8 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
 	boolPlan := func(key setting.Key, observed, desired bool) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
@@ -700,7 +717,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			name:     "enabling with secret scanning disabled and undeclared is not applicable because GitHub does not apply it",
 			in:       boolPlan(setting.RepositoryPushProtection, false, true),
 			observed: observationOf(false, false),
-			want:     NotApplicable(NotApplicableSecretScanningDisabled),
+			want:     NotApplicableUnsatisfiedPrerequisite(secretScanning),
 		},
 		{
 			name:     "disabling with secret scanning disabled and undeclared is applicable because only enabling is not applied",
@@ -718,7 +735,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			name:     "enabling with secret scanning of an unknown value and undeclared is not applicable because reco cannot confirm it is enabled",
 			in:       boolPlan(setting.RepositoryPushProtection, false, true),
 			observed: secretScanningUnknown(false),
-			want:     NotApplicable(NotApplicableSecretScanningUnknown),
+			want:     NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue),
 		},
 		{
 			name:           "enabling with secret scanning of an unknown value and declared true is applicable",
@@ -738,7 +755,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			name:     "enabling with secret scanning not returned and undeclared is not applicable because reco cannot confirm it is enabled",
 			in:       boolPlan(setting.RepositoryPushProtection, false, true),
 			observed: secretScanningNotReturned(false),
-			want:     NotApplicable(NotApplicableSecretScanningNotReturned),
+			want:     NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned),
 		},
 		{
 			name: "disabling secret scanning with push protection of an unknown value is applicable",
@@ -753,7 +770,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.secretScanning, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed).Applicability()
+			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -772,7 +789,7 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 				t.Error("judge() did not panic")
 			}
 		}()
-		judge(in, []reconciledSetting{in}, observed)
+		judge(in, []reconciledSetting{in}, observed, settingdef.All())
 	})
 }
 
@@ -883,7 +900,7 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(tc.in, append([]reconciledSetting{tc.in}, tc.others...), tc.observed).Applicability()
+			got, _ := judge(tc.in, append([]reconciledSetting{tc.in}, tc.others...), tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -893,6 +910,7 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_MergeMethods(t *testing.T) {
+	mergeMethodsConstraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
 	disableSquash := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowSquashMerge), observation.Observed(setting.BoolValue(true)), setting.BoolValue(false))
 	cases := []struct {
 		name     string
@@ -907,12 +925,12 @@ func TestJudgeApplicability_MergeMethods(t *testing.T) {
 		{
 			name:     "disabling the last enabled merge method is not applicable",
 			observed: observedMergeMethods(true, false, false),
-			want:     NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowMergeCommit, setting.AllowRebaseMerge),
+			want:     NotApplicableCombination(mergeMethodsConstraint, []setting.Key{setting.AllowMergeCommit, setting.AllowRebaseMerge}),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(disableSquash, []reconciledSetting{disableSquash}, tc.observed).Applicability()
+			got, _ := judge(disableSquash, []reconciledSetting{disableSquash}, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -925,6 +943,9 @@ func TestJudgeApplicability_MergeMethods(t *testing.T) {
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_MergeMessages(t *testing.T) {
+	enabled := settingdef.RequiresValue(setting.BoolValue(true))
+	squashDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, enabled))
+	mergeCommitDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, enabled))
 	current := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}
 	declared := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
 	squashPlan := func(observed, desired setting.SquashMergeCommitDefault) reconciledSetting {
@@ -967,20 +988,20 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 			name:     "mismatch with squash merge disabled and undeclared is not applicable because the merge method is disabled",
 			in:       squashPlan(current, declared),
 			observed: observedMergeMethods(false, true, false),
-			want:     NotApplicable(NotApplicableMergeMethodDisabled),
+			want:     squashDisabled,
 		},
 		{
 			name:     "mismatch with squash merge disabled and declared false is not applicable",
 			in:       squashPlan(current, declared),
 			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, false, false)},
 			observed: observedMergeMethods(false, true, false),
-			want:     NotApplicable(NotApplicableMergeMethodDisabled),
+			want:     squashDisabled,
 		},
 		{
 			name:     "merge commit mismatch with merge commit disabled and squash merge enabled is not applicable",
 			in:       mergeCommitPlan,
 			observed: observedMergeMethods(true, false, false),
-			want:     NotApplicable(NotApplicableMergeMethodDisabled),
+			want:     mergeCommitDisabled,
 		},
 		{
 			name:     "not comparable because of an unknown value is not applicable",
@@ -992,7 +1013,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := slices.Concat(tc.methods, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed).Applicability()
+			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -1007,7 +1028,7 @@ func TestJudgeApplicability_MergeMessages(t *testing.T) {
 		}()
 		in := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
 			setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
-		judge(in, []reconciledSetting{in}, observation.Result{})
+		judge(in, []reconciledSetting{in}, observation.Result{}, settingdef.All())
 	})
 }
 
@@ -1040,7 +1061,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}).Applicability()
+			got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -1063,7 +1084,7 @@ func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) 
 					t.Error("judge() did not panic")
 				}
 			}()
-			judge(tc.in, []reconciledSetting{tc.in}, observation.Result{})
+			judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All())
 		})
 	}
 }
@@ -1079,12 +1100,12 @@ func TestJudgeApplicability_DefaultBranch(t *testing.T) {
 		want   Applicability
 	}{
 		{name: "default branch mismatch with the declared branch existing is applicable", exists: true, want: Applicable()},
-		{name: "default branch mismatch with the declared branch absent is not applicable", exists: false, want: NotApplicable(NotApplicableDeclaredBranchAbsent)},
+		{name: "default branch mismatch with the declared branch absent is not applicable", exists: false, want: NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := observationtest.ResultOf(observationtest.NamedBranch("develop", tc.exists))
-			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -1113,7 +1134,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 				observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(tc.observed)),
 				observationtest.MaximumAllowed(setting.RetentionDays, tc.maximum),
 			)
-			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -1126,7 +1147,7 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 			observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(120)),
 			observationtest.MaximumAllowed(setting.RetentionDays, 90),
 		)
-		if got, ok := judge(reconciled, []reconciledSetting{reconciled}, observed).Applicability(); ok {
+		if got, ok := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); ok {
 			t.Errorf("judge().Applicability() = %+v, want no judgment", got)
 		}
 	})
@@ -1164,10 +1185,10 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	}{
 		{name: "creation requiring an observed environment is applicable", in: creation(requiring("staging")), want: Applicable()},
 		{name: "creation requiring no environment is applicable", in: creation(requiring()), want: Applicable()},
-		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableEnvironmentsAbsent([]string{"Staging"})},
+		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Staging"})},
 		{
 			name: "value change lists every absent environment in the declared order", in: valueChange(requiring("qa", "staging", "development")),
-			want: NotApplicableEnvironmentsAbsent([]string{"qa", "development"}),
+			want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"qa", "development"}),
 		},
 		{
 			name: "environment created by the same plan exists at the update", in: creation(requiring("production")),
@@ -1175,16 +1196,16 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		},
 		{
 			name: "environment created by the same plan exists only in its declared spelling", in: creation(requiring("production")),
-			others: []reconciledSetting{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableEnvironmentsAbsent([]string{"production"}),
+			others: []reconciledSetting{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}),
 		},
 		{
 			// 既存の Legacy と大文字小文字だけが違う宣言は作成にならず、GitHub 上の綴りは Legacy のまま
 			name: "environment declared in another letter case keeps the observed spelling", in: creation(requiring("legacy")),
-			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableEnvironmentsAbsent([]string{"legacy"}),
+			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"legacy"}),
 		},
 		{
 			name: "environment deleted by the same plan does not exist at the update", in: valueChange(requiring("Legacy")),
-			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableEnvironmentsAbsent([]string{"Legacy"}),
+			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Legacy"}),
 		},
 		{
 			name: "deletion of a ruleset requiring an absent environment is applicable",
@@ -1194,24 +1215,26 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := append(slices.Clone(tc.others), tc.in)
-			if got, _ := judge(tc.in, settings, observed).Applicability(); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := judge(tc.in, settings, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
+// TestNotApplicable_PanicsOnReasonWithAccompaniment は、理由がないか、伴うものを持つ理由を NotApplicable で作ろうとすると止まることを確かめる。
+// 伴うものを持つ理由は、伴うものとともにしか作れない。
+func TestNotApplicable_PanicsOnReasonWithAccompaniment(t *testing.T) {
 	cases := []struct {
-		name      string
-		reason    NotApplicableReason
-		unmanaged []setting.Key
+		name   string
+		reason NotApplicableReason
 	}{
 		{name: "missing reason", reason: 0},
-		{name: "no merge method enabled without merge methods left disabled", reason: NotApplicableNoMergeMethodEnabled},
-		{name: "reason without unmanaged settings given unmanaged settings", reason: NotApplicablePublicRepository, unmanaged: []setting.Key{setting.AllowRebaseMerge}},
-		{name: "above the maximum allowed must be built with NotApplicableAboveMaximum", reason: NotApplicableAboveMaximumAllowed},
-		{name: "deployment environments absent must be built with NotApplicableEnvironmentsAbsent", reason: NotApplicableDeploymentEnvironmentsAbsent},
+		{name: "unsatisfied prerequisite must be built with its prerequisite", reason: NotApplicablePrerequisiteUnsatisfied},
+		{name: "unverifiable prerequisite must be built with its prerequisite and reason", reason: NotApplicablePrerequisiteUnverifiable},
+		{name: "combination not accepted must be built with its constraint", reason: NotApplicableCombinationNotAccepted},
+		{name: "out of range must be built with the maximum", reason: NotApplicableOutOfRange},
+		{name: "reference absent must be built with the absent names", reason: NotApplicableReferenceAbsent},
 		{name: "uninterpreted parts must be built with NotApplicableUninterpreted", reason: NotApplicableUninterpretedParts},
 	}
 	for _, tc := range cases {
@@ -1221,18 +1244,37 @@ func TestNotApplicable_PanicsOnInconsistentReason(t *testing.T) {
 					t.Error("NotApplicable() did not panic")
 				}
 			}()
-			_ = NotApplicable(tc.reason, tc.unmanaged...)
+			_ = NotApplicable(tc.reason)
 		})
 	}
 }
 
-func TestNotApplicableEnvironmentsAbsent_PanicsWithoutEnvironments(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("NotApplicableEnvironmentsAbsent() did not panic")
-		}
-	}()
-	_ = NotApplicableEnvironmentsAbsent(nil)
+// TestNotApplicableConstructors_PanicWithoutAccompaniment は、伴うものを持つ理由のコンストラクタが、表示が対処を示せない伴うもので止まることを確かめる。
+func TestNotApplicableConstructors_PanicWithoutAccompaniment(t *testing.T) {
+	prerequisite := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, setting.BoolValue(true))
+	cases := []struct {
+		name  string
+		build func()
+	}{
+		{name: "combination without unmanaged settings", build: func() { _ = NotApplicableCombination(settingdef.CombinationConstraint{}, nil) }},
+		{name: "absent reference without names", build: func() { _ = NotApplicableAbsentReference(settingdef.ReferenceEnvironment, nil) }},
+		{name: "unverifiable prerequisite for uninterpreted parts", build: func() {
+			_ = NotApplicableUnverifiablePrerequisite(prerequisite, observation.UnverifiableUninterpretedParts)
+		}},
+		{name: "unverifiable prerequisite for an unknown existence", build: func() {
+			_ = NotApplicableUnverifiablePrerequisite(prerequisite, observation.UnverifiableExistenceUnknown)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("constructor did not panic")
+				}
+			}()
+			tc.build()
+		})
+	}
 }
 
 func TestNotApplicableUninterpreted_PanicsWithoutParts(t *testing.T) {
@@ -1246,30 +1288,44 @@ func TestNotApplicableUninterpreted_PanicsWithoutParts(t *testing.T) {
 
 func TestApplicability(t *testing.T) {
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
+	prerequisite := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, setting.BoolValue(true))
+	constraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}
 	cases := []struct {
-		name             string
-		in               Applicability
-		wantApplicable   bool
-		wantReason       NotApplicableReason
-		wantUnmanaged    []setting.Key
-		wantMaximum      int
-		wantEnvironments []string
-		wantParts        []observation.UninterpretedPart
+		name                string
+		in                  Applicability
+		wantApplicable      bool
+		wantReason          NotApplicableReason
+		wantPrerequisite    bool
+		wantUnverifiable    observation.UnverifiableReason
+		wantCombination     bool
+		wantUnmanaged       []setting.Key
+		wantMaximum         int
+		wantReferenceTarget settingdef.ReferenceTarget
+		wantAbsentNames     []string
+		wantParts           []observation.UninterpretedPart
 	}{
 		{name: "zero value is not applicable and has no reason", in: Applicability{}},
 		{name: "applicable has no reason", in: Applicable(), wantApplicable: true},
 		{name: "not applicable has its reason", in: NotApplicable(NotApplicablePublicRepository), wantReason: NotApplicablePublicRepository},
 		{
-			name: "no merge method enabled has the merge methods left disabled", in: NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowRebaseMerge),
-			wantReason: NotApplicableNoMergeMethodEnabled, wantUnmanaged: []setting.Key{setting.AllowRebaseMerge},
+			name: "unsatisfied prerequisite has the prerequisite", in: NotApplicableUnsatisfiedPrerequisite(prerequisite),
+			wantReason: NotApplicablePrerequisiteUnsatisfied, wantPrerequisite: true,
+		},
+		{
+			name: "unverifiable prerequisite has the prerequisite and the reason", in: NotApplicableUnverifiablePrerequisite(prerequisite, observation.UnverifiableNotReturned),
+			wantReason: NotApplicablePrerequisiteUnverifiable, wantPrerequisite: true, wantUnverifiable: observation.UnverifiableNotReturned,
+		},
+		{
+			name: "combination not accepted has the constraint and the unmanaged settings", in: NotApplicableCombination(constraint, []setting.Key{setting.HasProjects}),
+			wantReason: NotApplicableCombinationNotAccepted, wantCombination: true, wantUnmanaged: []setting.Key{setting.HasProjects},
 		},
 		{
 			name: "above the maximum has the maximum", in: NotApplicableAboveMaximum(90),
-			wantReason: NotApplicableAboveMaximumAllowed, wantMaximum: 90,
+			wantReason: NotApplicableOutOfRange, wantMaximum: 90,
 		},
 		{
-			name: "deployment environments absent has the environments", in: NotApplicableEnvironmentsAbsent([]string{"qa", "development"}),
-			wantReason: NotApplicableDeploymentEnvironmentsAbsent, wantEnvironments: []string{"qa", "development"},
+			name: "absent reference has the target and the names", in: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"qa", "development"}),
+			wantReason: NotApplicableReferenceAbsent, wantReferenceTarget: settingdef.ReferenceEnvironment, wantAbsentNames: []string{"qa", "development"},
 		},
 		{
 			name: "uninterpreted parts has the parts", in: NotApplicableUninterpreted(parts),
@@ -1284,14 +1340,26 @@ func TestApplicability(t *testing.T) {
 			if got := tc.in.Reason(); got != tc.wantReason {
 				t.Errorf("Reason() = %d, want %d", got, tc.wantReason)
 			}
+			if got, ok := tc.in.Prerequisite(); ok != tc.wantPrerequisite || (ok && !reflect.DeepEqual(got, prerequisite)) {
+				t.Errorf("Prerequisite() = %+v, %t, want the prerequisite %t", got, ok, tc.wantPrerequisite)
+			}
+			if got := tc.in.PrerequisiteUnverifiableReason(); got != tc.wantUnverifiable {
+				t.Errorf("PrerequisiteUnverifiableReason() = %v, want %v", got, tc.wantUnverifiable)
+			}
+			if got, ok := tc.in.Combination(); ok != tc.wantCombination || (ok && !reflect.DeepEqual(got, constraint)) {
+				t.Errorf("Combination() = %+v, %t, want the constraint %t", got, ok, tc.wantCombination)
+			}
 			if got := tc.in.UnmanagedSettings(); !slices.Equal(got, tc.wantUnmanaged) {
 				t.Errorf("UnmanagedSettings() = %v, want %v", got, tc.wantUnmanaged)
 			}
 			if got := tc.in.MaximumAllowed(); got != tc.wantMaximum {
 				t.Errorf("MaximumAllowed() = %d, want %d", got, tc.wantMaximum)
 			}
-			if got := tc.in.AbsentEnvironments(); !slices.Equal(got, tc.wantEnvironments) {
-				t.Errorf("AbsentEnvironments() = %q, want %q", got, tc.wantEnvironments)
+			if got := tc.in.ReferenceTarget(); got != tc.wantReferenceTarget {
+				t.Errorf("ReferenceTarget() = %d, want %d", got, tc.wantReferenceTarget)
+			}
+			if got := tc.in.AbsentNames(); !slices.Equal(got, tc.wantAbsentNames) {
+				t.Errorf("AbsentNames() = %q, want %q", got, tc.wantAbsentNames)
 			}
 			if got := tc.in.UninterpretedParts(); !slices.Equal(got, tc.wantParts) {
 				t.Errorf("UninterpretedParts() = %v, want %v", got, tc.wantParts)
@@ -1310,4 +1378,407 @@ func TestNotApplicableReasons(t *testing.T) {
 	if got := NotApplicableReasons(); !slices.Equal(got, want) {
 		t.Errorf("NotApplicableReasons() = %v, want %v", got, want)
 	}
+}
+
+// TestPrerequisiteApplicability は、更新の前提の一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+// テスト用の事実は、Wiki の更新が、Issues が有効であることを前提とする。
+func TestPrerequisiteApplicability(t *testing.T) {
+	enabled, disabled := setting.BoolValue(true), setting.BoolValue(false)
+	rejected := settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, settingdef.RequiresValue(enabled))
+	unchanged := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, enabled)
+	changed := settingdef.PrerequisiteChangedWithout(setting.HasWiki, setting.HasIssues, enabled)
+	wiki := newReconciledSetting(setting.RepositorySettingUnit(setting.HasWiki), observation.Observed(disabled), enabled)
+	issues := func(observed, desired bool) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(setting.HasIssues), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+	}
+	observedIssues := func(v bool) observation.Result {
+		return observationtest.ResultOf(observationtest.Setting(setting.HasIssues, setting.BoolValue(v)))
+	}
+	unavailableIssues := func(reason observation.UnavailableReason) observation.Result {
+		return observationtest.ResultOf(observationtest.Unavailable(setting.HasIssues, reason))
+	}
+	cases := []struct {
+		name          string
+		prerequisites []settingdef.UpdatePrerequisite
+		// declared は、wiki と同じリポジトリの計画に並ぶ、wiki のほかの照合した管理設定。
+		declared []reconciledSetting
+		observed observation.Result
+		want     Applicability
+		wantOK   bool
+	}{
+		{name: "prerequisite observed satisfied holds", prerequisites: []settingdef.UpdatePrerequisite{rejected}, observed: observedIssues(true)},
+		{name: "prerequisite observed unsatisfied holds when declared satisfied", prerequisites: []settingdef.UpdatePrerequisite{rejected}, declared: []reconciledSetting{issues(false, true)}, observed: observedIssues(false)},
+		{
+			// 実行の順序で、前提を崩す変更より先に依存する設定を変える
+			name: "prerequisite observed satisfied holds even when declared unsatisfied", prerequisites: []settingdef.UpdatePrerequisite{rejected},
+			declared: []reconciledSetting{issues(true, false)}, observed: observedIssues(true),
+		},
+		{
+			name: "prerequisite neither observed nor declared satisfied is unsatisfied", prerequisites: []settingdef.UpdatePrerequisite{rejected},
+			declared: []reconciledSetting{issues(false, false)}, observed: observedIssues(false), want: NotApplicableUnsatisfiedPrerequisite(rejected), wantOK: true,
+		},
+		{
+			name: "prerequisite required only for another desired value is not applied", prerequisites: []settingdef.UpdatePrerequisite{unchanged.OnlyWhenDesired(disabled)},
+			observed: observedIssues(false),
+		},
+		{
+			name: "rejected prerequisite of an unknown value is expected to hold", prerequisites: []settingdef.UpdatePrerequisite{rejected},
+			observed: unavailableIssues(observation.UnverifiableUnknownValue),
+		},
+		{
+			name: "unchanged prerequisite of an unknown value is unverifiable", prerequisites: []settingdef.UpdatePrerequisite{unchanged},
+			observed: unavailableIssues(observation.UnverifiableUnknownValue), want: NotApplicableUnverifiablePrerequisite(unchanged, observation.UnverifiableUnknownValue), wantOK: true,
+		},
+		{
+			name: "prerequisite changed by the update not returned is unverifiable", prerequisites: []settingdef.UpdatePrerequisite{changed},
+			observed: unavailableIssues(observation.UnverifiableNotReturned), want: NotApplicableUnverifiablePrerequisite(changed, observation.UnverifiableNotReturned), wantOK: true,
+		},
+		{
+			name: "unverifiable prerequisite holds when declared satisfied", prerequisites: []settingdef.UpdatePrerequisite{unchanged},
+			declared: []reconciledSetting{issues(false, true)}, observed: unavailableIssues(observation.UnverifiableNotReturned),
+		},
+		{
+			name: "first unsatisfied prerequisite is returned", prerequisites: []settingdef.UpdatePrerequisite{unchanged.OnlyWhenDesired(disabled), rejected, unchanged},
+			observed: observedIssues(false), want: NotApplicableUnsatisfiedPrerequisite(rejected), wantOK: true,
+		},
+		{name: "setting without prerequisites is not judged", observed: observedIssues(false)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := prerequisiteApplicability(wiki, append([]reconciledSetting{wiki}, tc.declared...), tc.observed, tc.prerequisites)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("prerequisiteApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	// 前提の設定を観測できるリポジトリの取得が作らない理由を、確かめられないことや成り立たないことの理由で黙って示さない
+	t.Run("prerequisite unavailable for a retrieval condition panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("prerequisiteApplicability() did not panic")
+			}
+		}()
+		prerequisiteApplicability(wiki, []reconciledSetting{wiki}, unavailableIssues(observation.RepositoryVisibility(observation.VisibilityPrivate)), []settingdef.UpdatePrerequisite{rejected})
+	})
+}
+
+// TestPrerequisiteApplicability_InEnvironment は、Environment の中の設定の更新の前提を、同じ Environment の前提の設定で判断し、
+// 更新操作を送らない変更予定には前提を当てないことを、テスト用の事実で確かめる。
+// テスト用の事実は、デプロイの待機時間の更新が、担当者が一人以上いることを前提とする。
+func TestPrerequisiteApplicability_InEnvironment(t *testing.T) {
+	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
+	prerequisite := settingdef.RejectedWithout(setting.EnvironmentWaitTimer, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())
+	user1 := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
+	withReviewer := observationtest.ResultOf(observationtest.Environments(
+		observation.Environment{ID: 7, Name: "production", Protection: protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false)},
+		observation.Environment{ID: 8, Name: "staging", Protection: unprotected()},
+	))
+	absent := observationtest.ResultOf(observationtest.Environments())
+	waitTimer := func(name setting.EnvironmentName, observed observation.Result, minutes int) reconciledSetting {
+		unit := setting.EnvironmentSettingUnit(setting.EnvironmentWaitTimer, name)
+		return newReconciledSetting(unit, observed.Setting(unit), setting.WaitTimerValue(minutes))
+	}
+	creation := func(name setting.EnvironmentName) reconciledSetting {
+		return reconciledSetting{Unit: setting.EnvironmentUnit(name), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
+	}
+	cases := []struct {
+		name     string
+		in       reconciledSetting
+		others   []reconciledSetting
+		observed observation.Result
+		want     Applicability
+		wantOK   bool
+	}{
+		{name: "reviewer in the same environment satisfies the prerequisite", in: waitTimer(production, withReviewer, 5), observed: withReviewer},
+		{
+			name: "reviewer in another environment does not satisfy the prerequisite", in: waitTimer(staging, withReviewer, 5), observed: withReviewer,
+			want: NotApplicableUnsatisfiedPrerequisite(prerequisite), wantOK: true,
+		},
+		{
+			// 作成する Environment の担当者は、作成直後の値 (担当者がいない) で判断する
+			name: "environment to create has no reviewers at the update", in: waitTimer(production, absent, 5), others: []reconciledSetting{creation(production)}, observed: absent,
+			want: NotApplicableUnsatisfiedPrerequisite(prerequisite), wantOK: true,
+		},
+		{
+			// 作成直後の値と同じ期待値は作成に吸収され、更新操作を送らない
+			name: "value of a created environment is absorbed into the creation", in: waitTimer(production, absent, 0), others: []reconciledSetting{creation(production)}, observed: absent,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := append([]reconciledSetting{tc.in}, tc.others...)
+			got, ok := prerequisiteApplicability(tc.in, settings, tc.observed, []settingdef.UpdatePrerequisite{prerequisite})
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("prerequisiteApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	// ほかの変更が値を決めても、決めるのが前提の設定でなければ、前提は前提の設定の観測値と期待値で判断する。
+	// テスト用の事実は、自己承認の禁止の更新が管理者による迂回の有効を前提とする。値を決めるのは担当者を外す変更で、前提の設定ではない
+	t.Run("value decided by a change of a setting other than the prerequisite is judged by the prerequisite", func(t *testing.T) {
+		adminBypass := settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentAdminBypass, settingdef.RequiresValue(setting.BoolValue(true)))
+		observed := observationtest.ResultOf(observationtest.Environments(observation.Environment{
+			ID: 7, Name: "production", Protection: protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false),
+		}))
+		inEnvironment := func(key setting.Key, desired setting.Value) reconciledSetting {
+			unit := setting.EnvironmentSettingUnit(key, production)
+			return newReconciledSetting(unit, observed.Setting(unit), desired)
+		}
+		prevent := inEnvironment(setting.EnvironmentPreventSelfReview, setting.BoolValue(true))
+		settings := []reconciledSetting{
+			prevent, inEnvironment(setting.EnvironmentReviewerSet, setting.ReviewerSetValue(setting.ReviewerSetOf(nil))), inEnvironment(setting.EnvironmentAdminBypass, setting.BoolValue(true)),
+		}
+		if got, ok := prerequisiteApplicability(prevent, settings, observed, []settingdef.UpdatePrerequisite{adminBypass}); ok {
+			t.Errorf("prerequisiteApplicability() = %+v, %t, want no judgment", got, ok)
+		}
+	})
+}
+
+// TestCombinationApplicability は、組み合わせの制約の一般規則を、テスト用の事実で確かめる。
+// テスト用の事実は、Issues と Projects の少なくとも一つが有効であることである。
+func TestCombinationApplicability(t *testing.T) {
+	constraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}
+	plan := func(key setting.Key, observed, desired bool) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+	}
+	observedOf := func(issues, projects bool) observation.Result {
+		return observationtest.ResultOf(observationtest.Setting(setting.HasIssues, setting.BoolValue(issues)), observationtest.Setting(setting.HasProjects, setting.BoolValue(projects)))
+	}
+	disableIssues := plan(setting.HasIssues, true, false)
+	cases := []struct {
+		name     string
+		settings []reconciledSetting
+		observed observation.Result
+		want     Applicability
+		wantOK   bool
+	}{
+		{name: "undeclared member left enabled accepts the combination", settings: []reconciledSetting{disableIssues}, observed: observedOf(true, true)},
+		{
+			name: "undeclared member left disabled is not accepted with it", settings: []reconciledSetting{disableIssues}, observed: observedOf(true, false),
+			want: NotApplicableCombination(constraint, []setting.Key{setting.HasProjects}), wantOK: true,
+		},
+		{name: "member declared true accepts the combination", settings: []reconciledSetting{disableIssues, plan(setting.HasProjects, false, true)}, observed: observedOf(true, false)},
+		{
+			name: "undeclared member of an unknown value is counted as left disabled", settings: []reconciledSetting{disableIssues},
+			observed: observationtest.ResultOf(observationtest.Setting(setting.HasIssues, setting.BoolValue(true)), observationtest.Unavailable(setting.HasProjects, observation.UnverifiableUnknownValue)),
+			want:     NotApplicableCombination(constraint, []setting.Key{setting.HasProjects}), wantOK: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := combinationApplicability(disableIssues, tc.settings, tc.observed, constraint)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("combinationApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	// すべてのメンバーを無効と宣言した組み合わせは入力検証が拒否するため、届けば不変条件の破れである
+	t.Run("every member declared false panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("combinationApplicability() did not panic")
+			}
+		}()
+		combinationApplicability(disableIssues, []reconciledSetting{disableIssues, plan(setting.HasProjects, true, false)}, observedOf(true, true), constraint)
+	})
+}
+
+// TestCombinationApplicability_MergeMethods は、マージ方式の組み合わせの制約で、更新後に無効のまま残るマージ方式を YAML 設定仕様の表の並びで添えることを確かめる
+// (General の設計の適用可能性と副作用)。
+//
+//trace:checks FR-006 INV-001
+func TestCombinationApplicability_MergeMethods(t *testing.T) {
+	constraint := settingdef.MergeMethodsConstraint()
+	plan := func(key setting.Key, observed, desired bool) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
+	}
+	observationOf := observedMergeMethods
+	disableSquash := plan(setting.AllowSquashMerge, true, false)
+	disableMergeCommit := plan(setting.AllowMergeCommit, true, false)
+	cases := []struct {
+		name string
+		in   reconciledSetting
+		// settings は、in と同じリポジトリの計画に並ぶ照合した管理設定。in を含む。
+		settings []reconciledSetting
+		observed observation.Result
+		want     []setting.Key
+	}{
+		{
+			name:     "disabling two with the undeclared one enabled leaves a merge method enabled",
+			in:       disableSquash,
+			settings: []reconciledSetting{disableSquash, disableMergeCommit},
+			observed: observationOf(true, true, true),
+			want:     nil,
+		},
+		{
+			name:     "disabling two with the undeclared one disabled returns the undeclared one",
+			in:       disableMergeCommit,
+			settings: []reconciledSetting{disableSquash, disableMergeCommit},
+			observed: observationOf(true, true, false),
+			want:     []setting.Key{setting.AllowRebaseMerge},
+		},
+		{
+			name:     "disabling one with the two undeclared disabled returns both in the configuration order",
+			in:       plan(setting.AllowRebaseMerge, true, false),
+			settings: []reconciledSetting{plan(setting.AllowRebaseMerge, true, false)},
+			observed: observationOf(false, false, true),
+			want:     []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit},
+		},
+		{
+			name:     "disabling side of a swap counts the declared true and is not left disabled",
+			in:       disableMergeCommit,
+			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, true), disableMergeCommit},
+			observed: observationOf(false, true, false),
+			want:     nil,
+		},
+		{
+			name:     "enabling side of a swap is not judged",
+			in:       plan(setting.AllowSquashMerge, false, true),
+			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, true), disableMergeCommit},
+			observed: observationOf(false, true, false),
+			want:     nil,
+		},
+		{
+			name:     "declared matching merge method is not counted as left disabled",
+			in:       disableMergeCommit,
+			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, false), disableMergeCommit},
+			observed: observationOf(false, true, false),
+			want:     []setting.Key{setting.AllowRebaseMerge},
+		},
+		{
+			name:     "allow_update_branch declared true does not count as a merge method left enabled",
+			in:       disableMergeCommit,
+			settings: []reconciledSetting{disableSquash, disableMergeCommit, plan(setting.AllowUpdateBranch, false, true)},
+			observed: observationOf(true, true, false),
+			want:     []setting.Key{setting.AllowRebaseMerge},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := combinationApplicability(tc.in, tc.settings, tc.observed, constraint)
+			if !slices.Equal(got.UnmanagedSettings(), tc.want) {
+				t.Errorf("combinationApplicability() unmanaged settings = %v, want %v", got.UnmanagedSettings(), tc.want)
+			}
+		})
+	}
+
+	// マージ方式でない設定と、一致したマージ方式は、組み合わせの制約を判断しない
+	t.Run("settings outside the constraint and matching merge methods are not judged", func(t *testing.T) {
+		updateBranch := plan(setting.AllowUpdateBranch, true, false)
+		if got, _ := judge(updateBranch, []reconciledSetting{updateBranch}, observationOf(false, false, false), settingdef.All()).Applicability(); !got.IsApplicable() {
+			t.Errorf("judge() of %s = %+v, want applicable", setting.AllowUpdateBranch, got)
+		}
+		match := plan(setting.AllowSquashMerge, false, false)
+		if got, ok := judge(match, []reconciledSetting{match, disableMergeCommit}, observationOf(false, true, false), settingdef.All()).Applicability(); ok {
+			t.Errorf("judge() of a matching merge method = %+v, want no judgment", got)
+		}
+	})
+}
+
+// TestRangeApplicability は、設定できる値の範囲の一般規則を、テスト用の事実で確かめる。上限と同じ値は範囲の内である。
+func TestRangeApplicability(t *testing.T) {
+	r := settingdef.ValueRange{Setting: setting.RetentionDays, Magnitude: setting.Value.RetentionDays}
+	observed := observationtest.ResultOf(observationtest.MaximumAllowed(setting.RetentionDays, 90))
+	cases := []struct {
+		name    string
+		desired int
+		want    Applicability
+		wantOK  bool
+	}{
+		{name: "value equal to the maximum is in range", desired: 90},
+		{name: "value above the maximum is out of range with the maximum", desired: 91, want: NotApplicableAboveMaximum(90), wantOK: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(30)), setting.RetentionDaysValue(tc.desired))
+			got, ok := rangeApplicability(s, observed, r)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("rangeApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+// TestReferenceApplicability は、参照するものの存在の一般規則を、テスト用の事実で確かめる。
+// テスト用の事実は、Homepage の値の名前のブランチと、Description の値の名前の Environment を参照する。
+func TestReferenceApplicability(t *testing.T) {
+	toBranch := settingdef.ReferenceToBranch(setting.Homepage, setting.Value.FreeForm)
+	toEnvironments := settingdef.ReferenceToEnvironments(setting.Description, func(v setting.Value) []string {
+		if v.FreeForm() == "" {
+			return nil
+		}
+		return strings.Split(v.FreeForm(), ",")
+	})
+	free := func(key setting.Key, desired string) reconciledSetting {
+		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.FreeFormValue("")), setting.FreeFormValue(desired))
+	}
+	environmentPlan := func(name string, observed, desired setting.Value) reconciledSetting {
+		return newReconciledSetting(setting.EnvironmentUnit(mustEnvironmentName(t, name)), observation.Observed(observed), desired)
+	}
+	environments := observationtest.ResultOf(observationtest.Environments(
+		observation.Environment{ID: 1, Name: "staging", Protection: unprotected()}, observation.Environment{ID: 2, Name: "legacy", Protection: unprotected()},
+	))
+	cases := []struct {
+		name       string
+		in         reconciledSetting
+		others     []reconciledSetting
+		references []settingdef.Reference
+		observed   observation.Result
+		want       Applicability
+		wantOK     bool
+	}{
+		{
+			name: "existing branch is present", in: free(setting.Homepage, "develop"), references: []settingdef.Reference{toBranch},
+			observed: observationtest.ResultOf(observationtest.NamedBranch("develop", true)),
+		},
+		{
+			name: "absent branch is not applicable with its name", in: free(setting.Homepage, "develop"), references: []settingdef.Reference{toBranch},
+			observed: observationtest.ResultOf(observationtest.NamedBranch("develop", false)), want: NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"}), wantOK: true,
+		},
+		{
+			name: "absent environments are listed in the desired order", in: free(setting.Description, "qa,staging,development"), references: []settingdef.Reference{toEnvironments},
+			observed: environments, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"qa", "development"}), wantOK: true,
+		},
+		{
+			name: "environment created by the same plan is present", in: free(setting.Description, "production"), references: []settingdef.Reference{toEnvironments},
+			others: []reconciledSetting{environmentPlan("production", setting.Absent(), setting.Present())}, observed: environments,
+		},
+		{
+			name: "environment deleted by the same plan is absent", in: free(setting.Description, "legacy"), references: []settingdef.Reference{toEnvironments},
+			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Absent())}, observed: environments,
+			want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"legacy"}), wantOK: true,
+		},
+		{
+			// 名前を持たない期待値では、範囲が Environments の領域を読まないため一覧を引かない
+			name: "desired value naming no environment does not read the environments", in: free(setting.Description, ""), references: []settingdef.Reference{toEnvironments},
+			observed: observation.Result{},
+		},
+		{
+			name: "deletion is not judged", in: newReconciledSetting(rulesetUnit(t, "protect"), observation.Observed(setting.RulesetValue(protectRuleset())), setting.Absent()),
+			references: []settingdef.Reference{toEnvironments}, observed: observation.Result{},
+		},
+		{name: "setting without references is not judged", in: free(setting.Homepage, "develop"), observed: observation.Result{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := append(slices.Clone(tc.others), tc.in)
+			got, ok := referenceApplicability(tc.in, settings, tc.observed, tc.references)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("referenceApplicability() = %+v, %t, want %+v, %t", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	t.Run("reference to an undefined target panics", func(t *testing.T) {
+		in := free(setting.Homepage, "develop")
+		defer func() {
+			if recover() == nil {
+				t.Error("referenceApplicability() did not panic")
+			}
+		}()
+		referenceApplicability(in, []reconciledSetting{in}, observation.Result{}, []settingdef.Reference{{}})
+	})
 }

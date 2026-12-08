@@ -13,6 +13,7 @@ import (
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks FR-001 FR-002
@@ -146,7 +147,7 @@ func TestTargets_All(t *testing.T) {
 		if target.Reference() != declaration.Reference {
 			t.Errorf("All()[%d].Reference() = %v, want %v", i, target.Reference(), declaration.Reference)
 		}
-		if want := planScope(declaration.DesiredState); !reflect.DeepEqual(target.PlanScope(), want) {
+		if want := planScope(declaration.DesiredState, settingdef.All()); !reflect.DeepEqual(target.PlanScope(), want) {
 			t.Errorf("All()[%d].PlanScope() = %+v, want %+v", i, target.PlanScope(), want)
 		}
 	}

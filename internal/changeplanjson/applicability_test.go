@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestApplicabilityOf は、適用可能性を照合結果から導かず、計画の判断のとおりに出すことを確かめる。
@@ -40,7 +41,9 @@ func TestApplicabilityOf(t *testing.T) {
 			name: "a mismatch that is not applicable has the reason and the message of the display",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
-				Desired: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled)),
+				Desired: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnsatisfiedPrerequisite(
+					settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))),
+				)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
 				return map[string]any{"state": "not_applicable", "reason": "dependabot_alerts_disabled", "message": changeplandisplay.NotApplicableReasonText(s, applicabilityOfPlan(s))}
@@ -73,44 +76,84 @@ func TestApplicabilityOf(t *testing.T) {
 
 //trace:checks FR-007 FR-014 QR-002
 func TestNotApplicableReasonWord(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	// unsatisfied は、dependent の更新が prerequisite の有効を前提とし、それが成り立たないことによる適用不能。語は前提の設定から決まる。
+	unsatisfied := func(dependent, prerequisite setting.Key) changeplan.Applicability {
+		return changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(dependent, prerequisite, settingdef.RequiresValue(enabled)))
+	}
+	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
+	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
 	cases := []struct {
-		reason changeplan.NotApplicableReason
-		want   string
+		in   changeplan.Applicability
+		want string
 	}{
-		{reason: changeplan.NotApplicableActionsDisabled, want: "actions_disabled"},
-		{reason: changeplan.NotApplicablePublicRepository, want: "public_repository"},
-		{reason: changeplan.NotApplicableExistenceUnknown, want: "existence_unknown"},
-		{reason: changeplan.NotApplicableDependabotAlertsDisabled, want: "dependabot_alerts_disabled"},
-		{reason: changeplan.NotApplicablePrivateRepository, want: "private_repository"},
-		{reason: changeplan.NotApplicableSecretScanningDisabled, want: "secret_scanning_disabled"},
-		{reason: changeplan.NotApplicableNoMergeMethodEnabled, want: "no_merge_method_enabled"},
-		{reason: changeplan.NotApplicableUninterpretedParts, want: "uninterpreted_parts"},
-		{reason: changeplan.NotApplicableAboveMaximumAllowed, want: "above_maximum_allowed"},
-		{reason: changeplan.NotApplicableNoReviewers, want: "no_reviewers"},
-		{reason: changeplan.NotApplicableMergeMethodDisabled, want: "merge_method_disabled"},
-		{reason: changeplan.NotApplicableUnknownValue, want: "unknown_value"},
-		{reason: changeplan.NotApplicableNotReturned, want: "not_returned"},
-		{reason: changeplan.NotApplicableSecretScanningUnknown, want: "secret_scanning_unknown"},
-		{reason: changeplan.NotApplicableSecretScanningNotReturned, want: "secret_scanning_not_returned"},
-		{reason: changeplan.NotApplicableDefaultSetupNotConfigured, want: "default_setup_not_configured"},
-		{reason: changeplan.NotApplicableDefaultSetupResumable, want: "default_setup_resumable"},
-		{reason: changeplan.NotApplicableDeploymentEnvironmentsAbsent, want: "deployment_environments_absent"},
-		{reason: changeplan.NotApplicableDeclaredBranchAbsent, want: "declared_branch_absent"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled), want: "actions_disabled"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicablePublicRepository), want: "public_repository"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown), want: "existence_unknown"},
+		{in: unsatisfied(setting.DependabotSecurityUpdates, setting.DependabotAlerts), want: "dependabot_alerts_disabled"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicablePrivateRepository), want: "private_repository"},
+		{in: changeplan.NotApplicableUnsatisfiedPrerequisite(secretScanning), want: "secret_scanning_disabled"},
+		{in: changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge}), want: "no_merge_method_enabled"},
+		{in: changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}), want: "uninterpreted_parts"},
+		{in: changeplan.NotApplicableAboveMaximum(90), want: "above_maximum_allowed"},
+		{
+			in:   changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())),
+			want: "no_reviewers",
+		},
+		{in: unsatisfied(setting.SquashMergeCommit, setting.AllowSquashMerge), want: "merge_method_disabled"},
+		{in: unsatisfied(setting.MergeCommit, setting.AllowMergeCommit), want: "merge_method_disabled"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableUnknownValue), want: "unknown_value"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableNotReturned), want: "not_returned"},
+		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue), want: "secret_scanning_unknown"},
+		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned), want: "secret_scanning_not_returned"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupNotConfigured), want: "default_setup_not_configured"},
+		{in: changeplan.NotApplicable(changeplan.NotApplicableDefaultSetupResumable), want: "default_setup_resumable"},
+		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}), want: "deployment_environments_absent"},
+		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"}), want: "declared_branch_absent"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {
-			if got := notApplicableReasonWord(tc.reason); got != tc.want {
-				t.Errorf("notApplicableReasonWord(%d) = %q, want %q", tc.reason, got, tc.want)
+			if got := notApplicableReasonWord(tc.in); got != tc.want {
+				t.Errorf("notApplicableReasonWord(%+v) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestNotApplicableReasonWord_UndefinedReasonPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("notApplicableReasonWord() did not panic")
-		}
-	}()
-	notApplicableReasonWord(changeplan.NotApplicableReason(0))
+// TestNotApplicableReasonWord_WithoutWordPanics は、語を持たない理由、前提、組み合わせ、参照先の種類を、ほかの語で黙って示さないことを確かめる。
+// 前提の設定が取得条件の上位の設定でもある前提は、成り立たなければ取得条件の理由になるため、前提の理由の語を持たない。
+func TestNotApplicableReasonWord_WithoutWordPanics(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	actionsEnabled := settingdef.PrerequisiteChangedWithout(setting.SHAPinningRequired, setting.ActionsEnabled, enabled)
+	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled)
+	cases := []struct {
+		name string
+		word func() string
+	}{
+		{name: "undefined reason", word: func() string { return notApplicableReasonWord(changeplan.Applicability{}) }},
+		{name: "undefined reason without its accompaniment", word: func() string { _, _ = reasonWord(0); return "" }},
+		{name: "unsatisfied prerequisite of actions enabled", word: func() string {
+			return notApplicableReasonWord(changeplan.NotApplicableUnsatisfiedPrerequisite(actionsEnabled))
+		}},
+		{name: "prerequisite other than secret scanning unverifiable", word: func() string {
+			return unverifiablePrerequisiteWord(actionsEnabled, observation.UnverifiableUnknownValue)
+		}},
+		{name: "secret scanning unverifiable for uninterpreted parts", word: func() string {
+			return unverifiablePrerequisiteWord(secretScanning, observation.UnverifiableUninterpretedParts)
+		}},
+		{name: "combination constraint other than merge methods", word: func() string {
+			return combinationNotAcceptedWord(settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}})
+		}},
+		{name: "reference to an undefined target", word: func() string { return referenceAbsentWord(0) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("word did not panic")
+				}
+			}()
+			_ = tc.word()
+		})
+	}
 }

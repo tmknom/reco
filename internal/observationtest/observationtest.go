@@ -2,8 +2,8 @@
 // 上位の設定の状態と組で決まる設定（Actions の実行許可の4設定、CodeQL Default setup の4設定）は、組の規則を満たす関数でだけ指定でき、
 // 利用側のテストが GitHub Access のデコードでは生じない矛盾した組を作れないようにする。
 // 組の規則は GitHub Access のデコードの規則の写しで、食い違えば GitHub Access のテストが同じ状態の応答をデコードした結果と比べて検出する。
-// 範囲にある領域で指定しなかった設定と一覧は基準の値になり、範囲の外の領域の設定を指定すると止まる。
-// 設定できる値の範囲には基準の値を置かず、指定しなければ読んだときに止まる。GitHub が返さない上限で、適用可能性の期待値を固定させないため。
+// 範囲にある領域で指定しなかった設定、一覧、設定できる値の範囲の上限は基準の値になり、範囲の外の領域の設定を指定すると止まる。
+// 観測結果は範囲を持つ設定の領域を読めば上限を持つため、上限にも基準の値を置く。
 package observationtest
 
 import (
@@ -131,6 +131,11 @@ func (f *fixture) build(scope observation.Scope) observation.Result {
 	}
 	for key, maximum := range f.maximumAllowed {
 		b.SetMaximumAllowed(key, maximum)
+	}
+	for key, maximum := range baselineMaximumAllowed() {
+		if _, specified := f.maximumAllowed[key]; !specified && read.IncludesArea(key.Area()) {
+			b.SetMaximumAllowed(key, maximum)
+		}
 	}
 	if f.repositoryVariables != nil {
 		b.SetRepositoryVariables(*f.repositoryVariables)

@@ -4,6 +4,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // security は security の設定を読んで desired に入れる。組み合わせの規則は 2 つの値で決まるため、すべての値の誤りを先に示す。
@@ -41,7 +42,7 @@ func (d document) security(n *yaml.Node, path string, desired *DesiredState) err
 			return err
 		}
 	}
-	for _, dependency := range setting.Dependencies() {
+	for _, dependency := range settingdef.All().Dependencies {
 		if disablesPrerequisiteOfEnabled(*desired, dependency) {
 			return invalid(n, path, "%s false cannot be declared with %s true", dependency.Prerequisite.DeclaredKeyName(), dependency.Dependent.DeclaredKeyName())
 		}
@@ -120,7 +121,7 @@ func declaresSettingsUnderNotConfiguredState(desired DesiredState) bool {
 
 // disablesPrerequisiteOfEnabled は、設定の依存関係 d の前提の設定を false、依存する設定を有効と宣言しているかを返す。
 // GitHub はこの状態を保てないため (YAML 設定仕様の Security)、どの設定の依存関係でも拒否する。
-func disablesPrerequisiteOfEnabled(desired DesiredState, d setting.Dependency) bool {
+func disablesPrerequisiteOfEnabled(desired DesiredState, d settingdef.Dependency) bool {
 	prerequisite, ok := desired.value(d.Prerequisite)
 	if !ok || prerequisite.Bool() {
 		return false

@@ -7,6 +7,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // Ruleset の変更予定の行を確かめる。present と absent の置き方と、値の変更で変わる部分だけを示すことは表示仕様に従う。
@@ -422,7 +423,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: protect, Observed: observation.Observed(setting.Absent()),
 				Desired:  setting.RulesetValue(rules(deployments("production", "qa"))),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableEnvironmentsAbsent([]string{"production", "qa"})),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production", "qa"})),
 			},
 			want: "  rulesets.protect: absent -> present\n" +
 				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +

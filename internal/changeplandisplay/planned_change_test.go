@@ -2,17 +2,27 @@ package changeplandisplay
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // 変更予定の行と、その下に添える行を確かめる。添える行の並びは表示仕様に従う。
 //
 //trace:checks FR-005 FR-007 QR-002 INV-001
 func TestPlannedChangeText(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	requiresEnabled := settingdef.RequiresValue(enabled)
+	noReviewers := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()))
+	alertsDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, requiresEnabled))
+	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
+	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
+	mergeCommitDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, requiresEnabled))
+	squashMergeDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, requiresEnabled))
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true, PatternsAllowed: []string{"example/*"}}
 	policy := setting.AllowedActionsPolicyValue
 	disabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
@@ -243,7 +253,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "prevent_self_review without reviewers shows the reason and how to fix it",
 			s: changeplan.SettingPlan{
 				Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "production")), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableNoReviewers)),
+				Judgment: changeplan.MismatchJudgment(noReviewers),
 			},
 			want: "  environments.production.prevent_self_review: false -> true\n" +
 				"    Applicability: not applicable (the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review)\n",
@@ -344,7 +354,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.RepositorySettingUnit(setting.DependabotSecurityUpdates),
 				Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 				Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled)),
+				Judgment: changeplan.MismatchJudgment(alertsDisabled),
 			},
 			want: "  security.dependabot_security_updates: false -> true\n" +
 				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)\n",
@@ -355,7 +365,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.RepositorySettingUnit(setting.DependabotSecurityUpdates),
 				Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
 				Desired:  setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableDependabotAlertsDisabled)),
+				Judgment: changeplan.MismatchJudgment(alertsDisabled),
 			},
 			want: "  security.dependabot_security_updates: true -> false\n" +
 				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove dependabot_security_updates)\n",
@@ -527,7 +537,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "push protection with disabled secret scanning shows the reason to declare secret scanning",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.RepositoryPushProtection), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableSecretScanningDisabled)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnsatisfiedPrerequisite(secretScanning)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
 				"    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)\n",
@@ -546,7 +556,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "push protection with secret scanning of an unknown value shows the reason to remove push protection",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.RepositoryPushProtection), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableSecretScanningUnknown)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
 				"    Applicability: not applicable (GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration)\n",
@@ -565,7 +575,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "push protection with secret scanning not returned shows the reason to remove push protection",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.RepositoryPushProtection), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableSecretScanningNotReturned)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
 				"    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)\n",
@@ -605,7 +615,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "disabling a merge method with one merge method left disabled names it and the declaration to enable it",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableNoMergeMethodEnabled, setting.AllowRebaseMerge)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge})),
 			},
 			want: "  general.allow_squash_merge: true -> false\n" +
 				"    Applicability: not applicable (allow_rebase_merge is disabled, so no merge method would remain enabled; declare allow_rebase_merge: true to enable it)\n",
@@ -614,7 +624,7 @@ func TestPlannedChangeText(t *testing.T) {
 			name: "disabling a merge method with two merge methods left disabled names both and either declaration",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableNoMergeMethodEnabled, setting.AllowMergeCommit, setting.AllowRebaseMerge)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowMergeCommit, setting.AllowRebaseMerge})),
 			},
 			want: "  general.allow_squash_merge: true -> false\n" +
 				"    Applicability: not applicable (allow_merge_commit and allow_rebase_merge are disabled, so no merge method would remain enabled; " +
@@ -638,7 +648,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.RepositorySettingUnit(setting.MergeCommit),
 				Observed: observation.Observed(setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})),
 				Desired:  setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessageBlank}),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled)),
+				Judgment: changeplan.MismatchJudgment(mergeCommitDisabled),
 			},
 			want: "  general.merge_commit:\n" +
 				"    title: MERGE_MESSAGE, message: PR_TITLE\n" +
@@ -651,7 +661,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Unit:     setting.RepositorySettingUnit(setting.SquashMergeCommit),
 				Observed: observation.Observed(squashMergeCommitValue(setting.SquashMergeCommitTitleCommitOrPRTitle, setting.SquashMergeCommitMessageCommitMessages)),
 				Desired:  squashMergeCommitValue(setting.SquashMergeCommitTitlePRTitle, setting.SquashMergeCommitMessagePRBody),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled)),
+				Judgment: changeplan.MismatchJudgment(squashMergeDisabled),
 			},
 			want: "  general.squash_merge_commit:\n" +
 				"    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES\n" +
@@ -735,7 +745,7 @@ func TestNoMergeMethodEnabledText_AllMergeMethodsLeftDisabledPanics(t *testing.T
 			t.Error("noMergeMethodEnabledText() did not panic for all merge methods left disabled")
 		}
 	}()
-	_ = noMergeMethodEnabledText(setting.MergeMethods())
+	_ = noMergeMethodEnabledText([]setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge})
 }
 
 // 観測が作らない理由は、ほかの理由の文言で黙って示さずに止める。
@@ -801,14 +811,138 @@ func TestRepositoryStateText_EveryReasonHasText(t *testing.T) {
 	}
 }
 
-// マージ方式が無効のままという理由はマージメッセージだけが持つため、ほかの設定でこの理由の文言を組み立てない。
-func TestNotApplicableReasonText_MergeMethodDisabledOfOtherSettingPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("NotApplicableReasonText() did not panic for a setting other than a merge message")
+// 文を持たない前提、組み合わせ、範囲、参照先の種類の適用不能を、ほかの理由の文言で黙って示さない。
+// 前提の設定が取得条件の上位の設定でもある前提は、成り立たなければ取得条件の理由になるため、前提の理由の文を持たない。
+func TestNotApplicableReasonText_WithoutTextPanics(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	cases := []struct {
+		name string
+		text func() string
+	}{
+		{name: "unsatisfied prerequisite of actions enabled", text: func() string {
+			p := settingdef.PrerequisiteChangedWithout(setting.SHAPinningRequired, setting.ActionsEnabled, enabled)
+			return NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Desired: enabled}, changeplan.NotApplicableUnsatisfiedPrerequisite(p))
+		}},
+		{name: "prerequisite unverifiable for uninterpreted parts", text: func() string {
+			p := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled)
+			return unverifiablePrerequisiteText(p, observation.UnverifiableUninterpretedParts)
+		}},
+		{name: "combination constraint other than merge methods", text: func() string {
+			c := settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}
+			return NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasIssues)}, changeplan.NotApplicableCombination(c, []setting.Key{setting.HasProjects}))
+		}},
+		{name: "value range of a setting other than retention days", text: func() string {
+			return NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge)}, changeplan.NotApplicableAboveMaximum(90))
+		}},
+		{name: "reference to an undefined target", text: func() string {
+			return referenceAbsentText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultBranch)}, 0, []string{"main"})
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("text did not panic")
+				}
+			}()
+			_ = tc.text()
+		})
+	}
+}
+
+// TestNotApplicableReasonText_EveryFactHasText は、設定の定義の事実から生じ得る適用不能のどれにも文があることを確かめる。
+// 事実を足して文を足し忘れると、その適用不能を示すときに止まるため、計画を作る前に検出する。
+// 前提の設定が取得条件の上位の設定でもある更新の前提は、成り立たなければ取得条件の理由になるため、前提の理由の文を持たない。
+func TestNotApplicableReasonText_EveryFactHasText(t *testing.T) {
+	definitions := settingdef.All()
+	// planOf は、key の設定を期待値 desired にする変更予定で、判断 a を持つもの。Environment の中の設定は production の中の設定にする。
+	planOf := func(key setting.Key, desired setting.Value, a changeplan.Applicability) changeplan.SettingPlan {
+		unit := setting.RepositorySettingUnit
+		if key.HasEnvironmentName() {
+			unit = func(key setting.Key) setting.Unit {
+				return setting.EnvironmentSettingUnit(key, mustEnvironmentName(t, "production"))
+			}
 		}
-	}()
-	_ = NotApplicableReasonText(changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge)}, changeplan.NotApplicable(changeplan.NotApplicableMergeMethodDisabled))
+		return changeplan.SettingPlan{Unit: unit(key), Desired: desired, Judgment: changeplan.MismatchJudgment(a)}
+	}
+	type textCase struct {
+		name string
+		s    changeplan.SettingPlan
+	}
+	// desiredValuesOf は、依存する設定 key の期待値になり得る値の代表を、向きごとに一つずつ返す。
+	// 文は期待値で分かれることがある (Dependabot security updates を無効にする向きだけが宣言を消す直し方を添える) ため、前提が要る遷移の値をすべて通す。
+	desiredValuesOf := func(key setting.Key) []setting.Value {
+		switch {
+		case key == setting.DependabotSecurityUpdates:
+			return []setting.Value{
+				setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled),
+			}
+		case key == setting.RepositoryPushProtection || key == setting.EnvironmentPreventSelfReview:
+			return []setting.Value{setting.BoolValue(true), setting.BoolValue(false)}
+		case key == setting.SquashMergeCommit:
+			return []setting.Value{setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody})}
+		case key == setting.MergeCommit:
+			return []setting.Value{setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody})}
+		}
+		t.Fatalf("no desired value of %s; add one to check the text of its prerequisite", key)
+		return nil
+	}
+	var cases []textCase
+	for _, p := range definitions.UpdatePrerequisites {
+		if slices.Contains([]setting.Key{setting.ActionsEnabled, setting.AllowedActions, setting.DefaultSetupState}, p.Prerequisite()) {
+			continue
+		}
+		for _, desired := range desiredValuesOf(p.Dependent()) {
+			if !p.AppliesTo(desired) {
+				continue
+			}
+			cases = append(cases, textCase{
+				name: fmt.Sprintf("unsatisfied prerequisite of %s to %s", p.Dependent(), desired.String()),
+				s:    planOf(p.Dependent(), desired, changeplan.NotApplicableUnsatisfiedPrerequisite(p)),
+			})
+			if p.Response() == settingdef.ResponseRejected {
+				continue
+			}
+			for _, reason := range []observation.UnverifiableReason{observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned} {
+				cases = append(cases, textCase{
+					name: fmt.Sprintf("unverifiable prerequisite of %s to %s for %v", p.Dependent(), desired.String(), reason),
+					s:    planOf(p.Dependent(), desired, changeplan.NotApplicableUnverifiablePrerequisite(p, reason)),
+				})
+			}
+		}
+	}
+	for _, c := range definitions.CombinationConstraints {
+		cases = append(cases, textCase{name: "combination of " + string(c.Members[0]), s: planOf(c.Members[0], setting.BoolValue(false), changeplan.NotApplicableCombination(c, c.Members[1:2]))})
+	}
+	for _, r := range definitions.ValueRanges {
+		cases = append(cases, textCase{name: "value range of " + string(r.Setting), s: planOf(r.Setting, setting.RetentionDaysValue(91), changeplan.NotApplicableAboveMaximum(90))})
+	}
+	// referencePlanOf は、参照する設定 key の変更予定で、参照するものが存在しない見込みの名前 absent を伴うもの。
+	// Ruleset の文は値を読まず存在しない名前だけを示すため、Ruleset の期待値は規則を持たない値にする。
+	referencePlanOf := func(r settingdef.Reference) changeplan.SettingPlan {
+		var unit setting.Unit
+		var desired setting.Value
+		switch {
+		case r.Setting() == setting.DefaultBranch:
+			unit, desired = setting.RepositorySettingUnit(r.Setting()), setting.DefaultBranchValue("develop")
+		case r.Setting() == setting.RulesetResource:
+			unit, desired = rulesetUnit(t, "protect"), setting.RulesetValue(setting.Ruleset{})
+		default:
+			t.Fatalf("no plan of %s; add one to check the text of its reference", r.Setting())
+		}
+		return changeplan.SettingPlan{Unit: unit, Desired: desired, Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableAbsentReference(r.Target(), []string{"develop"}))}
+	}
+	for _, r := range definitions.References {
+		cases = append(cases, textCase{name: "reference of " + string(r.Setting()), s: referencePlanOf(r)})
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := tc.s.Judgment.Applicability()
+			if got := NotApplicableReasonText(tc.s, a); got == "" {
+				t.Error("NotApplicableReasonText() = \"\", want a text")
+			}
+		})
+	}
 }
 
 // 自己承認の禁止の副作用の観測不能は、値が返らなかったことに限られ、ほかの理由をその文言で黙って示さない。
@@ -946,7 +1080,7 @@ func TestPlannedChangeText_DefaultBranch(t *testing.T) {
 		},
 		{
 			name: "default branch change to an absent branch shows the reason with both fixes",
-			s:    plan(changeplan.NotApplicable(changeplan.NotApplicableDeclaredBranchAbsent)),
+			s:    plan(changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"release/v1"})),
 			want: "  general.default_branch: \"main\" -> \"release/v1\"\n" +
 				"    Applicability: not applicable (the branch \"release/v1\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)\n" +
 				note,
