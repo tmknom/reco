@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tmknom/reco/internal/approval"
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/present/changeplanview"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -32,13 +33,13 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		if err != nil {
 			t.Fatalf("obtainApproval() error = %v", err)
 		}
-		if got.result != approvalNotRequested || got.err != nil {
+		if got.result != approval.NotRequested || got.err != nil {
 			t.Errorf("got approval %+v, want not requested without an error", got)
 		}
 		if !reflect.DeepEqual(approved, execution.ApprovedChangePlan{}) {
 			t.Errorf("got approved change plan %+v, want none", approved)
 		}
-		if want := changeplandisplay.Text("./reco.yaml", p); presentation.String() != want {
+		if want := changeplanview.Text("./reco.yaml", p); presentation.String() != want {
 			t.Errorf("got presentation %q, want %q", presentation.String(), want)
 		}
 		if calls != 0 {
@@ -96,8 +97,8 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		if !reflect.DeepEqual(approved, execution.ApprovedChangePlan{}) {
 			t.Errorf("got approved change plan %+v, want none", approved)
 		}
-		if got.result != approvalNotRequested {
-			t.Errorf("got result %v, want approvalNotRequested", got.result)
+		if got.result != approval.NotRequested {
+			t.Errorf("got result %v, want approval.NotRequested", got.result)
 		}
 		if !errors.Is(got.err, changeplan.ErrNotApplicable) || !strings.HasSuffix(got.err.Error(), "; no changes made") {
 			t.Errorf("got approval error %v, want %v ending with %q", got.err, changeplan.ErrNotApplicable, "; no changes made")
@@ -115,9 +116,9 @@ func TestObtainApproval_Asked(t *testing.T) {
 	cases := []struct {
 		name    string
 		approve func(ctx context.Context, cancel context.CancelFunc) error
-		want    approvalResult
-		// wantReason は want が approvalNotApproved のときの形。
-		wantReason NotApprovedReason
+		want    approval.Result
+		// wantReason は want が approval.NotApproved のときの形。
+		wantReason approval.NotApprovedReason
 		// wantErr は承認の結果の error の文言。wantErrIs はそれがたどれるべき原因。
 		wantErr   string
 		wantErrIs error
@@ -127,22 +128,22 @@ func TestObtainApproval_Asked(t *testing.T) {
 		{
 			name:    "nil from the approval is approved",
 			approve: func(context.Context, context.CancelFunc) error { return nil },
-			want:    approvalApproved,
+			want:    approval.Approved,
 		},
 		{
 			name: "declined approval is not approved with the declined reason",
 			approve: func(context.Context, context.CancelFunc) error {
-				return &NotApprovedError{Reason: ApprovalDeclined, Err: errDetail}
+				return &NotApprovedError{Reason: approval.Declined, Err: errDetail}
 			},
-			want: approvalNotApproved, wantReason: ApprovalDeclined,
+			want: approval.NotApproved, wantReason: approval.Declined,
 			wantErr: "apply cancelled: approval declined; no changes made", wantErrIs: errDetail,
 		},
 		{
 			name: "wrapped terminal-unavailable approval is not approved with its reason",
 			approve: func(context.Context, context.CancelFunc) error {
-				return fmt.Errorf("wrapped: %w", &NotApprovedError{Reason: ApprovalTerminalUnavailable, Err: errDetail})
+				return fmt.Errorf("wrapped: %w", &NotApprovedError{Reason: approval.TerminalUnavailable, Err: errDetail})
 			},
-			want: approvalNotApproved, wantReason: ApprovalTerminalUnavailable,
+			want: approval.NotApproved, wantReason: approval.TerminalUnavailable,
 			wantErr: "apply cancelled: wrapped: approval declined; no changes made", wantErrIs: errDetail,
 		},
 		{
@@ -151,7 +152,7 @@ func TestObtainApproval_Asked(t *testing.T) {
 				cancel()
 				return nil
 			},
-			want: approvalNotApproved, wantReason: ApprovalInterrupted,
+			want: approval.NotApproved, wantReason: approval.Interrupted,
 			wantErr: "apply cancelled: context canceled; no changes made", wantErrIs: context.Canceled,
 		},
 		{

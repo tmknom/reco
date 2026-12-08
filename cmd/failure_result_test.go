@@ -11,9 +11,9 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/present/jsonresult"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -91,59 +91,59 @@ func TestFailureDetail(t *testing.T) {
 		err  error
 		// interrupted は、操作に渡した ctx が中断済みか。
 		interrupted bool
-		want        jsonoutput.ErrorDetail
+		want        jsonresult.ErrorDetail
 	}{
 		{
 			name:        "gh failure during an interrupt is interrupted, not credentials unavailable",
 			err:         fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, errGitHubCLIFailed),
 			interrupted: true,
-			want:        jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInterrupted},
+			want:        jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInterrupted},
 		},
 		{
 			name:        "request cut off by an interrupt is interrupted, not a communication failure",
 			err:         observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w: %w", observation.ErrCommunicationFailure, context.Canceled)),
 			interrupted: true,
-			want:        jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInterrupted},
+			want:        jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInterrupted},
 		},
 		{
 			name: "missing token is credentials unavailable without a repository",
 			err:  fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, errGitHubCLINotFound),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeCredentialsUnavailable},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeCredentialsUnavailable},
 		},
 		{
 			name: "invalid input is invalid input without a repository",
 			err:  fmt.Errorf("plan: %w", changeplan.ErrInvalidInput),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInvalidInput},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInvalidInput},
 		},
 		{
 			name: "request failure is observation failed with its cause and the repository the error carries",
 			err:  fmt.Errorf("plan: %w", observationFailure(fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", observation.ErrNotFound))),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseNotFound, Repository: "Owner/Repo"},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeObservationFailed, Cause: jsonresult.CauseNotFound, Repository: "Owner/Repo"},
 		},
 		{
 			name: "archived repository is observation failed",
 			err:  observationFailure(fmt.Errorf("repository Owner/Repo: %w", observation.ErrArchivedRepository)),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeObservationFailed, Cause: jsonoutput.CauseArchivedRepository, Repository: "Owner/Repo"},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeObservationFailed, Cause: jsonresult.CauseArchivedRepository, Repository: "Owner/Repo"},
 		},
 		{
 			name: "presentation failure of apply is presentation failed without a repository",
 			err:  fmt.Errorf("apply: %w", &apply.PresentationError{Err: errors.New("write approval prompt: broken pipe")}),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodePresentationFailed},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodePresentationFailed},
 		},
 		{
 			name: "observation error without a kind of failure is internal error",
 			err:  observationFailure(errors.New("something reco did not expect")),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInternalError},
 		},
 		{
 			name: "kind of failure outside an observation error is internal error, since no repository is known",
 			err:  fmt.Errorf("fetch repository Owner/Repo: %w (HTTP 404)", observation.ErrNotFound),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInternalError},
 		},
 		{
 			name: "unclassified error is internal error",
 			err:  errors.New("something reco did not expect"),
-			want: jsonoutput.ErrorDetail{Code: jsonoutput.ErrorCodeInternalError},
+			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInternalError},
 		},
 	}
 	for _, tc := range cases {

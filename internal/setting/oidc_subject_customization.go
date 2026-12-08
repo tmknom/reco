@@ -2,8 +2,6 @@ package setting
 
 import (
 	"slices"
-	"strconv"
-	"strings"
 )
 
 // OIDCSubjectCustomization は、OIDC トークンの subject クレームのカスタマイズである。3項目の組を一つの値として扱う。
@@ -39,21 +37,4 @@ func (c OIDCSubjectCustomization) equal(other OIDCSubjectCustomization) bool {
 		return c.UseImmutableSubject == other.UseImmutableSubject
 	}
 	return *c.UseImmutableSubject == *other.UseImmutableSubject
-}
-
-// format は、変更計画に示す1行の表記を返す。観測した key は形式を確かめていないため、改行などが行を偽装しないよう、エスケープして引用符で囲む。
-func (c OIDCSubjectCustomization) format() string {
-	var b strings.Builder
-	b.WriteString("use_default: " + strconv.FormatBool(c.UseDefault))
-	if !c.UseDefault {
-		quoted := make([]string, len(c.IncludeClaimKeys))
-		for i, key := range c.IncludeClaimKeys {
-			quoted[i] = strconv.Quote(key)
-		}
-		b.WriteString(", include_claim_keys: [" + strings.Join(quoted, ", ") + "]")
-	}
-	if c.UseImmutableSubject != nil {
-		b.WriteString(", use_immutable_subject: " + strconv.FormatBool(*c.UseImmutableSubject))
-	}
-	return b.String()
 }

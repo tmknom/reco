@@ -76,34 +76,6 @@ func TestParseDeploymentBranchPolicyMode(t *testing.T) {
 	}
 }
 
-//trace:checks FR-004
-func TestDeploymentPatternsString(t *testing.T) {
-	cases := []struct {
-		name     string
-		patterns []DeploymentPattern
-		want     string
-	}{
-		{name: "empty set is shown as brackets", patterns: nil, want: `[]`},
-		{
-			name:     "patterns keep the given order with their type",
-			patterns: []DeploymentPattern{{Type: DeploymentPatternTag, Name: "v*"}, {Type: DeploymentPatternBranch, Name: "main"}},
-			want:     `[tag "v*", branch "main"]`,
-		},
-		{
-			name:     "newline in a name is escaped instead of breaking the line",
-			patterns: []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "a\nb"}},
-			want:     `[branch "a\nb"]`,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := DeploymentPatternsString(tc.patterns); got != tc.want {
-				t.Errorf("DeploymentPatternsString() = %s, want %s", got, tc.want)
-			}
-		})
-	}
-}
-
 //trace:checks FR-005
 func TestDeploymentBranchPolicy_PatternsNotIn(t *testing.T) {
 	branch := func(name string) DeploymentPattern {

@@ -1,9 +1,6 @@
 package observation
 
 import (
-	"strconv"
-
-	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -44,36 +41,3 @@ const (
 	// UninterpretedFieldNotReturned は、公式の仕様が省略を許すのに、GitHub が返さなかったフィールド。
 	UninterpretedFieldNotReturned
 )
-
-// String は、解釈しなかったもの一つを、種類と、引用符で囲んでエスケープした名前の一行で返す。
-// 表示の形を観測結果の package に置くのは、状態確認（show）と変更計画の表示（changeplandisplay）が同じ形を使い、
-// show は変更計画の package に依存しないため、両方が使える置き場が解釈しなかったものの型を持つこの package だけだからである。
-// 名前は GitHub が返した任意の文字列のため、strconv.Quote で改行や表示の向きを変える文字をエスケープし、一行に収める。
-func (p UninterpretedPart) String() string {
-	name := strconv.Quote(p.Name)
-	switch p.Kind {
-	case UninterpretedTarget:
-		return "target: " + name
-	case UninterpretedEnforcement:
-		return "enforcement: " + name
-	case UninterpretedConditionsKey:
-		return "conditions key: " + name
-	case UninterpretedBypassActorType:
-		return "bypass actor type: " + name
-	case UninterpretedBypassMode:
-		return "bypass mode: " + name
-	case UninterpretedBypassActorKey:
-		return "bypass actor key: " + name
-	case UninterpretedRuleType:
-		return "rule type: " + name
-	case UninterpretedRuleKey:
-		return string(p.Rule) + " key: " + name
-	case UninterpretedRuleParameter:
-		return string(p.Rule) + " parameter: " + name
-	case UninterpretedProtectionRuleType:
-		return "protection rule type: " + name
-	case UninterpretedFieldNotReturned:
-		return "field not returned: " + name
-	}
-	return invariant.UnhandledCase[string](p.Kind)
-}

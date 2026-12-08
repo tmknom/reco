@@ -6,61 +6,6 @@ import (
 	"testing"
 )
 
-func TestValue_String(t *testing.T) {
-	cases := []struct {
-		value Value
-		want  string
-	}{
-		{value: BoolValue(true), want: "true"},
-		{value: PermissionLevelValue(PermissionRead), want: "read"},
-		{value: AllowedActionsPolicyValue(AllowedActionsSelected), want: "selected"},
-		{value: AccessLevelValue(AccessUser), want: "user"},
-		{value: ForkPullRequestApprovalPolicyValue(ForkPullRequestApprovalAllExternalContributors), want: "all_external_contributors"},
-		{value: PullRequestCreationPolicyValue(PullRequestCreationPolicyCollaboratorsOnly), want: "collaborators_only"},
-		{value: RetentionDaysValue(30), want: "30"},
-		{value: WaitTimerValue(0), want: "0 minutes"},
-		{value: WaitTimerValue(1), want: "1 minute"},
-		{value: WaitTimerValue(30), want: "30 minutes"},
-		{value: DependabotSecurityUpdatesValue(DependabotSecurityUpdatesDisabled), want: "false"},
-		{value: DependabotSecurityUpdatesValue(DependabotSecurityUpdatesEnabled), want: "true"},
-		{value: DependabotSecurityUpdatesValue(DependabotSecurityUpdatesPaused), want: "true (paused by GitHub)"},
-		{value: VariableValue("a\nb"), want: `"a\nb"`},
-		{value: VariableValue("absent"), want: `"absent"`},
-		{value: FreeFormValue(""), want: `""`},
-		{value: FreeFormValue("a\nb\x00\u200b\u3000\"c"), want: `"a\nb\x00\u200b\u3000\"c"`},
-		{value: DefaultBranchValue("release/v1#2\n"), want: `"release/v1#2\n"`},
-		{value: Absent(), want: "absent"},
-		{value: Present(), want: "present"},
-		{value: ReviewerSetValue(ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})), want: "[User 1]"},
-		{value: SquashMergeCommitDefaultValue(SquashMergeCommitDefault{Title: SquashMergeCommitTitleCommitOrPRTitle, Message: SquashMergeCommitMessageCommitMessages}), want: "title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES"},
-		{value: MergeCommitDefaultValue(MergeCommitDefault{Title: MergeCommitTitleMergeMessage, Message: MergeCommitMessagePRTitle}), want: "title: MERGE_MESSAGE, message: PR_TITLE"},
-		{
-			value: SelectedActionsCriteriaValue(SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}}),
-			want:  `github_owned_allowed: true, verified_allowed: false, patterns_allowed: ["z/*", "a/*"]`,
-		},
-		{value: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupNotConfigured), want: "not-configured"},
-		{value: CodeScanningLanguagesValue([]string{"go", "actions"}), want: `["go", "actions"]`},
-		{value: CodeScanningLanguagesValue([]string{"a\nb"}), want: `["a\nb"]`},
-		{value: CodeScanningLanguagesValue(nil), want: "[]"},
-		{value: TopicsValue([]string{"go", "cli"}), want: `["go", "cli"]`},
-		{value: TopicsValue([]string{"a\nb"}), want: `["a\nb"]`},
-		{value: TopicsValue([]string{}), want: "[]"},
-		{value: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), want: "extended"},
-		{value: CodeScanningThreatModelValue(CodeScanningThreatModelRemoteAndLocal), want: "remote_and_local"},
-		{
-			value: PrivateForkPullRequestWorkflowConditionsValue(PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: false, SendSecretsAndVariables: true, RequireApprovalForForkPullRequestWorkflows: false}),
-			want:  "run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: false",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.want, func(t *testing.T) {
-			if got := tc.value.String(); got != tc.want {
-				t.Errorf("String() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 //trace:checks FR-005
 func TestValue_Equal(t *testing.T) {
 	criteria := func(patterns ...string) Value {
@@ -198,25 +143,6 @@ func TestValue_IsNotComparable(t *testing.T) {
 	}
 }
 
-func TestValue_StringOfZeroValuePanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("String() did not panic for the zero value")
-		}
-	}()
-	_ = Value{}.String()
-}
-
-// Ruleset の値は1行の表記を持たず、変更計画の表示は値の差から組み立てるため、String で表示しようとするのは不変条件の破れになる。
-func TestValue_StringOfRulesetPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("String() did not panic for a ruleset value")
-		}
-	}()
-	_ = RulesetValue(newTestRuleset()).String()
-}
-
 func TestValue_Bool(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		if got := BoolValue(want).Bool(); got != want {
@@ -340,8 +266,8 @@ func TestTopicsValue_KeepsTopicsFromLaterChanges(t *testing.T) {
 	given := []string{"go", "cli"}
 	v := TopicsValue(given)
 	given[0] = "python"
-	if got, want := v.String(), `["go", "cli"]`; got != want {
-		t.Errorf("String() = %q, want %q", got, want)
+	if got, want := v.Topics(), []string{"go", "cli"}; !slices.Equal(got, want) {
+		t.Errorf("Topics() = %q, want %q", got, want)
 	}
 }
 
@@ -379,8 +305,8 @@ func TestCodeScanningLanguagesValue_KeepsLanguagesFromLaterChanges(t *testing.T)
 	given := []string{"go", "actions"}
 	v := CodeScanningLanguagesValue(given)
 	given[0] = "python"
-	if got, want := v.String(), `["go", "actions"]`; got != want {
-		t.Errorf("String() = %q, want %q", got, want)
+	if got, want := v.CodeScanningLanguages(), []string{"go", "actions"}; !slices.Equal(got, want) {
+		t.Errorf("CodeScanningLanguages() = %q, want %q", got, want)
 	}
 }
 
@@ -438,34 +364,12 @@ func TestDeploymentBranchPolicyValue_Equal(t *testing.T) {
 	}
 }
 
-//trace:checks FR-007
-func TestDeploymentBranchPolicyValue_String(t *testing.T) {
-	cases := []struct {
-		policy DeploymentBranchPolicy
-		want   string
-	}{
-		{policy: DeploymentBranchPolicyOf(DeploymentBranchPolicyAll), want: "all"},
-		{policy: DeploymentBranchPolicyOf(DeploymentBranchPolicyProtectedBranches), want: "protected_branches"},
-		{
-			policy: SelectedDeploymentBranchPolicy([]DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}, {Type: DeploymentPatternTag, Name: "v*"}}),
-			want:   `selected [branch "main", tag "v*"]`,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.want, func(t *testing.T) {
-			if got := DeploymentBranchPolicyValue(tc.policy).String(); got != tc.want {
-				t.Errorf("String() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestDeploymentBranchPolicyValue_KeepsPatternsFromLaterChanges(t *testing.T) {
 	patterns := []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}
 	v := DeploymentBranchPolicyValue(SelectedDeploymentBranchPolicy(patterns))
 	patterns[0].Name = "changed"
-	if got := v.String(); got != `selected [branch "main"]` {
-		t.Errorf("String() = %q, want the patterns at construction", got)
+	if got, want := v.DeploymentBranchPolicy().Patterns(), []DeploymentPattern{{Type: DeploymentPatternBranch, Name: "main"}}; !slices.Equal(got, want) {
+		t.Errorf("Patterns() = %v, want the patterns at construction %v", got, want)
 	}
 }
 
@@ -609,13 +513,6 @@ func TestValue_SatisfiedByWithZeroValuePanics(t *testing.T) {
 	}
 }
 
-func TestOIDCSubjectCustomizationValue_String(t *testing.T) {
-	want := `use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true`
-	if got := OIDCSubjectCustomizationValue(newOIDCSubjectCustomization()).String(); got != want {
-		t.Errorf("String() = %q, want %q", got, want)
-	}
-}
-
 func TestValue_OIDCSubjectCustomizationIsolatesItems(t *testing.T) {
 	changes := []struct {
 		name   string
@@ -647,7 +544,7 @@ func TestValue_OIDCSubjectCustomizationIsolatesItems(t *testing.T) {
 func TestValue_ReviewerSet(t *testing.T) {
 	set := ReviewerSetOf([]Reviewer{{Type: ReviewerUser, ID: 1}})
 	if got := ReviewerSetValue(set).ReviewerSet(); !got.equal(set) {
-		t.Errorf("ReviewerSet() = %s, want %s", got.String(), set.String())
+		t.Errorf("ReviewerSet() = %v, want %v", got.Reviewers(), set.Reviewers())
 	}
 }
 

@@ -65,7 +65,7 @@ func TestUpperStateRetrievalsAreEnforced(t *testing.T) {
 			}
 			used[key] = true
 			if c.Required().SatisfiedBy(example.upperOutside) {
-				t.Errorf("example value %s of %s satisfies the required state, want a value outside it", example.upperOutside.String(), key.second)
+				t.Errorf("example value %+v of %s satisfies the required state, want a value outside it", example.upperOutside, key.second)
 			}
 			got, err := parseConsistencyDeclaration(example.body)
 			if err == nil {
@@ -180,7 +180,7 @@ func TestImpliedStatesAreNotManaged(t *testing.T) {
 			}
 			used[key] = true
 			if !s.Value.Equal(example.impliedDeclared) {
-				t.Errorf("example declares %s as %s, want the implied value %s", key.second, example.impliedDeclared.String(), s.Value.String())
+				t.Errorf("example declares %s as %+v, want the implied value %+v", key.second, example.impliedDeclared, s.Value)
 			}
 			declaration, err := parseConsistencyDeclaration(example.body)
 			if err != nil {

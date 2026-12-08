@@ -153,13 +153,6 @@ func TestParseAllowedMergeMethod(t *testing.T) {
 	}
 }
 
-func TestAllowedMergeMethodsText(t *testing.T) {
-	got := AllowedMergeMethodsText([]AllowedMergeMethod{AllowedMergeMethodSquash, AllowedMergeMethodSquash, AllowedMergeMethodMerge})
-	if want := "[squash, squash, merge]"; got != want {
-		t.Errorf("AllowedMergeMethodsText() = %q, want %q (the given order with duplicates)", got, want)
-	}
-}
-
 func TestParseAlertsThreshold(t *testing.T) {
 	cases := []struct {
 		name   string

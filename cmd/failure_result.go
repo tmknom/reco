@@ -8,8 +8,8 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/present/jsonresult"
 )
 
 // writeFailureResultOnError は、JSON モードの利用者の操作 run を、ctx と結果を書く先 stdout を渡して実行する。
@@ -23,7 +23,7 @@ func writeFailureResultOnError(ctx context.Context, stdout io.Writer, run func(c
 	if err == nil || out.attempted {
 		return err
 	}
-	if writeErr := jsonoutput.Write(stdout, jsonoutput.NewFailureResult(failureDetail(ctx, err))); writeErr != nil {
+	if writeErr := jsonresult.Write(stdout, jsonresult.NewFailureResult(failureDetail(ctx, err))); writeErr != nil {
 		return fmt.Errorf("%w; write the failure result: %w", err, writeErr)
 	}
 	return err
@@ -45,31 +45,31 @@ func (r *resultWriter) Write(p []byte) (int, error) {
 // 中断と同時に起きた gh の失敗は中断を包まないが、どちらも利用者が止めた実行で、再試行すべき失敗や認証情報の問題と取り違えさせないため。
 // 観測操作の失敗は、失敗したリポジトリを運ぶ observation.Failure と、失敗の種類の両方を包むときに限る。
 // 片方だけでは cause か repository の一方を示せず、受け手が cause で再試行を決めるため、分類できない失敗として扱う。
-func failureDetail(ctx context.Context, err error) jsonoutput.ErrorDetail {
-	detail := jsonoutput.ErrorDetail{Message: err.Error()}
+func failureDetail(ctx context.Context, err error) jsonresult.ErrorDetail {
+	detail := jsonresult.ErrorDetail{Message: err.Error()}
 	if ctx.Err() != nil {
-		detail.Code = jsonoutput.ErrorCodeInterrupted
+		detail.Code = jsonresult.ErrorCodeInterrupted
 		return detail
 	}
 	if errors.Is(err, errNoToken) {
-		detail.Code = jsonoutput.ErrorCodeCredentialsUnavailable
+		detail.Code = jsonresult.ErrorCodeCredentialsUnavailable
 		return detail
 	}
 	if errors.Is(err, changeplan.ErrInvalidInput) {
-		detail.Code = jsonoutput.ErrorCodeInvalidInput
+		detail.Code = jsonresult.ErrorCodeInvalidInput
 		return detail
 	}
 	if _, ok := errors.AsType[*apply.PresentationError](err); ok {
-		detail.Code = jsonoutput.ErrorCodePresentationFailed
+		detail.Code = jsonresult.ErrorCodePresentationFailed
 		return detail
 	}
 	observationErr, isObservationErr := errors.AsType[*observation.Failure](err)
-	if cause, ok := jsonoutput.CauseOf(err); ok && isObservationErr {
-		detail.Code = jsonoutput.ErrorCodeObservationFailed
+	if cause, ok := jsonresult.CauseOf(err); ok && isObservationErr {
+		detail.Code = jsonresult.ErrorCodeObservationFailed
 		detail.Cause = cause
 		detail.Repository = observationErr.Repository.String()
 		return detail
 	}
-	detail.Code = jsonoutput.ErrorCodeInternalError
+	detail.Code = jsonresult.ErrorCodeInternalError
 	return detail
 }

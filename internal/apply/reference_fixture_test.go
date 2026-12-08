@@ -25,15 +25,6 @@ func mustEnvironmentName(t *testing.T, name string) setting.EnvironmentName {
 	return environment
 }
 
-func mustVariableName(t *testing.T, name string) setting.VariableName {
-	t.Helper()
-	variable, err := setting.ParseVariableName(name)
-	if err != nil {
-		t.Fatalf("ParseVariableName(%q) error = %v", name, err)
-	}
-	return variable
-}
-
 func mustRulesetName(t *testing.T, name string) setting.RulesetName {
 	t.Helper()
 	ruleset, err := setting.ParseRulesetName(name)

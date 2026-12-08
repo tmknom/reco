@@ -7,10 +7,10 @@ import (
 	"io"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/planobservation"
+	"github.com/tmknom/reco/internal/present/changeplanview"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -65,7 +65,7 @@ func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
 // apply が承認の前に行うのと同じく承認の対象を導き、導けない変更計画を plan でも失敗にする。
 // 利用者がすべての理由を読めるよう、変更計画を最後まで書いてから error を返す。書けなかったときも、適用不能の理由を失わないよう両方を返す。
 func presentPlan(cfg Config, p changeplan.Plan) error {
-	_, writeErr := io.WriteString(cfg.Out, changeplandisplay.Text(cfg.Configuration.Path, p))
+	_, writeErr := io.WriteString(cfg.Out, changeplanview.Text(cfg.Configuration.Path, p))
 	_, err := p.ChangesToApprove()
 	return errors.Join(writeErr, err)
 }

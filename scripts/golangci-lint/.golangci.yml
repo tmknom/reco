@@ -84,6 +84,15 @@ linters:
         linters:
           - forbidigo
         text: "only internal/github and internal/observationtest build observation results"
+      # Environment の保護設定のフィールドを読まない規則は、結果の提示の本体だけに当てる
+      - path-except: ^internal/present/
+        linters:
+          - forbidigo
+        text: "the presentation reads environment settings through Environment.Setting"
+      - path: _test\.go
+        linters:
+          - forbidigo
+        text: "the presentation reads environment settings through Environment.Setting"
       - path: ^internal/invariant/
         linters:
           - forbidigo
@@ -149,14 +158,38 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal/changeplan
               desc: show does not use the configuration declaration, reconciliation, or change plan
-            - pkg: github.com/tmknom/reco/internal/changeplandisplay
-              desc: show does not use the configuration declaration, reconciliation, or change plan
-            - pkg: github.com/tmknom/reco/internal/changeplanjson
-              desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/configuration
               desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/planobservation
               desc: show does not use the configuration declaration, reconciliation, or change plan
+            - pkg: github.com/tmknom/reco/internal/execution
+              desc: show does not use the configuration declaration, reconciliation, or change plan
+            - pkg: github.com/tmknom/reco/internal/present/changeplanview
+              desc: show does not use the configuration declaration, reconciliation, or change plan
+            - pkg: github.com/tmknom/reco/internal/present/executionview
+              desc: show does not use the configuration declaration, reconciliation, or change plan
+        # 表示の変更が文脈に及ばないよう、結果の提示に依存してよいのは利用者の操作と結果の提示自身に限る (cmd は internal の外)
+        present-from-contexts:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/**"
+            - "!${base-path}/internal/present/**"
+            - "!${base-path}/internal/plan/**"
+            - "!${base-path}/internal/apply/**"
+            - "!${base-path}/internal/show/**"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/present
+              desc: the contexts and the shared terms do not depend on how results are presented
+        # 承認方法が変更計画、適用可能性、更新操作、変更前提を変えないよう、承認の区別を読むのは承認を求める apply と、結果を示す executionview に限る (cmd は internal の外)
+        approval-outside-planning-and-execution:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/**"
+            - "!${base-path}/internal/apply/**"
+            - "!${base-path}/internal/present/executionview/**"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/approval
+              desc: only internal/apply requests the approval and only internal/present/executionview shows its result
         plan-without-github:
           list-mode: lax
           files:
@@ -167,7 +200,7 @@ linters:
               desc: the plan takes observation results and does not know GitHub access
             - pkg: net/http
               desc: the plan takes observation results and does not communicate with GitHub
-        execution-without-declaration-or-output:
+        execution-without-declaration:
           list-mode: lax
           # テストは、論理的な設定変更の期待状態 (configuration.ManagedSetting の並び) を組み立てるために宣言の型を使う
           files:
@@ -176,25 +209,32 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal/configuration
               desc: the execution takes the approved change plan and does not read the configuration declaration
-            - pkg: github.com/tmknom/reco/internal/changeplandisplay
-              desc: the execution records facts and leaves how to show them to the output packages
-            - pkg: github.com/tmknom/reco/internal/changeplanjson
-              desc: the execution records facts and leaves how to show them to the output packages
-            - pkg: github.com/tmknom/reco/internal/jsonoutput
-              desc: the execution records facts and leaves how to show them to the output packages
-        json-output-without-plan:
+        observation-view-without-plan:
           list-mode: lax
           files:
-            - "${base-path}/internal/jsonoutput/**"
+            - "${base-path}/internal/present/observationview/**"
           allow:
             - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/settingdef
             - github.com/tmknom/reco/internal/repository
             - github.com/tmknom/reco/internal/observation
             - github.com/tmknom/reco/internal/invariant
+            - github.com/tmknom/reco/internal/present/jsonresult
+            - github.com/tmknom/reco/internal/jsonoutputtest
+            - github.com/tmknom/reco/internal/observationtest
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: show uses the presentation of observations, so it depends only on shared terms and observations, not on the configuration declaration, the change plan, or the execution
+        jsonresult-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/present/jsonresult/**"
+          allow:
+            - github.com/tmknom/reco/internal/observation
             - github.com/tmknom/reco/internal/jsonoutputtest
           deny:
             - pkg: github.com/tmknom/reco/internal
-              desc: show uses the JSON output of settings and observations, so it depends only on shared terms and observations, not on the configuration declaration or the change plan
+              desc: every command and show use the common JSON frame, so it depends only on the failure kinds of observations
         jsonschema-outside-tests:
           list-mode: lax
           files:
@@ -343,6 +383,9 @@ linters:
         # 上位の設定とその取得条件に従う設定の組を矛盾した形で作らせないため、観測結果は GitHub Access とテスト用の部品だけが組み立てる
         - pattern: ^observation\.(NewResultBuilder|ResultBuilder(\.\w+)?)$
           msg: only internal/github and internal/observationtest build observation results
+        # show の YAML と JSON が Environment の中の設定に同じ値を示すよう、結果の提示は保護設定をフィールドから読まず、Key で引く操作から読む
+        - pattern: ^observation\.Environment\.(Protection|DeploymentBranchPolicyMode)$
+          msg: the presentation reads environment settings through Environment.Setting
         # 不変条件の破れで止まる意図を名前で示すため、panic は internal/invariant の関数を通して呼ぶ
         - pattern: ^panic$
           msg: only internal/invariant calls panic

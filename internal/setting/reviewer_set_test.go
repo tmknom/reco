@@ -2,6 +2,8 @@ package setting
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +16,23 @@ var (
 // observedReviewerSet は、logins の login を添えた担当者の観測値を作る。
 func observedReviewerSet(logins map[Reviewer]string, rs ...Reviewer) ReviewerSet {
 	return ReviewerSetOfRule(&RequiredReviewers{Reviewers: rs, Logins: logins})
+}
+
+// describe は、s の担当者の並び、担当者ごとの login、担当者のいない保護ルールの印を、一つの文字列で比べられるようにまとめる。
+// 集合の操作が、担当者と並びと login と印のどれを保ち、どれを変えるかを一度に確かめるために使う。
+func describe(s ReviewerSet) string {
+	formatted := make([]string, len(s.reviewers))
+	for i, reviewer := range s.reviewers {
+		formatted[i] = string(reviewer.Type) + " " + strconv.FormatInt(reviewer.ID, 10)
+		if login, ok := s.logins[reviewer]; ok {
+			formatted[i] += " (" + login + ")"
+		}
+	}
+	text := "[" + strings.Join(formatted, ", ") + "]"
+	if s.ruleWithoutReviewers {
+		return text + " (protection rule without reviewers)"
+	}
+	return text
 }
 
 //trace:checks FR-004
@@ -62,7 +81,7 @@ func TestReviewerSet_equal(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.a.equal(tc.b); got != tc.equal {
-				t.Errorf("%s.equal(%s) = %t, want %t", tc.a.String(), tc.b.String(), got, tc.equal)
+				t.Errorf("%s.equal(%s) = %t, want %t", describe(tc.a), describe(tc.b), got, tc.equal)
 			}
 		})
 	}
@@ -85,8 +104,8 @@ func TestReviewerSetOfRule(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ReviewerSetOfRule(tc.rule).String(); got != tc.want {
-				t.Errorf("ReviewerSetOfRule(...).String() = %q, want %q", got, tc.want)
+			if got := describe(ReviewerSetOfRule(tc.rule)); got != tc.want {
+				t.Errorf("ReviewerSetOfRule(...) = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -97,8 +116,8 @@ func TestReviewerSetOfRule_KeepsReviewersFromLaterChanges(t *testing.T) {
 	set := ReviewerSetOfRule(rule)
 	rule.Reviewers[0] = reviewerUser2
 	rule.Logins[reviewerUser1] = "hubot"
-	if got := set.String(); got != "[User 1 (octocat)]" {
-		t.Errorf("String() after changing the rule = %q, want %q", got, "[User 1 (octocat)]")
+	if got := describe(set); got != "[User 1 (octocat)]" {
+		t.Errorf("set after changing the rule = %q, want %q", got, "[User 1 (octocat)]")
 	}
 }
 
@@ -129,8 +148,8 @@ func TestReviewerSet_NotIn(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.set.NotIn(tc.other).String(); got != tc.want {
-				t.Errorf("NotIn(...).String() = %q, want %q", got, tc.want)
+			if got := describe(tc.set.NotIn(tc.other)); got != tc.want {
+				t.Errorf("NotIn(...) = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -140,8 +159,8 @@ func TestReviewerSet_NotIn(t *testing.T) {
 func TestReviewerSet_WithLoginsFrom(t *testing.T) {
 	declared := ReviewerSetOf([]Reviewer{reviewerUser2, reviewerUser1})
 	observed := observedReviewerSet(map[Reviewer]string{reviewerUser1: "octocat", reviewerTeam1: "unexpected"}, reviewerUser1, reviewerTeam1)
-	if got, want := declared.WithLoginsFrom(observed).String(), "[User 2, User 1 (octocat)]"; got != want {
-		t.Errorf("WithLoginsFrom(...).String() = %q, want %q", got, want)
+	if got, want := describe(declared.WithLoginsFrom(observed)), "[User 2, User 1 (octocat)]"; got != want {
+		t.Errorf("WithLoginsFrom(...) = %q, want %q", got, want)
 	}
 }
 
@@ -162,8 +181,8 @@ func TestReviewerSet_WithoutLogins(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.set.WithoutLogins().String(); got != tc.want {
-				t.Errorf("WithoutLogins().String() = %q, want %q", got, tc.want)
+			if got := describe(tc.set.WithoutLogins()); got != tc.want {
+				t.Errorf("WithoutLogins() = %q, want %q", got, tc.want)
 			}
 		})
 	}

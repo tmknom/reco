@@ -38,26 +38,3 @@ func TestOIDCSubjectCustomization_Equal(t *testing.T) {
 		})
 	}
 }
-
-// subject のカスタマイズの値を1行で示す表記を確かめる。
-func TestOIDCSubjectCustomization_Format(t *testing.T) {
-	immutable := func(b bool) *bool { return &b }
-	cases := []struct {
-		name  string
-		value OIDCSubjectCustomization
-		want  string
-	}{
-		{name: "default form shows no claim keys", value: OIDCSubjectCustomization{UseDefault: true, IncludeClaimKeys: []string{"repo"}}, want: "use_default: true"},
-		{name: "customized form without claim keys shows an empty sequence", value: OIDCSubjectCustomization{UseDefault: false}, want: "use_default: false, include_claim_keys: []"},
-		{name: "claim keys keep their order and are quoted", value: OIDCSubjectCustomization{UseDefault: false, IncludeClaimKeys: []string{"repo", "a\nb"}}, want: `use_default: false, include_claim_keys: ["repo", "a\nb"]`},
-		{name: "false immutable subject is shown", value: OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: immutable(false)}, want: "use_default: true, use_immutable_subject: false"},
-		{name: "immutable subject follows claim keys", value: OIDCSubjectCustomization{UseDefault: false, IncludeClaimKeys: []string{"context"}, UseImmutableSubject: immutable(true)}, want: `use_default: false, include_claim_keys: ["context"], use_immutable_subject: true`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.value.format(); got != tc.want {
-				t.Errorf("format() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
