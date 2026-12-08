@@ -15,56 +15,10 @@ import (
 // lostCriteria は、selectedToAllChange が失わせる選択方式の Actions 許可条件。
 var lostCriteria = setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}
 
-// declaredCriteria は、toSelectedChange と enableSelectedChange が宣言する選択方式の Actions 許可条件。
+// declaredCriteria は、toSelectedChange が宣言する選択方式の Actions 許可条件。
 // github_owned_allowed を false にし、GitHub がポリシーの更新で戻す値 (github_owned_allowed: true、verified_allowed: false、patterns_allowed: []) と
 // 3項目とも異ならせる。許可パターンは2つ持ち、順序だけの違いを作れるようにする。
 var declaredCriteria = setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}
-
-// accessLevelChange は、access_level を none から user にする論理的な設定変更。
-func accessLevelChange() changeplan.LogicalChange {
-	return singleUpdate(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessUser), basesOf(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone)))
-}
-
-// forkPullRequestApprovalChange は、Fork Pull Request ワークフローの承認ポリシーを first_time_contributors から all_external_contributors にする論理的な設定変更。
-func forkPullRequestApprovalChange() changeplan.LogicalChange {
-	return singleUpdate(
-		setting.ForkPullRequestApproval,
-		setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
-		basesOf(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),
-	)
-}
-
-// retentionDaysChange は、保持日数を 90 から 120 にする論理的な設定変更。上限は関係する現在値に含まない。
-func retentionDaysChange() changeplan.LogicalChange {
-	return singleUpdate(setting.RetentionDays, setting.RetentionDaysValue(120), basesOf(setting.RetentionDays, setting.RetentionDaysValue(90)))
-}
-
-// oidcSubjectChange は、subject のカスタマイズを、既定の形から key の並び repo と context に、use_immutable_subject を宣言せずに変える論理的な設定変更。
-// 承認時に予定した値は、省略した項目を除いた形である。
-func oidcSubjectChange() changeplan.LogicalChange {
-	return singleUpdate(
-		setting.OIDCSubject,
-		setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}}),
-		basesOf(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true})),
-	)
-}
-
-// oidcSubjectObservation は、既定の形で use_immutable_subject が immutable の subject のカスタマイズだけを読んだ観測。
-func oidcSubjectObservation(immutable bool) observation.Result {
-	return observationtest.ResultOf(observationtest.Setting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{
-		UseDefault: true, UseImmutableSubject: &immutable,
-	})))
-}
-
-// privateForkPullRequestWorkflowsChange は、非公開リポジトリの Fork Pull Request ワークフローの実行条件を、
-// すべて false から、実行と Secrets と Variables の送信を許可する値にする論理的な設定変更。
-func privateForkPullRequestWorkflowsChange() changeplan.LogicalChange {
-	return singleUpdate(
-		setting.PrivateForkPullRequestWorkflows,
-		setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true}),
-		basesOf(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{})),
-	)
-}
 
 // allowAutoMergeChange は、allow_auto_merge を false から true にする論理的な設定変更。
 func allowAutoMergeChange() changeplan.LogicalChange {
@@ -97,42 +51,6 @@ func allowedActionsChange() changeplan.LogicalChange {
 		setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
 		basesOf(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
 	))
-}
-
-// selectedActionsChange は、Actions 許可ポリシーが selected のまま、選択方式の Actions 許可条件の verified_allowed だけを
-// false から true にする論理的な設定変更。許可パターンは2つ持ち、順序だけの違いを作れるようにする。
-func selectedActionsChange() changeplan.LogicalChange {
-	return singleUpdate(
-		setting.SelectedActions,
-		setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*", "b/*"}}),
-		basesOf(setting.SelectedActions, setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{PatternsAllowed: []string{"a/*", "b/*"}})),
-	)
-}
-
-// enableActionsChange は、enableActionsNotComparable から導く論理的な設定変更。基準はどちらも Actions が無効による観測不能。
-func enableActionsChange() changeplan.LogicalChange {
-	return sendingActionsEnabled(singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), []changeplan.PreconditionBasis{
-		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)))},
-		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)))},
-	}))
-}
-
-// enabledStateChange は、Actions の有効状態を to にする論理的な設定変更。基準は有効状態の反対の観測値だけである。
-func enabledStateChange(to bool) changeplan.LogicalChange {
-	return singleUpdate(setting.ActionsEnabled, setting.BoolValue(to), basesOf(setting.ActionsEnabled, setting.BoolValue(!to)))
-}
-
-// shaPinningRequiredChange は、Actions が有効のリポジトリで sha_pinning_required を false から true にする論理的な設定変更。
-func shaPinningRequiredChange() changeplan.LogicalChange {
-	return sendingActionsEnabled(singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), []changeplan.PreconditionBasis{
-		{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))},
-		{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(true))},
-	}))
-}
-
-// shaPinningRequiredAfterEnablingChange は、Actions が無効のリポジトリで、Actions を有効にする変更のあとに sha_pinning_required を true にする論理的な設定変更。
-func shaPinningRequiredAfterEnablingChange() changeplan.LogicalChange {
-	return sendingActionsEnabled(singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), basesOf(setting.ActionsEnabled, setting.BoolValue(true))))
 }
 
 // creationChange は、計画時に存在しなかった name の Environment を、デプロイ元制限を送らずに作成する論理的な設定変更。
@@ -266,28 +184,6 @@ func creationWithPatternsChange(t *testing.T, name string, desired setting.Deplo
 	))
 }
 
-// reviewersChange は、計画時に approved と観測した、宣言の名前 name の Environment の担当者の集合を desired にする論理的な設定変更。
-// 基準を手で写さず、changeplan が導いたものを使う。担当者をすべて外すときは、変更計画の生成と同じく、approved の自己承認の禁止が真なら副作用を、
-// 偽なら副作用を示さなかった設定を添える。副作用を導く規則は changeplan の非公開の関数のため、ここで組み立てる。
-func reviewersChange(t *testing.T, name string, approved observation.Environment, desired setting.ReviewerSet) changeplan.LogicalChange {
-	t.Helper()
-	environment := mustEnvironmentName(t, name)
-	observed := observationtest.ResultOf(observationtest.Environments(approved))
-	reviewers := changeplan.SettingPlan{
-		Unit: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, environment), Observed: observed.Environments().Lookup(environment).Setting(setting.EnvironmentReviewerSet),
-		Desired: setting.ReviewerSetValue(desired), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
-	}
-	if desired.HasNoReviewers() {
-		preventSelfReview := observed.Setting(setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, environment))
-		if value, _ := preventSelfReview.Value(); value.Bool() {
-			reviewers.SideEffects = []changeplan.SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: preventSelfReview}}
-		} else {
-			reviewers.SettingsExpectedUnaffected = []changeplan.SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: preventSelfReview}}
-		}
-	}
-	return onlyLogicalChange(t, newRepositoryPlan(t, observedExistencePlan(environment, approved), reviewers))
-}
-
 // protectionItemChange は、計画時に approved と観測した、宣言の名前 name の Environment の、保護設定の項目 key を desired にする論理的な設定変更。
 // 基準を手で写さず、changeplan が導いたものを使う。
 func protectionItemChange(t *testing.T, name string, approved observation.Environment, key setting.Key, desired setting.Value) changeplan.LogicalChange {
@@ -309,15 +205,6 @@ func observedExistencePlan(environment setting.EnvironmentName, approved observa
 		Unit: setting.EnvironmentUnit(environment), Observed: observation.Observed(setting.Present()), Desired: setting.Present(),
 		EnvironmentIdentityBasis: changeplan.ObservedEnvironmentIdentityBasis(approved.ID), Judgment: changeplan.MatchJudgment(),
 	}
-}
-
-// reviewerSet は、種類が利用者で ID が ids の担当者を並べた担当者の集合。ids が空なら空集合になる。
-func reviewerSet(ids ...int64) setting.ReviewerSet {
-	var reviewers []setting.Reviewer
-	for _, id := range ids {
-		reviewers = append(reviewers, setting.Reviewer{Type: setting.ReviewerUser, ID: id})
-	}
-	return setting.ReviewerSetOf(reviewers)
 }
 
 // mergeMethodMismatch は、マージ方式 key を計画時の観測値 observed から desired にする、適用可能な変更予定。
@@ -568,16 +455,6 @@ func enableActionsNotComparable() changeplan.SettingPlan {
 		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Judgment: changeplan.NotComparableJudgment(changeplan.Applicable()),
 		SideEffects: []changeplan.SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))}},
 	}
-}
-
-// enableSelectedChange は、Actions が無効のリポジトリで Actions を有効にして Actions 許可ポリシーを selected にし、
-// 選択方式の Actions 許可条件を declaredCriteria にする、二つの更新操作からなる論理的な設定変更。
-func enableSelectedChange() changeplan.LogicalChange {
-	change := toSelectedChange()
-	change.Operations[0].PreconditionBases = []changeplan.PreconditionBasis{
-		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)))},
-	}
-	return change
 }
 
 // toSelectedChange は、Actions 許可ポリシーを local_only から selected にし、選択方式の Actions 許可条件を declaredCriteria にする、

@@ -27,7 +27,7 @@ type reconciledSetting struct {
 // newReconciledSetting は、観測値があるときは、期待値が宣言した項目に限った値で Observed を組み立て直す。
 // 省略した項目を、表示の現在値にも、Observed から作る変更前提の基準にも持ち込まないため。
 func newReconciledSetting(unit setting.Unit, observed observation.SettingObservation[setting.Value], desired setting.Value) reconciledSetting {
-	result := ReconcileSetting(desired, observed)
+	result := reconcileSetting(desired, observed)
 	if v, ok := observed.Value(); ok {
 		observed = observation.Observed(v.WithItemsDeclaredIn(desired))
 	}

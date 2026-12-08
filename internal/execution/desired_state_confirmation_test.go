@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"slices"
@@ -18,19 +18,59 @@ import (
 func TestConfirmationMismatched(t *testing.T) {
 	t.Run("mismatch carries the mismatched settings in the given order", func(t *testing.T) {
 		units := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)}
-		got := confirmationMismatched(units)
-		if got.outcome != desiredStateMismatched || !slices.Equal(got.mismatched, units) {
-			t.Errorf("confirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, desiredStateMismatched, units)
+		got := ConfirmationMismatched(units)
+		if got.outcome != DesiredStateMismatched || !slices.Equal(got.mismatched, units) {
+			t.Errorf("ConfirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, DesiredStateMismatched, units)
 		}
 	})
 
 	t.Run("mismatch without a mismatched setting panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("confirmationMismatched() did not panic")
+				t.Error("ConfirmationMismatched() did not panic")
 			}
 		}()
-		confirmationMismatched(nil)
+		ConfirmationMismatched(nil)
+	})
+}
+
+// TestDesiredStateConfirmation_Readers は、区別ごとに伴うものだけを読めることを確かめる。
+func TestDesiredStateConfirmation_Readers(t *testing.T) {
+	unit := setting.RepositorySettingUnit(setting.AllowedActions)
+	mismatched := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge)}
+	failure := OperationFailure{err: observation.ErrUnexpectedResponse}
+	reason := observation.UpperSettingState(setting.ActionsEnabled)
+
+	t.Run("mismatch returns the mismatched settings", func(t *testing.T) {
+		got := ConfirmationMismatched(mismatched)
+		if got.Outcome() != DesiredStateMismatched || !slices.Equal(got.Mismatched(), mismatched) {
+			t.Errorf("Outcome(), Mismatched() = %v, %v, want %v, %v", got.Outcome(), got.Mismatched(), DesiredStateMismatched, mismatched)
+		}
+	})
+
+	t.Run("mutating the returned mismatched settings does not change the confirmation", func(t *testing.T) {
+		got := ConfirmationMismatched(slices.Clone(mismatched))
+		got.Mismatched()[0] = setting.RepositorySettingUnit(setting.AllowedActions)
+		if !slices.Equal(got.Mismatched(), mismatched) {
+			t.Errorf("Mismatched() after mutating a returned slice = %v, want %v", got.Mismatched(), mismatched)
+		}
+	})
+
+	t.Run("observation failure returns the failure of the operation", func(t *testing.T) {
+		got := ConfirmationObservationFailed(failure)
+		if got.Outcome() != DesiredStateObservationFailed || got.OperationFailure() != failure || got.FailureKind() != ConfirmationFailureNotConfirmed {
+			t.Errorf("Outcome(), OperationFailure(), FailureKind() = %v, %v, %v, want %v, %v, %v",
+				got.Outcome(), got.OperationFailure(), got.FailureKind(), DesiredStateObservationFailed, failure, ConfirmationFailureNotConfirmed)
+		}
+	})
+
+	t.Run("unavailable returns the setting and the reason", func(t *testing.T) {
+		got := ConfirmationUnavailable(unit, reason, setting.BoolValue(true))
+		gotUnit, gotReason := got.UnavailableSetting()
+		if got.Outcome() != DesiredStateUnavailable || gotUnit != unit || gotReason != reason || got.FailureKind() != ConfirmationFailureNotInEffect {
+			t.Errorf("Outcome(), UnavailableSetting(), FailureKind() = %v, (%v, %v), %v, want %v, (%v, %v), %v",
+				got.Outcome(), gotUnit, gotReason, got.FailureKind(), DesiredStateUnavailable, unit, reason, ConfirmationFailureNotInEffect)
+		}
 	})
 }
 
@@ -40,15 +80,15 @@ func TestConfirmationMismatched(t *testing.T) {
 func TestConfirmationFailureOfConstructors(t *testing.T) {
 	cases := []struct {
 		name string
-		got  desiredStateConfirmation
+		got  DesiredStateConfirmation
 	}{
-		{name: "observation failure is not confirmed", got: confirmationObservationFailed(executionFailure{err: observation.ErrUnexpectedResponse})},
-		{name: "identity mismatch is not confirmed", got: confirmationIdentityMismatch()},
+		{name: "observation failure is not confirmed", got: ConfirmationObservationFailed(OperationFailure{err: observation.ErrUnexpectedResponse})},
+		{name: "identity mismatch is not confirmed", got: ConfirmationIdentityMismatch()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.got.failure != confirmationFailureNotConfirmed {
-				t.Errorf("got failure %v, want confirmationFailureNotConfirmed", tc.got.failure)
+			if tc.got.failureKind != ConfirmationFailureNotConfirmed {
+				t.Errorf("got failure kind %v, want ConfirmationFailureNotConfirmed", tc.got.failureKind)
 			}
 		})
 	}
@@ -57,10 +97,10 @@ func TestConfirmationFailureOfConstructors(t *testing.T) {
 	t.Run("observation failure without the error of the failed operation panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("confirmationObservationFailed() did not panic")
+				t.Error("ConfirmationObservationFailed() did not panic")
 			}
 		}()
-		confirmationObservationFailed(executionFailure{interrupted: true})
+		ConfirmationObservationFailed(OperationFailure{interrupted: true})
 	})
 }
 
@@ -73,19 +113,19 @@ func TestUnavailableConfirmationFailure(t *testing.T) {
 		name    string
 		reason  observation.UnavailableReason
 		desired setting.Value
-		want    confirmationFailureKind
+		want    ConfirmationFailureKind
 	}{
-		{name: "actions disabled is not in effect", reason: observation.UpperSettingState(setting.ActionsEnabled), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "not in use is not in effect", reason: observation.UpperSettingState(setting.AllowedActions), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "public repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPublic), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "private repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPrivate), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "absent environment is not in effect", reason: observation.ParentExistence(setting.EnvironmentResource), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "default setup not configured is not in effect", reason: observation.UpperSettingState(setting.DefaultSetupState), desired: setting.BoolValue(true), want: confirmationFailureNotInEffect},
-		{name: "existence unknown is not confirmed", reason: observation.UnverifiableExistenceUnknown, desired: ruleset, want: confirmationFailureNotConfirmed},
-		{name: "unknown value is not confirmed", reason: observation.UnverifiableUnknownValue, desired: setting.BoolValue(true), want: confirmationFailureNotConfirmed},
-		{name: "value not returned is not confirmed", reason: observation.UnverifiableNotReturned, desired: setting.BoolValue(true), want: confirmationFailureNotConfirmed},
-		{name: "uninterpreted parts against a ruleset value are not confirmed", reason: observation.UnverifiableUninterpretedParts, desired: ruleset, want: confirmationFailureNotConfirmed},
-		{name: "uninterpreted parts against the absence are not in effect", reason: observation.UnverifiableUninterpretedParts, desired: setting.Absent(), want: confirmationFailureNotInEffect},
+		{name: "actions disabled is not in effect", reason: observation.UpperSettingState(setting.ActionsEnabled), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "not in use is not in effect", reason: observation.UpperSettingState(setting.AllowedActions), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "public repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPublic), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "private repository is not in effect", reason: observation.RepositoryVisibility(repository.VisibilityPrivate), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "absent environment is not in effect", reason: observation.ParentExistence(setting.EnvironmentResource), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "default setup not configured is not in effect", reason: observation.UpperSettingState(setting.DefaultSetupState), desired: setting.BoolValue(true), want: ConfirmationFailureNotInEffect},
+		{name: "existence unknown is not confirmed", reason: observation.UnverifiableExistenceUnknown, desired: ruleset, want: ConfirmationFailureNotConfirmed},
+		{name: "unknown value is not confirmed", reason: observation.UnverifiableUnknownValue, desired: setting.BoolValue(true), want: ConfirmationFailureNotConfirmed},
+		{name: "value not returned is not confirmed", reason: observation.UnverifiableNotReturned, desired: setting.BoolValue(true), want: ConfirmationFailureNotConfirmed},
+		{name: "uninterpreted parts against a ruleset value are not confirmed", reason: observation.UnverifiableUninterpretedParts, desired: ruleset, want: ConfirmationFailureNotConfirmed},
+		{name: "uninterpreted parts against the absence are not in effect", reason: observation.UnverifiableUninterpretedParts, desired: setting.Absent(), want: ConfirmationFailureNotInEffect},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,22 +160,22 @@ func TestConfirmDesiredState(t *testing.T) {
 	cases := []struct {
 		name     string
 		observed observation.Result
-		want     confirmationOutcome
+		want     ConfirmationOutcome
 	}{
 		{
 			name:     "desired value matches",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), boolSetting(setting.AllowAutoMerge, true)),
-			want:     desiredStateMatched,
+			want:     DesiredStateMatched,
 		},
 		{
 			name:     "other value is a mismatch",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), boolSetting(setting.AllowAutoMerge, false)),
-			want:     desiredStateMismatched,
+			want:     DesiredStateMismatched,
 		},
 		{
 			name:     "different ID is not confirmed even if the value matches",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(2), boolSetting(setting.AllowAutoMerge, true)),
-			want:     desiredStateIdentityMismatch,
+			want:     DesiredStateIdentityMismatch,
 		},
 	}
 	for _, tc := range cases {
@@ -154,40 +194,40 @@ func TestConfirmDesiredState(t *testing.T) {
 		name       string
 		change     changeplan.LogicalChange
 		observed   observationtest.Option
-		want       confirmationOutcome
+		want       ConfirmationOutcome
 		wantReason observation.UnavailableReason
 	}{
 		{
 			name:     "criteria differing from the desired value only in the order of patterns match",
 			change:   selectedActionsChange(),
 			observed: selecting(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"b/*", "a/*"}}),
-			want:     desiredStateMatched,
+			want:     DesiredStateMatched,
 		},
 		{
 			name:       "unavailable criteria are unavailable rather than a mismatch",
 			change:     selectedActionsChange(),
 			observed:   observationtest.ActionsDisabled(),
-			want:       desiredStateUnavailable,
+			want:       DesiredStateUnavailable,
 			wantReason: observation.UpperSettingState(setting.ActionsEnabled),
 		},
 		{
 			name:     "policy and criteria both desired, with criteria differing only in the order of patterns, match",
 			change:   toSelectedChange(),
 			observed: selecting(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"b/*", "a/*"}}),
-			want:     desiredStateMatched,
+			want:     DesiredStateMatched,
 		},
 		{
 			name:     "selected policy with the criteria GitHub set back is a mismatch of the second desired value",
 			change:   toSelectedChange(),
 			observed: selecting(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{}}),
-			want:     desiredStateMismatched,
+			want:     DesiredStateMismatched,
 		},
 		{
 			// ドメインモデルの期待状態の確認結果。観測できた値に期待値と異なるものがあれば、観測不能が残っても不一致になる
 			name:     "policy other than selected is a mismatch even though the criteria are unavailable",
 			change:   toSelectedChange(),
 			observed: allowingAll,
-			want:     desiredStateMismatched,
+			want:     DesiredStateMismatched,
 		},
 		{
 			// 計画が作らない並び。観測不能の設定が先に並んでも、観測できた値の不一致が優先されることを確かめる
@@ -196,13 +236,13 @@ func TestConfirmDesiredState(t *testing.T) {
 				toSelectedChange().ManagedSettings[1], toSelectedChange().ManagedSettings[0],
 			}},
 			observed: allowingAll,
-			want:     desiredStateMismatched,
+			want:     DesiredStateMismatched,
 		},
 		{
 			name:       "actions disabled is unavailable for both desired values with the reason",
 			change:     toSelectedChange(),
 			observed:   observationtest.ActionsDisabled(),
-			want:       desiredStateUnavailable,
+			want:       DesiredStateUnavailable,
 			wantReason: observation.UpperSettingState(setting.ActionsEnabled),
 		},
 	}
@@ -247,64 +287,64 @@ func TestConfirmDesiredState_Environments(t *testing.T) {
 		name         string
 		change       changeplan.LogicalChange
 		environments observationtest.Option
-		want         confirmationOutcome
+		want         ConfirmationOutcome
 		wantReason   observation.UnavailableReason
 	}{
 		{
 			name:         "creation without a mode matches when the environment exists under a spelling differing only in case",
 			change:       creationChange(t, "production"),
 			environments: observationtest.Environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll)),
-			want:         desiredStateMatched,
+			want:         DesiredStateMatched,
 		},
 		{
 			name:         "creation is a mismatch when the environment is absent",
 			change:       creationChange(t, "production"),
 			environments: observationtest.Environments(approvedStaging),
-			want:         desiredStateMismatched,
+			want:         DesiredStateMismatched,
 		},
 		{
 			name:         "creation is unavailable when the existence cannot be determined",
 			change:       creationChange(t, "production"),
 			environments: observationtest.Environments(undetermined),
-			want:         desiredStateUnavailable,
+			want:         DesiredStateUnavailable,
 			wantReason:   observation.UnverifiableExistenceUnknown,
 		},
 		{
 			name:         "creation with a mode matches when the environment has the mode",
 			change:       creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyProtectedBranches)),
-			want:         desiredStateMatched,
+			want:         DesiredStateMatched,
 		},
 		{
 			name:         "creation with a mode is a mismatch when the environment has another mode",
 			change:       creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll)),
-			want:         desiredStateMismatched,
+			want:         DesiredStateMismatched,
 		},
 		{
 			name:         "mode change matches even if the environment was recreated with another ID",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(observedEnvironment(8, "staging", setting.DeploymentBranchPolicyProtectedBranches)),
-			want:         desiredStateMatched,
+			want:         DesiredStateMatched,
 		},
 		{
 			name:         "mode change is a mismatch when the mode differs",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(approvedStaging),
-			want:         desiredStateMismatched,
+			want:         DesiredStateMismatched,
 		},
 		{
 			name:         "mode change is unavailable when the environment is absent",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(),
-			want:         desiredStateUnavailable,
+			want:         DesiredStateUnavailable,
 			wantReason:   observation.ParentExistence(setting.EnvironmentResource),
 		},
 		{
 			name:         "mode change is unavailable when the existence cannot be determined",
 			change:       modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			environments: observationtest.Environments(observedEnvironment(9, "stagïng", setting.DeploymentBranchPolicyProtectedBranches)),
-			want:         desiredStateUnavailable,
+			want:         DesiredStateUnavailable,
 			wantReason:   observation.UnverifiableExistenceUnknown,
 		},
 		{
@@ -313,7 +353,7 @@ func TestConfirmDesiredState_Environments(t *testing.T) {
 			change: deploymentPatternsChange(t, "staging", selectedEnvironment(7, "Staging", []setting.DeploymentPattern{branchPattern("feature/*")}, 11),
 				selectedPolicy(branchPattern("main"), branchPattern("release/*"))),
 			environments: observationtest.Environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{branchPattern("main")}, 12)),
-			want:         desiredStateMismatched,
+			want:         DesiredStateMismatched,
 		},
 	}
 	for _, tc := range cases {
@@ -334,38 +374,38 @@ func TestConfirmDesiredState_RepositoryVariables(t *testing.T) {
 		name      string
 		change    changeplan.LogicalChange
 		variables observationtest.Option
-		want      confirmationOutcome
+		want      ConfirmationOutcome
 	}{
 		{
 			name:      "creation matches when the variable exists with the declared value",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables: observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
-			want:      desiredStateMatched,
+			want:      DesiredStateMatched,
 		},
 		{
 			name:      "creation is a mismatch when the variable exists with another value",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables: observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}),
-			want:      desiredStateMismatched,
+			want:      DesiredStateMismatched,
 		},
 		{
 			name:      "value change is a mismatch when the variable is absent",
 			change:    variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
 			variables: observationtest.RepositoryVariables(),
-			want:      desiredStateMismatched,
+			want:      DesiredStateMismatched,
 		},
 		{
 			name:      "deletion matches when the list lacks the variable",
 			change:    variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables: observationtest.RepositoryVariables(observation.Variable{Name: "OTHER", Value: "x"}),
-			want:      desiredStateMatched,
+			want:      DesiredStateMatched,
 		},
 		{
 			// 削除の要求への成功応答だけでは、存在しないことを確かめたことにならない
 			name:      "deletion is a mismatch when the list still has the variable",
 			change:    variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables: observationtest.RepositoryVariables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}),
-			want:      desiredStateMismatched,
+			want:      DesiredStateMismatched,
 		},
 	}
 	for _, tc := range cases {
@@ -399,10 +439,10 @@ func TestConfirmDesiredState_RulesetValue(t *testing.T) {
 	cases := []struct {
 		name     string
 		observed setting.Ruleset
-		want     confirmationOutcome
+		want     ConfirmationOutcome
 	}{
-		{name: "same value matches", observed: value(false), want: desiredStateMatched},
-		{name: "value whose do_not_enforce_on_create alone differs is a mismatch", observed: value(true), want: desiredStateMismatched},
+		{name: "same value matches", observed: value(false), want: DesiredStateMatched},
+		{name: "value whose do_not_enforce_on_create alone differs is a mismatch", observed: value(true), want: DesiredStateMismatched},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -422,35 +462,35 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 	cases := []struct {
 		name       string
 		rulesets   []observation.Ruleset
-		want       confirmationOutcome
+		want       ConfirmationOutcome
 		wantReason observation.UnavailableReason
 		// wantFailure は、観測不能による確認失敗の形。ほかの確認結果ではゼロ値。
-		wantFailure confirmationFailureKind
+		wantFailure ConfirmationFailureKind
 	}{
 		{
 			name:     "deletion matches when the list lacks the declared name",
 			rulesets: []observation.Ruleset{observation.InterpretedRuleset(7, "other", protectRuleset(setting.RulesetEnforcementActive))},
-			want:     desiredStateMatched,
+			want:     DesiredStateMatched,
 		},
 		{
 			// 削除の要求への成功応答だけでは、存在しないことを確かめたことにならない
 			name:     "deletion is a mismatch when the declared name still has an interpreted value",
 			rulesets: []observation.Ruleset{observation.InterpretedRuleset(42, "Protect", protectRuleset(setting.RulesetEnforcementDisabled))},
-			want:     desiredStateMismatched,
+			want:     DesiredStateMismatched,
 		},
 		{
 			name:        "deletion is not confirmed when only a name that cannot be compared exists",
 			rulesets:    []observation.Ruleset{observation.InterpretedRuleset(7, "Protéct", protectRuleset(setting.RulesetEnforcementActive))},
-			want:        desiredStateUnavailable,
+			want:        DesiredStateUnavailable,
 			wantReason:  observation.UnverifiableExistenceUnknown,
-			wantFailure: confirmationFailureNotConfirmed,
+			wantFailure: ConfirmationFailureNotConfirmed,
 		},
 		{
 			name:        "deletion is not in effect when the declared name exists with uninterpreted parts",
 			rulesets:    []observation.Ruleset{observation.UninterpretedRuleset(43, "protect", []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})},
-			want:        desiredStateUnavailable,
+			want:        DesiredStateUnavailable,
 			wantReason:  observation.UnverifiableUninterpretedParts,
-			wantFailure: confirmationFailureNotInEffect,
+			wantFailure: ConfirmationFailureNotInEffect,
 		},
 	}
 	for _, tc := range cases {
@@ -462,8 +502,8 @@ func TestConfirmDesiredState_RulesetDeletion(t *testing.T) {
 			if got.outcome != tc.want || got.unavailable.reason != tc.wantReason {
 				t.Errorf("confirmDesiredState() = %v, %v, want %v with reason %v", got.outcome, got.unavailable, tc.want, tc.wantReason)
 			}
-			if got.failure != tc.wantFailure {
-				t.Errorf("confirmDesiredState() failure = %v, want %v", got.failure, tc.wantFailure)
+			if got.failureKind != tc.wantFailure {
+				t.Errorf("confirmDesiredState() failure kind = %v, want %v", got.failureKind, tc.wantFailure)
 			}
 		})
 	}
@@ -477,18 +517,18 @@ func TestConfirmDesiredState_EnvironmentDeletion(t *testing.T) {
 	cases := []struct {
 		name       string
 		existing   []observation.Environment
-		want       confirmationOutcome
+		want       ConfirmationOutcome
 		wantReason observation.UnavailableReason
 	}{
-		{name: "deletion matches when the list lacks the declared name", existing: []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll)}, want: desiredStateMatched},
+		{name: "deletion matches when the list lacks the declared name", existing: []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll)}, want: DesiredStateMatched},
 		{
 			// 削除のあとにワークフローが作った、保護ルールのない Environment も不一致にする
 			name: "deletion is a mismatch when an environment of the declared name exists", existing: []observation.Environment{observedEnvironment(9, "Production", setting.DeploymentBranchPolicyAll)},
-			want: desiredStateMismatched,
+			want: DesiredStateMismatched,
 		},
 		{
 			name: "deletion is not confirmed when only a name that cannot be compared exists", existing: []observation.Environment{observedEnvironment(9, "prodüction", setting.DeploymentBranchPolicyAll)},
-			want: desiredStateUnavailable, wantReason: observation.UnverifiableExistenceUnknown,
+			want: DesiredStateUnavailable, wantReason: observation.UnverifiableExistenceUnknown,
 		},
 	}
 	for _, tc := range cases {
@@ -516,11 +556,11 @@ func TestConfirmDesiredState_EnvironmentVariables(t *testing.T) {
 	cases := []struct {
 		name       string
 		existing   []observation.Environment
-		want       confirmationOutcome
+		want       ConfirmationOutcome
 		wantReason observation.UnavailableReason
 	}{
-		{name: "variable with the declared value matches", existing: staging(observation.Variable{Name: "REGION", Value: "ap-northeast-1"}), want: desiredStateMatched},
-		{name: "absent environment is unavailable by its absence", existing: nil, want: desiredStateUnavailable, wantReason: observation.ParentExistence(setting.EnvironmentResource)},
+		{name: "variable with the declared value matches", existing: staging(observation.Variable{Name: "REGION", Value: "ap-northeast-1"}), want: DesiredStateMatched},
+		{name: "absent environment is unavailable by its absence", existing: nil, want: DesiredStateUnavailable, wantReason: observation.ParentExistence(setting.EnvironmentResource)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -540,15 +580,15 @@ func TestConfirmDesiredState_EnvironmentCreationWithAbsentVariable(t *testing.T)
 	cases := []struct {
 		name           string
 		existing       []observation.Environment
-		want           confirmationOutcome
+		want           ConfirmationOutcome
 		wantMismatched []setting.Unit
 	}{
-		{name: "created environment without the variable matches", existing: []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll).WithVariables(variables())}, want: desiredStateMatched},
+		{name: "created environment without the variable matches", existing: []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll).WithVariables(variables())}, want: DesiredStateMatched},
 		{
 			// 作成では先頭の期待値だけでなく、加えた変数の存在しないことも比べる
 			name:           "created environment with the variable does not match by the variable",
 			existing:       []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "DEBUG", Value: "x"}))},
-			want:           desiredStateMismatched,
+			want:           DesiredStateMismatched,
 			wantMismatched: []setting.Unit{change.ManagedSettings[1].Unit},
 		},
 	}

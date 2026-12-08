@@ -241,8 +241,8 @@ func TestReconcileSetting(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ReconcileSetting(tc.desired, tc.observed); got != tc.want {
-				t.Errorf("ReconcileSetting() = %v, want %v", got, tc.want)
+			if got := reconcileSetting(tc.desired, tc.observed); got != tc.want {
+				t.Errorf("reconcileSetting() = %v, want %v", got, tc.want)
 			}
 		})
 	}

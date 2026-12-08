@@ -62,10 +62,19 @@ linters:
         linters:
           - forbidigo
         text: "use of `time\\.(Now|Since|Until)`"
-      - path: ^internal/(apply|github)/
+      - path: ^internal/(execution|github)/
         linters:
           - forbidigo
-        text: "only internal/apply sends update requests"
+        text: "only internal/execution sends update requests"
+      - path: (^internal/(apply|execution)/|_test\.go$)
+        linters:
+          - forbidigo
+        text: "only internal/apply obtains the approval and executes the approved changes"
+      # 実行の記録を読む側のテストは、実行を経ずに記録を組み立てる
+      - path: (^internal/execution/|_test\.go$)
+        linters:
+          - forbidigo
+        text: "only internal/execution and tests assemble execution records"
       # テストは、更新エンドポイントの契約の事実をリテラルで書くために種類の定数を使う
       - path: (^internal/(github|settingdef)/|_test\.go$)
         linters:
@@ -158,6 +167,21 @@ linters:
               desc: the plan takes observation results and does not know GitHub access
             - pkg: net/http
               desc: the plan takes observation results and does not communicate with GitHub
+        execution-without-declaration-or-output:
+          list-mode: lax
+          # テストは、論理的な設定変更の期待状態 (configuration.ManagedSetting の並び) を組み立てるために宣言の型を使う
+          files:
+            - "${base-path}/internal/execution/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/configuration
+              desc: the execution takes the approved change plan and does not read the configuration declaration
+            - pkg: github.com/tmknom/reco/internal/changeplandisplay
+              desc: the execution records facts and leaves how to show them to the output packages
+            - pkg: github.com/tmknom/reco/internal/changeplanjson
+              desc: the execution records facts and leaves how to show them to the output packages
+            - pkg: github.com/tmknom/reco/internal/jsonoutput
+              desc: the execution records facts and leaves how to show them to the output packages
         json-output-without-plan:
           list-mode: lax
           files:
@@ -303,10 +327,16 @@ linters:
         - pattern: ^time\.(Now|Since|Until)$
         - pattern: ^os\.(Getenv|LookupEnv|Environ)$
         - pattern: ^slog\.(SetDefault|Default|With|Log|LogAttrs|Debug|Info|Warn|Error|DebugContext|InfoContext|WarnContext|ErrorContext)$
-        # 承認した変更を実行する経路を Apply に限るため、GitHub への更新要求を送るメソッドは internal/apply だけが呼ぶ
+        # 承認した変更を実行する経路を変更の実行に限るため、GitHub への更新要求を送るメソッドは internal/execution だけが呼ぶ
         # メソッドの名前は internal/github のテストが読み、Client の公開メソッドが Observe で始まるかこの名前であることを確かめる
         - pattern: ^github\.Client\.Update$
-          msg: only internal/apply sends update requests
+          msg: only internal/execution sends update requests
+        # 承認された変更計画を作って実行する経路を apply に限る (アーキテクチャ設計の package の分け方)
+        - pattern: ^execution\.(Approve|Execute)$
+          msg: only internal/apply obtains the approval and executes the approved changes
+        # 実行の記録を読む側が、実行しなかった事実を記録として作らないよう、記録とその部品の組み立ては internal/execution とテストに限る
+        - pattern: ^execution\.(NewRepositoryRecord|NewChangeRecord|NewOperationRecord|NewUnexpectedOutsideChange|HeldPrecondition|IdentityMismatchedPrecondition|DeclaredBranchAbsentPrecondition|ChangedPrecondition|UnconfirmedPrecondition|ConfirmationMatched|ConfirmationMismatched|ConfirmationObservationFailed|ConfirmationIdentityMismatch|ConfirmationUnavailable|OperationFailureOf|ObservedOutsideValue|ObservedOutsideMode)$
+          msg: only internal/execution and tests assemble execution records
         # 更新エンドポイントから要求の形への対応を GitHub Access だけに持たせるため、更新エンドポイントの種類は internal/github と internal/settingdef だけが読む
         - pattern: ^settingdef\.(UpdateEndpoint\.Kind|Endpoint[A-Z]\w*)$
           msg: only internal/github and internal/settingdef read the kind of an update endpoint

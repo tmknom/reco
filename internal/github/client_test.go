@@ -25,7 +25,7 @@ func TestNew(t *testing.T) {
 	}
 }
 
-// TestClientMethods は、Client の公開メソッドが、読み取りの Observe で始まるか、lint の forbidigo 規則が internal/apply の外で禁じる一つの更新メソッドであることを確かめる。
+// TestClientMethods は、Client の公開メソッドが、読み取りの Observe で始まるか、lint の forbidigo 規則が internal/execution の外で禁じる一つの更新メソッドであることを確かめる。
 // 規則は更新メソッドを名前で見分けるため、別の名前の更新メソッドを足すと、ほかの package から呼んでも lint が検出しない。
 // 名前は lint の設定から読み、規則と名前を合わせるまで、このテストが失敗するようにする。
 //
@@ -41,11 +41,11 @@ func TestClientMethods(t *testing.T) {
 	}
 	update := string(rule[1])
 	if _, ok := reflect.TypeFor[*Client]().MethodByName(update); !ok {
-		t.Errorf("Client has no method %s, which the lint configuration forbids outside internal/apply", update)
+		t.Errorf("Client has no method %s, which the lint configuration forbids outside internal/execution", update)
 	}
 	for method := range reflect.TypeFor[*Client]().Methods() {
 		if !strings.HasPrefix(method.Name, "Observe") && method.Name != update {
-			t.Errorf("method %s neither starts with Observe nor is the update method %s forbidden outside internal/apply", method.Name, update)
+			t.Errorf("method %s neither starts with Observe nor is the update method %s forbidden outside internal/execution", method.Name, update)
 		}
 	}
 }

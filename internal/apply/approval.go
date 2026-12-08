@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplandisplay"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/invariant"
 )
 
@@ -57,42 +58,42 @@ const (
 // notApprovedReasons は、すべての NotApprovedReason。JSON Schema の列挙と食い違えばテストで検出するために使う。
 var notApprovedReasons = []NotApprovedReason{ApprovalDeclined, ApprovalTerminalUnavailable, ApprovalInterrupted}
 
-// obtainApproval は、変更計画 p を cfg.PresentationOut に提示し、承認の対象があるときだけ cfg.Approve で承認を求めて、承認の結果と承認の対象を返す。
+// obtainApproval は、変更計画 p を cfg.PresentationOut に提示し、承認の対象があるときだけ cfg.Approve で承認を求めて、承認の結果と、承認が成立したときの承認された変更計画を返す。
 // 提示の失敗は、承認の結果にせず error で返す。変更計画の書き込みの失敗は、承認プロンプトと通知の書き込みの失敗と同じ形の *PresentationError を包んだ error にする。
 // 承認の手段が返す *NotApprovedError でない error は、包まずに返す。プロンプトと通知の書き込みの失敗は、承認の手段が *PresentationError で包むため。
 // 承認の対象を導けなければ (適用不能な変更予定があれば)、利用者がすべての理由を読めるよう変更計画を表示し、承認を求めない。
 // 変更計画を書けなかったときも、導けなかった理由を失わないよう、提示の失敗とあわせて返す。
-// 承認の手段が nil を返しても、それまでに実行の中止を求められていれば、承認が成立する前の中断として不成立にする。
-func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approvalRecord, []changeplan.RepositoryChanges, error) {
+// 承認の手段が nil を返しても、それまでに実行の中止を求められていれば、承認の成立 (execution.Approve) は成立させないため、中断による不成立にする。
+func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approvalRecord, execution.ApprovedChangePlan, error) {
 	text := changeplandisplay.Text(cfg.Configuration.Path, p)
 	repositories, err := p.ChangesToApprove()
 	if err != nil {
 		err = fmt.Errorf("%w; no changes made", err)
 		if _, writeErr := io.WriteString(cfg.PresentationOut, text); writeErr != nil {
-			return approvalRecord{}, nil, errors.Join(changePlanWriteError(writeErr), err)
+			return approvalRecord{}, execution.ApprovedChangePlan{}, errors.Join(changePlanWriteError(writeErr), err)
 		}
-		return notRequestedRecord(err), nil, nil
+		return notRequestedRecord(err), execution.ApprovedChangePlan{}, nil
 	}
 	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
 		if _, err := io.WriteString(cfg.PresentationOut, text); err != nil {
-			return approvalRecord{}, nil, changePlanWriteError(err)
+			return approvalRecord{}, execution.ApprovedChangePlan{}, changePlanWriteError(err)
 		}
-		return notRequestedRecord(nil), nil, nil
+		return notRequestedRecord(nil), execution.ApprovedChangePlan{}, nil
 	}
 	if _, err := io.WriteString(cfg.PresentationOut, text+"\n"); err != nil {
-		return approvalRecord{}, nil, changePlanWriteError(err)
+		return approvalRecord{}, execution.ApprovedChangePlan{}, changePlanWriteError(err)
 	}
-	if err := cfg.Approve(ctx); err != nil {
-		var notApproved *NotApprovedError
-		if !errors.As(err, &notApproved) {
-			return approvalRecord{}, nil, fmt.Errorf("apply cancelled: %w; no changes made", err)
+	approved, err := execution.Approve(ctx, repositories, cfg.Approve)
+	if err != nil {
+		if notApproved, ok := errors.AsType[*NotApprovedError](err); ok {
+			return notApprovedRecord(notApproved.Reason, err), execution.ApprovedChangePlan{}, nil
 		}
-		return notApprovedRecord(notApproved.Reason, err), nil, nil
+		if errors.Is(err, execution.ErrInterruptedBeforeApproval) {
+			return notApprovedRecord(ApprovalInterrupted, ctx.Err()), execution.ApprovedChangePlan{}, nil
+		}
+		return approvalRecord{}, execution.ApprovedChangePlan{}, fmt.Errorf("apply cancelled: %w; no changes made", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return notApprovedRecord(ApprovalInterrupted, err), nil, nil
-	}
-	return approvalRecord{result: approvalApproved}, repositories, nil
+	return approvalRecord{result: approvalApproved}, approved, nil
 }
 
 // notRequestedRecord は、承認を求めなかった承認の結果を返す。err は、変更不要なら nil、適用不能なら更新を開始しなかったことを示す error。

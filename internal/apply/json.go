@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/tmknom/reco/internal/changeplanjson"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/jsonoutput"
 )
@@ -73,7 +74,7 @@ func statusBeforeExecution(a approvalRecord) jsonoutput.Status {
 
 // resultAfterExecution は、承認が成立して実行した結果を、承認の JSON 表現 approval、変更計画の JSON 表現 plans、実行の記録 records から組み立て、
 // 実行と組み立ての error とともに返す。status は返す error から決め、succeeded と書いたあとにエラー終了する経路を作らない。
-func resultAfterExecution(approval approvalJSON, plans []changeplanjson.RepositoryPlan, records []repositoryRecord) (applyResult, error) {
+func resultAfterExecution(approval approvalJSON, plans []changeplanjson.RepositoryPlan, records []execution.RepositoryRecord) (applyResult, error) {
 	repositories, buildErr := executedRepositories(plans, records)
 	err := errors.Join(repositoriesError(records), buildErr)
 	status := jsonoutput.StatusSucceeded
@@ -95,45 +96,45 @@ func plannedRepositories(plans []changeplanjson.RepositoryPlan) []repositoryJSON
 // executedRepositories は、変更計画の JSON 表現 plans の各要素に、同じ並びの記録 records から変更結果を足す。
 // 対象リポジトリごとの組み立てが reco の不具合で止まったら、その対象リポジトリだけを not_determined にし、
 // ほかの対象リポジトリの変更結果は出し切って、内部エラーを error で返す。GitHub に適用した変更を示さずに終わらないため。
-func executedRepositories(plans []changeplanjson.RepositoryPlan, records []repositoryRecord) ([]repositoryJSON, error) {
+func executedRepositories(plans []changeplanjson.RepositoryPlan, records []execution.RepositoryRecord) ([]repositoryJSON, error) {
 	repositories := plannedRepositories(plans)
 	var buildErr error
 	for i, r := range records {
 		if err := invariant.Catch(func() { repositories[i].Result, repositories[i].LogicalChanges = changeResultsOf(r) }); err != nil {
 			repositories[i].Result, repositories[i].LogicalChanges = resultNotDetermined, nil
-			buildErr = errors.Join(buildErr, fmt.Errorf("build the change result of %s: %w", r.target, err))
+			buildErr = errors.Join(buildErr, fmt.Errorf("build the change result of %s: %w", r.Target(), err))
 		}
 	}
 	return repositories, buildErr
 }
 
 // changeResultsOf は、対象リポジトリの記録 r の result の語と、論理的な設定変更ごとの結果を実行順に返す。
-func changeResultsOf(r repositoryRecord) (string, []logicalChangeJSON) {
-	changes := make([]logicalChangeJSON, len(r.changes))
-	for i := range r.changes {
+func changeResultsOf(r execution.RepositoryRecord) (string, []logicalChangeJSON) {
+	changes := make([]logicalChangeJSON, len(r.Changes()))
+	for i := range changes {
 		changes[i] = logicalChangeJSONOf(r, i)
 	}
-	return repositoryResultWord(r.result()), changes
+	return repositoryResultWord(r.Result()), changes
 }
 
 // logicalChangeJSONOf は、対象リポジトリの記録 r の i 番目の論理的な設定変更の結果を返す。
 // 要求の失敗の種類を示せない出来事を、cause を省いて黙って出さないため、種類を導けなければ止まる。
-func logicalChangeJSONOf(r repositoryRecord, i int) logicalChangeJSON {
-	record := r.changes[i]
-	units := record.change.Units()
-	change := logicalChangeJSON{Settings: make([]jsonoutput.Identifier, len(units)), Result: changeResultWord(record.result())}
+func logicalChangeJSONOf(r execution.RepositoryRecord, i int) logicalChangeJSON {
+	record := r.Changes()[i]
+	units := record.Change().Units()
+	change := logicalChangeJSON{Settings: make([]jsonoutput.Identifier, len(units)), Result: changeResultWord(record.Result())}
 	for j, unit := range units {
 		change.Settings[j] = jsonoutput.IdentifierOf(unit)
 	}
-	event, blocked := r.firstBlockingEvent(i)
+	event, blocked := r.FirstBlockingEvent(i)
 	if !blocked {
 		return change
 	}
-	change.Reason = blockingReasonWord(event.kind)
-	if event.requestFailure != nil {
-		cause, ok := jsonoutput.CauseOf(event.requestFailure)
+	change.Reason = blockingReasonWord(event.Kind())
+	if failure := event.RequestFailure(); failure != nil {
+		cause, ok := jsonoutput.CauseOf(failure)
 		if !ok {
-			return invariant.Violated[logicalChangeJSON]("apply: change %s failed a request of no known kind: %v", changeLabel(record.change), event.requestFailure)
+			return invariant.Violated[logicalChangeJSON]("apply: change %s failed a request of no known kind: %v", changeLabel(record.Change()), failure)
 		}
 		change.Cause = cause
 	}
@@ -143,7 +144,7 @@ func logicalChangeJSONOf(r repositoryRecord, i int) logicalChangeJSON {
 // writeApplyResult は、result を w に書き、実行の error runErr を返す。書けなければ、開始した更新操作の区分 started を添えた書き込みの失敗を足す。
 // jsonoutput.Write の error を書き込みの失敗として扱うのは、出力用の型が文字列、整数、真偽値とその構造体とスライスだけで、
 // encoding/json が符号化に失敗する型 (浮動小数点数、chan、func、MarshalJSON を持つ型) を持たないため。
-func writeApplyResult(w io.Writer, result applyResult, runErr error, started startedUpdates) error {
+func writeApplyResult(w io.Writer, result applyResult, runErr error, started execution.StartedUpdates) error {
 	if err := jsonoutput.Write(w, result); err != nil {
 		return errors.Join(runErr, resultWriteError(err, started))
 	}
@@ -184,59 +185,59 @@ func notApprovedReasonWord(r NotApprovedReason) string {
 	return invariant.UnhandledCase[string](r)
 }
 
-func repositoryResultWord(r repositoryResult) string {
+func repositoryResultWord(r execution.RepositoryResult) string {
 	switch r {
-	case repositoryNoChangeNeeded:
+	case execution.RepositoryNoChangeNeeded:
 		return "no_change_needed"
-	case repositoryCompleted:
+	case execution.RepositoryCompleted:
 		return "completed"
-	case repositoryNotCompleted:
+	case execution.RepositoryNotCompleted:
 		return "not_completed"
-	case repositoryStopped:
+	case execution.RepositoryStopped:
 		return "not_attempted"
 	}
 	return invariant.UnhandledCase[string](r)
 }
 
-func changeResultWord(r changeResult) string {
+func changeResultWord(r execution.ChangeResult) string {
 	switch r {
-	case completed:
+	case execution.ChangeCompleted:
 		return "completed"
-	case failed:
+	case execution.ChangeFailed:
 		return "failed"
-	case notAttempted:
+	case execution.ChangeNotAttempted:
 		return "not_attempted"
 	}
 	return invariant.UnhandledCase[string](r)
 }
 
-func blockingReasonWord(k blockingEventKind) string {
+func blockingReasonWord(k execution.BlockingEventKind) string {
 	switch k {
-	case blockingPrecedingChangeNotCompleted:
+	case execution.BlockingPrecedingChangeNotCompleted:
 		return "preceding_change_not_completed"
-	case blockingPrecedingRepositoryNotCompleted:
+	case execution.BlockingPrecedingRepositoryNotCompleted:
 		return "preceding_repository_not_completed"
-	case blockingIdentityMismatch:
+	case execution.BlockingIdentityMismatch:
 		return "identity_mismatch"
-	case blockingCurrentValueChanged:
+	case execution.BlockingCurrentValueChanged:
 		return "current_value_changed"
-	case blockingObservationFailed:
+	case execution.BlockingObservationFailed:
 		return "observation_failed"
-	case blockingUpdateRejected:
+	case execution.BlockingUpdateRejected:
 		return "update_rejected"
-	case blockingUpdateOutcomeUnknown:
+	case execution.BlockingUpdateOutcomeUnknown:
 		return "update_outcome_unknown"
-	case blockingDesiredStateMismatched:
+	case execution.BlockingDesiredStateMismatched:
 		return "desired_state_mismatched"
-	case blockingDesiredStateNotInEffect:
+	case execution.BlockingDesiredStateNotInEffect:
 		return "desired_state_not_in_effect"
-	case blockingDesiredStateNotConfirmed:
+	case execution.BlockingDesiredStateNotConfirmed:
 		return "desired_state_not_confirmed"
-	case blockingUnexpectedChange:
+	case execution.BlockingUnexpectedChange:
 		return "unexpected_change"
-	case blockingInterrupted:
+	case execution.BlockingInterrupted:
 		return "interrupted"
-	case blockingInternalError:
+	case execution.BlockingInternalError:
 		return "internal_error"
 	}
 	return invariant.UnhandledCase[string](k)

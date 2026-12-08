@@ -12,6 +12,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplandisplay"
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -26,7 +27,7 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		cfg := Config{Configuration: configuration.File{Path: "./reco.yaml"}, Out: failingWriter{}, PresentationOut: &presentation, Approve: countApprovals(&calls)}
 		p := newPlan(t, match)
 
-		got, repositories, err := obtainApproval(context.Background(), cfg, p)
+		got, approved, err := obtainApproval(context.Background(), cfg, p)
 
 		if err != nil {
 			t.Fatalf("obtainApproval() error = %v", err)
@@ -34,8 +35,8 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		if got.result != approvalNotRequested || got.err != nil {
 			t.Errorf("got approval %+v, want not requested without an error", got)
 		}
-		if repositories != nil {
-			t.Errorf("got repositories %v, want nil", repositories)
+		if !reflect.DeepEqual(approved, execution.ApprovedChangePlan{}) {
+			t.Errorf("got approved change plan %+v, want none", approved)
 		}
 		if want := changeplandisplay.Text("./reco.yaml", p); presentation.String() != want {
 			t.Errorf("got presentation %q, want %q", presentation.String(), want)
@@ -87,10 +88,13 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		calls := 0
 		cfg := Config{PresentationOut: &bytes.Buffer{}, Approve: countApprovals(&calls)}
 
-		got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
+		got, approved, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
 
 		if err != nil {
 			t.Fatalf("obtainApproval() error = %v, want nil", err)
+		}
+		if !reflect.DeepEqual(approved, execution.ApprovedChangePlan{}) {
+			t.Errorf("got approved change plan %+v, want none", approved)
 		}
 		if got.result != approvalNotRequested {
 			t.Errorf("got result %v, want approvalNotRequested", got.result)
@@ -169,7 +173,7 @@ func TestObtainApproval_Asked(t *testing.T) {
 			}}
 			p := newPlan(t, allowAutoMergeMismatch())
 
-			got, repositories, err := obtainApproval(ctx, cfg, p)
+			got, approved, err := obtainApproval(ctx, cfg, p)
 
 			if calls != 1 {
 				t.Errorf("approve calls = %d, want 1", calls)
@@ -194,10 +198,14 @@ func TestObtainApproval_Asked(t *testing.T) {
 					t.Errorf("got approval error %v, want nil", got.err)
 				}
 				wantRepositories, _ := p.ChangesToApprove()
-				if !reflect.DeepEqual(repositories, wantRepositories) {
-					t.Errorf("got repositories %+v, want %+v", repositories, wantRepositories)
+				wantApproved, _ := execution.Approve(context.Background(), wantRepositories, func(context.Context) error { return nil })
+				if !reflect.DeepEqual(approved, wantApproved) {
+					t.Errorf("got approved change plan %+v, want %+v", approved, wantApproved)
 				}
 				return
+			}
+			if !reflect.DeepEqual(approved, execution.ApprovedChangePlan{}) {
+				t.Errorf("got approved change plan %+v, want none", approved)
 			}
 			if got.err == nil || got.err.Error() != tc.wantErr || !errors.Is(got.err, tc.wantErrIs) {
 				t.Errorf("got approval error %v, want %q wrapping %v", got.err, tc.wantErr, tc.wantErrIs)

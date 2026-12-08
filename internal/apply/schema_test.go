@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 )
 
@@ -30,10 +31,10 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 		{name: "approval.reason", schema: defs["approval"].Properties["reason"], want: wordsOf(notApprovedReasons, notApprovedReasonWord)},
 		{
 			name: "apply_repository.result", schema: defs["apply_repository"].Properties["result"],
-			want: append(wordsOf(repositoryResults, repositoryResultWord), resultNotDetermined),
+			want: append(wordsOf(execution.RepositoryResults(), repositoryResultWord), resultNotDetermined),
 		},
-		{name: "logical_change.result", schema: defs["logical_change"].Properties["result"], want: wordsOf(changeResults, changeResultWord)},
-		{name: "logical_change_reason", schema: defs["logical_change_reason"].AnyOf[0], want: wordsOf(blockingEventKinds, blockingReasonWord)},
+		{name: "logical_change.result", schema: defs["logical_change"].Properties["result"], want: wordsOf(execution.ChangeResults(), changeResultWord)},
+		{name: "logical_change_reason", schema: defs["logical_change_reason"].AnyOf[0], want: wordsOf(execution.BlockingEventKinds(), blockingReasonWord)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

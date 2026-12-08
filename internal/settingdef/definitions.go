@@ -24,6 +24,7 @@ type Definitions struct {
 	PlannedChangeNotes      []PlannedChangeNote
 	UnknownValueNotations   []UnknownValueNotation
 	UpdateEndpointContracts []UpdateEndpointContract
+	PossibleCauses          []PossibleCause
 }
 
 // All は、すべての設定の事実を返す。
@@ -46,6 +47,7 @@ func All() Definitions {
 		d.PlannedChangeNotes = append(d.PlannedChangeNotes, part.PlannedChangeNotes...)
 		d.UnknownValueNotations = append(d.UnknownValueNotations, part.UnknownValueNotations...)
 		d.UpdateEndpointContracts = append(d.UpdateEndpointContracts, part.UpdateEndpointContracts...)
+		d.PossibleCauses = append(d.PossibleCauses, part.PossibleCauses...)
 	}
 	return d
 }
@@ -240,6 +242,17 @@ func (d Definitions) UnknownValueNotationOf(key setting.Key) (UnknownValueNotati
 		}
 	}
 	return UnknownValueNotation{}, false
+}
+
+// PossibleCausesOf は、key に添える原因の候補の事実を、事実の並びで返す。なければ nil を返す。
+func (d Definitions) PossibleCausesOf(key setting.Key) []PossibleCause {
+	var found []PossibleCause
+	for _, c := range d.PossibleCauses {
+		if c.setting == key {
+			found = append(found, c)
+		}
+	}
+	return found
 }
 
 // valueSideEffects は、設定の依存関係から導いた副作用と明示した副作用を、この順に返す。

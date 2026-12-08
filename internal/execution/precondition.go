@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"slices"
@@ -10,63 +10,88 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// preconditionCheck は、更新直前に変更前提を確かめた結果と、それに伴うもの。
+// PreconditionCheck は、更新直前に変更前提を確かめた結果と、それに伴うもの。
 // 関係する現在値の変化だけが、変わっていた設定 changedSetting を伴う。
 // 副作用として提示した設定や、先行する更新操作が変えた設定が変わっていた場合は、この更新操作が変える設定と異なる。
-// 確認不能だけが、更新直前の待機か観測の失敗 executionFailure を伴う。
+// 存在すると予定したブランチの不在だけが、そのブランチの名前 absentBranch を伴う。
+// 確認不能だけが、更新直前の待機か観測の失敗 operationFailure を伴う。
 // 区別と伴うものを別々に持つと、変わっていた設定のない現在値の変化や、失敗のない確認不能のような矛盾した値を作れるため、区別ごとのコンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
-type preconditionCheck struct {
-	outcome          preconditionOutcome
+type PreconditionCheck struct {
+	outcome          PreconditionOutcome
 	changedSetting   setting.Unit
-	executionFailure executionFailure
+	absentBranch     string
+	operationFailure OperationFailure
 }
 
-// preconditionOutcome は、変更前提の確認結果の区別。
-// 未実行の理由はこの値から導く。preconditionNotChecked は先行する異常による停止、preconditionHeld 以外の残りの値は変更前提の不成立に当たる。
+// PreconditionOutcome は、変更前提の確認結果の区別。
+// 未実行の理由はこの値から導く。PreconditionNotChecked は先行する異常による停止、PreconditionHeld 以外の残りの値は変更前提の不成立に当たる。
 // 理由を別のフィールドで持つと、前提は成立したのに理由は停止、のような矛盾した値を作れるため。
-type preconditionOutcome int
+type PreconditionOutcome int
 
 const (
-	preconditionNotChecked preconditionOutcome = iota
-	preconditionUnconfirmed
-	preconditionHeld
-	preconditionIdentityMismatch
-	preconditionCurrentValueChanged
-	// preconditionDeclaredBranchAbsent は、関係する現在値の変化のうち、承認時に存在すると予定したブランチ (デフォルトブランチとして宣言したブランチ) が更新直前に存在しないこと。
-	// 報告で、変わった設定ではなくブランチを示すため、preconditionCurrentValueChanged と分ける。
-	preconditionDeclaredBranchAbsent
+	PreconditionNotChecked PreconditionOutcome = iota
+	PreconditionUnconfirmed
+	PreconditionHeld
+	PreconditionIdentityMismatch
+	PreconditionCurrentValueChanged
+	// PreconditionDeclaredBranchAbsent は、関係する現在値の変化のうち、承認時に存在すると予定したブランチ (デフォルトブランチとして宣言したブランチ) が更新直前に存在しないこと。
+	// 報告で、変わった設定ではなくブランチを示すため、PreconditionCurrentValueChanged と分ける。
+	PreconditionDeclaredBranchAbsent
 )
 
-func heldPrecondition() preconditionCheck {
-	return preconditionCheck{outcome: preconditionHeld}
+// HeldPrecondition は、変更前提が成立したことを返す。
+func HeldPrecondition() PreconditionCheck {
+	return PreconditionCheck{outcome: PreconditionHeld}
 }
 
-func identityMismatchedPrecondition() preconditionCheck {
-	return preconditionCheck{outcome: preconditionIdentityMismatch}
+// IdentityMismatchedPrecondition は、更新直前の観測が承認したリポジトリと同じ実体を指さなかったことを返す。
+func IdentityMismatchedPrecondition() PreconditionCheck {
+	return PreconditionCheck{outcome: PreconditionIdentityMismatch}
 }
 
-func declaredBranchAbsentPrecondition() preconditionCheck {
-	return preconditionCheck{outcome: preconditionDeclaredBranchAbsent}
+// DeclaredBranchAbsentPrecondition は、承認時に存在すると予定したブランチ branch が更新直前に存在しなかったことを返す。
+func DeclaredBranchAbsentPrecondition(branch string) PreconditionCheck {
+	return PreconditionCheck{outcome: PreconditionDeclaredBranchAbsent, absentBranch: branch}
 }
 
-// changedPrecondition は、関係する現在値が設定 unit で変わっていたことを返す。
-func changedPrecondition(unit setting.Unit) preconditionCheck {
-	return preconditionCheck{outcome: preconditionCurrentValueChanged, changedSetting: unit}
+// ChangedPrecondition は、関係する現在値が設定 unit で変わっていたことを返す。
+func ChangedPrecondition(unit setting.Unit) PreconditionCheck {
+	return PreconditionCheck{outcome: PreconditionCurrentValueChanged, changedSetting: unit}
 }
 
-// unconfirmedPrecondition は、更新直前の待機か観測の失敗 failure で変更前提を確かめられなかったことを返す。
+// UnconfirmedPrecondition は、更新直前の待機か観測の失敗 failure で変更前提を確かめられなかったことを返す。
 // 失敗は、失敗した操作の error から作る。Go の型は error が nil でないことを表せないため、error のない失敗は止まる。
 // 受け付けると、要求の失敗の種類を示せない確認不能を黙って記録するため。
-func unconfirmedPrecondition(failure executionFailure) preconditionCheck {
+func UnconfirmedPrecondition(failure OperationFailure) PreconditionCheck {
 	if failure.err == nil {
-		return invariant.Violated[preconditionCheck]("apply: unconfirmed precondition without the error of the failed operation")
+		return invariant.Violated[PreconditionCheck]("execution: unconfirmed precondition without the error of the failed operation")
 	}
-	return preconditionCheck{outcome: preconditionUnconfirmed, executionFailure: failure}
+	return PreconditionCheck{outcome: PreconditionUnconfirmed, operationFailure: failure}
+}
+
+// Outcome は、確認結果の区別を返す。
+func (c PreconditionCheck) Outcome() PreconditionOutcome {
+	return c.outcome
+}
+
+// ChangedSetting は、関係する現在値の変化で変わっていた設定を返す。ほかの区別ではゼロ値を返す。
+func (c PreconditionCheck) ChangedSetting() setting.Unit {
+	return c.changedSetting
+}
+
+// AbsentBranch は、存在すると予定したブランチの不在で、存在しなかったブランチの名前を返す。ほかの区別では空文字列を返す。
+func (c PreconditionCheck) AbsentBranch() string {
+	return c.absentBranch
+}
+
+// OperationFailure は、確認不能の原因になった待機か観測の失敗を返す。ほかの区別ではゼロ値を返す。
+func (c PreconditionCheck) OperationFailure() OperationFailure {
+	return c.operationFailure
 }
 
 // held は、変更前提が成立したかを返す。
-func (c preconditionCheck) held() bool {
-	return c.outcome == preconditionHeld
+func (c PreconditionCheck) held() bool {
+	return c.outcome == PreconditionHeld
 }
 
 // checkPrecondition は、承認した更新操作を更新直前の観測と照らし、更新してよいかを判定する。
@@ -75,38 +100,28 @@ func (c preconditionCheck) held() bool {
 // 別のリポジトリの値を承認時に予定した値と比べても意味がないため、同一性を現在値より先に確かめる。
 // 存在すると予定したブランチは、その基準の現在値を確かめたあとに確かめる。デフォルトブランチが宣言したブランチに変わっていれば、観測はその存在を読まないため。
 // 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
-func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed observation.Result, created createdEnvironmentBases) preconditionCheck {
+func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed observation.Result, created createdEnvironmentBases) PreconditionCheck {
 	if len(operation.PreconditionBases) == 0 {
-		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit().String())
+		return invariant.Violated[PreconditionCheck]("execution: %s has no precondition basis to check before the update", operation.Unit().String())
 	}
 	if observed.RepositoryID() != approvedID {
-		return identityMismatchedPrecondition()
+		return IdentityMismatchedPrecondition()
 	}
 	for _, basis := range operation.PreconditionBases {
 		if !matchesPreconditionBasis(basis, observed, created) {
-			return changedPrecondition(basis.Unit)
+			return ChangedPrecondition(basis.Unit)
 		}
 		if branch, ok := anticipatedExistingBranchOf(basis); ok && !observed.NamedBranchExists(branch) {
-			return declaredBranchAbsentPrecondition()
+			return DeclaredBranchAbsentPrecondition(branch)
 		}
 	}
-	return heldPrecondition()
+	return HeldPrecondition()
 }
 
 // anticipatedExistingBranchOf は、基準 basis が存在を予定するブランチの名前と真を返す。予定しなければ偽を返す。
 // 空のブランチ名は入力の検証が拒否するため、空文字列を予定のないことに使う。
 func anticipatedExistingBranchOf(basis changeplan.PreconditionBasis) (string, bool) {
 	return basis.AnticipatedExistingBranch, basis.AnticipatedExistingBranch != ""
-}
-
-// anticipatedExistingBranchOfOperation は、operation の変更前提が存在を予定するブランチの名前を返す。予定しなければ空文字列を返す。
-func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) string {
-	for _, basis := range operation.PreconditionBases {
-		if branch, ok := anticipatedExistingBranchOf(basis); ok {
-			return branch
-		}
-	}
-	return ""
 }
 
 // matchesPreconditionBasis は、変更前提の基準 basis の設定が、更新直前の観測 observed で承認時に予定した値と同じかを返す。
@@ -151,19 +166,19 @@ func matchesAnticipatedValue(anticipated changeplan.AnticipatedValue, current ob
 func matchesAnticipatedEnvironment(basis changeplan.PreconditionBasis, current observation.EnvironmentObservation, created createdEnvironmentBases) bool {
 	anticipated, ok := basis.AnticipatedValue.Value()
 	if !ok {
-		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
 	identity := basis.EnvironmentIdentityBasis
 	_, hasID := identity.ID()
 	if anticipated.Equal(setting.Present()) && !hasID && !identity.IsCreatedByPrecedingOperation() && !identity.IsCreatedByPrecedingChange() {
-		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if basis.AnticipatedEnvironmentDeletionLoss != nil && !hasID {
-		return invariant.Violated[bool]("apply: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s has the loss of its deletion anticipated without an ID to check", basis.Unit.String())
 	}
 	createdByPrecedingChange, hasCreatedByPrecedingChange := created.byPrecedingChanges.environments.Lookup(basis.Unit.Environment()).Existing()
 	if identity.IsCreatedByPrecedingChange() && !hasCreatedByPrecedingChange {
-		return invariant.Violated[bool]("apply: %s is anticipated to be created by a preceding change that created no such environment", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s is anticipated to be created by a preceding change that created no such environment", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.SettingObservation()) {
 		return false
@@ -231,11 +246,11 @@ func sameEnvironmentSecret(a, b observation.EnvironmentSecret) bool {
 func matchesAnticipatedRuleset(basis changeplan.PreconditionBasis, current observation.RulesetObservation) bool {
 	anticipated, ok := basis.AnticipatedValue.Value()
 	if !ok {
-		return invariant.Violated[bool]("apply: %s is anticipated to be neither present nor absent", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s is anticipated to be neither present nor absent", basis.Unit.String())
 	}
 	id, hasID := basis.RulesetIdentityBasis.ID()
 	if !anticipated.Equal(setting.Absent()) && !hasID {
-		return invariant.Violated[bool]("apply: %s is anticipated to exist without an identity to check", basis.Unit.String())
+		return invariant.Violated[bool]("execution: %s is anticipated to exist without an identity to check", basis.Unit.String())
 	}
 	if !matchesAnticipatedValue(basis.AnticipatedValue, current.SettingObservation()) {
 		return false
@@ -255,7 +270,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []observation.
 		for _, operation := range change.Operations {
 			for _, basis := range operation.PreconditionBases {
 				if basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() {
-					return invariant.Violated[observation.EnvironmentObservation]("apply: %s expects an environment created by a preceding update in a change without a creation", operation.Unit().String())
+					return invariant.Violated[observation.EnvironmentObservation]("execution: %s expects an environment created by a preceding update in a change without a creation", operation.Unit().String())
 				}
 			}
 		}
@@ -266,7 +281,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []observation.
 	}
 	created := before[1].Environments().Lookup(creation.Unit().Environment())
 	if _, ok := created.Existing(); !ok {
-		return invariant.Violated[observation.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit().String())
+		return invariant.Violated[observation.EnvironmentObservation]("execution: %s does not exist in the read before the first update after its creation", creation.Unit().String())
 	}
 	return created
 }

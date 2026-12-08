@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"context"
@@ -57,14 +57,14 @@ func TestObserveBeforeUpdate(t *testing.T) {
 		wantRequests            []string
 		wantReobservationDelays []time.Duration
 		// want の失敗は、error が包まれて同一性で比べられないため、errors.Is でたどれるかで比べる。
-		want preconditionCheck
+		want PreconditionCheck
 	}{
 		{
 			name:         "policy already selected holds without reading again",
 			change:       toSelectedChange(),
 			responses:    selected,
 			wantRequests: readSelected,
-			want:         heldPrecondition(),
+			want:         HeldPrecondition(),
 		},
 		{
 			name:                    "policy still before the first update and then selected holds after reading again once",
@@ -72,7 +72,7 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			responses:               append(slices.Clone(localOnly), selected...),
 			wantRequests:            append(slices.Clone(readNotInUse), readSelected...),
 			wantReobservationDelays: allDelays[:1],
-			want:                    heldPrecondition(),
+			want:                    HeldPrecondition(),
 		},
 		{
 			name:                    "policy still before the first update on all six reads is a current value change of allowed_actions",
@@ -80,28 +80,28 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			responses:               repeat(6, localOnly),
 			wantRequests:            repeatRequests(6, readNotInUse),
 			wantReobservationDelays: allDelays,
-			want:                    changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions)),
+			want:                    ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions)),
 		},
 		{
 			name:         "policy neither before the first update nor selected is a current value change without reading again",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(1, false, false), okAllowedActions("all", false)},
 			wantRequests: readNotInUse,
-			want:         changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions)),
+			want:         ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions)),
 		},
 		{
 			name:         "failed read is unconfirmed without reading again",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(1, false, false), {status: http.StatusInternalServerError}},
 			wantRequests: readNotInUse,
-			want:         unconfirmedPrecondition(executionFailure{err: observation.ErrUnexpectedResponse}),
+			want:         UnconfirmedPrecondition(OperationFailure{err: observation.ErrUnexpectedResponse}),
 		},
 		{
 			name:         "different ID is an identity mismatch without reading again even if the policy is before the first update",
 			change:       toSelectedChange(),
 			responses:    []response{okRepository(2, false, false), okAllowedActions("local_only", false)},
 			wantRequests: readNotInUse,
-			want:         identityMismatchedPrecondition(),
+			want:         IdentityMismatchedPrecondition(),
 		},
 		{
 			name:                    "actions still disabled as before the first update and then selected holds after reading again once",
@@ -109,7 +109,7 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			responses:               append([]response{okRepository(1, false, false), okActionsDisabled()}, selected...),
 			wantRequests:            append(slices.Clone(readNotInUse), readSelected...),
 			wantReobservationDelays: allDelays[:1],
-			want:                    heldPrecondition(),
+			want:                    HeldPrecondition(),
 		},
 	}
 	for _, tc := range cases {
@@ -131,8 +131,8 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			if got.outcome != tc.want.outcome || got.changedSetting != tc.want.changedSetting {
 				t.Errorf("observeBeforeUpdate() = %+v, want %+v", got, tc.want)
 			}
-			if !errors.Is(got.executionFailure.err, tc.want.executionFailure.err) {
-				t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.executionFailure.err, tc.want.executionFailure.err)
+			if !errors.Is(got.operationFailure.err, tc.want.operationFailure.err) {
+				t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.operationFailure.err, tc.want.operationFailure.err)
 			}
 		})
 	}
@@ -158,11 +158,11 @@ func TestObserveBeforeUpdate(t *testing.T) {
 		if !slices.Equal(server.RequestLines(), readNotInUse) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), readNotInUse)
 		}
-		if got.outcome != preconditionUnconfirmed {
+		if got.outcome != PreconditionUnconfirmed {
 			t.Errorf("observeBeforeUpdate() = %+v, want unconfirmed", got)
 		}
-		if !errors.Is(got.executionFailure.err, context.Canceled) {
-			t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.executionFailure.err, context.Canceled)
+		if !errors.Is(got.operationFailure.err, context.Canceled) {
+			t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.operationFailure.err, context.Canceled)
 		}
 	})
 
@@ -182,11 +182,11 @@ func TestObserveBeforeUpdate(t *testing.T) {
 		if len(server.RequestLines()) != 0 {
 			t.Errorf("requests = %v, want none", server.RequestLines())
 		}
-		if got.outcome != preconditionUnconfirmed {
+		if got.outcome != PreconditionUnconfirmed {
 			t.Errorf("observeBeforeUpdate() = %+v, want unconfirmed", got)
 		}
-		if !errors.Is(got.executionFailure.err, context.Canceled) {
-			t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.executionFailure.err, context.Canceled)
+		if !errors.Is(got.operationFailure.err, context.Canceled) {
+			t.Errorf("observeBeforeUpdate() failure = %v, want it to wrap %v", got.operationFailure.err, context.Canceled)
 		}
 	})
 }
@@ -230,11 +230,11 @@ func TestExecuteChange(t *testing.T) {
 		wantMethods []string
 		// wantDelays は、観測し直す前に待つよう求めた時間の並び。待たなければ nil。
 		wantDelays  []time.Duration
-		wantPrecond preconditionOutcome
+		wantPrecond PreconditionOutcome
 		wantUpdate  github.UpdateOutcome
-		wantDesired confirmationOutcome
-		wantOutside []unexpectedOutsideChange
-		wantResult  changeResult
+		wantDesired ConfirmationOutcome
+		wantOutside []UnexpectedOutsideChange
+		wantResult  ChangeResult
 		// wantCauses は、cause が errors.Is でたどれるべき error。空なら cause は nil。
 		wantCauses []error
 	}{
@@ -243,8 +243,8 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{{status: http.StatusNotFound}},
 			wantMethods: []string{"GET"},
-			wantPrecond: preconditionUnconfirmed,
-			wantResult:  notAttempted,
+			wantPrecond: PreconditionUnconfirmed,
+			wantResult:  ChangeNotAttempted,
 			wantCauses:  []error{observation.ErrNotFound},
 		},
 		{
@@ -252,36 +252,36 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(2, false, false)},
 			wantMethods: []string{"GET"},
-			wantPrecond: preconditionIdentityMismatch,
-			wantResult:  notAttempted,
+			wantPrecond: PreconditionIdentityMismatch,
+			wantResult:  ChangeNotAttempted,
 		},
 		{
 			name:        "different current value sends no update request",
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, true, false)},
 			wantMethods: []string{"GET"},
-			wantPrecond: preconditionCurrentValueChanged,
-			wantResult:  notAttempted,
+			wantPrecond: PreconditionCurrentValueChanged,
+			wantResult:  ChangeNotAttempted,
 		},
 		{
 			name:        "update confirmed by the second read is complete",
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			name:        "rejected update is not followed by a read",
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), {status: http.StatusForbidden}},
 			wantMethods: []string{"GET", "PATCH"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateRejected,
-			wantDesired: desiredStateNotChecked,
-			wantResult:  failed,
+			wantDesired: DesiredStateNotChecked,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrForbidden},
 		},
 		{
@@ -289,10 +289,10 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), redirect, okRepository(1, true, false)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatched,
-			wantResult:  failed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrRedirect},
 		},
 		{
@@ -300,10 +300,10 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), disconnect, serverError},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateObservationFailed,
-			wantResult:  failed,
+			wantDesired: DesiredStateObservationFailed,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrCommunicationFailure, observation.ErrUnexpectedResponse},
 		},
 		{
@@ -311,11 +311,11 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), redirect, okRepository(1, true, true)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
-			wantResult:  failed,
+			wantDesired: DesiredStateMatched,
+			wantOutside: []UnexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrRedirect},
 		},
 		{
@@ -323,10 +323,10 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), okRepository(1, true, false), serverError},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateObservationFailed,
-			wantResult:  failed,
+			wantDesired: DesiredStateObservationFailed,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrUnexpectedResponse},
 		},
 		{
@@ -339,10 +339,10 @@ func TestExecuteChange(t *testing.T) {
 			},
 			wantMethods: []string{"GET", "PATCH", "GET", "GET", "GET", "GET", "GET", "GET"},
 			wantDelays:  allDelays,
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMismatched,
-			wantResult:  failed,
+			wantDesired: DesiredStateMismatched,
+			wantResult:  ChangeFailed,
 		},
 		{
 			name:   "successful update with the desired value on the third read is complete",
@@ -353,10 +353,10 @@ func TestExecuteChange(t *testing.T) {
 			},
 			wantMethods: []string{"GET", "PATCH", "GET", "GET", "GET"},
 			wantDelays:  allDelays[:2],
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			name:   "other setting changed only on a mismatching read is not an unexpected outside change",
@@ -367,10 +367,10 @@ func TestExecuteChange(t *testing.T) {
 			},
 			wantMethods: []string{"GET", "PATCH", "GET", "GET"},
 			wantDelays:  allDelays[:1],
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			name:   "unreadable read after a mismatching read is unconfirmed without further reads",
@@ -381,10 +381,10 @@ func TestExecuteChange(t *testing.T) {
 			},
 			wantMethods: []string{"GET", "PATCH", "GET", "GET"},
 			wantDelays:  allDelays[:1],
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateObservationFailed,
-			wantResult:  failed,
+			wantDesired: DesiredStateObservationFailed,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrUnexpectedResponse},
 		},
 		{
@@ -392,10 +392,10 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), redirect, okRepository(1, false, false)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMismatched,
-			wantResult:  failed,
+			wantDesired: DesiredStateMismatched,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrRedirect},
 		},
 		{
@@ -403,29 +403,29 @@ func TestExecuteChange(t *testing.T) {
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, true)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
-			wantResult:  failed,
+			wantDesired: DesiredStateMatched,
+			wantOutside: []UnexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
+			wantResult:  ChangeFailed,
 		},
 		{
 			name:        "workflow permissions update confirmed by two reads before and after is complete",
 			change:      defaultWorkflowPermissionsChange(),
 			responses:   []response{okRepository(1, false, false), okWorkflowPermissions("write", false), noContent, okRepository(1, false, false), okWorkflowPermissions("read", false)},
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			name:        "unreadable workflow permissions before the update is unconfirmed",
 			change:      defaultWorkflowPermissionsChange(),
 			responses:   []response{okRepository(1, false, false), serverError},
 			wantMethods: []string{"GET", "GET"},
-			wantPrecond: preconditionUnconfirmed,
-			wantResult:  notAttempted,
+			wantPrecond: PreconditionUnconfirmed,
+			wantResult:  ChangeNotAttempted,
 			wantCauses:  []error{observation.ErrUnexpectedResponse},
 		},
 		{
@@ -436,10 +436,10 @@ func TestExecuteChange(t *testing.T) {
 				okRepository(1, false, false), okWorkflowPermissions("read", false),
 			},
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateUnknown,
-			wantDesired: desiredStateMatched,
-			wantResult:  failed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrUnexpectedResponse},
 		},
 		{
@@ -450,10 +450,10 @@ func TestExecuteChange(t *testing.T) {
 				okRepository(1, false, false), serverError,
 			},
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateObservationFailed,
-			wantResult:  failed,
+			wantDesired: DesiredStateObservationFailed,
+			wantResult:  ChangeFailed,
 			wantCauses:  []error{observation.ErrUnexpectedResponse},
 		},
 		{
@@ -464,21 +464,21 @@ func TestExecuteChange(t *testing.T) {
 				okRepository(1, false, false), okWorkflowPermissions("read", true),
 			},
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
-			wantResult:  failed,
+			wantDesired: DesiredStateMatched,
+			wantOutside: []UnexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
+			wantResult:  ChangeFailed,
 		},
 		{
 			name:        "successful update with a changed repository ID does not compare other settings",
 			change:      allowAutoMergeChange(),
 			responses:   []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(2, true, true)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateIdentityMismatch,
-			wantResult:  failed,
+			wantDesired: DesiredStateIdentityMismatch,
+			wantResult:  ChangeFailed,
 		},
 	}
 	for _, tc := range cases {
@@ -498,11 +498,11 @@ func TestExecuteChange(t *testing.T) {
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -510,16 +510,16 @@ func TestExecuteChange(t *testing.T) {
 			if !reflect.DeepEqual(got.unexpectedOutsideChanges, tc.wantOutside) {
 				t.Errorf("unexpectedOutsideChanges = %v, want %v", got.unexpectedOutsideChanges, tc.wantOutside)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 			for _, want := range tc.wantCauses {
-				if !errors.Is(got.cause(), want) {
-					t.Errorf("cause = %v, want it to wrap %v", got.cause(), want)
+				if !errors.Is(got.Cause(), want) {
+					t.Errorf("cause = %v, want it to wrap %v", got.Cause(), want)
 				}
 			}
-			if len(tc.wantCauses) == 0 && got.cause() != nil {
-				t.Errorf("cause = %v, want nil", got.cause())
+			if len(tc.wantCauses) == 0 && got.Cause() != nil {
+				t.Errorf("cause = %v, want nil", got.Cause())
 			}
 		})
 	}
@@ -538,17 +538,17 @@ func TestExecuteChange(t *testing.T) {
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		if got.operation(0).update != github.UpdateSucceeded {
-			t.Errorf("update = %v, want %v", got.operation(0).update, github.UpdateSucceeded)
+		if got.Operation(0).update != github.UpdateSucceeded {
+			t.Errorf("update = %v, want %v", got.Operation(0).update, github.UpdateSucceeded)
 		}
-		if got.confirmation.outcome != desiredStateObservationFailed {
-			t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, desiredStateObservationFailed)
+		if got.confirmation.outcome != DesiredStateObservationFailed {
+			t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, DesiredStateObservationFailed)
 		}
-		if !errors.Is(got.cause(), context.Canceled) {
-			t.Errorf("cause = %v, want it to wrap %v", got.cause(), context.Canceled)
+		if !errors.Is(got.Cause(), context.Canceled) {
+			t.Errorf("cause = %v, want it to wrap %v", got.Cause(), context.Canceled)
 		}
-		if update := got.operation(0).updateFailure; !got.confirmation.executionFailure.interrupted || update != (executionFailure{}) {
-			t.Errorf("failures = %+v, %+v, want only an interrupted confirmation failure", update, got.confirmation.executionFailure)
+		if update := got.Operation(0).updateFailure; !got.confirmation.operationFailure.interrupted || update != (OperationFailure{}) {
+			t.Errorf("failures = %+v, %+v, want only an interrupted confirmation failure", update, got.confirmation.operationFailure)
 		}
 	})
 
@@ -557,11 +557,11 @@ func TestExecuteChange(t *testing.T) {
 
 		got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), allowAutoMergeChange(), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
 
-		update := got.operation(0).updateFailure
+		update := got.Operation(0).updateFailure
 		if !errors.Is(update.err, observation.ErrRedirect) || update.interrupted {
 			t.Errorf("updateFailure = %+v, want a failure wrapping %v not interrupted", update, observation.ErrRedirect)
 		}
-		if after := got.confirmation.executionFailure; after != (executionFailure{}) {
+		if after := got.confirmation.operationFailure; after != (OperationFailure{}) {
 			t.Errorf("confirmation failure = %+v, want none", after)
 		}
 	})
@@ -589,13 +589,13 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 		// wantBodies は要求ごとの本文。nil なら本文を確かめない。
 		wantBodies  []map[string]any
 		wantDelays  []time.Duration
-		wantPrecond preconditionOutcome
+		wantPrecond PreconditionOutcome
 		wantChanged setting.Key
 		wantUpdate  github.UpdateOutcome
-		wantDesired confirmationOutcome
+		wantDesired ConfirmationOutcome
 		wantReason  observation.UnavailableReason
-		wantOutside []unexpectedOutsideChange
-		wantResult  changeResult
+		wantOutside []UnexpectedOutsideChange
+		wantResult  ChangeResult
 		wantCauses  []error
 	}{
 		{
@@ -608,19 +608,19 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, getSelectedActions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantBodies:   []map[string]any{nil, nil, nil, {"enabled": true, "allowed_actions": "all"}, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:         "selected to all with criteria other than shown before approval sends no update request",
 			change:       selectedToAllChange(),
 			responses:    []response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*", "b/*")},
 			wantRequests: []string{getRepository, getActionsPermissions, getSelectedActions},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.SelectedActions,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			// 更新直前は sha_pinning_required が観測不能で比べる観測値がなく、保持の確認結果を根拠に保全されるとみなす
@@ -632,10 +632,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:   "all to local_only reads and updates only actions permissions and completes",
@@ -646,10 +646,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:   "changed sha_pinning_required fails even if the policy matches",
@@ -659,11 +659,11 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				okRepository(1, false, false), okAllowedActions("local_only", true),
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantOutside:  []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
-			wantResult:   failed,
+			wantDesired:  DesiredStateMatched,
+			wantOutside:  []UnexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
+			wantResult:   ChangeFailed,
 		},
 		{
 			name:   "actions disabled on all six reads after the update is unavailable rather than a mismatch",
@@ -680,11 +680,11 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				getRepository, getActionsPermissions, getRepository, getActionsPermissions, getRepository, getActionsPermissions,
 			},
 			wantDelays:  allDelays,
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateUnavailable,
+			wantDesired: DesiredStateUnavailable,
 			wantReason:  observation.UpperSettingState(setting.ActionsEnabled),
-			wantResult:  failed,
+			wantResult:  ChangeFailed,
 		},
 		{
 			name:   "actions disabled only on the first read after the update is complete once the desired value is read",
@@ -698,10 +698,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				getRepository, getActionsPermissions, getRepository, getActionsPermissions,
 			},
 			wantDelays:  allDelays[:1],
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			name:   "selected criteria change sends only the selected actions update and completes",
@@ -718,10 +718,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				nil, nil, nil, {"github_owned_allowed": false, "verified_allowed": true, "patterns_allowed": []any{"a/*", "b/*"}},
 				nil, nil, nil,
 			},
-			wantPrecond: preconditionHeld,
+			wantPrecond: PreconditionHeld,
 			wantUpdate:  github.UpdateSucceeded,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			// 更新後は Actions 許可ポリシーと sha_pinning_required が観測不能で、保持の確認結果を根拠に保全されるとみなす
@@ -733,10 +733,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantBodies:   []map[string]any{nil, nil, {"enabled": false}, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// 更新直前は sha_pinning_required が観測不能で、更新後の true と比べない
@@ -748,19 +748,19 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions, getSelectedActions},
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true}, nil, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:         "selected criteria change with the policy no longer selected sends no update request",
 			change:       selectedActionsChange(),
 			responses:    []response{okRepository(1, false, false), okAllowedActions("all", false)},
 			wantRequests: []string{getRepository, getActionsPermissions},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.SelectedActions,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name:   "sha_pinning_required change sends enabled true and sha_pinning_required only and completes",
@@ -771,10 +771,10 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
 			wantBodies:   []map[string]any{nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:   "changed allowed_actions after the sha_pinning_required update fails even if the value matches",
@@ -784,15 +784,15 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 				okRepository(1, false, false), okAllowedActions("local_only", true),
 			},
 			wantRequests: []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantOutside: []unexpectedOutsideChange{outsideChange(
+			wantDesired:  DesiredStateMatched,
+			wantOutside: []UnexpectedOutsideChange{outsideChange(
 				setting.RepositorySettingUnit(setting.AllowedActions),
-				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
-				observedOutside(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
+				ObservedOutsideValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
+				ObservedOutsideValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
 			)},
-			wantResult: failed,
+			wantResult: ChangeFailed,
 		},
 		{
 			// 計画時に観測した sha_pinning_required が観測不能になったことを、Actions の有効状態より優先して示す
@@ -800,9 +800,9 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			change:       shaPinningRequiredChange(),
 			responses:    []response{okRepository(1, false, false), okActionsDisabled()},
 			wantRequests: []string{getRepository, getActionsPermissions},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.SHAPinningRequired,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			// 更新要求が enabled: true を送るため、無効のまま送ると利用者が宣言していない有効化を行う
@@ -810,9 +810,9 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			change:       shaPinningRequiredAfterEnablingChange(),
 			responses:    []response{okRepository(1, false, false), okActionsDisabled()},
 			wantRequests: []string{getRepository, getActionsPermissions},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.ActionsEnabled,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 	}
 	for _, tc := range cases {
@@ -831,14 +831,14 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
+			if got.Operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.Operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
-			if got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -849,16 +849,16 @@ func TestExecuteChange_ActionsPermissions(t *testing.T) {
 			if !reflect.DeepEqual(got.unexpectedOutsideChanges, tc.wantOutside) {
 				t.Errorf("unexpectedOutsideChanges = %v, want %v", got.unexpectedOutsideChanges, tc.wantOutside)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 			for _, want := range tc.wantCauses {
-				if !errors.Is(got.cause(), want) {
-					t.Errorf("cause = %v, want it to wrap %v", got.cause(), want)
+				if !errors.Is(got.Cause(), want) {
+					t.Errorf("cause = %v, want it to wrap %v", got.Cause(), want)
 				}
 			}
-			if len(tc.wantCauses) == 0 && got.cause() != nil {
-				t.Errorf("cause = %v, want nil", got.cause())
+			if len(tc.wantCauses) == 0 && got.Cause() != nil {
+				t.Errorf("cause = %v, want nil", got.Cause())
 			}
 		})
 	}
@@ -880,38 +880,38 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 		responses    []response
 		wantRequests []string
 		wantBodies   []map[string]any
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantChanged  setting.Key
-		wantDesired  confirmationOutcome
+		wantDesired  ConfirmationOutcome
 		wantReason   observation.UnavailableReason
-		wantResult   changeResult
+		wantResult   ChangeResult
 	}{
 		{
 			name:         "private repository sends only access_level and completes",
 			responses:    []response{okPrivateRepository(1), okActionsAccess("none"), noContent, okPrivateRepository(1), okActionsAccess("user")},
 			wantRequests: []string{getRepository, getActionsAccess, putActionsAccess, getRepository, getActionsAccess},
 			wantBodies:   []map[string]any{nil, nil, {"access_level": "user"}, nil, nil},
-			wantPrecond:  preconditionHeld,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantPrecond:  PreconditionHeld,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// 観測値だった access_level が観測不能になったことは、関係する現在値の変化に当たる
 			name:         "repository made public since approval sends no update request",
 			responses:    []response{okRepository(1, false, false)},
 			wantRequests: []string{getRepository},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.ActionsAccessLevel,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name:         "repository made public after the update is a failed confirmation with the public reason without reading again",
 			responses:    []response{okPrivateRepository(1), okActionsAccess("none"), noContent, okRepository(1, false, false)},
 			wantRequests: []string{getRepository, getActionsAccess, putActionsAccess, getRepository},
-			wantPrecond:  preconditionHeld,
-			wantDesired:  desiredStateUnavailable,
+			wantPrecond:  PreconditionHeld,
+			wantDesired:  DesiredStateUnavailable,
 			wantReason:   observation.RepositoryVisibility(repository.VisibilityPublic),
-			wantResult:   failed,
+			wantResult:   ChangeFailed,
 		},
 	}
 	for _, tc := range cases {
@@ -930,11 +930,11 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			if len(delays.delays) != 0 {
 				t.Errorf("delays = %v, want none", delays.delays)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
+			if got.Operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.Operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -942,8 +942,8 @@ func TestExecuteChange_ActionsAccess(t *testing.T) {
 			if got.confirmation.unavailable.reason != tc.wantReason {
 				t.Errorf("confirmation.unavailable.reason = %v, want %v", got.confirmation.unavailable.reason, tc.wantReason)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -966,9 +966,9 @@ func TestExecuteChange_ForkPullRequestApproval(t *testing.T) {
 		wantRequests []string
 		wantBodies   []map[string]any
 		wantDelays   []time.Duration
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantChanged  setting.Key
-		wantResult   changeResult
+		wantResult   ChangeResult
 	}{
 		{
 			// GitHub は更新の直後の取得で更新前の値を返すことがある (GitHub Actions 権限 API 仕様の承認ポリシーの更新)
@@ -983,17 +983,17 @@ func TestExecuteChange_ForkPullRequestApproval(t *testing.T) {
 			},
 			wantBodies:  []map[string]any{nil, nil, {"approval_policy": "all_external_contributors"}, nil, nil, nil, nil},
 			wantDelays:  []time.Duration{time.Second},
-			wantPrecond: preconditionHeld,
-			wantResult:  completed,
+			wantPrecond: PreconditionHeld,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			// 観測値だった承認ポリシーが観測不能になったことは、関係する現在値の変化に当たる
 			name:         "repository made private since approval sends no update request",
 			responses:    []response{okPrivateRepository(1)},
 			wantRequests: []string{getRepository},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.ForkPullRequestApproval,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 	}
 	for _, tc := range cases {
@@ -1012,14 +1012,14 @@ func TestExecuteChange_ForkPullRequestApproval(t *testing.T) {
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
+			if got.Operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.Operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -1041,21 +1041,21 @@ func TestExecuteChange_RetentionDays(t *testing.T) {
 		responses    []response
 		wantRequests []string
 		wantUpdate   github.UpdateOutcome
-		wantResult   changeResult
+		wantResult   ChangeResult
 	}{
 		{
 			name:         "days within the maximum is updated and completes",
 			responses:    []response{private, okRetention(90, 400), {status: http.StatusNoContent}, private, okRetention(120, 400)},
 			wantRequests: []string{getRepository, getRetention, putRetention, getRepository, getRetention},
 			wantUpdate:   github.UpdateSucceeded,
-			wantResult:   completed,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:         "maximum lowered below the desired days since approval is rejected by GitHub and fails without resending",
 			responses:    []response{private, okRetention(90, 90), {status: http.StatusUnprocessableEntity}},
 			wantRequests: []string{getRepository, getRetention, putRetention},
 			wantUpdate:   github.UpdateRejected,
-			wantResult:   failed,
+			wantResult:   ChangeFailed,
 		},
 	}
 	for _, tc := range cases {
@@ -1067,11 +1067,11 @@ func TestExecuteChange_RetentionDays(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -1097,9 +1097,9 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 		responses    []response
 		wantRequests []string
 		wantBodies   []map[string]any
-		wantPrecond  preconditionOutcome
-		wantDesired  confirmationOutcome
-		wantResult   changeResult
+		wantPrecond  PreconditionOutcome
+		wantDesired  ConfirmationOutcome
+		wantResult   ChangeResult
 	}{
 		{
 			name:         "update sends use_default and the keys only and completes",
@@ -1107,9 +1107,9 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 			responses:    []response{private, approved, created, private, declared},
 			wantRequests: []string{getRepository, getSubject, putSubject, getRepository, getSubject},
 			wantBodies:   []map[string]any{nil, nil, {"use_default": false, "include_claim_keys": []any{"repo", "context"}}, nil, nil},
-			wantPrecond:  preconditionHeld,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantPrecond:  PreconditionHeld,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:   "omitted item differing from the approved read still updates and completes",
@@ -1119,9 +1119,9 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 				private, okOIDCSubject(githubtest.OIDCSubjectBody{IncludeClaimKeys: []string{"repo", "context"}, UseImmutableSubject: true}),
 			},
 			wantRequests: []string{getRepository, getSubject, putSubject, getRepository, getSubject},
-			wantPrecond:  preconditionHeld,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantPrecond:  PreconditionHeld,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 	}
 	for _, tc := range cases {
@@ -1136,14 +1136,14 @@ func TestExecuteChange_OIDCSubject(t *testing.T) {
 			if tc.wantBodies != nil && !reflect.DeepEqual(server.Bodies(), tc.wantBodies) {
 				t.Errorf("request bodies = %v, want %v", server.Bodies(), tc.wantBodies)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -1172,10 +1172,10 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 		wantRequests []string
 		wantBodies   []map[string]any
 		wantDelays   []time.Duration
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantChanged  setting.Key
-		wantDesired  confirmationOutcome
-		wantResult   changeResult
+		wantDesired  ConfirmationOutcome
+		wantResult   ChangeResult
 	}{
 		{
 			// GitHub は更新の直後の取得で更新前の値を返すことがある (GitHub Actions 権限 API 仕様の実行条件の更新)
@@ -1193,9 +1193,9 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 				"send_secrets_and_variables": true, "require_approval_for_fork_pr_workflows": false,
 			}, nil, nil, nil, nil},
 			wantDelays:  []time.Duration{time.Second},
-			wantPrecond: preconditionHeld,
-			wantDesired: desiredStateMatched,
-			wantResult:  completed,
+			wantPrecond: PreconditionHeld,
+			wantDesired: DesiredStateMatched,
+			wantResult:  ChangeCompleted,
 		},
 		{
 			// 4項目の組が一つの設定の値のため、宣言が変えない項目の変化も関係する現在値の変化に当たる
@@ -1204,18 +1204,18 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 				private, okPrivateForkPullRequestWorkflows(githubtest.PrivateForkPullRequestWorkflowsBody{RequireApprovalForForkPullRequestWorkflows: true}),
 			},
 			wantRequests: []string{getRepository, getConditions},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.PrivateForkPullRequestWorkflows,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			// 観測値だった実行条件が観測不能になったことは、関係する現在値の変化に当たる。承認ポリシーの取得は送らない
 			name:         "repository made public since approval sends no update request",
 			responses:    []response{okRepository(1, false, false)},
 			wantRequests: []string{getRepository},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.PrivateForkPullRequestWorkflows,
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name: "item outside the declared change differing after the update is a failed confirmation",
@@ -1230,9 +1230,9 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 				getRepository, getConditions, getRepository, getConditions, getRepository, getConditions,
 			},
 			wantDelays:  allDelays,
-			wantPrecond: preconditionHeld,
-			wantDesired: desiredStateMismatched,
-			wantResult:  failed,
+			wantPrecond: PreconditionHeld,
+			wantDesired: DesiredStateMismatched,
+			wantResult:  ChangeFailed,
 		},
 	}
 	for _, tc := range cases {
@@ -1251,17 +1251,17 @@ func TestExecuteChange_PrivateForkPullRequestWorkflows(t *testing.T) {
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if got.operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
-				t.Errorf("changedSetting = %q, want %q", got.operation(0).precondition.changedSetting.Key(), tc.wantChanged)
+			if got.Operation(0).precondition.changedSetting != (setting.RepositorySettingUnit(tc.wantChanged)) {
+				t.Errorf("changedSetting = %q, want %q", got.Operation(0).precondition.changedSetting.Key(), tc.wantChanged)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -1293,8 +1293,8 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 	requests := func(parts ...[]string) []string { return slices.Concat(parts...) }
 	firstBody := map[string]any{"enabled": true, "allowed_actions": "selected"}
 	secondBody := map[string]any{"github_owned_allowed": false, "verified_allowed": true, "patterns_allowed": []any{"a/*", "b/*"}}
-	holds := func(update github.UpdateOutcome) operationRecord {
-		return operationRecord{precondition: heldPrecondition(), update: update}
+	holds := func(update github.UpdateOutcome) OperationRecord {
+		return OperationRecord{precondition: HeldPrecondition(), update: update}
 	}
 	// 2つ目の更新直前の観測に進むときは、その前に更新要求の間隔の1秒を一度待つ。
 	interval := []time.Duration{time.Second}
@@ -1306,10 +1306,10 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 		// wantBodies は要求ごとの本文。nil なら本文を確かめない。
 		wantBodies     []map[string]any
 		wantDelays     []time.Duration
-		wantOperations []operationRecord
-		wantDesired    confirmationOutcome
-		wantOutside    []unexpectedOutsideChange
-		wantResult     changeResult
+		wantOperations []OperationRecord
+		wantDesired    ConfirmationOutcome
+		wantOutside    []UnexpectedOutsideChange
+		wantResult     ChangeResult
 		wantCause      error
 	}{
 		{
@@ -1324,9 +1324,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 				nil, nil, nil, secondBody,
 				nil, nil, nil,
 			},
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			// 1つ目が状態を変えているため、後続を開始しなくても一度だけ観測して確認結果と変更対象外の設定を与える
@@ -1336,9 +1336,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			responses: join(beforeFirst, []response{noContent, okRepository(1, false, false), okAllowedActions("all", false)},
 				[]response{okRepository(1, false, false), okAllowedActions("all", false)}),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readNotInUse, readNotInUse),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), {precondition: changedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))}},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), {precondition: ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))}},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 		},
 		{
 			name:       "failed read before the second update fails without the second update and reads once after it",
@@ -1347,9 +1347,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			responses: join(beforeFirst, []response{noContent, okRepository(1, false, false), {status: http.StatusInternalServerError}},
 				beforeSecond),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readNotInUse, readSelected),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), unconfirmed(executionFailure{err: observation.ErrUnexpectedResponse})},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), unconfirmed(OperationFailure{err: observation.ErrUnexpectedResponse})},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 			wantCause:      observation.ErrUnexpectedResponse,
 		},
 		{
@@ -1357,8 +1357,8 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{{status: http.StatusForbidden, body: `{"message": "Forbidden"}`}}),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}),
-			wantOperations: []operationRecord{holds(github.UpdateRejected)},
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateRejected)},
+			wantResult:     ChangeFailed,
 			wantCause:      observation.ErrForbidden,
 		},
 		{
@@ -1367,9 +1367,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{redirect}, beforeSecond),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected),
-			wantOperations: []operationRecord{holds(github.UpdateUnknown)},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateUnknown)},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 			wantCause:      observation.ErrRedirect,
 		},
 		{
@@ -1380,10 +1380,10 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			responses: join(beforeFirst, []response{noContent}, beforeSecond, []response{{status: http.StatusConflict, body: `{"message": "Conflict"}`}},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), setBack}),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateRejected)},
-			wantDesired:    desiredStateMismatched,
-			wantOutside:    []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateRejected)},
+			wantDesired:    DesiredStateMismatched,
+			wantOutside:    []UnexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
+			wantResult:     ChangeFailed,
 			wantCause:      observation.ErrConflict,
 		},
 		{
@@ -1392,9 +1392,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			change:         toSelectedChange(),
 			responses:      join(beforeFirst, []response{noContent}, beforeSecond, []response{redirect}, afterBoth),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateUnknown)},
-			wantDesired:    desiredStateMatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateUnknown)},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeFailed,
 			wantCause:      observation.ErrRedirect,
 		},
 		{
@@ -1405,10 +1405,10 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), setBack}, []response{noContent},
 				[]response{okRepository(1, false, false), okAllowedActions("selected", true), okSelectedActions(false, true, "a/*", "b/*")}),
 			wantRequests:   requests(readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected),
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatched,
-			wantOutside:    []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
-			wantResult:     failed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
+			wantDesired:    DesiredStateMatched,
+			wantOutside:    []UnexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
+			wantResult:     ChangeFailed,
 		},
 		{
 			name:   "policy read as before the first update and then selected starts the second without sending the first again",
@@ -1419,9 +1419,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 				readNotInUse, readSelected, []string{putSelectedActions}, readSelected),
 			// 間隔の1秒のあとに、観測し直しの1秒が続く
 			wantDelays:     []time.Duration{time.Second, time.Second},
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			// 1つ目の直前は sha_pinning_required が観測不能で比べる観測値がなく、更新後に true でも予期しない変化にしない
@@ -1436,9 +1436,9 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 				nil, nil, nil, secondBody,
 				nil, nil, nil,
 			},
-			wantOperations: []operationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{holds(github.UpdateSucceeded), holds(github.UpdateSucceeded)},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 	}
 	for _, tc := range cases {
@@ -1466,14 +1466,14 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 			if !reflect.DeepEqual(got.unexpectedOutsideChanges, tc.wantOutside) {
 				t.Errorf("unexpectedOutsideChanges = %v, want %v", got.unexpectedOutsideChanges, tc.wantOutside)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
-			if tc.wantCause != nil && !errors.Is(got.cause(), tc.wantCause) {
-				t.Errorf("cause = %v, want it to wrap %v", got.cause(), tc.wantCause)
+			if tc.wantCause != nil && !errors.Is(got.Cause(), tc.wantCause) {
+				t.Errorf("cause = %v, want it to wrap %v", got.Cause(), tc.wantCause)
 			}
-			if tc.wantCause == nil && got.cause() != nil {
-				t.Errorf("cause = %v, want nil", got.cause())
+			if tc.wantCause == nil && got.Cause() != nil {
+				t.Errorf("cause = %v, want nil", got.Cause())
 			}
 		})
 	}
@@ -1494,23 +1494,23 @@ func TestExecuteChange_TwoUpdates(t *testing.T) {
 		if want := requests(readNotInUse, []string{putActionsPermissions}); !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		if want := []operationRecord{holds(github.UpdateSucceeded), unconfirmed(executionFailure{err: context.Canceled})}; !slices.Equal(summarize(got.operations), summarize(want)) {
+		if want := []OperationRecord{holds(github.UpdateSucceeded), unconfirmed(OperationFailure{err: context.Canceled})}; !slices.Equal(summarize(got.operations), summarize(want)) {
 			t.Errorf("operations = %+v, want %+v", got.operations, want)
 		}
-		if got.result() != failed {
-			t.Errorf("result() = %v, want %v", got.result(), failed)
+		if got.Result() != ChangeFailed {
+			t.Errorf("Result() = %v, want %v", got.Result(), ChangeFailed)
 		}
-		if !errors.Is(got.cause(), context.Canceled) {
-			t.Errorf("cause = %v, want it to wrap %v", got.cause(), context.Canceled)
+		if !errors.Is(got.Cause(), context.Canceled) {
+			t.Errorf("cause = %v, want it to wrap %v", got.Cause(), context.Canceled)
 		}
 		// 待機の中断は変更前提の確認の失敗で、成功した更新要求の失敗ではない。更新後の観測も中断を受けて失敗する
-		if before := got.operation(1).precondition.executionFailure; !before.interrupted || !errors.Is(before.err, context.Canceled) {
+		if before := got.Operation(1).precondition.operationFailure; !before.interrupted || !errors.Is(before.err, context.Canceled) {
 			t.Errorf("precondition failure = %+v, want an interrupted failure wrapping %v", before, context.Canceled)
 		}
-		if update := got.operation(0).updateFailure; update != (executionFailure{}) {
+		if update := got.Operation(0).updateFailure; update != (OperationFailure{}) {
 			t.Errorf("updateFailure = %+v, want none", update)
 		}
-		if after := got.confirmation.executionFailure; !after.interrupted {
+		if after := got.confirmation.operationFailure; !after.interrupted {
 			t.Errorf("confirmation failure = %+v, want an interrupted failure", after)
 		}
 	})
@@ -1531,8 +1531,8 @@ func TestExecuteChanges(t *testing.T) {
 		responses   []response
 		wantMethods []string
 		wantBodies  []map[string]any
-		wantPrecond []preconditionOutcome
-		wantResults []changeResult
+		wantPrecond []PreconditionOutcome
+		wantResults []ChangeResult
 		wantDelays  []time.Duration
 		// wantRequestsAtWait は、待機ごとに、それを求めた時点で GitHub が受けていた要求の数。待機の位置を示す。
 		wantRequestsAtWait []int
@@ -1547,8 +1547,8 @@ func TestExecuteChanges(t *testing.T) {
 			},
 			wantMethods:        []string{"GET", "PATCH", "GET", "GET", "PATCH", "GET"},
 			wantBodies:         []map[string]any{nil, {"delete_branch_on_merge": true}, nil, nil, {"allow_auto_merge": true}, nil},
-			wantPrecond:        []preconditionOutcome{preconditionHeld, preconditionHeld},
-			wantResults:        []changeResult{completed, completed},
+			wantPrecond:        []PreconditionOutcome{PreconditionHeld, PreconditionHeld},
+			wantResults:        []ChangeResult{ChangeCompleted, ChangeCompleted},
 			wantDelays:         []time.Duration{time.Second},
 			wantRequestsAtWait: []int{3},
 		},
@@ -1562,8 +1562,8 @@ func TestExecuteChanges(t *testing.T) {
 			},
 			wantMethods:        []string{"GET", "PATCH", "GET", "GET", "GET", "PATCH", "GET"},
 			wantBodies:         []map[string]any{nil, {"delete_branch_on_merge": true}, nil, nil, nil, {"allow_auto_merge": true}, nil},
-			wantPrecond:        []preconditionOutcome{preconditionHeld, preconditionHeld},
-			wantResults:        []changeResult{completed, completed},
+			wantPrecond:        []PreconditionOutcome{PreconditionHeld, PreconditionHeld},
+			wantResults:        []ChangeResult{ChangeCompleted, ChangeCompleted},
 			wantDelays:         []time.Duration{time.Second, time.Second},
 			wantRequestsAtWait: []int{3, 4},
 		},
@@ -1576,8 +1576,8 @@ func TestExecuteChanges(t *testing.T) {
 			},
 			wantMethods:        []string{"GET", "PATCH", "GET", "GET"},
 			wantBodies:         []map[string]any{nil, {"delete_branch_on_merge": true}, nil, nil},
-			wantPrecond:        []preconditionOutcome{preconditionHeld, preconditionCurrentValueChanged},
-			wantResults:        []changeResult{completed, notAttempted},
+			wantPrecond:        []PreconditionOutcome{PreconditionHeld, PreconditionCurrentValueChanged},
+			wantResults:        []ChangeResult{ChangeCompleted, ChangeNotAttempted},
 			wantDelays:         []time.Duration{time.Second},
 			wantRequestsAtWait: []int{3},
 		},
@@ -1587,8 +1587,8 @@ func TestExecuteChanges(t *testing.T) {
 			responses:   []response{okRepository(2, false, false)},
 			wantMethods: []string{"GET"},
 			wantBodies:  []map[string]any{nil},
-			wantPrecond: []preconditionOutcome{preconditionIdentityMismatch, preconditionNotChecked},
-			wantResults: []changeResult{notAttempted, notAttempted},
+			wantPrecond: []PreconditionOutcome{PreconditionIdentityMismatch, PreconditionNotChecked},
+			wantResults: []ChangeResult{ChangeNotAttempted, ChangeNotAttempted},
 		},
 		{
 			name:        "first unknown update outcome stops the second without a request",
@@ -1596,8 +1596,8 @@ func TestExecuteChanges(t *testing.T) {
 			responses:   []response{okRepository(1, false, false), redirect, okRepository(1, false, true)},
 			wantMethods: []string{"GET", "PATCH", "GET"},
 			wantBodies:  []map[string]any{nil, {"delete_branch_on_merge": true}, nil},
-			wantPrecond: []preconditionOutcome{preconditionHeld, preconditionNotChecked},
-			wantResults: []changeResult{failed, notAttempted},
+			wantPrecond: []PreconditionOutcome{PreconditionHeld, PreconditionNotChecked},
+			wantResults: []ChangeResult{ChangeFailed, ChangeNotAttempted},
 		},
 		{
 			name: "general and workflow permissions changes all complete with patches before puts",
@@ -1622,8 +1622,8 @@ func TestExecuteChanges(t *testing.T) {
 				nil, nil, {"default_workflow_permissions": "read"}, nil, nil,
 				nil, nil, {"can_approve_pull_request_reviews": false}, nil, nil,
 			},
-			wantPrecond:        []preconditionOutcome{preconditionHeld, preconditionHeld, preconditionHeld, preconditionHeld},
-			wantResults:        []changeResult{completed, completed, completed, completed},
+			wantPrecond:        []PreconditionOutcome{PreconditionHeld, PreconditionHeld, PreconditionHeld, PreconditionHeld},
+			wantResults:        []ChangeResult{ChangeCompleted, ChangeCompleted, ChangeCompleted, ChangeCompleted},
 			wantDelays:         []time.Duration{time.Second, time.Second, time.Second},
 			wantRequestsAtWait: []int{3, 6, 11},
 		},
@@ -1638,8 +1638,8 @@ func TestExecuteChanges(t *testing.T) {
 			},
 			wantMethods:        []string{"GET", "PATCH", "GET", "GET", "PATCH", "GET"},
 			wantBodies:         []map[string]any{nil, {"delete_branch_on_merge": true}, nil, nil, {"allow_auto_merge": true}, nil},
-			wantPrecond:        []preconditionOutcome{preconditionHeld, preconditionHeld, preconditionNotChecked},
-			wantResults:        []changeResult{completed, failed, notAttempted},
+			wantPrecond:        []PreconditionOutcome{PreconditionHeld, PreconditionHeld, PreconditionNotChecked},
+			wantResults:        []ChangeResult{ChangeCompleted, ChangeFailed, ChangeNotAttempted},
 			wantDelays:         []time.Duration{time.Second},
 			wantRequestsAtWait: []int{3},
 		},
@@ -1653,8 +1653,8 @@ func TestExecuteChanges(t *testing.T) {
 			},
 			wantMethods: []string{"GET", "GET", "PUT", "GET", "GET", "GET", "GET"},
 			wantBodies:  []map[string]any{nil, nil, {"enabled": true, "allowed_actions": "selected"}, nil, nil, nil, nil},
-			wantPrecond: []preconditionOutcome{preconditionHeld, preconditionNotChecked},
-			wantResults: []changeResult{failed, notAttempted},
+			wantPrecond: []PreconditionOutcome{PreconditionHeld, PreconditionNotChecked},
+			wantResults: []ChangeResult{ChangeFailed, ChangeNotAttempted},
 			// 2つ目の更新操作の直前の間隔だけで、完了しなかった変更のあとには入らない
 			wantDelays:         []time.Duration{time.Second},
 			wantRequestsAtWait: []int{3},
@@ -1693,11 +1693,11 @@ func TestExecuteChanges(t *testing.T) {
 				if !reflect.DeepEqual(record.change, changes[i]) {
 					t.Errorf("records[%d].change = %+v, want %+v", i, record.change, changes[i])
 				}
-				if record.operation(0).precondition.outcome != tc.wantPrecond[i] {
-					t.Errorf("records[%d].precondition = %v, want %v", i, record.operation(0).precondition.outcome, tc.wantPrecond[i])
+				if record.Operation(0).precondition.outcome != tc.wantPrecond[i] {
+					t.Errorf("records[%d].precondition = %v, want %v", i, record.Operation(0).precondition.outcome, tc.wantPrecond[i])
 				}
-				if record.result() != tc.wantResults[i] {
-					t.Errorf("records[%d].result() = %v, want %v", i, record.result(), tc.wantResults[i])
+				if record.Result() != tc.wantResults[i] {
+					t.Errorf("records[%d].Result() = %v, want %v", i, record.Result(), tc.wantResults[i])
 				}
 			}
 		})
@@ -1718,14 +1718,14 @@ func TestExecuteChanges(t *testing.T) {
 		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
 			t.Errorf("requests = %v, want %v", server.Methods(), want)
 		}
-		if got[0].result() != completed || got[1].result() != notAttempted {
-			t.Errorf("results = %v, %v, want %v, %v", got[0].result(), got[1].result(), completed, notAttempted)
+		if got[0].Result() != ChangeCompleted || got[1].Result() != ChangeNotAttempted {
+			t.Errorf("results = %v, %v, want %v, %v", got[0].Result(), got[1].Result(), ChangeCompleted, ChangeNotAttempted)
 		}
-		if got[1].operation(0).precondition.outcome != preconditionUnconfirmed {
-			t.Errorf("records[1].precondition = %v, want %v", got[1].operation(0).precondition.outcome, preconditionUnconfirmed)
+		if got[1].Operation(0).precondition.outcome != PreconditionUnconfirmed {
+			t.Errorf("records[1].precondition = %v, want %v", got[1].Operation(0).precondition.outcome, PreconditionUnconfirmed)
 		}
-		if !errors.Is(got[1].cause(), context.Canceled) {
-			t.Errorf("records[1].cause = %v, want it to wrap %v", got[1].cause(), context.Canceled)
+		if !errors.Is(got[1].Cause(), context.Canceled) {
+			t.Errorf("records[1].cause = %v, want it to wrap %v", got[1].Cause(), context.Canceled)
 		}
 	})
 }
@@ -1774,7 +1774,7 @@ func TestExecuteChanges_InternalError(t *testing.T) {
 		if got[0].internalError == nil {
 			t.Error("records[0].internalError = nil, want an internal error")
 		}
-		if got[0].operation(0).update != github.UpdateSucceeded || got[0].operation(1).started() {
+		if got[0].Operation(0).update != github.UpdateSucceeded || got[0].Operation(1).Started() {
 			t.Errorf("operations = %+v, want the first update succeeded and the second not started", got[0].operations)
 		}
 	})
@@ -1811,7 +1811,7 @@ func TestExecuteRepositories(t *testing.T) {
 		wantRequests []string
 		// wantRequestsAtWait は、待機ごとに、それを求めた時点で GitHub が受けていた要求の数。待機の位置を示す。
 		wantRequestsAtWait []int
-		wantResults        []repositoryResult
+		wantResults        []RepositoryResult
 	}{
 		{
 			name:               "both repositories complete in the declared order with one interval between them",
@@ -1819,21 +1819,21 @@ func TestExecuteRepositories(t *testing.T) {
 			responses:          slices.Concat(completes(1), completes(2)),
 			wantRequests:       slices.Concat(completesRequests(first), completesRequests(second)),
 			wantRequestsAtWait: []int{3},
-			wantResults:        []repositoryResult{repositoryCompleted, repositoryCompleted},
+			wantResults:        []RepositoryResult{RepositoryCompleted, RepositoryCompleted},
 		},
 		{
 			name:         "rejected update in the first stops the second without a request",
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, aam}},
 			responses:    []response{okRepository(1, false, false), forbidden},
 			wantRequests: []string{"GET " + first, "PATCH " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			name:         "unknown update outcome in the first stops the second without a request",
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, aam}},
 			responses:    []response{okRepository(1, false, false), redirect, okRepository(1, true, false)},
 			wantRequests: []string{"GET " + first, "PATCH " + first, "GET " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			// 原因の error を持たない失敗でも止める
@@ -1841,7 +1841,7 @@ func TestExecuteRepositories(t *testing.T) {
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, aam}},
 			responses:    []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, true)},
 			wantRequests: []string{"GET " + first, "PATCH " + first, "GET " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			// 更新を一つも開始していなくても止める
@@ -1849,7 +1849,7 @@ func TestExecuteRepositories(t *testing.T) {
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, aam}},
 			responses:    []response{okRepository(2, false, false)},
 			wantRequests: []string{"GET " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			name:         "second change failing after the first completes in the first repository stops the second repository",
@@ -1860,14 +1860,14 @@ func TestExecuteRepositories(t *testing.T) {
 			},
 			wantRequests:       []string{"GET " + first, "PATCH " + first, "GET " + first, "GET " + first, "PATCH " + first},
 			wantRequestsAtWait: []int{3},
-			wantResults:        []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:        []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			name:         "first change failing in the first repository stops its second change and the second repository",
 			repositories: []repositoryInput{{"owner/first", 1, generalChanges}, {"owner/second", 2, generalChanges}},
 			responses:    []response{okRepository(1, false, false), forbidden},
 			wantRequests: []string{"GET " + first, "PATCH " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			name:               "failure in the second of three repositories stops only the third",
@@ -1875,7 +1875,7 @@ func TestExecuteRepositories(t *testing.T) {
 			responses:          slices.Concat(completes(1), []response{okRepository(2, false, false), forbidden}),
 			wantRequests:       slices.Concat(completesRequests(first), []string{"GET " + second, "PATCH " + second}),
 			wantRequestsAtWait: []int{3},
-			wantResults:        []repositoryResult{repositoryCompleted, repositoryNotCompleted, repositoryStopped},
+			wantResults:        []RepositoryResult{RepositoryCompleted, RepositoryNotCompleted, RepositoryStopped},
 		},
 		{
 			name:               "repository without changes between two is sent no request and the interval is waited once",
@@ -1883,14 +1883,14 @@ func TestExecuteRepositories(t *testing.T) {
 			responses:          slices.Concat(completes(1), completes(3)),
 			wantRequests:       slices.Concat(completesRequests(first), completesRequests(third)),
 			wantRequestsAtWait: []int{3},
-			wantResults:        []repositoryResult{repositoryCompleted, repositoryNoChangeNeeded, repositoryCompleted},
+			wantResults:        []RepositoryResult{RepositoryCompleted, RepositoryNoChangeNeeded, RepositoryCompleted},
 		},
 		{
 			name:         "repository without changes after a failure stays no change needed and the next one is stopped",
 			repositories: []repositoryInput{{"owner/first", 1, aam}, {"owner/second", 2, nil}, {"owner/third", 3, aam}},
 			responses:    []response{okRepository(1, false, false), forbidden},
 			wantRequests: []string{"GET " + first, "PATCH " + first},
-			wantResults:  []repositoryResult{repositoryNotCompleted, repositoryNoChangeNeeded, repositoryStopped},
+			wantResults:  []RepositoryResult{RepositoryNotCompleted, RepositoryNoChangeNeeded, RepositoryStopped},
 		},
 	}
 	for _, tc := range cases {
@@ -1906,7 +1906,7 @@ func TestExecuteRepositories(t *testing.T) {
 				return elapsedAtOnce(d)
 			}
 
-			got := executeRepositories(context.Background(), newClient(baseURL), repositories, after)
+			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), after)
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -1915,7 +1915,7 @@ func TestExecuteRepositories(t *testing.T) {
 				t.Errorf("requests received at each wait = %v, want %v", requestsAtWait, tc.wantRequestsAtWait)
 			}
 			if len(got) != len(repositories) {
-				t.Fatalf("executeRepositories() returned %d records, want %d", len(got), len(repositories))
+				t.Fatalf("Execute() returned %d records, want %d", len(got), len(repositories))
 			}
 			for i, record := range got {
 				if record.target != repositories[i].Plan.Target {
@@ -1924,8 +1924,8 @@ func TestExecuteRepositories(t *testing.T) {
 				if len(record.changes) != len(repositories[i].Changes) {
 					t.Errorf("records[%d] has %d change records, want %d", i, len(record.changes), len(repositories[i].Changes))
 				}
-				if record.result() != tc.wantResults[i] {
-					t.Errorf("records[%d].result() = %v, want %v", i, record.result(), tc.wantResults[i])
+				if record.Result() != tc.wantResults[i] {
+					t.Errorf("records[%d].Result() = %v, want %v", i, record.Result(), tc.wantResults[i])
 				}
 			}
 		})
@@ -1946,22 +1946,22 @@ func TestExecuteRepositories(t *testing.T) {
 			{Plan: newRepositoryPlanOf(t, "owner/third", 3), Changes: aam},
 		}
 
-		got := executeRepositories(ctx, newClient(baseURL), repositories, interrupted)
+		got := Execute(ctx, newClient(baseURL), approvedPlan(t, repositories), interrupted)
 
 		if want := completesRequests(first); !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
-		want := []repositoryResult{repositoryCompleted, repositoryNotCompleted, repositoryStopped}
+		want := []RepositoryResult{RepositoryCompleted, RepositoryNotCompleted, RepositoryStopped}
 		for i, record := range got {
-			if record.result() != want[i] {
-				t.Errorf("records[%d].result() = %v, want %v", i, record.result(), want[i])
+			if record.Result() != want[i] {
+				t.Errorf("records[%d].Result() = %v, want %v", i, record.Result(), want[i])
 			}
 		}
-		if got[1].changes[0].operation(0).precondition.outcome != preconditionUnconfirmed {
-			t.Errorf("records[1] precondition = %v, want %v", got[1].changes[0].operation(0).precondition.outcome, preconditionUnconfirmed)
+		if got[1].changes[0].Operation(0).precondition.outcome != PreconditionUnconfirmed {
+			t.Errorf("records[1] precondition = %v, want %v", got[1].changes[0].Operation(0).precondition.outcome, PreconditionUnconfirmed)
 		}
-		if !errors.Is(got[1].changes[0].cause(), context.Canceled) {
-			t.Errorf("records[1] cause = %v, want it to wrap %v", got[1].changes[0].cause(), context.Canceled)
+		if !errors.Is(got[1].changes[0].Cause(), context.Canceled) {
+			t.Errorf("records[1] cause = %v, want it to wrap %v", got[1].changes[0].Cause(), context.Canceled)
 		}
 	})
 }
@@ -2200,7 +2200,7 @@ func TestSendUpdate(t *testing.T) {
 //
 //trace:checks INV-004
 func TestVerifyUpdate(t *testing.T) {
-	checked := changedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))
+	checked := ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))
 	if _, ok := verifyUpdate(allowAutoMergeChange().Operations[0], observation.Result{}, checked); ok {
 		t.Error("verifyUpdate() = true, want false")
 	}
@@ -2209,7 +2209,7 @@ func TestVerifyUpdate(t *testing.T) {
 // mustVerify は、変更前提が成立したものとして operation を observed で送れる形にする。
 func mustVerify(t *testing.T, operation changeplan.UpdateOperation, observed observation.Result) verifiedUpdate {
 	t.Helper()
-	v, ok := verifyUpdate(operation, observed, heldPrecondition())
+	v, ok := verifyUpdate(operation, observed, HeldPrecondition())
 	if !ok {
 		t.Fatalf("verifyUpdate(%+v) = false, want true", operation)
 	}
@@ -2240,12 +2240,12 @@ func TestExecuteChange_Environments(t *testing.T) {
 		responses    []response
 		wantRequests []string
 		wantDelays   []time.Duration
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantChanged  setting.Unit
 		wantUpdate   github.UpdateOutcome
-		wantDesired  confirmationOutcome
-		wantOutside  []unexpectedOutsideChange
-		wantResult   changeResult
+		wantDesired  ConfirmationOutcome
+		wantOutside  []UnexpectedOutsideChange
+		wantResult   ChangeResult
 	}{
 		{
 			name:   "creation absent before the update is sent once and completes",
@@ -2255,10 +2255,10 @@ func TestExecuteChange_Environments(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(production, stagingAll),
 			},
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// 一覧の読み落としで作成と計画しても、更新直前の観測で存在を確かめ、既存の Environment を上書きしない
@@ -2266,9 +2266,9 @@ func TestExecuteChange_Environments(t *testing.T) {
 			change:       creation,
 			responses:    []response{okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 9, Name: "Production"})},
 			wantRequests: []string{getRepository, getEnvironments},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name:   "creation answered with 502 is not sent again and is read once for diagnosis",
@@ -2278,10 +2278,10 @@ func TestExecuteChange_Environments(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(production),
 			},
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateUnknown,
-			wantDesired:  desiredStateMatched,
-			wantResult:   failed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeFailed,
 		},
 		{
 			name:   "creation not yet reflected after the update is read again and completes",
@@ -2292,10 +2292,10 @@ func TestExecuteChange_Environments(t *testing.T) {
 			},
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments, getRepository, getEnvironments},
 			wantDelays:   []time.Duration{time.Second},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:   "mode change with wait_timer changed after the update fails even if the mode matches",
@@ -2305,20 +2305,20 @@ func TestExecuteChange_Environments(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 7, Name: "staging", DeploymentBranchPolicy: protectedBranchesBody()}),
 			},
 			wantRequests: []string{getRepository, getEnvironments, putStagingTarget, getRepository, getEnvironments},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantOutside:  []unexpectedOutsideChange{waitTimerOutsideChange(t, "staging", 30, 0)},
-			wantResult:   failed,
+			wantDesired:  DesiredStateMatched,
+			wantOutside:  []UnexpectedOutsideChange{waitTimerOutsideChange(t, "staging", 30, 0)},
+			wantResult:   ChangeFailed,
 		},
 		{
 			name:         "mode change of an environment recreated with another ID sends no update request",
 			change:       stagingMode,
 			responses:    []response{okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 9, Name: "staging", WaitTimer: &waitTimer})},
 			wantRequests: []string{getRepository, getEnvironments},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "staging")),
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 	}
 	for _, tc := range cases {
@@ -2334,11 +2334,11 @@ func TestExecuteChange_Environments(t *testing.T) {
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
 			}
-			if o := got.operation(0); o.precondition.outcome != tc.wantPrecond || o.precondition.changedSetting != tc.wantChanged {
+			if o := got.Operation(0); o.precondition.outcome != tc.wantPrecond || o.precondition.changedSetting != tc.wantChanged {
 				t.Errorf("precondition = %v, %+v, want %v, %+v", o.precondition.outcome, o.precondition.changedSetting, tc.wantPrecond, tc.wantChanged)
 			}
-			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if tc.wantPrecond == PreconditionHeld && got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
@@ -2346,8 +2346,8 @@ func TestExecuteChange_Environments(t *testing.T) {
 			if !reflect.DeepEqual(got.unexpectedOutsideChanges, tc.wantOutside) {
 				t.Errorf("unexpectedOutsideChanges = %v, want %v", got.unexpectedOutsideChanges, tc.wantOutside)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -2374,10 +2374,10 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 		change       changeplan.LogicalChange
 		responses    []response
 		wantRequests []string
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantUpdate   github.UpdateOutcome
-		wantDesired  confirmationOutcome
-		wantResult   changeResult
+		wantDesired  ConfirmationOutcome
+		wantResult   ChangeResult
 	}{
 		{
 			name:   "creation absent before the update is sent once and completes",
@@ -2387,10 +2387,10 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 				okRepository(1, false, false), okVariables(other, declared),
 			},
 			wantRequests: []string{getRepository, getVariables, postVariable, getRepository, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// GitHub は同じ名前の作成を 409 で拒否するが、拒否に頼らず更新直前の観測で止める
@@ -2398,8 +2398,8 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			change:       creation,
 			responses:    []response{okRepository(1, false, false), okVariables(declared)},
 			wantRequests: []string{getRepository, getVariables},
-			wantPrecond:  preconditionCurrentValueChanged,
-			wantResult:   notAttempted,
+			wantPrecond:  PreconditionCurrentValueChanged,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name:   "creation rejected with 409 fails without reading after the update",
@@ -2408,9 +2408,9 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 				okRepository(1, false, false), okVariables(), {status: http.StatusConflict, body: `{"message":"Already exists - Variable already exists"}`},
 			},
 			wantRequests: []string{getRepository, getVariables, postVariable},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateRejected,
-			wantResult:   failed,
+			wantResult:   ChangeFailed,
 		},
 		{
 			name:   "creation answered with 502 is not sent again and is read once for diagnosis",
@@ -2420,10 +2420,10 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 				okRepository(1, false, false), okVariables(declared),
 			},
 			wantRequests: []string{getRepository, getVariables, postVariable, getRepository, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateUnknown,
-			wantDesired:  desiredStateMatched,
-			wantResult:   failed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeFailed,
 		},
 		{
 			name:   "value change is sent once and completes",
@@ -2433,10 +2433,10 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 				okRepository(1, false, false), okVariables(declared),
 			},
 			wantRequests: []string{getRepository, getVariables, patchVariable, getRepository, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// 宣言していない OTHER は一覧にあっても宛先にならない
@@ -2447,10 +2447,10 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 				okRepository(1, false, false), okVariables(other),
 			},
 			wantRequests: []string{getRepository, getVariables, deleteVariable, getRepository, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 	}
 	for _, tc := range cases {
@@ -2463,17 +2463,17 @@ func TestExecuteChange_RepositoryVariables(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if got.operation(0).precondition.outcome != tc.wantPrecond {
-				t.Errorf("precondition = %v, want %v", got.operation(0).precondition.outcome, tc.wantPrecond)
+			if got.Operation(0).precondition.outcome != tc.wantPrecond {
+				t.Errorf("precondition = %v, want %v", got.Operation(0).precondition.outcome, tc.wantPrecond)
 			}
-			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if tc.wantPrecond == PreconditionHeld && got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -2504,11 +2504,11 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 		change       changeplan.LogicalChange
 		responses    []response
 		wantRequests []string
-		wantPrecond  preconditionOutcome
+		wantPrecond  PreconditionOutcome
 		wantChanged  setting.Unit
 		wantUpdate   github.UpdateOutcome
-		wantDesired  confirmationOutcome
-		wantResult   changeResult
+		wantDesired  ConfirmationOutcome
+		wantResult   ChangeResult
 	}{
 		{
 			name:   "creation in the created environment without the variable is sent once and completes",
@@ -2518,19 +2518,19 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(production), okVariables(githubtest.VariableBody{Name: "REGION", Value: "ap-northeast-1"}),
 			},
 			wantRequests: []string{getRepository, getEnvironments, getVariables, postVariable, getRepository, getEnvironments, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			name:         "creation in the created environment absent before the update sends no update request",
 			change:       creation,
 			responses:    []response{okRepository(1, false, false), okEnvironments()},
 			wantRequests: []string{getRepository, getEnvironments},
-			wantPrecond:  preconditionCurrentValueChanged,
+			wantPrecond:  PreconditionCurrentValueChanged,
 			wantChanged:  setting.EnvironmentUnit(mustEnvironmentName(t, "production")),
-			wantResult:   notAttempted,
+			wantResult:   ChangeNotAttempted,
 		},
 		{
 			name:   "deletion in an existing environment is sent once only to the declared name and completes when the list lacks it",
@@ -2540,10 +2540,10 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(production), okVariables(other),
 			},
 			wantRequests: []string{getRepository, getEnvironments, getVariables, deleteVariable, getRepository, getEnvironments, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 		{
 			// 作られたばかりの Environment に消す変数はないため、変数への要求を送らず、作成のあとの一覧で存在しないことを確かめる。
@@ -2555,10 +2555,10 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 				okRepository(1, false, false), okEnvironments(staging, production), okVariables(),
 			},
 			wantRequests: []string{getRepository, getEnvironments, putProduction, getRepository, getEnvironments, getVariables},
-			wantPrecond:  preconditionHeld,
+			wantPrecond:  PreconditionHeld,
 			wantUpdate:   github.UpdateSucceeded,
-			wantDesired:  desiredStateMatched,
-			wantResult:   completed,
+			wantDesired:  DesiredStateMatched,
+			wantResult:   ChangeCompleted,
 		},
 	}
 	for _, tc := range cases {
@@ -2572,17 +2572,17 @@ func TestExecuteChange_EnvironmentVariables(t *testing.T) {
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
 			}
-			if o := got.operation(0); o.precondition.outcome != tc.wantPrecond || o.precondition.changedSetting != tc.wantChanged {
+			if o := got.Operation(0); o.precondition.outcome != tc.wantPrecond || o.precondition.changedSetting != tc.wantChanged {
 				t.Errorf("precondition = %v, %+v, want %v, %+v", o.precondition.outcome, o.precondition.changedSetting, tc.wantPrecond, tc.wantChanged)
 			}
-			if tc.wantPrecond == preconditionHeld && got.operation(0).update != tc.wantUpdate {
-				t.Errorf("update = %v, want %v", got.operation(0).update, tc.wantUpdate)
+			if tc.wantPrecond == PreconditionHeld && got.Operation(0).update != tc.wantUpdate {
+				t.Errorf("update = %v, want %v", got.Operation(0).update, tc.wantUpdate)
 			}
 			if got.confirmation.outcome != tc.wantDesired {
 				t.Errorf("confirmation = %v, want %v", got.confirmation.outcome, tc.wantDesired)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}
@@ -2627,7 +2627,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 		repositories []changeplan.RepositoryChanges
 		responses    []response
 		wantRequests []string
-		wantResults  [][]changeResult
+		wantResults  [][]ChangeResult
 		// wantChanged は、対象リポジトリと論理的な設定変更ごとの、変わっていた設定。変更前提が成立した変更では空。
 		wantChanged [][]setting.Unit
 	}{
@@ -2636,7 +2636,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 			repositories: []changeplan.RepositoryChanges{{Plan: newRepositoryPlanOf(t, "owner/first", 1), Changes: changes}},
 			responses:    slices.Concat(createsWith(1, 8, 8), variableCompletes(1, 8)),
 			wantRequests: slices.Concat(creationRequests(first), variableRequests(first)),
-			wantResults:  [][]changeResult{{completed, completed}},
+			wantResults:  [][]ChangeResult{{ChangeCompleted, ChangeCompleted}},
 			wantChanged:  [][]setting.Unit{{{}, {}}},
 		},
 		{
@@ -2645,7 +2645,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 			repositories: []changeplan.RepositoryChanges{{Plan: newRepositoryPlanOf(t, "owner/first", 1), Changes: changes}},
 			responses:    createsWith(1, 8, 9),
 			wantRequests: creationRequests(first),
-			wantResults:  [][]changeResult{{completed, notAttempted}},
+			wantResults:  [][]ChangeResult{{ChangeCompleted, ChangeNotAttempted}},
 			wantChanged:  [][]setting.Unit{{{}, existence}},
 		},
 		{
@@ -2657,7 +2657,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 			},
 			responses:    slices.Concat(createsWith(1, 8, 8), variableCompletes(1, 8), createsWith(2, 9, 9), variableCompletes(2, 9)),
 			wantRequests: slices.Concat(creationRequests(first), variableRequests(first), creationRequests(second), variableRequests(second)),
-			wantResults:  [][]changeResult{{completed, completed}, {completed, completed}},
+			wantResults:  [][]ChangeResult{{ChangeCompleted, ChangeCompleted}, {ChangeCompleted, ChangeCompleted}},
 			wantChanged:  [][]setting.Unit{{{}, {}}, {{}, {}}},
 		},
 		{
@@ -2672,7 +2672,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 				[]string{"GET " + first, "GET " + first + "/environments", "PUT " + first + "/environments/production"},
 				slices.Repeat([]string{"GET " + first, "GET " + first + "/environments"}, len(reobservationDelays)+1),
 			),
-			wantResults: [][]changeResult{{failed, notAttempted}},
+			wantResults: [][]ChangeResult{{ChangeFailed, ChangeNotAttempted}},
 			wantChanged: [][]setting.Unit{{{}, {}}},
 		},
 	}
@@ -2680,7 +2680,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeRepositories(context.Background(), newClient(baseURL), tc.repositories, elapsedAtOnce)
+			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, tc.repositories), elapsedAtOnce)
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -2690,10 +2690,10 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 					if record.internalError != nil {
 						t.Errorf("repositories[%d].changes[%d].internalError = %v, want nil", i, j, record.internalError)
 					}
-					if record.result() != tc.wantResults[i][j] {
-						t.Errorf("repositories[%d].changes[%d].result() = %v, want %v", i, j, record.result(), tc.wantResults[i][j])
+					if record.Result() != tc.wantResults[i][j] {
+						t.Errorf("repositories[%d].changes[%d].Result() = %v, want %v", i, j, record.Result(), tc.wantResults[i][j])
 					}
-					if changed := record.operation(0).precondition.changedSetting; changed != tc.wantChanged[i][j] {
+					if changed := record.Operation(0).precondition.changedSetting; changed != tc.wantChanged[i][j] {
 						t.Errorf("repositories[%d].changes[%d] changed setting = %+v, want %+v", i, j, changed, tc.wantChanged[i][j])
 					}
 				}
@@ -2736,7 +2736,7 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 	approvedAll := observedEnvironment(7, "production", setting.DeploymentBranchPolicyAll)
 	// 計画時の ID は main が 10、feature/* が 11
 	approvedMainFeature := selectedEnvironment(7, "production", []setting.DeploymentPattern{main, feature}, 10, 11)
-	succeeded := operationRecord{precondition: heldPrecondition(), update: github.UpdateSucceeded}
+	succeeded := OperationRecord{precondition: HeldPrecondition(), update: github.UpdateSucceeded}
 
 	cases := []struct {
 		name           string
@@ -2744,10 +2744,10 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 		responses      [][]response
 		wantRequests   [][]string
 		wantDelays     []time.Duration
-		wantOperations []operationRecord
-		wantDesired    confirmationOutcome
-		wantOutside    []unexpectedOutsideChange
-		wantResult     changeResult
+		wantOperations []OperationRecord
+		wantDesired    ConfirmationOutcome
+		wantOutside    []UnexpectedOutsideChange
+		wantResult     ChangeResult
 	}{
 		{
 			name:   "all to selected with two patterns sends the mode and each pattern after a read and the interval and completes",
@@ -2761,9 +2761,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
-			wantOperations: []operationRecord{succeeded, succeeded, succeeded},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{succeeded, succeeded, succeeded},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			name:   "replacement removes the pattern by the ID in the read before the update rather than the ID at planning and completes",
@@ -2775,9 +2775,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("20")}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
-			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{succeeded, succeeded},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			name:   "undeclared selected environment in the list gets no patterns request before or after the update",
@@ -2788,9 +2788,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 				{okRepository(1, false, false), okEnvironments(githubtest.EnvironmentBody{ID: 9, Name: "undeclared", DeploymentBranchPolicy: selectedBody()}, selectedOf(7, nil)), okDeploymentPatterns(pattern(10, main))},
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("20")}, readSelected},
-			wantOperations: []operationRecord{succeeded},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{succeeded},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			name: "first removal rejected with 404 sends neither the rest nor a read after the update",
@@ -2798,8 +2798,8 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 				selectedPolicy(main, version)),
 			responses:      [][]response{observeSelected(7, nil, pattern(11, feature), pattern(10, main), pattern(12, release)), {{status: http.StatusNotFound}}},
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}},
-			wantOperations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateRejected}},
-			wantResult:     failed,
+			wantOperations: []OperationRecord{{precondition: HeldPrecondition(), update: github.UpdateRejected}},
+			wantResult:     ChangeFailed,
 		},
 		{
 			name:   "addition answered with 303 after a removal is not sent again, starts no later addition, and is read once for diagnosis",
@@ -2812,9 +2812,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
-			wantOperations: []operationRecord{succeeded, {precondition: heldPrecondition(), update: github.UpdateUnknown}},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{succeeded, {precondition: HeldPrecondition(), update: github.UpdateUnknown}},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 		},
 		{
 			name:   "pattern added by another party after a removal stops the addition without reading again",
@@ -2826,9 +2826,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, readSelected},
 			wantDelays:     []time.Duration{time.Second},
-			wantOperations: []operationRecord{succeeded, {precondition: changedPrecondition(policy)}},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{succeeded, {precondition: ChangedPrecondition(policy)}},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 		},
 		{
 			name:   "removal not yet reflected before the addition is read again and completes",
@@ -2841,17 +2841,17 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readSelected, {deletePattern("11")}, readSelected, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
-			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatched,
-			wantResult:     completed,
+			wantOperations: []OperationRecord{succeeded, succeeded},
+			wantDesired:    DesiredStateMatched,
+			wantResult:     ChangeCompleted,
 		},
 		{
 			name:           "pattern added since approval before the first update sends no update request",
 			change:         deploymentPatternsChange(t, "production", approvedMainFeature, selectedPolicy(main, release)),
 			responses:      [][]response{observeSelected(7, nil, pattern(10, main), pattern(11, feature), pattern(12, branchPattern("other/*")))},
 			wantRequests:   [][]string{readSelected},
-			wantOperations: []operationRecord{{precondition: changedPrecondition(policy)}},
-			wantResult:     notAttempted,
+			wantOperations: []OperationRecord{{precondition: ChangedPrecondition(policy)}},
+			wantResult:     ChangeNotAttempted,
 		},
 		{
 			name:   "created environment recreated before the second addition stops it as a change of the environment",
@@ -2864,9 +2864,9 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected, readSelected},
 			wantDelays:     []time.Duration{time.Second, time.Second},
-			wantOperations: []operationRecord{succeeded, succeeded, {precondition: changedPrecondition(existence)}},
-			wantDesired:    desiredStateMismatched,
-			wantResult:     failed,
+			wantOperations: []OperationRecord{succeeded, succeeded, {precondition: ChangedPrecondition(existence)}},
+			wantDesired:    DesiredStateMismatched,
+			wantResult:     ChangeFailed,
 		},
 		{
 			// wait_timer を PUT と POST のあいだで変え、POST の直前とは同じ値にして、PUT の直前と比べることを確かめる
@@ -2880,10 +2880,10 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			},
 			wantRequests:   [][]string{readNotInUse, {putProduction}, readSelected, {postPattern}, readSelected},
 			wantDelays:     []time.Duration{time.Second},
-			wantOperations: []operationRecord{succeeded, succeeded},
-			wantDesired:    desiredStateMatched,
-			wantOutside:    []unexpectedOutsideChange{waitTimerOutsideChange(t, "production", 30, 10)},
-			wantResult:     failed,
+			wantOperations: []OperationRecord{succeeded, succeeded},
+			wantDesired:    DesiredStateMatched,
+			wantOutside:    []UnexpectedOutsideChange{waitTimerOutsideChange(t, "production", 30, 10)},
+			wantResult:     ChangeFailed,
 		},
 	}
 	for _, tc := range cases {
@@ -2908,8 +2908,8 @@ func TestExecuteChange_DeploymentPatterns(t *testing.T) {
 			if !reflect.DeepEqual(got.unexpectedOutsideChanges, tc.wantOutside) {
 				t.Errorf("unexpectedOutsideChanges = %v, want %v", got.unexpectedOutsideChanges, tc.wantOutside)
 			}
-			if got.result() != tc.wantResult {
-				t.Errorf("result() = %v, want %v", got.result(), tc.wantResult)
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
 			}
 		})
 	}

@@ -31,6 +31,12 @@ func general() Definitions {
 		// 変更予定ごとに送ると、先に送る無効化が全無効の要求になって拒否されるが、一つの要求なら両方が反映される。
 		// General の設計の論理的な設定変更と更新操作。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		ChangeGroupings: []ChangeGrouping{{Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},
+		// GitHub Free の非公開リポジトリでは、GitHub は Auto-merge と Wiki を有効にする更新に 200 を返しても値を変えない。無効にする更新の不一致はこの原因で説明できない。
+		// General の設計の更新方式。GitHub リポジトリ API 仕様
+		PossibleCauses: []PossibleCause{
+			CauseWhen(setting.AllowAutoMerge, CauseAutoMergeUnavailable, enabled),
+			CauseWhen(setting.HasWiki, CauseWikiUnavailable, enabled),
+		},
 		UpdateEndpointContracts: []UpdateEndpointContract{
 			// PATCH /repos/{owner}/{repo} は、変える設定だけを送る要求で、送らなかった General の設定を変えない。
 			// Secret scanning の2設定は security_and_analysis の項目として同じ PATCH で送るため、この更新エンドポイントに含める。

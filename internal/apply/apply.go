@@ -1,4 +1,4 @@
-// Package apply は、apply コマンドの処理の流れと、承認後の変更の実行および結果の表示を持つ。
+// Package apply は、apply コマンドの処理の流れ (計画、承認の要求、実行の呼び出し、結果の出力) と、変更結果の表示を持つ。
 package apply
 
 import (
@@ -10,6 +10,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplanjson"
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/planobservation"
@@ -81,7 +82,7 @@ func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan,
 
 // applyPlan は、選択したすべての対象リポジトリの論理的な設定変更を確定してから、変更計画の全体に承認を一度だけ求め、承認が成立したときだけ宣言順に実行する。
 func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changeplan.Plan) error {
-	approval, repositories, err := obtainApproval(ctx, cfg, p)
+	approval, approved, err := obtainApproval(ctx, cfg, p)
 	if err != nil {
 		return err
 	}
@@ -89,12 +90,12 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 		return approval.err
 	}
 	if _, err := io.WriteString(cfg.Out, "Applying changes...\n"); err != nil {
-		return resultWriteError(err, noUpdateStarted)
+		return resultWriteError(err, execution.NoUpdateStarted)
 	}
-	records := executeRepositories(ctx, client, repositories, cfg.After)
+	records := execution.Execute(ctx, client, approved, cfg.After)
 	var writeErr error
 	if err := writeChangeReport(cfg.Out, records); err != nil {
-		writeErr = resultWriteError(err, startedUpdatesOf(records))
+		writeErr = resultWriteError(err, execution.StartedUpdatesOf(records))
 	}
 	return errors.Join(repositoriesError(records), writeErr)
 }
@@ -104,16 +105,16 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 // 返す error は applyPlan と同じ規則で作り、書き込みに失敗したときだけ、更新操作を開始したかを添えた書き込みの失敗を足す。
 func applyPlanJSON(ctx context.Context, cfg Config, method string, client *github.Client, p changeplan.Plan) error {
 	plans := changeplanjson.RepositoryPlans(p)
-	approval, repositories, err := obtainApproval(ctx, cfg, p)
+	approval, approved, err := obtainApproval(ctx, cfg, p)
 	if err != nil {
 		return err
 	}
 	approvalJSON := approvalJSONOf(method, approval)
 	if approval.result != approvalApproved {
 		result := applyResult{ResultHeader: jsonoutput.NewResultHeader(statusBeforeExecution(approval)), Approval: approvalJSON, Repositories: plannedRepositories(plans)}
-		return writeApplyResult(cfg.Out, result, approval.err, noUpdateStarted)
+		return writeApplyResult(cfg.Out, result, approval.err, execution.NoUpdateStarted)
 	}
-	records := executeRepositories(ctx, client, repositories, cfg.After)
+	records := execution.Execute(ctx, client, approved, cfg.After)
 	result, runErr := resultAfterExecution(approvalJSON, plans, records)
-	return writeApplyResult(cfg.Out, result, runErr, startedUpdatesOf(records))
+	return writeApplyResult(cfg.Out, result, runErr, execution.StartedUpdatesOf(records))
 }
