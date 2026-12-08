@@ -1762,8 +1762,8 @@ func TestExecuteChanges_InternalError(t *testing.T) {
 		baseURL, server := newSequenceServer(t, okRepository(1, false, false), okRepository(1, false, true), okRepository(1, false, true))
 		first, second := deleteBranchOnMergeChange(), withoutBases(allowAutoMergeChange())
 		change := changeplan.LogicalChange{
-			DesiredState: append(first.DesiredState, second.DesiredState...),
-			Operations:   append(first.Operations, second.Operations...),
+			ManagedSettings: append(first.ManagedSettings, second.ManagedSettings...),
+			Operations:      append(first.Operations, second.Operations...),
 		}
 
 		got := executeChanges(context.Background(), newClient(baseURL), newRepositoryPlan(t), []changeplan.LogicalChange{change}, elapsedAtOnce, &updateInterval{})
@@ -1974,7 +1974,7 @@ func TestReobservationDelaysAfterUpdate(t *testing.T) {
 	stateOnly := []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}}
 	withQuerySuite := append(slices.Clone(stateOnly), configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Desired: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)})
 	defaultSetupChange := func(settings []configuration.ManagedSetting) changeplan.LogicalChange {
-		return changeplan.LogicalChange{DesiredState: settings, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: settings[0].Unit, Settings: settings}}}
+		return changeplan.LogicalChange{ManagedSettings: settings, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: settings[0].Unit, Settings: settings}}}
 	}
 	cases := []struct {
 		name   string

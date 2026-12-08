@@ -28,7 +28,7 @@ func defaultSetupChange(settings []SettingPlan) LogicalChange {
 		return invariant.Violated[LogicalChange]("changeplan: no default setup change to bundle")
 	}
 	return LogicalChange{
-		DesiredState:       desired,
+		ManagedSettings:    desired,
 		Operations:         []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired, PreconditionBases: bases}},
 		SideEffectSettings: sideEffects,
 	}

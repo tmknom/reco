@@ -53,7 +53,7 @@ func TestDefaultSetupChange(t *testing.T) {
 			name:     "configuring with languages and a query suite sends the state and the settings in one operation",
 			settings: []SettingPlan{configure, languagesNotComparable, querySuiteNotComparable},
 			want: LogicalChange{
-				DesiredState: managed(configure, languagesNotComparable, querySuiteNotComparable),
+				ManagedSettings: managed(configure, languagesNotComparable, querySuiteNotComparable),
 				Operations: []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: configure.Unit, Settings: managed(configure, languagesNotComparable, querySuiteNotComparable), PreconditionBases: []PreconditionBasis{
 					{Unit: configure.Unit, AnticipatedValue: AnticipateUnchanged(configure.Observed)},
 					{Unit: languagesNotComparable.Unit, AnticipatedValue: AnticipateUnchanged(unconfiguredSetting)},
@@ -65,7 +65,7 @@ func TestDefaultSetupChange(t *testing.T) {
 			name:     "a configured state that matches is neither sent nor a basis",
 			settings: []SettingPlan{keepConfigured, languagesMismatch, querySuiteMatch},
 			want: LogicalChange{
-				DesiredState: managed(languagesMismatch),
+				ManagedSettings: managed(languagesMismatch),
 				Operations: []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: languagesMismatch.Unit, Settings: managed(languagesMismatch), PreconditionBases: []PreconditionBasis{
 					{Unit: languagesMismatch.Unit, AnticipatedValue: AnticipateUnchanged(languages)},
 				}}},
@@ -75,7 +75,7 @@ func TestDefaultSetupChange(t *testing.T) {
 			name:     "not configuring sends only the state with the discarded settings as bases and side effects",
 			settings: []SettingPlan{autoMerge, unconfigure},
 			want: LogicalChange{
-				DesiredState: managed(unconfigure),
+				ManagedSettings: managed(unconfigure),
 				Operations: []UpdateOperation{{Kind: DefaultSetupUpdate, Unit: unconfigure.Unit, Settings: managed(unconfigure), PreconditionBases: []PreconditionBasis{
 					{Unit: unconfigure.Unit, AnticipatedValue: AnticipateUnchanged(unconfigure.Observed)},
 					{Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), AnticipatedValue: AnticipateUnchanged(languages)},

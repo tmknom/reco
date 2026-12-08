@@ -2,6 +2,7 @@
 package setting
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/tmknom/reco/internal/invariant"
@@ -80,6 +81,20 @@ const (
 	RulesetResource Key = "rulesets"
 )
 
+// まとまりのキーは、設定宣言で設定のキーをまとめるマッピングのキーで、管理の単位を宣言するキーではない。
+// Key の値のパスにも同じ名前が現れ、食い違いはテストが検出する。
+const (
+	GeneralMappingKey                 = "general"
+	ActionsMappingKey                 = "actions"
+	ActionsPermissionsMappingKey      = "permissions"
+	WorkflowPermissionsMappingKey     = "workflow_permissions"
+	ActionsAccessMappingKey           = "access"
+	ForkPullRequestApprovalMappingKey = "fork_pr_contributor_approval"
+	RetentionMappingKey               = "artifact_and_log_retention"
+	SecurityMappingKey                = "security"
+	DefaultSetupMappingKey            = "code_scanning_default_setup"
+)
+
 // Keys は、すべての Key を定数の宣言の並びで返す。Key の値を別の形式 (JSON Schema など) にも持つとき、足し忘れをテストで検出するために使う。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func Keys() []Key {
@@ -110,6 +125,16 @@ func MergeMethods() []Key {
 // 未構成の Default setup はこの3設定を保存せず、GitHub は構成の検証の実行が終わるまでこれらの変更を取得に反映しない (Security の設計)。
 func DefaultSetupSettingsUnderState() []Key {
 	return []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
+}
+
+// ConfiguresDefaultSetup は、管理の単位 key の期待値 desired が、CodeQL Default setup を構成済みにする宣言 (状態を configured とする宣言) かを返す。
+func ConfiguresDefaultSetup(key Key, desired Value) bool {
+	return key == DefaultSetupState && desired.CodeScanningDefaultSetupState() == CodeScanningDefaultSetupConfigured
+}
+
+// IsUnderDefaultSetupState は、k が CodeQL Default setup の状態の下位の設定 (DefaultSetupSettingsUnderState) かを返す。
+func (k Key) IsUnderDefaultSetupState() bool {
+	return slices.Contains(DefaultSetupSettingsUnderState(), k)
 }
 
 // CorrespondingMergeMethod は、k がマージメッセージのとき、対応するマージ方式と真を返す。

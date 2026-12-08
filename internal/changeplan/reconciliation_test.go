@@ -271,7 +271,7 @@ func TestPlanScope(t *testing.T) {
 		return observation.ScopeOf(units)
 	}
 	legacy := mustEnvironmentName(t, "legacy")
-	withAbsent := configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{{Name: legacy, DeclaredAbsent: true}, {Name: mustEnvironmentName(t, "staging")}}}
+	withAbsent := configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{{Name: legacy, Desired: setting.Absent()}, {Name: mustEnvironmentName(t, "staging"), Desired: setting.Present()}}}
 	withBranch := configuration.DesiredState{General: configuration.General{DefaultBranch: new("main")}}
 	cases := []struct {
 		name    string
@@ -347,13 +347,13 @@ func TestEnvironmentsDeclaredAbsent(t *testing.T) {
 		{
 			name: "environments declared present, including one declaring only absent variables, name none",
 			desired: configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{
-				{Name: production}, {Name: staging, Variables: region},
+				{Name: production, Desired: setting.Present()}, {Name: staging, Desired: setting.Present(), Variables: region},
 			}},
 		},
 		{
 			name: "only environments declared absent are named in the declared order",
 			desired: configuration.DesiredState{Environments: []configuration.EnvironmentDeclaration{
-				{Name: qa, DeclaredAbsent: true}, {Name: production}, {Name: staging, DeclaredAbsent: true},
+				{Name: qa, Desired: setting.Absent()}, {Name: production, Desired: setting.Present()}, {Name: staging, Desired: setting.Absent()},
 			}},
 			want: []setting.EnvironmentName{qa, staging},
 		},
@@ -463,7 +463,7 @@ func TestReconcile_RulesetsOrder(t *testing.T) {
 			{Name: mustRulesetName(t, "zeta"), Desired: value},
 			{Name: mustRulesetName(t, "alpha"), Desired: value},
 		},
-		Environments:                  []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
+		Environments:                  []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production"), Desired: setting.Present()}},
 		PrivateVulnerabilityReporting: configuration.PrivateVulnerabilityReporting{Enabled: new(true)},
 	}
 	observed := observationtest.ResultOf(
@@ -518,7 +518,7 @@ func TestReconcile_RepositoryVariablesOrder(t *testing.T) {
 			{Name: mustVariableName(t, "ZETA"), Desired: setting.VariableValue("z")},
 			{Name: mustVariableName(t, "ALPHA"), Desired: setting.VariableValue("a")},
 		},
-		Environments: []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production")}},
+		Environments: []configuration.EnvironmentDeclaration{{Name: mustEnvironmentName(t, "production"), Desired: setting.Present()}},
 	}
 	observed := observationtest.ResultOf(
 		observationtest.Setting(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone)),
@@ -547,8 +547,8 @@ func TestReconcile_EnvironmentVariablesOrder(t *testing.T) {
 	desired := configuration.DesiredState{
 		RepositoryVariables: []configuration.VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.27")}},
 		Environments: []configuration.EnvironmentDeclaration{
-			{Name: production, DeploymentBranchPolicy: &protected, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}}},
-			{Name: staging, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+			{Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}}},
+			{Name: staging, Desired: setting.Present(), Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
 		},
 		Dependabot: configuration.Dependabot{Alerts: new(true)},
 	}
@@ -599,7 +599,7 @@ func TestReconcile_DependabotFollowsEnvironments(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
 	desired := configuration.DesiredState{
 		General:      configuration.General{AllowAutoMerge: new(true)},
-		Environments: []configuration.EnvironmentDeclaration{{Name: production}},
+		Environments: []configuration.EnvironmentDeclaration{{Name: production, Desired: setting.Present()}},
 		Dependabot:   configuration.Dependabot{Alerts: new(true), SecurityUpdates: new(true)},
 	}
 	observed := observationtest.ResultOf(
@@ -659,13 +659,13 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 	}{
 		{
 			name:     "existing environment declared by name only matches",
-			declared: configuration.EnvironmentDeclaration{Name: production},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present()},
 			observed: []observation.Environment{existing("production", all.Mode())},
 			want:     []reconciledSetting{matchedExistence},
 		},
 		{
 			name:     "existing environment with the declared mode matches both",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected},
 			observed: []observation.Environment{existing("production", protected.Mode())},
 			want: []reconciledSetting{
 				matchedExistence,
@@ -674,13 +674,13 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "absent environment declared by name only is a creation",
-			declared: configuration.EnvironmentDeclaration{Name: production},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present()},
 			observed: []observation.Environment{existing("staging", all.Mode())},
 			want:     []reconciledSetting{creation},
 		},
 		{
 			name:     "absent environment with a mode is a creation and a not comparable mode",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected},
 			observed: nil,
 			want: []reconciledSetting{
 				creation,
@@ -689,7 +689,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "environment whose existence cannot be determined is not comparable",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected},
 			observed: []observation.Environment{existing("prodüction", all.Mode())},
 			want: []reconciledSetting{
 				existenceUnknown,
@@ -698,7 +698,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name: "variables of an existing environment are matched against its list after the mode in the declared order",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeploymentBranchPolicy: &protected, Variables: []configuration.VariableDeclaration{
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected, Variables: []configuration.VariableDeclaration{
 				{Name: region, Desired: setting.VariableValue("eu")},
 				{Name: debug, Desired: setting.VariableValue("true")},
 				{Name: level, Desired: setting.VariableValue("info")},
@@ -714,7 +714,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "variable of an absent environment is not comparable because the environment is absent",
-			declared: configuration.EnvironmentDeclaration{Name: production, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}}},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}}},
 			observed: nil,
 			want: []reconciledSetting{
 				creation,
@@ -723,7 +723,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name: "declared absences in an existing environment are a mismatch for an existing variable and a match for an absent one",
-			declared: configuration.EnvironmentDeclaration{Name: production, Variables: []configuration.VariableDeclaration{
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), Variables: []configuration.VariableDeclaration{
 				{Name: region, Desired: setting.Absent()},
 				{Name: debug, Desired: setting.Absent()},
 			}},
@@ -737,7 +737,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		{
 			name: "reviewers of an existing environment follow the mode and precede the variables and match regardless of order and logins",
 			declared: configuration.EnvironmentDeclaration{
-				Name: production, DeploymentBranchPolicy: &protected, ReviewerSet: &declaredReviewers,
+				Name: production, Desired: setting.Present(), DeploymentBranchPolicy: &protected, ReviewerSet: &declaredReviewers,
 				Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}},
 			},
 			observed: []observation.Environment{withProtection(existing("production", protected.Mode()), observedRule).WithVariables(observation.Variables{Existing: []observation.Variable{{Name: "REGION", Value: "eu"}}})},
@@ -750,7 +750,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "no reviewers declared for an environment with a protection rule without reviewers mismatch",
-			declared: configuration.EnvironmentDeclaration{Name: production, ReviewerSet: &noReviewers},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), ReviewerSet: &noReviewers},
 			observed: []observation.Environment{withProtection(existing("production", all.Mode()), setting.RequiredReviewers{})},
 			want: []reconciledSetting{
 				matchedExistence,
@@ -759,7 +759,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "reviewers of an absent environment are not comparable because the environment is absent",
-			declared: configuration.EnvironmentDeclaration{Name: production, ReviewerSet: &declaredReviewers},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), ReviewerSet: &declaredReviewers},
 			observed: nil,
 			want: []reconciledSetting{
 				creation,
@@ -769,7 +769,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		{
 			// 属する先がなく読み取れなかった存在を、確かめた事実として一致にしない (ドメインモデルの存在の観測)
 			name:     "declared absence in an absent environment is not comparable because the environment is absent",
-			declared: configuration.EnvironmentDeclaration{Name: production, Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.Absent()}}},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present(), Variables: []configuration.VariableDeclaration{{Name: region, Desired: setting.Absent()}}},
 			observed: nil,
 			want: []reconciledSetting{
 				creation,
@@ -778,7 +778,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "existing environment declared absent under a name differing in letter case is a mismatch with its ID and what the deletion loses",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Absent()},
 			observed: []observation.Environment{readForDeletionLoss(existing("Production", all.Mode()), []observation.Variable{{Name: "REGION", Value: "eu"}}, deletionSecret)},
 			want: []reconciledSetting{{
 				Unit: existence, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
@@ -787,7 +787,7 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		},
 		{
 			name:     "existing environment declared absent with an unknown protection rule is a mismatch with the uninterpreted parts and without what the deletion loses",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Absent()},
 			observed: []observation.Environment{readForDeletionLoss(withUnknownRule(existing("production", all.Mode())), nil)},
 			want: []reconciledSetting{{
 				Unit: existence, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), Result: Mismatch,
@@ -797,13 +797,13 @@ func TestReconcile_EnvironmentSettings(t *testing.T) {
 		{
 			// 存在の宣言の照合は、知らない種類の保護ルールで変わらない
 			name:     "existing environment declared present with an unknown protection rule matches without the uninterpreted parts",
-			declared: configuration.EnvironmentDeclaration{Name: production},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Present()},
 			observed: []observation.Environment{withUnknownRule(existing("production", all.Mode()))},
 			want:     []reconciledSetting{matchedExistence},
 		},
 		{
 			name:     "absent environment declared absent matches with its absence",
-			declared: configuration.EnvironmentDeclaration{Name: production, DeclaredAbsent: true},
+			declared: configuration.EnvironmentDeclaration{Name: production, Desired: setting.Absent()},
 			observed: []observation.Environment{existing("staging", all.Mode())},
 			want:     []reconciledSetting{{Unit: existence, Observed: observation.Observed(setting.Absent()), Desired: setting.Absent(), Result: Match}},
 		},

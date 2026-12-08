@@ -21,8 +21,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 			General:             General{AllowAutoMerge: new(true)},
 			RepositoryVariables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("eu")}, {Name: debug, Desired: setting.VariableValue("")}},
 			Environments: []EnvironmentDeclaration{
-				{Name: staging, DeploymentBranchPolicy: &protected, Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
-				{Name: production},
+				{Name: staging, Desired: setting.Present(), DeploymentBranchPolicy: &protected, Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, Desired: setting.Present()},
 			},
 		}
 		want := []ManagedSetting{
@@ -45,8 +45,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 		none := setting.ReviewerSetOf(nil)
 		desired := DesiredState{
 			Environments: []EnvironmentDeclaration{
-				{Name: staging, DeploymentBranchPolicy: &protected, ReviewerSet: &reviewers, Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
-				{Name: production, ReviewerSet: &none},
+				{Name: staging, Desired: setting.Present(), DeploymentBranchPolicy: &protected, ReviewerSet: &reviewers, Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, Desired: setting.Present(), ReviewerSet: &none},
 			},
 		}
 		want := []ManagedSetting{
@@ -63,7 +63,7 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 	})
 
 	t.Run("omitted reviewers create no managed setting", func(t *testing.T) {
-		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production}}}).ManagedSettings() {
+		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production, Desired: setting.Present()}}}).ManagedSettings() {
 			if m.Unit.Key() == setting.EnvironmentReviewerSet {
 				t.Errorf("ManagedSettings() contains %+v, want no reviewers setting", m)
 			}
@@ -74,8 +74,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 		reviewers := setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})
 		desired := DesiredState{
 			Environments: []EnvironmentDeclaration{
-				{Name: staging, ReviewerSet: &reviewers, PreventSelfReview: new(true), WaitTimer: new(30), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
-				{Name: production, PreventSelfReview: new(false), WaitTimer: new(0)},
+				{Name: staging, Desired: setting.Present(), ReviewerSet: &reviewers, PreventSelfReview: new(true), WaitTimer: new(30), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, Desired: setting.Present(), PreventSelfReview: new(false), WaitTimer: new(0)},
 			},
 		}
 		want := []ManagedSetting{
@@ -96,8 +96,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 	t.Run("admin bypass sits between the wait timer and the variables", func(t *testing.T) {
 		desired := DesiredState{
 			Environments: []EnvironmentDeclaration{
-				{Name: staging, WaitTimer: new(30), AdminBypass: new(false), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
-				{Name: production, AdminBypass: new(true)},
+				{Name: staging, Desired: setting.Present(), WaitTimer: new(30), AdminBypass: new(false), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, Desired: setting.Present(), AdminBypass: new(true)},
 			},
 		}
 		want := []ManagedSetting{
@@ -114,7 +114,7 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 	})
 
 	t.Run("omitted self review prevention, wait timer, and admin bypass create no managed setting", func(t *testing.T) {
-		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production}}}).ManagedSettings() {
+		for _, m := range (DesiredState{Environments: []EnvironmentDeclaration{{Name: production, Desired: setting.Present()}}}).ManagedSettings() {
 			if m.Unit.Key() == setting.EnvironmentPreventSelfReview || m.Unit.Key() == setting.EnvironmentWaitTimer || m.Unit.Key() == setting.EnvironmentAdminBypass {
 				t.Errorf("ManagedSettings() contains %+v, want neither setting", m)
 			}
@@ -124,7 +124,7 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 	t.Run("rulesets follow the environments in the declared order with their desired values", func(t *testing.T) {
 		zeta, alpha := mustRulesetName(t, "zeta"), mustRulesetName(t, "alpha")
 		desired := DesiredState{
-			Environments: []EnvironmentDeclaration{{Name: production}},
+			Environments: []EnvironmentDeclaration{{Name: production, Desired: setting.Present()}},
 			Rulesets: []RulesetDeclaration{
 				{Name: zeta, Desired: setting.RulesetValue(baseRuleset())},
 				{Name: alpha, Desired: setting.RulesetValue(setting.Ruleset{Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled})},
@@ -143,8 +143,8 @@ func TestDesiredState_ManagedSettings(t *testing.T) {
 	t.Run("an environment declared absent has only the absent environment resource, in the declared order", func(t *testing.T) {
 		desired := DesiredState{
 			Environments: []EnvironmentDeclaration{
-				{Name: staging, DeclaredAbsent: true, WaitTimer: new(30), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
-				{Name: production},
+				{Name: staging, Desired: setting.Absent(), WaitTimer: new(30), Variables: []VariableDeclaration{{Name: region, Desired: setting.VariableValue("us")}}},
+				{Name: production, Desired: setting.Present()},
 			},
 		}
 		want := []ManagedSetting{

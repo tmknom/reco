@@ -5,6 +5,8 @@
 package configuration
 
 import (
+	"slices"
+
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
@@ -55,8 +57,9 @@ type VariableDeclaration struct {
 // EnvironmentDeclaration は、一つの Environment の宣言。その名前の Environment が存在すること、または存在しないことの期待値を兼ねる。
 type EnvironmentDeclaration struct {
 	Name setting.EnvironmentName
-	// DeclaredAbsent は state: absent を宣言したときだけ真で、存在しないことの期待値を指す。真のとき、ほかのフィールドは空である。
-	DeclaredAbsent bool
+	// Desired は、存在することの期待値 (setting.Present) か、存在しないことの期待値 (setting.Absent)。
+	// setting.Absent を入れてよいのは state: absent を宣言したときだけで、そのときほかのフィールドは空である。
+	Desired setting.Value
 	// DeploymentBranchPolicy は nil なら期待値の省略で、デプロイ元制限は管理範囲に含まれない。宣言したときは、方式が selected のときだけ、宣言の順の Patterns を持つ。
 	DeploymentBranchPolicy *setting.DeploymentBranchPolicy
 	// ReviewerSet は nil なら期待値の省略で、担当者の集合は管理範囲に含まれない。reviewers: [] は空の集合を指す非 nil。
@@ -199,11 +202,10 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 		managed = append(managed, ManagedSetting{Unit: setting.RepositoryVariableUnit(v.Name), Desired: v.Desired})
 	}
 	for _, e := range d.Environments {
-		if e.DeclaredAbsent {
-			managed = append(managed, ManagedSetting{Unit: setting.EnvironmentUnit(e.Name), Desired: setting.Absent()})
+		managed = append(managed, ManagedSetting{Unit: setting.EnvironmentUnit(e.Name), Desired: e.Desired})
+		if e.Desired.Equal(setting.Absent()) {
 			continue
 		}
-		managed = append(managed, ManagedSetting{Unit: setting.EnvironmentUnit(e.Name), Desired: setting.Present()})
 		if e.DeploymentBranchPolicy != nil {
 			unit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, e.Name)
 			managed = append(managed, ManagedSetting{Unit: unit, Desired: setting.DeploymentBranchPolicyValue(*e.DeploymentBranchPolicy)})
@@ -232,6 +234,16 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 		managed = append(managed, ManagedSetting{Unit: setting.RulesetUnit(r.Name), Desired: r.Desired})
 	}
 	return managed
+}
+
+// configuresDefaultSetup は、CodeQL Default setup を構成済みにする宣言 (state: configured) をしているかを返す。
+func (d DesiredState) configuresDefaultSetup() bool {
+	return slices.ContainsFunc(d.ManagedSettings(), func(m ManagedSetting) bool { return setting.ConfiguresDefaultSetup(m.Unit.Key(), m.Desired) })
+}
+
+// presumesConfiguredDefaultSetup は、CodeQL Default setup が構成済みであることを前提とする宣言 (状態の下位の設定のどれか) をしているかを返す。
+func (d DesiredState) presumesConfiguredDefaultSetup() bool {
+	return slices.ContainsFunc(d.ManagedSettings(), func(m ManagedSetting) bool { return m.Unit.Key().IsUnderDefaultSetupState() })
 }
 
 // value は、key の設定の期待値を返す。期待値が省略されていれば ok は偽になる。

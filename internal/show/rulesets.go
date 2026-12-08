@@ -16,16 +16,16 @@ func writeRulesets(b *strings.Builder, observed observation.Result) {
 	rulesets, ok := r.Existing.Value()
 	if !ok {
 		if reason := r.Existing.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPrivate) {
-			invariant.Violated[struct{}]("show: undefined unavailable reason %v for rulesets", reason)
+			invariant.Violated[struct{}]("show: undefined unavailable reason %v for %s", reason, setting.RulesetResource)
 		}
-		fmt.Fprintf(b, "    # rulesets: %s\n", privateRepositoryText)
+		b.WriteString(commentedKeyLine("    ", setting.RulesetResource, privateRepositoryText))
 		return
 	}
 	if len(rulesets) == 0 {
-		b.WriteString("    # rulesets: none\n")
+		b.WriteString(commentedKeyLine("    ", setting.RulesetResource, "none"))
 		return
 	}
-	b.WriteString("    rulesets:\n")
+	b.WriteString(mappingLine("    ", setting.RulesetResource.DeclaredKeyName()))
 	for _, ruleset := range rulesets {
 		fmt.Fprintf(b, "      - name: %s\n", quote(ruleset.Name))
 		if value, ok := ruleset.Value(); ok {

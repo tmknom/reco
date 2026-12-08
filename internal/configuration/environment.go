@@ -42,7 +42,13 @@ func (d document) environments(n *yaml.Node, path string) ([]EnvironmentDeclarat
 func (d document) environment(n *yaml.Node, path string) (EnvironmentDeclaration, error) {
 	// settingKeys は、Environment の中の設定のキー。任意のキーと、存在しないことの宣言と並べられないキーを、どちらもこの一覧から読む。
 	// キーを足したときに拒否の側だけ足し忘れると、存在しないことの宣言に並べた宣言を黙って捨てるため
-	settingKeys := []string{"deployment_branch_policy", "reviewers", "prevent_self_review", "wait_timer", "can_admins_bypass", "variables"}
+	policyKey := setting.EnvironmentDeploymentBranchPolicy.DeclaredKeyName()
+	reviewersKey := setting.EnvironmentReviewerSet.DeclaredKeyName()
+	preventSelfReviewKey := setting.EnvironmentPreventSelfReview.DeclaredKeyName()
+	waitTimerKey := setting.EnvironmentWaitTimer.DeclaredKeyName()
+	adminBypassKey := setting.EnvironmentAdminBypass.DeclaredKeyName()
+	variablesKey := setting.EnvironmentVariable.DeclaredKeyName()
+	settingKeys := []string{policyKey, reviewersKey, preventSelfReviewKey, waitTimerKey, adminBypassKey, variablesKey}
 	entries, err := d.mappingEntries(n, path, []string{"name"}, slices.Concat(settingKeys, []string{"state"}))
 	if err != nil {
 		return EnvironmentDeclaration{}, err
@@ -66,49 +72,50 @@ func (d document) environment(n *yaml.Node, path string) (EnvironmentDeclaration
 				return EnvironmentDeclaration{}, invalid(value, path+"."+key, `%s is not allowed when state is "absent"`, key)
 			}
 		}
-		return EnvironmentDeclaration{Name: environmentName, DeclaredAbsent: true}, nil
+		return EnvironmentDeclaration{Name: environmentName, Desired: setting.Absent()}, nil
 	}
-	declaration := EnvironmentDeclaration{Name: environmentName}
-	if value, ok := entries["deployment_branch_policy"]; ok {
-		policy, err := d.deploymentBranchPolicy(value, path+".deployment_branch_policy")
+	declaration := EnvironmentDeclaration{Name: environmentName, Desired: setting.Present()}
+	if value, ok := entries[policyKey]; ok {
+		policy, err := d.deploymentBranchPolicy(value, path+"."+policyKey)
 		if err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.DeploymentBranchPolicy = &policy
 	}
-	if value, ok := entries["reviewers"]; ok {
-		reviewers, err := d.reviewerSet(value, path+".reviewers")
+	if value, ok := entries[reviewersKey]; ok {
+		reviewers, err := d.reviewerSet(value, path+"."+reviewersKey)
 		if err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.ReviewerSet = &reviewers
 	}
-	if value, ok := entries["prevent_self_review"]; ok {
-		preventSelfReview, err := d.boolValue(value, path+".prevent_self_review")
+	if value, ok := entries[preventSelfReviewKey]; ok {
+		preventSelfReview, err := d.boolValue(value, path+"."+preventSelfReviewKey)
 		if err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.PreventSelfReview = &preventSelfReview
 	}
-	if value, ok := entries["wait_timer"]; ok {
-		waitTimer, err := d.waitTimerValue(value, path+".wait_timer")
+	if value, ok := entries[waitTimerKey]; ok {
+		waitTimer, err := d.waitTimerValue(value, path+"."+waitTimerKey)
 		if err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.WaitTimer = &waitTimer
 	}
-	if value, ok := entries["can_admins_bypass"]; ok {
-		adminBypass, err := d.boolValue(value, path+".can_admins_bypass")
+	if value, ok := entries[adminBypassKey]; ok {
+		adminBypass, err := d.boolValue(value, path+"."+adminBypassKey)
 		if err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 		declaration.AdminBypass = &adminBypass
 	}
 	if declaration.ReviewerSet != nil && declaration.ReviewerSet.HasNoReviewers() && declaration.PreventSelfReview != nil && *declaration.PreventSelfReview {
-		return EnvironmentDeclaration{}, invalid(entries["prevent_self_review"], path+".prevent_self_review", "must not be true when reviewers is []; GitHub keeps prevent_self_review only while the environment has reviewers")
+		return EnvironmentDeclaration{}, invalid(entries[preventSelfReviewKey], path+"."+preventSelfReviewKey,
+			"must not be true when %s is []; GitHub keeps %s only while the environment has reviewers", reviewersKey, preventSelfReviewKey)
 	}
-	if value, ok := entries["variables"]; ok {
-		if declaration.Variables, err = d.variables(value, path+".variables"); err != nil {
+	if value, ok := entries[variablesKey]; ok {
+		if declaration.Variables, err = d.variables(value, path+"."+variablesKey); err != nil {
 			return EnvironmentDeclaration{}, err
 		}
 	}

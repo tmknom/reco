@@ -87,7 +87,7 @@ func TestUnexpectedOutsideChanges(t *testing.T) {
 		{
 			// 計画が作らない並び。同じ更新エンドポイントの更新操作が並んでも、後の直前の観測を基準にしないことを確かめる
 			name: "two updates to the same endpoint compare only with the read before the first of them",
-			change: changeplan.LogicalChange{DesiredState: allowedActionsChange().DesiredState, Operations: []changeplan.UpdateOperation{
+			change: changeplan.LogicalChange{ManagedSettings: allowedActionsChange().ManagedSettings, Operations: []changeplan.UpdateOperation{
 				allowedActionsChange().Operations[0], allowedActionsChange().Operations[0],
 			}},
 			before: []observation.Result{localOnly(false), localOnly(true)},

@@ -130,8 +130,8 @@ func TestMergeMethodsChange(t *testing.T) {
 	// change は、期待状態 state を一つの更新操作で送り、その計画時の観測値 anticipated を基準にする論理的な設定変更。
 	change := func(state []configuration.ManagedSetting, anticipated ...PreconditionBasis) LogicalChange {
 		return LogicalChange{
-			DesiredState: state,
-			Operations:   []UpdateOperation{{Kind: MergeMethodsUpdate, Unit: state[0].Unit, Settings: state, PreconditionBases: anticipated}},
+			ManagedSettings: state,
+			Operations:      []UpdateOperation{{Kind: MergeMethodsUpdate, Unit: state[0].Unit, Settings: state, PreconditionBases: anticipated}},
 		}
 	}
 	cases := []struct {

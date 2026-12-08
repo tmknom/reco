@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // document は、唯一の YAML 文書の根ノードと、ノードの位置から文字を引くためのソースの行。
@@ -270,4 +272,13 @@ func invalidBool(n *yaml.Node, path string) error {
 // invalid は、問題の箇所 (キーのパスと位置) と理由を示す入力検証のエラーを作る。理由の format の %w で包んだ誤りは errors.Is で見分けられる。
 func invalid(n *yaml.Node, path, format string, args ...any) error {
 	return fmt.Errorf("%s (line %d, column %d): %w", path, n.Line, n.Column, fmt.Errorf(format, args...))
+}
+
+// declaredKeyNames は、keys を宣言する設定ファイルのキーの名前を、keys の並びで返す。
+func declaredKeyNames(keys ...setting.Key) []string {
+	names := make([]string, len(keys))
+	for i, key := range keys {
+		names[i] = key.DeclaredKeyName()
+	}
+	return names
 }

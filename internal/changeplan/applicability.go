@@ -282,9 +282,9 @@ func upperSettingStateApplicability(s reconciledSetting, settings []reconciledSe
 	if upper == setting.AllowedActions && key == setting.SelectedActions {
 		return Applicable(), true
 	}
-	if upper == setting.DefaultSetupState && slices.Contains(setting.DefaultSetupSettingsUnderState(), key) {
+	if upper == setting.DefaultSetupState && key.IsUnderDefaultSetupState() {
 		// reco は宣言なしに Default setup を構成しない。GitHub も未構成のリポジトリへの3設定だけの更新を拒否する
-		if expectsDefaultSetupConfigured(settings) {
+		if configuresDefaultSetup(settings) {
 			return Applicable(), true
 		}
 		return NotApplicable(NotApplicableDefaultSetupNotConfigured), true
@@ -373,10 +373,10 @@ func expectsActionsEnabled(settings []reconciledSetting) bool {
 	})
 }
 
-// expectsDefaultSetupConfigured は、照合した管理設定 settings の期待状態が、CodeQL Default setup が構成済みであることを含むかを返す。
-func expectsDefaultSetupConfigured(settings []reconciledSetting) bool {
+// configuresDefaultSetup は、照合した管理設定 settings が、CodeQL Default setup を構成済みにする宣言を含むかを返す。
+func configuresDefaultSetup(settings []reconciledSetting) bool {
 	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key() == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupConfigured
+		return setting.ConfiguresDefaultSetup(s.Unit.Key(), s.Desired)
 	})
 }
 

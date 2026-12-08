@@ -37,7 +37,7 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 	if createdBySamePlan {
 		return LogicalChange{}, false
 	}
-	return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
+	return LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
 }
 
 // environmentDeletionOf は、Environment の削除の変更予定 s を、存在しないことを期待状態にし、値を送らない削除の更新操作一つからなる論理的な設定変更にして返す。
@@ -50,8 +50,8 @@ func environmentDeletionOf(s SettingPlan) LogicalChange {
 	basis := s.existenceBasis()
 	basis.AnticipatedEnvironmentDeletionLoss = s.EnvironmentDeletionLoss
 	return LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-		Operations:   []UpdateOperation{{Kind: EnvironmentDeletion, Unit: s.Unit, PreconditionBases: []PreconditionBasis{basis}}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
+		Operations:      []UpdateOperation{{Kind: EnvironmentDeletion, Unit: s.Unit, PreconditionBases: []PreconditionBasis{basis}}},
 	}
 }
 
@@ -64,7 +64,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 	if !s.IsEnvironmentCreation() {
 		return invariant.Violated[LogicalChange]("changeplan: %s is a planned change other than a creation", s.Unit.String())
 	}
-	change := LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}}
+	change := LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}}
 	existence := []PreconditionBasis{s.existenceBasis()}
 	// 方式の単位は作成の綴りで作り、期待状態と更新操作が作成と同じ綴りの名前を示すようにする
 	policyUnit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, s.Unit.Environment())
@@ -73,17 +73,17 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 		return invariant.Violated[LogicalChange]("changeplan: creation of %s is paired with %s that is not of an absent environment", s.Unit.String(), policy.Unit.String())
 	}
 	if ok {
-		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: policyUnit, Desired: policy.Desired})
+		change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: policyUnit, Desired: policy.Desired})
 	}
 	for _, p := range protectionItems() {
 		unit := setting.EnvironmentSettingUnit(p.key, s.Unit.Environment())
-		if plan, declared := r.settingPlanOf(unit); declared && isOfAbsentEnvironment(plan) && plan.Desired.Equal(p.created) {
-			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: unit, Desired: plan.Desired})
+		if plan, declared := r.settingPlanOf(unit); declared && isOfAbsentEnvironment(plan) && plan.Desired.SatisfiedBy(p.created) {
+			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: unit, Desired: plan.Desired})
 		}
 	}
 	for _, variable := range r.Settings {
 		if isDeclaredAbsentInAbsentEnvironment(variable) && variable.Unit.Environment().EqualFold(s.Unit.Environment()) {
-			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: variable.Unit, Desired: variable.Desired})
+			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: variable.Unit, Desired: variable.Desired})
 		}
 	}
 	if !ok {
@@ -107,7 +107,7 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem) (LogicalChange, bool) {
 	environment, createdBySamePlan := r.environmentBasisOf(s)
 	if createdBySamePlan {
-		if s.Desired.Equal(p.created) {
+		if s.Desired.SatisfiedBy(p.created) {
 			return LogicalChange{}, false
 		}
 		return protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
@@ -125,8 +125,8 @@ func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem) 
 // protectionItemChange は、保護設定の項目 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
 func protectionItemChange(p protectionItem, s SettingPlan, bases ...PreconditionBasis) LogicalChange {
 	return LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-		Operations:   []UpdateOperation{{Kind: p.kind, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
+		Operations:      []UpdateOperation{{Kind: p.kind, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
 	}
 }
 
@@ -156,7 +156,7 @@ func (r RepositoryPlan) withPreventSelfReviewOfRemoval(change LogicalChange, s S
 	}
 	operation.PreconditionBases = append(operation.PreconditionBases, PreconditionBasis{Unit: declared.Unit, AnticipatedValue: AnticipateUnchanged(declared.Observed)})
 	if declared.Judgment.Result() == Mismatch {
-		change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: declared.Unit, Desired: declared.Desired})
+		change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: declared.Unit, Desired: declared.Desired})
 	}
 	return change
 }

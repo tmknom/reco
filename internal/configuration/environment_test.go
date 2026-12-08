@@ -16,7 +16,7 @@ import (
 func TestDocumentEnvironments(t *testing.T) {
 	const base = "- name: staging\n- name: production\n"
 	declaration := func(name string) EnvironmentDeclaration {
-		return EnvironmentDeclaration{Name: mustEnvironmentName(t, name)}
+		return EnvironmentDeclaration{Name: mustEnvironmentName(t, name), Desired: setting.Present()}
 	}
 	cases := []struct {
 		name       string
@@ -31,7 +31,7 @@ func TestDocumentEnvironments(t *testing.T) {
 		{name: "same name as an earlier declaration is rejected at the later declaration", src: base + "- name: staging\n", wantPath: "E[2]", wantReason: `duplicate name "staging"; same as E[0] (compared ignoring letter case)`},
 		{name: "name differing only in letter case is rejected as a duplicate naming the earlier index", src: base + "- name: PRODUCTION\n", wantPath: "E[2]", wantReason: `duplicate name "PRODUCTION"; same as E[1] (compared ignoring letter case)`},
 		{name: "invalid item is rejected at the item", src: "- name: staging\n- deployment_branch_policy:\n    mode: all\n", wantPath: "E[1]", wantReason: `missing key "name"`},
-		{name: "declaration of absence is read in the declared order beside an existing environment", src: "- name: staging\n- name: production\n  state: absent\n", want: []EnvironmentDeclaration{declaration("staging"), {Name: mustEnvironmentName(t, "production"), DeclaredAbsent: true}}},
+		{name: "declaration of absence is read in the declared order beside an existing environment", src: "- name: staging\n- name: production\n  state: absent\n", want: []EnvironmentDeclaration{declaration("staging"), {Name: mustEnvironmentName(t, "production"), Desired: setting.Absent()}}},
 		{name: "declaration of absence differing only in letter case from an earlier existence is rejected as a duplicate", src: "- name: staging\n- name: STAGING\n  state: absent\n", wantPath: "E[1]", wantReason: `duplicate name "STAGING"; same as E[0] (compared ignoring letter case)`},
 		{name: "existence differing only in letter case from an earlier declaration of absence is rejected as a duplicate", src: "- name: staging\n  state: absent\n- name: STAGING\n", wantPath: "E[1]", wantReason: `duplicate name "STAGING"; same as E[0] (compared ignoring letter case)`},
 	}
@@ -77,12 +77,12 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "name with deployment_branch_policy is read into both fields",
 			src:  base,
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), DeploymentBranchPolicy: new(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), DeploymentBranchPolicy: new(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))},
 		},
 		{
 			name: "name alone is read, leaving deployment_branch_policy omitted",
 			src:  "name: staging\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging")},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present()},
 		},
 		{name: "missing name is rejected", src: "deployment_branch_policy:\n  mode: all\n", wantPath: "E", wantReason: `missing key "name"`},
 		{name: "non-string name is rejected", src: strings.Replace(base, "staging", "42", 1), wantPath: "E.name", wantReason: "must be a string"},
@@ -91,7 +91,7 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "can_admins_bypass false is read as a non-nil false",
 			src:  "name: staging\ncan_admins_bypass: false\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), AdminBypass: new(false)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), AdminBypass: new(false)},
 		},
 		{name: "quoted can_admins_bypass is rejected", src: "name: staging\ncan_admins_bypass: \"false\"\n", wantPath: "E.can_admins_bypass", wantReason: "must be true or false; got the quoted string"},
 		{
@@ -104,22 +104,22 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "prevent_self_review and wait_timer are read into pointers",
 			src:  "name: staging\nprevent_self_review: true\nwait_timer: 30\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), PreventSelfReview: new(true), WaitTimer: new(30)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), PreventSelfReview: new(true), WaitTimer: new(30)},
 		},
 		{
 			name: "prevent_self_review false is read as a non-nil false",
 			src:  "name: staging\nprevent_self_review: false\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), PreventSelfReview: new(false)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), PreventSelfReview: new(false)},
 		},
 		{
 			name: "wait_timer 0 is accepted as the lower bound",
 			src:  "name: staging\nwait_timer: 0\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), WaitTimer: new(0)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), WaitTimer: new(0)},
 		},
 		{
 			name: "wait_timer 43199 is accepted as the upper bound",
 			src:  "name: staging\nwait_timer: 43199\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), WaitTimer: new(43199)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), WaitTimer: new(43199)},
 		},
 		{name: "wait_timer 43200 is rejected", src: "name: staging\nwait_timer: 43200\n", wantPath: "E.wait_timer", wantReason: "must be an integer from 0 to 43199; got 43200"},
 		{name: "negative wait_timer is rejected", src: "name: staging\nwait_timer: -1\n", wantPath: "E.wait_timer", wantReason: `must be an integer; got "-1"`},
@@ -135,17 +135,17 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "empty reviewers with prevent_self_review false is accepted",
 			src:  "name: staging\nreviewers: []\nprevent_self_review: false\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), ReviewerSet: new(setting.ReviewerSetOf(nil)), PreventSelfReview: new(false)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), ReviewerSet: new(setting.ReviewerSetOf(nil)), PreventSelfReview: new(false)},
 		},
 		{
 			name: "omitted reviewers with prevent_self_review true is accepted",
 			src:  "name: staging\nprevent_self_review: true\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), PreventSelfReview: new(true)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), PreventSelfReview: new(true)},
 		},
 		{
 			name: "one reviewer with prevent_self_review true is accepted",
 			src:  "name: staging\nreviewers:\n  - type: User\n    id: 1\nprevent_self_review: true\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), ReviewerSet: new(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: new(true)},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), ReviewerSet: new(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), PreventSelfReview: new(true)},
 		},
 		{
 			name:       "invalid wait_timer is reported before the reviewers combination",
@@ -156,18 +156,18 @@ func TestDocumentEnvironment(t *testing.T) {
 		{
 			name: "reviewers is read into a non-nil set in the declared order",
 			src:  "name: staging\nreviewers:\n  - type: User\n    id: 2\n  - type: User\n    id: 1\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), ReviewerSet: new(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}, {Type: setting.ReviewerUser, ID: 1}}))},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), ReviewerSet: new(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 2}, {Type: setting.ReviewerUser, ID: 1}}))},
 		},
 		{
 			name: "empty reviewers is read as a non-nil empty set",
 			src:  "name: staging\nreviewers: []\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), ReviewerSet: new(setting.ReviewerSetOf(nil))},
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), ReviewerSet: new(setting.ReviewerSetOf(nil))},
 		},
 		{name: "invalid reviewers is rejected at reviewers", src: "name: staging\nreviewers:\n  - type: User\n    id: 0\n", wantPath: "E.reviewers[0].id", wantReason: "must be a positive integer; got 0"},
 		{
 			name: "variables are read in the declared order into Variables",
 			src:  "name: staging\nvariables:\n  - name: GO_VERSION\n    value: \"1.27\"\n  - name: GO_ARCH\n    value: amd64\n",
-			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Variables: []VariableDeclaration{
+			want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), Variables: []VariableDeclaration{
 				{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.27")},
 				{Name: mustVariableName(t, "GO_ARCH"), Desired: setting.VariableValue("amd64")},
 			}},
@@ -175,8 +175,8 @@ func TestDocumentEnvironment(t *testing.T) {
 		{name: "duplicate variable name is rejected at the later variable", src: "name: staging\nvariables:\n  - name: A\n    value: x\n  - name: A\n    value: y\n", wantPath: "E.variables[1]", wantReason: `duplicate name "A"`},
 		{name: "variables without name is rejected for the missing name", src: "variables:\n  - name: A\n    value: x\n", wantPath: "E", wantReason: `missing key "name"`},
 		{name: "invalid deployment_branch_policy is rejected at deployment_branch_policy", src: strings.Replace(base, "mode: all", "mode: custom", 1), wantPath: "E.deployment_branch_policy.mode", wantReason: "must be all, protected_branches, or selected"},
-		{name: "name with state absent is read as the declaration of absence", src: "name: staging\nstate: absent\n", want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), DeclaredAbsent: true}},
-		{name: "name without state is not the declaration of absence", src: "name: staging\n", want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging")}},
+		{name: "name with state absent is read as the declaration of absence", src: "name: staging\nstate: absent\n", want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Absent()}},
+		{name: "name without state is not the declaration of absence", src: "name: staging\n", want: EnvironmentDeclaration{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present()}},
 		{name: "deployment_branch_policy with state absent is rejected at the key", src: base + "state: absent\n", wantPath: "E.deployment_branch_policy", wantReason: `deployment_branch_policy is not allowed when state is "absent"`},
 		{name: "reviewers with state absent is rejected at the key", src: "name: staging\nreviewers: []\nstate: absent\n", wantPath: "E.reviewers", wantReason: `reviewers is not allowed when state is "absent"`},
 		{name: "prevent_self_review with state absent is rejected at the key", src: "name: staging\nprevent_self_review: false\nstate: absent\n", wantPath: "E.prevent_self_review", wantReason: `prevent_self_review is not allowed when state is "absent"`},

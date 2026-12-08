@@ -23,8 +23,8 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 	single, two := allowAutoMergeChange(), toSelectedChange()
 	succeeded := []operationRecord{started(github.UpdateSucceeded), started(github.UpdateSucceeded)}
 	outside := []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
-	actionsDisabled := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().DesiredState[0].Desired)
-	unknownValue := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableUnknownValue, allowedActionsChange().DesiredState[0].Desired)
+	actionsDisabled := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().ManagedSettings[0].Desired)
+	unknownValue := confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableUnknownValue, allowedActionsChange().ManagedSettings[0].Desired)
 
 	cases := []struct {
 		name   string

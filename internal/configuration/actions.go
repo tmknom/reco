@@ -15,49 +15,57 @@ import (
 // 失敗したときに途中まで埋まった desired は、呼び出し元が捨てる。
 // どれも任意のキーだが、空のマッピングは拒否されるため、成功すればどれかは必ずある。
 func (d document) actions(n *yaml.Node, path string, desired *DesiredState) error {
-	entries, err := d.mappingEntries(n, path, nil, []string{"permissions", "workflow_permissions", "access", "fork_pr_contributor_approval", "fork_pr_workflows_private_repos", "artifact_and_log_retention", "oidc_subject", "variables"})
+	permissionsKey := setting.ActionsPermissionsMappingKey
+	workflowPermissionsKey := setting.WorkflowPermissionsMappingKey
+	accessKey := setting.ActionsAccessMappingKey
+	forkApprovalKey := setting.ForkPullRequestApprovalMappingKey
+	privateForkWorkflowsKey := setting.PrivateForkPullRequestWorkflows.DeclaredKeyName()
+	retentionKey := setting.RetentionMappingKey
+	oidcSubjectKey := setting.OIDCSubject.DeclaredKeyName()
+	variablesKey := setting.RepositoryVariable.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, nil, []string{permissionsKey, workflowPermissionsKey, accessKey, forkApprovalKey, privateForkWorkflowsKey, retentionKey, oidcSubjectKey, variablesKey})
 	if err != nil {
 		return err
 	}
-	if value, ok := entries["permissions"]; ok {
-		if desired.ActionsPermissions, err = d.permissions(value, path+".permissions"); err != nil {
+	if value, ok := entries[permissionsKey]; ok {
+		if desired.ActionsPermissions, err = d.permissions(value, path+"."+permissionsKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["workflow_permissions"]; ok {
-		if desired.WorkflowPermissions, err = d.workflowPermissions(value, path+".workflow_permissions"); err != nil {
+	if value, ok := entries[workflowPermissionsKey]; ok {
+		if desired.WorkflowPermissions, err = d.workflowPermissions(value, path+"."+workflowPermissionsKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["access"]; ok {
-		if desired.ActionsAccess, err = d.access(value, path+".access"); err != nil {
+	if value, ok := entries[accessKey]; ok {
+		if desired.ActionsAccess, err = d.access(value, path+"."+accessKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["fork_pr_contributor_approval"]; ok {
-		if desired.ForkPullRequestApproval, err = d.forkPullRequestApproval(value, path+".fork_pr_contributor_approval"); err != nil {
+	if value, ok := entries[forkApprovalKey]; ok {
+		if desired.ForkPullRequestApproval, err = d.forkPullRequestApproval(value, path+"."+forkApprovalKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["fork_pr_workflows_private_repos"]; ok {
-		conditions, err := d.privateForkPullRequestWorkflows(value, path+".fork_pr_workflows_private_repos")
+	if value, ok := entries[privateForkWorkflowsKey]; ok {
+		conditions, err := d.privateForkPullRequestWorkflows(value, path+"."+privateForkWorkflowsKey)
 		if err != nil {
 			return err
 		}
 		desired.PrivateForkPullRequestWorkflows = PrivateForkPullRequestWorkflows{Conditions: &conditions}
 	}
-	if value, ok := entries["artifact_and_log_retention"]; ok {
-		if desired.Retention, err = d.retention(value, path+".artifact_and_log_retention"); err != nil {
+	if value, ok := entries[retentionKey]; ok {
+		if desired.Retention, err = d.retention(value, path+"."+retentionKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["oidc_subject"]; ok {
-		if desired.OIDCSubject, err = d.oidcSubject(value, path+".oidc_subject"); err != nil {
+	if value, ok := entries[oidcSubjectKey]; ok {
+		if desired.OIDCSubject, err = d.oidcSubject(value, path+"."+oidcSubjectKey); err != nil {
 			return err
 		}
 	}
-	if value, ok := entries["variables"]; ok {
-		if desired.RepositoryVariables, err = d.variables(value, path+".variables"); err != nil {
+	if value, ok := entries[variablesKey]; ok {
+		if desired.RepositoryVariables, err = d.variables(value, path+"."+variablesKey); err != nil {
 			return err
 		}
 	}
@@ -67,28 +75,32 @@ func (d document) actions(n *yaml.Node, path string, desired *DesiredState) erro
 // permissions は、Actions の有効状態、Actions 許可ポリシー、選択方式の Actions 許可条件、sha_pinning_required の組み合わせを読む。
 // 組み合わせの違反は各キーの値を見ずに拒否し、組み合わせの誤りを値の誤りより先に示す。
 func (d document) permissions(n *yaml.Node, path string) (ActionsPermissions, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"enabled", "allowed_actions", "selected_actions", "sha_pinning_required"})
+	enabledKey := setting.ActionsEnabled.DeclaredKeyName()
+	allowedKey := setting.AllowedActions.DeclaredKeyName()
+	selectedKey := setting.SelectedActions.DeclaredKeyName()
+	shaPinningKey := setting.SHAPinningRequired.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, nil, []string{enabledKey, allowedKey, selectedKey, shaPinningKey})
 	if err != nil {
 		return ActionsPermissions{}, err
 	}
-	enabledNode, hasEnabled := entries["enabled"]
-	_, hasAllowed := entries["allowed_actions"]
-	_, hasSelected := entries["selected_actions"]
-	shaPinningNode, hasSHAPinning := entries["sha_pinning_required"]
+	enabledNode, hasEnabled := entries[enabledKey]
+	_, hasAllowed := entries[allowedKey]
+	_, hasSelected := entries[selectedKey]
+	shaPinningNode, hasSHAPinning := entries[shaPinningKey]
 	var permissions ActionsPermissions
 	if hasEnabled {
-		enabled, err := d.boolValue(enabledNode, path+".enabled")
+		enabled, err := d.boolValue(enabledNode, path+"."+enabledKey)
 		if err != nil {
 			return ActionsPermissions{}, err
 		}
 		var declared []string
-		for _, k := range []string{"allowed_actions", "selected_actions", "sha_pinning_required"} {
+		for _, k := range []string{allowedKey, selectedKey, shaPinningKey} {
 			if _, ok := entries[k]; ok {
 				declared = append(declared, k)
 			}
 		}
 		if !enabled && len(declared) > 0 {
-			return ActionsPermissions{}, invalid(n, path, "enabled false cannot be declared with %s", strings.Join(declared, ", "))
+			return ActionsPermissions{}, invalid(n, path, "%s false cannot be declared with %s", enabledKey, strings.Join(declared, ", "))
 		}
 		// allowed_actions とともに宣言した enabled true は読み捨てる。ActionsPermissions.Enabled を参照。
 		if !hasAllowed {
@@ -101,7 +113,7 @@ func (d document) permissions(n *yaml.Node, path string) (ActionsPermissions, er
 		}
 	}
 	if hasSHAPinning {
-		required, err := d.boolValue(shaPinningNode, path+".sha_pinning_required")
+		required, err := d.boolValue(shaPinningNode, path+"."+shaPinningKey)
 		if err != nil {
 			return ActionsPermissions{}, err
 		}
@@ -113,24 +125,26 @@ func (d document) permissions(n *yaml.Node, path string) (ActionsPermissions, er
 // actionsPolicy は、Actions 許可ポリシーと、それに従う選択方式の Actions 許可条件の組み合わせを読む。
 // 許可条件は、ポリシーが selected のときだけ返し、それ以外は nil を返す。
 func (d document) actionsPolicy(n *yaml.Node, path string, entries map[string]*yaml.Node) (*setting.AllowedActionsPolicy, *setting.SelectedActionsCriteria, error) {
-	allowedNode, hasAllowed := entries["allowed_actions"]
-	selectedNode, hasSelected := entries["selected_actions"]
+	allowedKey := setting.AllowedActions.DeclaredKeyName()
+	selectedKey := setting.SelectedActions.DeclaredKeyName()
+	allowedNode, hasAllowed := entries[allowedKey]
+	selectedNode, hasSelected := entries[selectedKey]
 	if !hasAllowed {
-		return nil, nil, invalid(n, path, `selected_actions requires allowed_actions "selected"`)
+		return nil, nil, invalid(n, path, `%s requires %s "selected"`, selectedKey, allowedKey)
 	}
-	policy, err := enumValue(d, allowedNode, path+".allowed_actions", setting.ParseAllowedActionsPolicy, "all, local_only, or selected")
+	policy, err := enumValue(d, allowedNode, path+"."+allowedKey, setting.ParseAllowedActionsPolicy, "all, local_only, or selected")
 	if err != nil {
 		return nil, nil, err
 	}
 	switch {
 	case policy == setting.AllowedActionsSelected && !hasSelected:
-		return nil, nil, invalid(n, path, `allowed_actions "selected" requires selected_actions with github_owned_allowed, verified_allowed, patterns_allowed`)
+		return nil, nil, invalid(n, path, `%s "selected" requires %s with github_owned_allowed, verified_allowed, patterns_allowed`, allowedKey, selectedKey)
 	case policy != setting.AllowedActionsSelected && hasSelected:
-		return nil, nil, invalid(selectedNode, path+".selected_actions", `selected_actions is allowed only when allowed_actions is "selected"; got allowed_actions %q`, policy)
+		return nil, nil, invalid(selectedNode, path+"."+selectedKey, `%s is allowed only when %s is "selected"; got %s %q`, selectedKey, allowedKey, allowedKey, policy)
 	case !hasSelected:
 		return &policy, nil, nil
 	}
-	criteria, err := d.selectedActions(selectedNode, path+".selected_actions")
+	criteria, err := d.selectedActions(selectedNode, path+"."+selectedKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -152,7 +166,7 @@ func (d document) selectedActions(n *yaml.Node, path string) (setting.SelectedAc
 		}
 	}
 	if len(missing) > 0 {
-		return setting.SelectedActionsCriteria{}, invalid(n, path, "missing %s; selected_actions requires all of %s", strings.Join(missing, ", "), strings.Join(keys, ", "))
+		return setting.SelectedActionsCriteria{}, invalid(n, path, "missing %s; %s requires all of %s", strings.Join(missing, ", "), setting.SelectedActions.DeclaredKeyName(), strings.Join(keys, ", "))
 	}
 	githubOwned, err := d.boolValue(entries["github_owned_allowed"], path+".github_owned_allowed")
 	if err != nil {
@@ -175,20 +189,22 @@ func (d document) patternsAllowedValue(n *yaml.Node, path string) ([]string, err
 }
 
 func (d document) workflowPermissions(n *yaml.Node, path string) (WorkflowPermissions, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"default_workflow_permissions", "can_approve_pull_request_reviews"})
+	defaultKey := setting.DefaultWorkflowPermissions.DeclaredKeyName()
+	canApproveKey := setting.CanApprovePullRequestReviews.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, nil, []string{defaultKey, canApproveKey})
 	if err != nil {
 		return WorkflowPermissions{}, err
 	}
 	var workflow WorkflowPermissions
-	if value, ok := entries["default_workflow_permissions"]; ok {
-		v, err := enumValue(d, value, path+".default_workflow_permissions", setting.ParsePermissionLevel, "read or write")
+	if value, ok := entries[defaultKey]; ok {
+		v, err := enumValue(d, value, path+"."+defaultKey, setting.ParsePermissionLevel, "read or write")
 		if err != nil {
 			return WorkflowPermissions{}, err
 		}
 		workflow.DefaultWorkflowPermissions = &v
 	}
-	if value, ok := entries["can_approve_pull_request_reviews"]; ok {
-		v, err := d.boolValue(value, path+".can_approve_pull_request_reviews")
+	if value, ok := entries[canApproveKey]; ok {
+		v, err := d.boolValue(value, path+"."+canApproveKey)
 		if err != nil {
 			return WorkflowPermissions{}, err
 		}
@@ -200,11 +216,12 @@ func (d document) workflowPermissions(n *yaml.Node, path string) (WorkflowPermis
 // access は、リポジトリ外のワークフローからのアクセスを読む。
 // キーは access_level だけのため必須として渡す。空のマッピングは mappingEntries が拒否する。
 func (d document) access(n *yaml.Node, path string) (ActionsAccess, error) {
-	entries, err := d.mappingEntries(n, path, []string{"access_level"}, nil)
+	levelKey := setting.ActionsAccessLevel.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, []string{levelKey}, nil)
 	if err != nil {
 		return ActionsAccess{}, err
 	}
-	level, err := d.accessLevelValue(entries["access_level"], path+".access_level")
+	level, err := d.accessLevelValue(entries[levelKey], path+"."+levelKey)
 	if err != nil {
 		return ActionsAccess{}, err
 	}
@@ -230,17 +247,18 @@ func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLev
 // retention は、保持期間を読む。キーは days だけのため必須として渡す。空のマッピングは mappingEntries が拒否する。
 // 上限はリポジトリごとに観測してはじめて分かるため確かめず、GitHub の下限の 1 だけを確かめる。
 func (d document) retention(n *yaml.Node, path string) (Retention, error) {
-	entries, err := d.mappingEntries(n, path, []string{"days"}, nil)
+	daysKey := setting.RetentionDays.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, []string{daysKey}, nil)
 	if err != nil {
 		return Retention{}, err
 	}
-	daysNode := entries["days"]
-	days, err := d.intValue(daysNode, path+".days")
+	daysNode := entries[daysKey]
+	days, err := d.intValue(daysNode, path+"."+daysKey)
 	if err != nil {
 		return Retention{}, err
 	}
 	if days < 1 {
-		return Retention{}, invalid(daysNode, path+".days", "must be a positive integer; got %d", days)
+		return Retention{}, invalid(daysNode, path+"."+daysKey, "must be a positive integer; got %d", days)
 	}
 	return Retention{Days: &days}, nil
 }
@@ -248,7 +266,8 @@ func (d document) retention(n *yaml.Node, path string) (Retention, error) {
 // oidcSubject は、subject クレームのカスタマイズの3項目を一つの設定グループとして読む。
 // 誤りを示す順は、YAML 設定仕様の OIDC subject の章に従う。
 func (d document) oidcSubject(n *yaml.Node, path string) (OIDCSubject, error) {
-	entries, err := d.mappingEntries(n, path, []string{"use_default"}, []string{"include_claim_keys", "use_immutable_subject"})
+	immutableSubjectKey := string(setting.OIDCSubjectUseImmutableSubject)
+	entries, err := d.mappingEntries(n, path, []string{"use_default"}, []string{"include_claim_keys", immutableSubjectKey})
 	if err != nil {
 		return OIDCSubject{}, err
 	}
@@ -270,8 +289,8 @@ func (d document) oidcSubject(n *yaml.Node, path string) (OIDCSubject, error) {
 			return OIDCSubject{}, err
 		}
 	}
-	if value, ok := entries["use_immutable_subject"]; ok {
-		immutable, err := d.boolValue(value, path+".use_immutable_subject")
+	if value, ok := entries[immutableSubjectKey]; ok {
+		immutable, err := d.boolValue(value, path+"."+immutableSubjectKey)
 		if err != nil {
 			return OIDCSubject{}, err
 		}
@@ -307,11 +326,12 @@ func (d document) claimKeys(n *yaml.Node, path string) ([]string, error) {
 // forkPullRequestApproval は、Fork Pull Request ワークフローの承認ポリシーを読む。キーは approval_policy だけのため必須として渡す。
 // 非公開リポジトリへの宣言は、観測のあとに適用不能として扱うため、ここでは拒否しない。
 func (d document) forkPullRequestApproval(n *yaml.Node, path string) (ForkPullRequestApproval, error) {
-	entries, err := d.mappingEntries(n, path, []string{"approval_policy"}, nil)
+	policyKey := setting.ForkPullRequestApproval.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, []string{policyKey}, nil)
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}
-	policy, err := enumValue(d, entries["approval_policy"], path+".approval_policy", setting.ParseForkPullRequestApprovalPolicy, "first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors")
+	policy, err := enumValue(d, entries[policyKey], path+"."+policyKey, setting.ParseForkPullRequestApprovalPolicy, "first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors")
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}
@@ -334,7 +354,7 @@ func (d document) privateForkPullRequestWorkflows(n *yaml.Node, path string) (se
 		}
 	}
 	if len(missing) > 0 {
-		return setting.PrivateForkPullRequestWorkflowConditions{}, invalid(n, path, "missing %s; fork_pr_workflows_private_repos requires all of %s", strings.Join(missing, ", "), strings.Join(keys, ", "))
+		return setting.PrivateForkPullRequestWorkflowConditions{}, invalid(n, path, "missing %s; %s requires all of %s", strings.Join(missing, ", "), setting.PrivateForkPullRequestWorkflows.DeclaredKeyName(), strings.Join(keys, ", "))
 	}
 	values := make(map[string]bool, len(keys))
 	for _, k := range keys {

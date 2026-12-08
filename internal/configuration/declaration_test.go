@@ -339,6 +339,7 @@ func TestDocumentDeclaration(t *testing.T) {
 					Reference: mustReference(t, "owner/second"),
 					DesiredState: DesiredState{Environments: []EnvironmentDeclaration{{
 						Name:                   mustEnvironmentName(t, "staging"),
+						Desired:                setting.Present(),
 						DeploymentBranchPolicy: new(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyProtectedBranches)),
 					}}},
 				},
@@ -355,8 +356,8 @@ func TestDocumentDeclaration(t *testing.T) {
 					DesiredState: DesiredState{
 						RepositoryVariables: []VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.27")}},
 						Environments: []EnvironmentDeclaration{
-							{Name: mustEnvironmentName(t, "staging"), Variables: []VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.26")}}},
-							{Name: mustEnvironmentName(t, "production"), Variables: []VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.25")}}},
+							{Name: mustEnvironmentName(t, "staging"), Desired: setting.Present(), Variables: []VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.26")}}},
+							{Name: mustEnvironmentName(t, "production"), Desired: setting.Present(), Variables: []VariableDeclaration{{Name: mustVariableName(t, "GO_VERSION"), Desired: setting.VariableValue("1.25")}}},
 						},
 					},
 				},

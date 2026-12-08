@@ -43,7 +43,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 
 	got := environmentDeletionOf(deletion)
 	want := LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Absent()}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Absent()}},
 		Operations: []UpdateOperation{{
 			Kind: EnvironmentDeletion, Unit: unit,
 			PreconditionBases: []PreconditionBasis{{

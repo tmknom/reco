@@ -158,7 +158,7 @@ func TestLogicalChange_SettingsToChange(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var change LogicalChange
 			for _, key := range tc.keys {
-				change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key)})
+				change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key)})
 			}
 			if got := change.SettingsToChange(); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("SettingsToChange() = %v, want %v", got, tc.want)
@@ -183,7 +183,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	}
 	// settingChange は、key を desired にする期待状態と、その値を送る更新操作一つからなる論理的な設定変更。
 	settingChange := func(key setting.Key, desired setting.Value, bases ...PreconditionBasis) LogicalChange {
-		return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(key), Desired: desired}}, Operations: []UpdateOperation{settingUpdate(key, desired, bases...)}}
+		return LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(key), Desired: desired}}, Operations: []UpdateOperation{settingUpdate(key, desired, bases...)}}
 	}
 
 	t.Run("merge method changes are one logical change at the first one and allow_update_branch is another", func(t *testing.T) {
@@ -302,7 +302,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 		got := newRepositoryPlan(mismatch, policyChange(setting.AllowedActionsAll, setting.AllowedActionsSelected), notComparableCriteria(observation.UpperSettingState(setting.AllowedActions)), workflow).logicalChanges()
 		want := []LogicalChange{
 			settingChange(setting.AllowAutoMerge, setting.BoolValue(true), basis(setting.AllowAutoMerge, AnticipateValue(setting.BoolValue(false)))),
-			{DesiredState: toSelectedDesired, Operations: []UpdateOperation{
+			{ManagedSettings: toSelectedDesired, Operations: []UpdateOperation{
 				settingUpdate(setting.AllowedActions, policy(setting.AllowedActionsSelected), basis(setting.AllowedActions, AnticipateValue(policy(setting.AllowedActionsAll)))),
 				toSelected,
 			}},
@@ -316,7 +316,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	t.Run("policy enabling actions with selected and the criteria not comparable become one logical change of two updates", func(t *testing.T) {
 		enableSelected := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: disabled, Desired: policy(setting.AllowedActionsSelected), Judgment: NotComparableJudgment(Applicable())}
 		got := newRepositoryPlan(enableSelected, notComparableCriteria(observation.UpperSettingState(setting.ActionsEnabled))).logicalChanges()
-		want := []LogicalChange{{DesiredState: toSelectedDesired, Operations: []UpdateOperation{
+		want := []LogicalChange{{ManagedSettings: toSelectedDesired, Operations: []UpdateOperation{
 			settingUpdate(setting.AllowedActions, policy(setting.AllowedActionsSelected), basis(setting.AllowedActions, AnticipateUnchanged(disabled))),
 			toSelected,
 		}}}
@@ -417,12 +417,12 @@ func TestRepositoryPlan_LogicalChangesOfRepositoryVariables(t *testing.T) {
 	got := plan.logicalChanges()
 	// 削除も宣言の並びのまま変数ごとに一つで、期待状態は存在しないことである
 	want := []LogicalChange{
-		{DesiredState: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
-		{DesiredState: []configuration.ManagedSetting{{Unit: creation.Unit, Desired: creation.Desired}}, Operations: []UpdateOperation{variableOperationOf(creation, AnticipateUnchanged(creation.Observed))}},
-		{DesiredState: []configuration.ManagedSetting{{Unit: deletion.Unit, Desired: setting.Absent()}}, Operations: []UpdateOperation{{
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: creation.Unit, Desired: creation.Desired}}, Operations: []UpdateOperation{variableOperationOf(creation, AnticipateUnchanged(creation.Observed))}},
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: deletion.Unit, Desired: setting.Absent()}}, Operations: []UpdateOperation{{
 			Kind: RepositoryVariableDeletion, Unit: deletion.Unit, PreconditionBases: []PreconditionBasis{{Unit: deletion.Unit, AnticipatedValue: AnticipateUnchanged(deletion.Observed)}},
 		}}},
-		{DesiredState: []configuration.ManagedSetting{{Unit: valueChange.Unit, Desired: valueChange.Desired}}, Operations: []UpdateOperation{variableOperationOf(valueChange, AnticipateUnchanged(valueChange.Observed))}},
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: valueChange.Unit, Desired: valueChange.Desired}}, Operations: []UpdateOperation{variableOperationOf(valueChange, AnticipateUnchanged(valueChange.Observed))}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("logicalChanges() = %+v, want %+v", got, want)
@@ -446,7 +446,7 @@ func TestRepositoryPlan_LogicalChangesOfRulesets(t *testing.T) {
 
 	got := plan.logicalChanges()
 	want := []LogicalChange{
-		{DesiredState: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: mismatch.Unit, Desired: mismatch.Desired}}, Operations: []UpdateOperation{operationOf(mismatch)}},
 		rulesetChangeOf(creation),
 		rulesetChangeOf(deletion),
 		rulesetChangeOf(valueChange),
@@ -478,8 +478,8 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 	}
 	variableChange := func(kind UpdateOperationKind, unit setting.Unit, bases ...PreconditionBasis) LogicalChange {
 		return LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.VariableValue("eu")}},
-			Operations:   []UpdateOperation{{Kind: kind, Unit: unit, Value: setting.VariableValue("eu"), PreconditionBases: bases}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.VariableValue("eu")}},
+			Operations:      []UpdateOperation{{Kind: kind, Unit: unit, Value: setting.VariableValue("eu"), PreconditionBases: bases}},
 		}
 	}
 	absentVariable := observation.Observed(setting.Absent())
@@ -503,8 +503,8 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 			},
 			want: []LogicalChange{
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
-					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
+					Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 				},
 				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
 				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, debug), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, debug), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
@@ -516,7 +516,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 				Unit: environmentVariableUnit(staging, region), Observed: observation.Observed(setting.VariableValue("us")), Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable()),
 			}},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: environmentVariableUnit(staging, region), Desired: setting.Absent()}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: environmentVariableUnit(staging, region), Desired: setting.Absent()}},
 				Operations: []UpdateOperation{{Kind: EnvironmentVariableDeletion, Unit: environmentVariableUnit(staging, region), PreconditionBases: []PreconditionBasis{
 					stagingEnvironment, {Unit: environmentVariableUnit(staging, region), AnticipatedValue: AnticipateValue(setting.VariableValue("us"))},
 				}}},
@@ -534,13 +534,13 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 			},
 			want: []LogicalChange{
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(production, debug), Desired: setting.Absent()}},
-					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(production, debug), Desired: setting.Absent()}},
+					Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 				},
 				variableChange(EnvironmentVariableCreation, environmentVariableUnit(production, region), createdProduction, PreconditionBasis{Unit: environmentVariableUnit(production, region), AnticipatedValue: AnticipateUnchanged(absentVariable)}),
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: devUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(dev, region), Desired: setting.Absent()}},
-					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: devUnit, PreconditionBases: []PreconditionBasis{{Unit: devUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: devUnit, Desired: setting.Present()}, {Unit: environmentVariableUnit(dev, region), Desired: setting.Absent()}},
+					Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: devUnit, PreconditionBases: []PreconditionBasis{{Unit: devUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 				},
 			},
 		},
@@ -555,7 +555,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentVariables(t *testing.T) {
 				{Unit: environmentVariableUnit(production, debug), Observed: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource)), Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{
+				ManagedSettings: []configuration.ManagedSetting{
 					{Unit: productionUnit, Desired: setting.Present()},
 					{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production), Desired: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))},
 					{Unit: environmentVariableUnit(production, debug), Desired: setting.Absent()},
@@ -632,8 +632,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 	stagingPrevent := setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, staging)
 	reviewersChange := func(unit setting.Unit, desired setting.Value, bases ...PreconditionBasis) LogicalChange {
 		return LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
-			Operations:   []UpdateOperation{{Kind: ReviewerSetUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
+			Operations:      []UpdateOperation{{Kind: ReviewerSetUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
 		}
 	}
 	cases := []struct {
@@ -659,7 +659,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 				},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: stagingReviewers, Desired: noReviewers}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: stagingReviewers, Desired: noReviewers}},
 				Operations: []UpdateOperation{{
 					Kind: ReviewerSetUpdate, Unit: stagingReviewers, Value: noReviewers,
 					PreconditionBases: []PreconditionBasis{stagingEnvironment, {Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)}, {Unit: stagingPrevent, AnticipatedValue: AnticipateValue(selfReviewPrevented)}},
@@ -686,7 +686,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 				{Unit: stagingPrevent, Observed: observation.Observed(selfReviewPrevented), Desired: selfReviewAllowed, Judgment: MismatchJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: stagingReviewers, Desired: noReviewers}, {Unit: stagingPrevent, Desired: selfReviewAllowed}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: stagingReviewers, Desired: noReviewers}, {Unit: stagingPrevent, Desired: selfReviewAllowed}},
 				Operations: []UpdateOperation{{
 					Kind: ReviewerSetUpdate, Unit: stagingReviewers, Value: noReviewers,
 					PreconditionBases: []PreconditionBasis{stagingEnvironment, {Unit: stagingReviewers, AnticipatedValue: AnticipateValue(user1)}, {Unit: stagingPrevent, AnticipatedValue: AnticipateValue(selfReviewPrevented)}},
@@ -719,8 +719,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			},
 			want: []LogicalChange{
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
-					Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{creationBasis}}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
+					Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{creationBasis}}},
 				},
 				reviewersChange(productionReviewers, user1, createdProduction, PreconditionBasis{Unit: productionReviewers, AnticipatedValue: AnticipateValue(noReviewers)}),
 			},
@@ -735,7 +735,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 				{Unit: environmentVariableUnit(production, region), Observed: absentEnvironment, Desired: setting.Absent(), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{
+				ManagedSettings: []configuration.ManagedSetting{
 					{Unit: productionUnit, Desired: setting.Present()},
 					{Unit: productionPolicy, Desired: all},
 					{Unit: productionReviewers, Desired: noReviewers},
@@ -751,8 +751,8 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 				{Unit: productionReviewers, Observed: absentEnvironment, Desired: noReviewers, Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionReviewers, Desired: noReviewers}},
-				Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{creationBasis}}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionReviewers, Desired: noReviewers}},
+				Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{creationBasis}}},
 			}},
 		},
 		{
@@ -764,7 +764,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 			},
 			want: []LogicalChange{
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: stagingPolicy, Desired: protected}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: stagingPolicy, Desired: protected}},
 					Operations: []UpdateOperation{{
 						Kind: DeploymentBranchPolicyModeUpdate, Unit: stagingPolicy, Mode: setting.DeploymentBranchPolicyProtectedBranches,
 						PreconditionBases: []PreconditionBasis{stagingEnvironment, {Unit: stagingPolicy, AnticipatedValue: AnticipateValue(all)}},
@@ -833,8 +833,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 	productionUnit := setting.EnvironmentUnit(production)
 	productionCreation := SettingPlan{Unit: productionUnit, Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Judgment: MismatchJudgment(Applicable())}
 	creation := LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
-		Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
+		Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}}},
 	}
 	createdProduction := PreconditionBasis{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: CreatedByPrecedingChange()}
 	stagingReviewers := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging)
@@ -852,8 +852,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 	absentEnvironment := observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource))
 	change := func(kind UpdateOperationKind, unit setting.Unit, desired setting.Value, bases ...PreconditionBasis) LogicalChange {
 		return LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
-			Operations:   []UpdateOperation{{Kind: kind, Unit: unit, Value: desired, PreconditionBases: bases}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
+			Operations:      []UpdateOperation{{Kind: kind, Unit: unit, Value: desired, PreconditionBases: bases}},
 		}
 	}
 	cases := []struct {
@@ -894,7 +894,7 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 				change(WaitTimerUpdate, stagingWait, setting.WaitTimerValue(0), stagingEnvironment, PreconditionBasis{Unit: stagingWait, AnticipatedValue: AnticipateValue(setting.WaitTimerValue(5))}),
 				change(AdminBypassUpdate, stagingBypass, setting.BoolValue(true), stagingEnvironment, PreconditionBasis{Unit: stagingBypass, AnticipatedValue: AnticipateValue(setting.BoolValue(false))}),
 				{
-					DesiredState: []configuration.ManagedSetting{{Unit: stagingVariable, Desired: setting.VariableValue("value")}},
+					ManagedSettings: []configuration.ManagedSetting{{Unit: stagingVariable, Desired: setting.VariableValue("value")}},
 					Operations: []UpdateOperation{{
 						Kind: EnvironmentVariableCreation, Unit: stagingVariable, Value: setting.VariableValue("value"),
 						PreconditionBases: []PreconditionBasis{stagingEnvironment, {Unit: stagingVariable, AnticipatedValue: AnticipateValue(setting.Absent())}},
@@ -911,8 +911,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 				{Unit: productionWait, Observed: absentEnvironment, Desired: setting.WaitTimerValue(0), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPrevent, Desired: allowed}, {Unit: productionWait, Desired: setting.WaitTimerValue(0)}},
-				Operations:   creation.Operations,
+				ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPrevent, Desired: allowed}, {Unit: productionWait, Desired: setting.WaitTimerValue(0)}},
+				Operations:      creation.Operations,
 			}},
 		},
 		{
@@ -923,8 +923,8 @@ func TestRepositoryPlan_LogicalChangesOfPreventSelfReviewWaitTimerAndAdminBypass
 				{Unit: productionBypass, Observed: absentEnvironment, Desired: setting.BoolValue(true), Judgment: NotComparableJudgment(Applicable())},
 			},
 			want: []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionBypass, Desired: setting.BoolValue(true)}},
-				Operations:   creation.Operations,
+				ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionBypass, Desired: setting.BoolValue(true)}},
+				Operations:      creation.Operations,
 			}},
 		},
 		{
@@ -1037,7 +1037,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	stagingPolicyUnit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, staging)
 	productionPolicyUnit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)
 	allowAutoMerge := LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Desired: setting.BoolValue(true)}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Desired: setting.BoolValue(true)}},
 		Operations: []UpdateOperation{{
 			Kind: SettingUpdate, Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Value: setting.BoolValue(true),
 			PreconditionBases: []PreconditionBasis{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), AnticipatedValue: AnticipateValue(setting.BoolValue(false))}},
@@ -1046,20 +1046,20 @@ func TestRepositoryPlan_LogicalChangesOfEnvironments(t *testing.T) {
 	// 作成の基準は存在しないことだけで、方式を宣言していても方式の基準は並ばない
 	productionAbsent := []PreconditionBasis{{Unit: productionUnit, AnticipatedValue: AnticipateValue(setting.Absent())}}
 	createProduction := LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
-		Operations:   []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: productionAbsent}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}},
+		Operations:      []UpdateOperation{{Kind: EnvironmentCreation, Unit: productionUnit, PreconditionBases: productionAbsent}},
 	}
 	// createProductionWithMode は、デプロイ元制限を desired と宣言した作成の、期待状態と、方式を送る作成の更新操作に、operations を続けたもの。
 	createProductionWithMode := func(desired setting.Value, operations ...UpdateOperation) LogicalChange {
 		creation := UpdateOperation{Kind: EnvironmentCreationWithMode, Unit: productionUnit, Mode: desired.DeploymentBranchPolicy().Mode(), PreconditionBases: productionAbsent}
 		return LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPolicyUnit, Desired: desired}},
-			Operations:   append([]UpdateOperation{creation}, operations...),
+			ManagedSettings: []configuration.ManagedSetting{{Unit: productionUnit, Desired: setting.Present()}, {Unit: productionPolicyUnit, Desired: desired}},
+			Operations:      append([]UpdateOperation{creation}, operations...),
 		}
 	}
 	// stagingPolicyChange は、存在する staging のデプロイ元制限を desired にする期待状態と、それを実現する operations からなる論理的な設定変更。
 	stagingPolicyChange := func(desired setting.Value, operations ...UpdateOperation) LogicalChange {
-		return LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: stagingPolicyUnit, Desired: desired}}, Operations: operations}
+		return LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: stagingPolicyUnit, Desired: desired}}, Operations: operations}
 	}
 	stagingEnvironment := PreconditionBasis{Unit: stagingUnit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7)}
 	// stagingModeUpdate は、計画時に observed だった staging の方式を desired の方式にする更新操作。
@@ -1375,7 +1375,7 @@ func TestRepositoryPlan_LogicalChangesOfEnvironmentDeletion(t *testing.T) {
 //trace:checks INV-001 FR-012
 func TestLogicalChange_ExcludedFromOutsideSettings(t *testing.T) {
 	change := LogicalChange{
-		DesiredState:       []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled)}},
+		ManagedSettings:    []configuration.ManagedSetting{{Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled)}},
 		SideEffectSettings: []setting.Unit{setting.RepositorySettingUnit(setting.RepositoryPushProtection)},
 	}
 	want := []setting.Unit{setting.RepositorySettingUnit(setting.SecretScanningEnabled), setting.RepositorySettingUnit(setting.RepositoryPushProtection)}
@@ -1398,7 +1398,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	keys := func(changes []LogicalChange) []setting.Key {
 		var got []setting.Key
 		for _, c := range changes {
-			got = append(got, c.DesiredState[0].Unit.Key())
+			got = append(got, c.ManagedSettings[0].Unit.Key())
 		}
 		return got
 	}
@@ -1464,8 +1464,8 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := newRepositoryPlan(tc.plan).logicalChanges()
 			want := []LogicalChange{{
-				DesiredState: []configuration.ManagedSetting{{Unit: tc.plan.Unit, Desired: tc.plan.Desired}},
-				Operations:   []UpdateOperation{{Kind: SettingUpdate, Unit: tc.plan.Unit, Value: tc.plan.Desired, PreconditionBases: tc.wantBases}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: tc.plan.Unit, Desired: tc.plan.Desired}},
+				Operations:      []UpdateOperation{{Kind: SettingUpdate, Unit: tc.plan.Unit, Value: tc.plan.Desired, PreconditionBases: tc.wantBases}},
 			}}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("logicalChanges() = %+v, want %+v", got, want)
@@ -1480,7 +1480,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 		got := newRepositoryPlan(plan).logicalChanges()
 		pushProtection := setting.RepositorySettingUnit(setting.RepositoryPushProtection)
 		want := []LogicalChange{{
-			DesiredState: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
 			Operations: []UpdateOperation{{
 				Kind: SettingUpdate, Unit: plan.Unit, Value: plan.Desired,
 				PreconditionBases: []PreconditionBasis{self(plan), {Unit: pushProtection, AnticipatedValue: AnticipateUnchanged(unknown)}},
@@ -1503,7 +1503,7 @@ func TestRepositoryPlan_LogicalChangesOfDefaultBranch(t *testing.T) {
 	}
 	got := RepositoryPlan{Settings: []SettingPlan{plan}}.logicalChanges()
 	want := []LogicalChange{{
-		DesiredState: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: plan.Unit, Desired: plan.Desired}},
 		Operations: []UpdateOperation{{
 			Kind: SettingUpdate, Unit: plan.Unit, Value: plan.Desired,
 			PreconditionBases: []PreconditionBasis{{Unit: plan.Unit, AnticipatedValue: AnticipateUnchanged(plan.Observed), AnticipatedExistingBranch: "develop"}},
@@ -1542,7 +1542,7 @@ func TestRepositoryPlan_LogicalChangesOfMergeMessages(t *testing.T) {
 	keys := func(changes []LogicalChange) []setting.Key {
 		var got []setting.Key
 		for _, c := range changes {
-			got = append(got, c.DesiredState[0].Unit.Key())
+			got = append(got, c.ManagedSettings[0].Unit.Key())
 		}
 		return got
 	}
@@ -1605,7 +1605,7 @@ func TestRepositoryPlan_LogicalChangesOfMergeMessages(t *testing.T) {
 	t.Run("a merge message change sends its desired value and is based only on its own observation", func(t *testing.T) {
 		got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []SettingPlan{squashMessage}}.logicalChanges()
 		want := []LogicalChange{{
-			DesiredState: []configuration.ManagedSetting{{Unit: squashMessage.Unit, Desired: squashMessage.Desired}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: squashMessage.Unit, Desired: squashMessage.Desired}},
 			Operations: []UpdateOperation{{
 				Kind: SettingUpdate, Unit: squashMessage.Unit, Value: squashMessage.Desired,
 				PreconditionBases: []PreconditionBasis{{Unit: squashMessage.Unit, AnticipatedValue: AnticipateUnchanged(squashMessage.Observed)}},
@@ -1642,8 +1642,8 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	changeOf := func(s SettingPlan, extra ...PreconditionBasis) LogicalChange {
 		bases := append([]PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}}, extra...)
 		return LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-			Operations:   []UpdateOperation{{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
+			ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
+			Operations:      []UpdateOperation{{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
 		}
 	}
 	withSideEffectSettings := func(c LogicalChange, units ...setting.Unit) LogicalChange {
@@ -1653,7 +1653,7 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	keys := func(changes []LogicalChange) []setting.Key {
 		var got []setting.Key
 		for _, c := range changes {
-			got = append(got, c.DesiredState[0].Unit.Key())
+			got = append(got, c.ManagedSettings[0].Unit.Key())
 		}
 		return got
 	}
@@ -1721,7 +1721,7 @@ func TestRepositoryPlan_LogicalChangesOfCodeScanningDefaultSetup(t *testing.T) {
 	autoMerge := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	settings := []SettingPlan{autoMerge, configure, languages}
 	want := []LogicalChange{
-		{DesiredState: []configuration.ManagedSetting{{Unit: autoMerge.Unit, Desired: autoMerge.Desired}}, Operations: []UpdateOperation{operationOf(autoMerge)}},
+		{ManagedSettings: []configuration.ManagedSetting{{Unit: autoMerge.Unit, Desired: autoMerge.Desired}}, Operations: []UpdateOperation{operationOf(autoMerge)}},
 		defaultSetupChange(settings),
 	}
 	got := RepositoryPlan{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}.logicalChanges()
@@ -1745,7 +1745,7 @@ func TestRepositoryPlan_LogicalChangesOfActionsAndDefaultSetup(t *testing.T) {
 	keys := func(changes []LogicalChange) []setting.Key {
 		var got []setting.Key
 		for _, c := range changes {
-			got = append(got, c.DesiredState[0].Unit.Key())
+			got = append(got, c.ManagedSettings[0].Unit.Key())
 		}
 		return got
 	}
@@ -2061,9 +2061,9 @@ func TestCheckBeforeApproval(t *testing.T) {
 		change    LogicalChange
 		wantPanic bool
 	}{
-		{name: "change with a desired state and bases passes", change: LogicalChange{DesiredState: desired, Operations: []UpdateOperation{operation}}},
+		{name: "change with a desired state and bases passes", change: LogicalChange{ManagedSettings: desired, Operations: []UpdateOperation{operation}}},
 		{name: "change without a desired state panics", change: LogicalChange{Operations: []UpdateOperation{operation}}, wantPanic: true},
-		{name: "operation without a precondition basis panics", change: LogicalChange{DesiredState: desired, Operations: []UpdateOperation{operation, withoutBases}}, wantPanic: true},
+		{name: "operation without a precondition basis panics", change: LogicalChange{ManagedSettings: desired, Operations: []UpdateOperation{operation, withoutBases}}, wantPanic: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -34,7 +34,7 @@ func TestRulesetChangeOf(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := SettingPlan{Unit: unit, Observed: observation.Observed(tc.observed), Desired: tc.desired, RulesetIdentityBasis: tc.identity, Judgment: MismatchJudgment(Applicable())}
 			want := LogicalChange{
-				DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: tc.desired}},
+				ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: tc.desired}},
 				Operations: []UpdateOperation{{
 					Kind: tc.wantKind, Unit: unit, Value: tc.wantSent,
 					PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateValue(tc.observed), RulesetIdentityBasis: tc.identity}},

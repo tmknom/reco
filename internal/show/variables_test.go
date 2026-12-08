@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 QR-002
@@ -98,7 +99,7 @@ func TestWriteVariableLines(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
-			writeVariableLines(&b, "> ", tc.variables)
+			writeVariableLines(&b, "> ", setting.RepositoryVariable, tc.variables)
 			if b.String() != tc.want {
 				t.Errorf("writeVariableLines() wrote %q, want %q", b.String(), tc.want)
 			}

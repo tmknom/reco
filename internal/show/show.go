@@ -57,7 +57,7 @@ func writeObservationResult(w io.Writer, target repository.Reference, observed o
 		case setting.AreaGeneral:
 			writeGeneral(&b, observed)
 		case setting.AreaActionsPermissions:
-			b.WriteString("    actions:\n")
+			b.WriteString(mappingLine("    ", setting.ActionsMappingKey))
 			writeActionsPermissions(&b, observed)
 		case setting.AreaWorkflowPermissions:
 			writeWorkflowPermissions(&b, observed)
@@ -78,7 +78,7 @@ func writeObservationResult(w io.Writer, target repository.Reference, observed o
 		case setting.AreaEnvironmentVariables:
 			// Environment Variables は Environment の下に書くため、AreaEnvironments の writeEnvironments が Environment ごとに書く
 		case setting.AreaDependabot:
-			b.WriteString("    security:\n")
+			b.WriteString(mappingLine("    ", setting.SecurityMappingKey))
 			writeDependabot(&b, observed)
 		case setting.AreaSecretScanning:
 			writeSecretScanning(&b, observed)

@@ -34,7 +34,8 @@ func (v Value) Item(item OptionalItem) Value {
 	return invariant.UnhandledCase[Value](item)
 }
 
-// WithItemsDeclaredIn は、declared が省略した設定グループの項目を v から除いた値を返す。省略した項目を変更計画に示さず、変更前提でも比べないようにするため。
+// WithItemsDeclaredIn は、declared が省略した設定グループの項目を v から除いた値を返す。
+// 期待値が省略した項目を、比べもせず変更計画に示しもしない値にするため。
 // 種別ごとに使わないフィールドはゼロ値のため、種別で分岐しない。省略しても GitHub が値を保持する項目だけを除き、ほかの種別の値はそのまま返る。
 func (v Value) WithItemsDeclaredIn(declared Value) Value {
 	v.customization = v.customization.withItemsDeclaredIn(declared.customization)

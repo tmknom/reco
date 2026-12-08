@@ -3,6 +3,7 @@ package show
 import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // unknownValueText は、GitHub が reco の知らない値を返した設定の、値の位置に示す文言。
@@ -20,7 +21,7 @@ const (
 
 // unknownOrNotReturnedText は、値が知らない値のときと返らなかったときのどちらでも観測不能になる設定 key の、値の位置に示す文言を理由 reason から選ぶ。
 // 観測はこの二つの理由だけをこれらの設定の観測不能にするため、ほかの理由をどちらかの文言で黙って示さないよう止まる。
-func unknownOrNotReturnedText(key string, reason observation.UnavailableReason) string {
+func unknownOrNotReturnedText(key setting.Key, reason observation.UnavailableReason) string {
 	switch reason {
 	case observation.UnverifiableUnknownValue:
 		return unknownValueText
@@ -33,7 +34,7 @@ func unknownOrNotReturnedText(key string, reason observation.UnavailableReason) 
 
 // requireUnknownValue は、観測不能の理由が知らない値であることを確かめる。
 // 観測は知らない値だけをその設定の観測不能にするため、ほかの理由を知らない値の文言で黙って示さないよう止まる。
-func requireUnknownValue(key string, reason observation.UnavailableReason) {
+func requireUnknownValue(key setting.Key, reason observation.UnavailableReason) {
 	if reason != observation.UnverifiableUnknownValue {
 		invariant.Violated[struct{}]("show: undefined unavailable reason %v for %s", reason, key)
 	}
@@ -41,7 +42,7 @@ func requireUnknownValue(key string, reason observation.UnavailableReason) {
 
 // requireNotReturned は、観測不能の理由が、省略を許された値が返らなかったことであると確かめる。
 // 観測は値の欠落だけをその設定の観測不能にするため、ほかの理由をこの文言で黙って示さないよう止まる。
-func requireNotReturned(key string, reason observation.UnavailableReason) {
+func requireNotReturned(key setting.Key, reason observation.UnavailableReason) {
 	if reason != observation.UnverifiableNotReturned {
 		invariant.Violated[struct{}]("show: undefined unavailable reason %v for %s", reason, key)
 	}

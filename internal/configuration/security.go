@@ -8,32 +8,36 @@ import (
 
 // security は security の設定を読んで desired に入れる。組み合わせの規則は 2 つの値で決まるため、すべての値の誤りを先に示す。
 func (d document) security(n *yaml.Node, path string, desired *DesiredState) error {
-	entries, err := d.mappingEntries(n, path, nil, []string{"dependabot_alerts", "dependabot_security_updates", "secret_scanning", "secret_scanning_push_protection", "private_vulnerability_reporting", "code_scanning_default_setup"})
+	defaultSetupKey := setting.DefaultSetupMappingKey
+	entries, err := d.mappingEntries(n, path, nil, append(declaredKeyNames(
+		setting.DependabotAlerts, setting.DependabotSecurityUpdates, setting.SecretScanningEnabled, setting.RepositoryPushProtection, setting.PrivateVulnerabilityReportingEnabled),
+		defaultSetupKey))
 	if err != nil {
 		return err
 	}
 	for _, field := range []struct {
-		key string
+		key setting.Key
 		dst **bool
 	}{
-		{"dependabot_alerts", &desired.Dependabot.Alerts},
-		{"dependabot_security_updates", &desired.Dependabot.SecurityUpdates},
-		{"secret_scanning", &desired.SecretScanning.Enabled},
-		{"secret_scanning_push_protection", &desired.SecretScanning.PushProtection},
-		{"private_vulnerability_reporting", &desired.PrivateVulnerabilityReporting.Enabled},
+		{setting.DependabotAlerts, &desired.Dependabot.Alerts},
+		{setting.DependabotSecurityUpdates, &desired.Dependabot.SecurityUpdates},
+		{setting.SecretScanningEnabled, &desired.SecretScanning.Enabled},
+		{setting.RepositoryPushProtection, &desired.SecretScanning.PushProtection},
+		{setting.PrivateVulnerabilityReportingEnabled, &desired.PrivateVulnerabilityReporting.Enabled},
 	} {
-		value, ok := entries[field.key]
+		name := field.key.DeclaredKeyName()
+		value, ok := entries[name]
 		if !ok {
 			continue
 		}
-		v, err := d.boolValue(value, path+"."+field.key)
+		v, err := d.boolValue(value, path+"."+name)
 		if err != nil {
 			return err
 		}
 		*field.dst = &v
 	}
-	if value, ok := entries["code_scanning_default_setup"]; ok {
-		if desired.CodeScanningDefaultSetup, err = d.codeScanningDefaultSetup(value, path+".code_scanning_default_setup"); err != nil {
+	if value, ok := entries[defaultSetupKey]; ok {
+		if desired.CodeScanningDefaultSetup, err = d.codeScanningDefaultSetup(value, path+"."+defaultSetupKey); err != nil {
 			return err
 		}
 	}
@@ -42,8 +46,10 @@ func (d document) security(n *yaml.Node, path string, desired *DesiredState) err
 			return invalid(n, path, "%s false cannot be declared with %s true", dependency.Prerequisite.DeclaredKeyName(), dependency.Dependent.DeclaredKeyName())
 		}
 	}
-	if value, ok := entries["code_scanning_default_setup"]; ok && declaresSettingsUnderNotConfiguredState(desired.CodeScanningDefaultSetup) {
-		return invalid(value, path+".code_scanning_default_setup", "state not-configured cannot be declared with languages, query_suite, or threat_model")
+	if value, ok := entries[defaultSetupKey]; ok && declaresSettingsUnderNotConfiguredState(*desired) {
+		return invalid(value, path+"."+defaultSetupKey, "%s not-configured cannot be declared with %s, %s, or %s",
+			setting.DefaultSetupState.DeclaredKeyName(), setting.DefaultSetupLanguages.DeclaredKeyName(),
+			setting.DefaultSetupQuerySuite.DeclaredKeyName(), setting.DefaultSetupThreatModel.DeclaredKeyName())
 	}
 	return nil
 }
@@ -51,32 +57,36 @@ func (d document) security(n *yaml.Node, path string, desired *DesiredState) err
 // codeScanningDefaultSetup は、CodeQL Default setup を読む。4つのキーはどれも省略できる。空のマッピングは mappingEntries が拒否する。
 // 組み合わせの規則は、security がほかの組み合わせの規則と並べて、すべての値の誤りのあとに確かめる。
 func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScanningDefaultSetup, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"state", "languages", "query_suite", "threat_model"})
+	stateKey := setting.DefaultSetupState.DeclaredKeyName()
+	languagesKey := setting.DefaultSetupLanguages.DeclaredKeyName()
+	querySuiteKey := setting.DefaultSetupQuerySuite.DeclaredKeyName()
+	threatModelKey := setting.DefaultSetupThreatModel.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, nil, []string{stateKey, languagesKey, querySuiteKey, threatModelKey})
 	if err != nil {
 		return CodeScanningDefaultSetup{}, err
 	}
 	var setup CodeScanningDefaultSetup
-	if value, ok := entries["state"]; ok {
-		state, err := enumValue(d, value, path+".state", setting.ParseCodeScanningDefaultSetupState, "configured or not-configured")
+	if value, ok := entries[stateKey]; ok {
+		state, err := enumValue(d, value, path+"."+stateKey, setting.ParseCodeScanningDefaultSetupState, "configured or not-configured")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
 		setup.State = &state
 	}
-	if value, ok := entries["languages"]; ok {
-		if setup.Languages, err = d.languagesValue(value, path+".languages"); err != nil {
+	if value, ok := entries[languagesKey]; ok {
+		if setup.Languages, err = d.languagesValue(value, path+"."+languagesKey); err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
 	}
-	if value, ok := entries["query_suite"]; ok {
-		suite, err := enumValue(d, value, path+".query_suite", setting.ParseCodeScanningQuerySuite, "default or extended")
+	if value, ok := entries[querySuiteKey]; ok {
+		suite, err := enumValue(d, value, path+"."+querySuiteKey, setting.ParseCodeScanningQuerySuite, "default or extended")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
 		setup.QuerySuite = &suite
 	}
-	if value, ok := entries["threat_model"]; ok {
-		model, err := enumValue(d, value, path+".threat_model", setting.ParseCodeScanningThreatModel, "remote or remote_and_local")
+	if value, ok := entries[threatModelKey]; ok {
+		model, err := enumValue(d, value, path+"."+threatModelKey, setting.ParseCodeScanningThreatModel, "remote or remote_and_local")
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
@@ -100,11 +110,12 @@ func (d document) languagesValue(n *yaml.Node, path string) ([]string, error) {
 	return languages, nil
 }
 
-// declaresSettingsUnderNotConfiguredState は、state を not-configured とし、状態の下位の設定 (解析する言語、Query suite、Threat model) のどれかを宣言しているかを返す。
-// 未構成の Default setup は3設定を保存せず、宣言した値を実現できないため (YAML 設定仕様の Security) 拒否する。
-func declaresSettingsUnderNotConfiguredState(setup CodeScanningDefaultSetup) bool {
-	notConfigured := setup.State != nil && *setup.State == setting.CodeScanningDefaultSetupNotConfigured
-	return notConfigured && (setup.Languages != nil || setup.QuerySuite != nil || setup.ThreatModel != nil)
+// declaresSettingsUnderNotConfiguredState は、state を not-configured とし、構成済みを前提とする宣言 (状態の下位の設定のどれか) もしているかを返す。
+// 未構成の Default setup は下位の設定を保存せず、宣言した値を実現できないため (YAML 設定仕様の Security) 拒否する。
+func declaresSettingsUnderNotConfiguredState(desired DesiredState) bool {
+	state := desired.CodeScanningDefaultSetup.State
+	notConfigured := state != nil && *state == setting.CodeScanningDefaultSetupNotConfigured
+	return notConfigured && desired.presumesConfiguredDefaultSetup()
 }
 
 // disablesPrerequisiteOfEnabled は、設定の依存関係 d の前提の設定を false、依存する設定を有効と宣言しているかを返す。

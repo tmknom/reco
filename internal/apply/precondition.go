@@ -123,13 +123,14 @@ func matchesPreconditionBasis(basis changeplan.PreconditionBasis, observed obser
 }
 
 // matchesAnticipatedValue は、関係する現在値 current が承認時に予定した値 anticipated と、ドメインモデルの承認と変更前提の意味で同じかを返す。
+// 予定した値を期待値として、期待値の充足で比べる。
 // 観測不能の理由は値に対して読めないため、両方が観測不能のときだけ理由を比べる。
 func matchesAnticipatedValue(anticipated changeplan.AnticipatedValue, current observation.SettingObservation[setting.Value]) bool {
 	anticipatedValue, anticipatedHasValue := anticipated.Value()
 	currentValue, currentObserved := current.Value()
 	switch {
 	case anticipatedHasValue && currentObserved:
-		return anticipatedValue.Equal(currentValue)
+		return anticipatedValue.SatisfiedBy(currentValue)
 	case !anticipatedHasValue && !currentObserved:
 		return anticipated.UnavailableReason() == current.UnavailableReason()
 	default:
