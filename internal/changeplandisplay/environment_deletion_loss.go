@@ -18,9 +18,12 @@ func environmentDeletedValueLines(s changeplan.SettingPlan) string {
 		return ""
 	}
 	v := s.EnvironmentDeletionLoss.DeletedValue
-	return fmt.Sprintf("    deployment_branch_policy: %s\n    reviewers: %s\n    prevent_self_review: %s\n    wait_timer: %s\n    can_admins_bypass: %s\n",
-		setting.DeploymentBranchPolicyValue(v.DeploymentBranchPolicy).String(), setting.ReviewerSetValue(v.ReviewerSet).String(),
-		setting.BoolValue(v.PreventSelfReview).String(), setting.WaitTimerValue(v.WaitTimer).String(), setting.BoolValue(v.AdminBypass).String())
+	return fmt.Sprintf("    %s: %s\n    %s: %s\n    %s: %s\n    %s: %s\n    %s: %s\n",
+		setting.EnvironmentDeploymentBranchPolicy.DeclaredKeyName(), setting.DeploymentBranchPolicyValue(v.DeploymentBranchPolicy).String(),
+		setting.EnvironmentReviewerSet.DeclaredKeyName(), setting.ReviewerSetValue(v.ReviewerSet).String(),
+		setting.EnvironmentPreventSelfReview.DeclaredKeyName(), setting.BoolValue(v.PreventSelfReview).String(),
+		setting.EnvironmentWaitTimer.DeclaredKeyName(), setting.WaitTimerValue(v.WaitTimer).String(),
+		setting.EnvironmentAdminBypass.DeclaredKeyName(), setting.BoolValue(v.AdminBypass).String())
 }
 
 // environmentVariablesText は、削除で一緒に消える変数を、二重引用符で囲んでエスケープした名前と値の並びで返す。

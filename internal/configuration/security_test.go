@@ -268,7 +268,7 @@ func TestDocumentLanguagesValue(t *testing.T) {
 	}
 }
 
-// TestDeclaresSettingsUnderNotConfiguredState は、state: not-configured と3設定のどれかの組だけを拒否の対象とする規則を確かめる。
+// TestDeclaresSettingsUnderNotConfiguredState は、state: not-configured と状態の下位の設定のどれかの組だけを拒否の対象とする規則を確かめる。
 // 拒否されないケースは、拒否される宣言の条件を 1 つだけ変えて作る。
 func TestDeclaresSettingsUnderNotConfiguredState(t *testing.T) {
 	notConfigured, configured := setting.CodeScanningDefaultSetupNotConfigured, setting.CodeScanningDefaultSetupConfigured
@@ -286,7 +286,7 @@ func TestDeclaresSettingsUnderNotConfiguredState(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := declaresSettingsUnderNotConfiguredState(tc.setup); got != tc.want {
+			if got := declaresSettingsUnderNotConfiguredState(DesiredState{CodeScanningDefaultSetup: tc.setup}); got != tc.want {
 				t.Errorf("declaresSettingsUnderNotConfiguredState(%+v) = %t, want %t", tc.setup, got, tc.want)
 			}
 		})

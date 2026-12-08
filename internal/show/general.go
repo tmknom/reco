@@ -8,58 +8,62 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
+// generalIndent は、general の設定のキーの行の先頭に付けるインデント。
+const generalIndent = "      "
+
 // writeGeneral は general を書く。
 func writeGeneral(b *strings.Builder, observed observation.Result) {
-	fmt.Fprintf(b, "    general:\n      delete_branch_on_merge: %t\n      allow_auto_merge: %t\n"+
-		"      allow_squash_merge: %t\n      allow_merge_commit: %t\n      allow_rebase_merge: %t\n      allow_update_branch: %t\n",
-		repositoryValue(observed, setting.DeleteBranchOnMerge).Bool(), repositoryValue(observed, setting.AllowAutoMerge).Bool(),
-		repositoryValue(observed, setting.AllowSquashMerge).Bool(), repositoryValue(observed, setting.AllowMergeCommit).Bool(),
-		repositoryValue(observed, setting.AllowRebaseMerge).Bool(), repositoryValue(observed, setting.AllowUpdateBranch).Bool())
+	b.WriteString(mappingLine("    ", setting.GeneralMappingKey))
+	for _, key := range []setting.Key{setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch} {
+		b.WriteString(boolKeyLine(generalIndent, key, repositoryValue(observed, key).Bool()))
+	}
 	squashMergeCommit := observation.Convert(repositorySetting(observed, setting.SquashMergeCommit), setting.Value.SquashMergeCommitDefault)
 	if d, ok := squashMergeCommit.Value(); ok {
-		writeMergeMessage(b, "squash_merge_commit", string(d.Title), string(d.Message))
+		writeMergeMessage(b, setting.SquashMergeCommit, string(d.Title), string(d.Message))
 	} else {
-		writeUnknownMergeMessage(b, "squash_merge_commit", squashMergeCommit.UnavailableReason())
+		writeUnknownMergeMessage(b, setting.SquashMergeCommit, squashMergeCommit.UnavailableReason())
 	}
 	mergeCommit := observation.Convert(repositorySetting(observed, setting.MergeCommit), setting.Value.MergeCommitDefault)
 	if d, ok := mergeCommit.Value(); ok {
-		writeMergeMessage(b, "merge_commit", string(d.Title), string(d.Message))
+		writeMergeMessage(b, setting.MergeCommit, string(d.Title), string(d.Message))
 	} else {
-		writeUnknownMergeMessage(b, "merge_commit", mergeCommit.UnavailableReason())
+		writeUnknownMergeMessage(b, setting.MergeCommit, mergeCommit.UnavailableReason())
 	}
-	fmt.Fprintf(b, "      has_issues: %t\n      has_projects: %t\n      has_wiki: %t\n",
-		repositoryValue(observed, setting.HasIssues).Bool(), repositoryValue(observed, setting.HasProjects).Bool(), repositoryValue(observed, setting.HasWiki).Bool())
-	writeOptionalBool(b, "web_commit_signoff_required", observation.Convert(repositorySetting(observed, setting.WebCommitSignoffRequired), setting.Value.Bool))
+	for _, key := range []setting.Key{setting.HasIssues, setting.HasProjects, setting.HasWiki} {
+		b.WriteString(boolKeyLine(generalIndent, key, repositoryValue(observed, key).Bool()))
+	}
+	writeOptionalBool(b, setting.WebCommitSignoffRequired, observation.Convert(repositorySetting(observed, setting.WebCommitSignoffRequired), setting.Value.Bool))
 	// 説明と Homepage は GitHub が返した reco の検証していない文字列のため、quote で一行にし、改行を含む値が次の行に見えないようにする
-	fmt.Fprintf(b, "      description: %s\n      homepage: %s\n",
-		quote(repositoryValue(observed, setting.Description).FreeForm()), quote(repositoryValue(observed, setting.Homepage).FreeForm()))
+	b.WriteString(keyLine(generalIndent, setting.Description, quote(repositoryValue(observed, setting.Description).FreeForm())))
+	b.WriteString(keyLine(generalIndent, setting.Homepage, quote(repositoryValue(observed, setting.Homepage).FreeForm())))
 	writeTopics(b, observation.Convert(repositorySetting(observed, setting.Topics), setting.Value.Topics))
-	writeOptionalBool(b, "is_template", observation.Convert(repositorySetting(observed, setting.IsTemplate), setting.Value.Bool))
-	writeOptionalBool(b, "has_pull_requests", observation.Convert(repositorySetting(observed, setting.HasPullRequests), setting.Value.Bool))
+	writeOptionalBool(b, setting.IsTemplate, observation.Convert(repositorySetting(observed, setting.IsTemplate), setting.Value.Bool))
+	writeOptionalBool(b, setting.HasPullRequests, observation.Convert(repositorySetting(observed, setting.HasPullRequests), setting.Value.Bool))
 	writePullRequestCreationPolicy(b, observation.Convert(repositorySetting(observed, setting.PullRequestCreation), setting.Value.PullRequestCreationPolicy))
 	// デフォルトブランチの名前も GitHub が返した reco の検証していない文字列のため、quote で一行にし、/ や # を含む名前もコメントに読まれないようにする
-	fmt.Fprintf(b, "      default_branch: %s\n", quote(repositoryValue(observed, setting.DefaultBranch).DefaultBranch()))
+	b.WriteString(keyLine(generalIndent, setting.DefaultBranch, quote(repositoryValue(observed, setting.DefaultBranch).DefaultBranch())))
 }
 
-func writeMergeMessage(b *strings.Builder, key, title, message string) {
-	fmt.Fprintf(b, "      %s:\n        title: %s\n        message: %s\n", key, title, message)
+func writeMergeMessage(b *strings.Builder, key setting.Key, title, message string) {
+	b.WriteString(mappingLine(generalIndent, key.DeclaredKeyName()))
+	fmt.Fprintf(b, "        title: %s\n        message: %s\n", title, message)
 }
 
 // writeUnknownMergeMessage は、観測不能なマージメッセージを書く。
-func writeUnknownMergeMessage(b *strings.Builder, key string, reason observation.UnavailableReason) {
+func writeUnknownMergeMessage(b *strings.Builder, key setting.Key, reason observation.UnavailableReason) {
 	requireUnknownValue(key, reason)
-	fmt.Fprintf(b, "      # %s: %s\n", key, unknownValueText)
+	b.WriteString(commentedKeyLine(generalIndent, key, unknownValueText))
 }
 
 // writeOptionalBool は、公式の仕様が省略を許す真偽値の設定 key を書く。
 // 値が返らなかったときの示し方は表示仕様の show が定める。
-func writeOptionalBool(b *strings.Builder, key string, o observation.SettingObservation[bool]) {
+func writeOptionalBool(b *strings.Builder, key setting.Key, o observation.SettingObservation[bool]) {
 	if v, ok := o.Value(); ok {
-		fmt.Fprintf(b, "      %s: %t\n", key, v)
+		b.WriteString(boolKeyLine(generalIndent, key, v))
 		return
 	}
 	requireNotReturned(key, o.UnavailableReason())
-	b.WriteString("      # " + key + ": " + notReturnedText + "\n")
+	b.WriteString(commentedKeyLine(generalIndent, key, notReturnedText))
 }
 
 // writeTopics は topics を、GitHub が返した順のまま書く。値が返らなかったときの示し方は表示仕様の show が定める。
@@ -68,12 +72,12 @@ func writeTopics(b *strings.Builder, o observation.SettingObservation[[]string])
 	topics, ok := o.Value()
 	switch {
 	case !ok:
-		requireNotReturned("topics", o.UnavailableReason())
-		b.WriteString("      # topics: " + notReturnedText + "\n")
+		requireNotReturned(setting.Topics, o.UnavailableReason())
+		b.WriteString(commentedKeyLine(generalIndent, setting.Topics, notReturnedText))
 	case len(topics) == 0:
-		b.WriteString("      topics: []\n")
+		b.WriteString(keyLine(generalIndent, setting.Topics, "[]"))
 	default:
-		b.WriteString("      topics:\n")
+		b.WriteString(mappingLine(generalIndent, setting.Topics.DeclaredKeyName()))
 		for _, topic := range topics {
 			fmt.Fprintf(b, "        - %s\n", quote(topic))
 		}
@@ -83,13 +87,13 @@ func writeTopics(b *strings.Builder, o observation.SettingObservation[[]string])
 // writePullRequestCreationPolicy は pull_request_creation_policy を書く。値が返らなかったときと知らない値のときの示し方は表示仕様の show が定める。
 func writePullRequestCreationPolicy(b *strings.Builder, o observation.SettingObservation[setting.PullRequestCreationPolicy]) {
 	if policy, ok := o.Value(); ok {
-		fmt.Fprintf(b, "      pull_request_creation_policy: %s\n", policy)
+		b.WriteString(keyLine(generalIndent, setting.PullRequestCreation, string(policy)))
 		return
 	}
 	if o.UnavailableReason() == observation.UnverifiableNotReturned {
-		b.WriteString("      # pull_request_creation_policy: " + notReturnedText + "\n")
+		b.WriteString(commentedKeyLine(generalIndent, setting.PullRequestCreation, notReturnedText))
 		return
 	}
-	requireUnknownValue("pull_request_creation_policy", o.UnavailableReason())
-	b.WriteString("      # pull_request_creation_policy: " + unknownValueText + "\n")
+	requireUnknownValue(setting.PullRequestCreation, o.UnavailableReason())
+	b.WriteString(commentedKeyLine(generalIndent, setting.PullRequestCreation, unknownValueText))
 }

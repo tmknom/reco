@@ -14,7 +14,7 @@ import (
 // ゼロ値は値がないことを表す。
 // 種別ごとに使わないフィールドをゼロ値に保つため、フィールドを公開せず、コンストラクタでだけ作る。
 // 種別ごとの値を返すメソッド (Bool、Ruleset など) は、その種別の値にだけ呼ぶ。ほかの種別では、使わないフィールドのゼロ値を値として読ませないよう止まる。
-// 二つの値が同じかどうかは Equal で判定する。許可パターンのスライスを持つため、== はコンパイルエラーになる。
+// 許可パターンのスライスを持つため、二つの値を == で比べるとコンパイルエラーになる。
 type Value struct {
 	kind              valueKind
 	boolean           bool
@@ -227,11 +227,9 @@ func Absent() Value {
 	return Value{kind: kindAbsent}
 }
 
-// Equal は、二つの値が設定の意味で同じ値かどうかを返す。
+// Equal は、二つの値が設定の意味で同じ値か (値の同一) を返す。省略できる項目も、省略したかどうかを含めて比べるため、推移的である。
 // 値のないゼロ値と比べようとすると止まる。同じ値として扱うと、確かめていない値が一致や変更前提の成立として黙って通るため。
 // 種別ごとに使わないフィールドはゼロ値のため、種別で分岐せずに全フィールドを比べる。
-// 設定グループの省略できる項目は、両方の値が持つときだけ比べる。期待値が省略した項目の違いで照合、変更前提、期待状態の確認を止めないため。
-// そのため項目を省略した値との比較は推移的でなく、すべての項目を比べるのは、項目を必ず持つ観測値どうしの比較に限る。
 func (v Value) Equal(other Value) bool {
 	if v.kind == kindNone || other.kind == kindNone {
 		return invariant.Violated[bool]("setting: no value to compare")
@@ -262,6 +260,13 @@ func (v Value) Equal(other Value) bool {
 		slices.Equal(topicSet(v.topics), topicSet(other.topics)) &&
 		v.defaultBranch == other.defaultBranch &&
 		v.ruleset.equal(other.ruleset)
+}
+
+// SatisfiedBy は、v を期待値として、値 other がそれを満たすか (期待値の充足) を返す。期待値が省略した設定グループの項目は比べない。
+// reco は省略した項目を送らず、GitHub が保存した値に任せるため、その項目の違いで照合、変更前提、期待状態の確認を止めない。
+// 省略した項目を持たない期待値では Equal と同じ結果になる。
+func (v Value) SatisfiedBy(other Value) bool {
+	return other.WithItemsDeclaredIn(v).Equal(v)
 }
 
 // String は、表示に使う表記で値を返す。値のないゼロ値と Ruleset の値は 1 行の表記を持たず、止まる。

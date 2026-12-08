@@ -859,7 +859,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	}
 	changes := got.Repositories[0].logicalChanges()
 	wantChanges := []LogicalChange{{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{
 			Kind: SettingUpdate, Unit: unit, Value: desired,
 			PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)}},

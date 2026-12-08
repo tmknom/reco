@@ -281,14 +281,14 @@ func possibleCause(record changeRecord) string {
 		return ""
 	}
 	switch units := record.change.Units(); {
-	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}) && record.change.DesiredState[0].Desired.Bool():
+	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}) && record.change.ManagedSettings[0].Desired.Bool():
 		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
-	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.HasWiki)}) && record.change.DesiredState[0].Desired.Bool():
+	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.HasWiki)}) && record.change.ManagedSettings[0].Desired.Bool():
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	case record.change.Operations[0].Kind == changeplan.EnvironmentDeletion:
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
-		return slices.Contains(setting.DefaultSetupSettingsUnderState(), unit.Key())
+		return unit.Key().IsUnderDefaultSetupState()
 	}):
 		// 状態は構成の途中でも直後に反映されるため、状態だけの不一致には添えない
 		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
@@ -384,7 +384,7 @@ func confirmationText(record changeRecord) string {
 		}
 		return "matches"
 	case desiredStateMismatched:
-		if len(record.change.DesiredState) == 1 {
+		if len(record.change.ManagedSettings) == 1 {
 			return "does not match"
 		}
 		return "does not match (" + mismatchedSettingsText(record.confirmation.mismatched) + ")"
@@ -439,7 +439,7 @@ func notInEffectText(u unavailableManagedSetting) string {
 			return "not in effect (GitHub Actions is disabled)"
 		}
 		if upper == setting.AllowedActions {
-			return `not in effect (allowed_actions is not "selected")`
+			return "not in effect (" + setting.AllowedActions.DeclaredKeyName() + ` is not "selected")`
 		}
 		if upper == setting.DefaultSetupState {
 			return "not in effect (default setup not configured)"

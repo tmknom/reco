@@ -27,17 +27,18 @@ func (c OIDCSubjectCustomization) clone() OIDCSubjectCustomization {
 }
 
 // equal は、二つの値が同じ値かどうかを返す。key の並びは順序と重複まで比べ、UseDefault が真どうしでは GitHub が key を保存しないため比べない。
-// 省略した項目を比べないよう、どちらかが省略した項目を互いに除いてから比べる。
+// UseImmutableSubject は、片方だけが省略していれば違う値とする。
 func (c OIDCSubjectCustomization) equal(other OIDCSubjectCustomization) bool {
-	c, other = c.withItemsDeclaredIn(other), other.withItemsDeclaredIn(c)
 	if c.UseDefault != other.UseDefault {
 		return false
 	}
 	if !c.UseDefault && !slices.Equal(c.IncludeClaimKeys, other.IncludeClaimKeys) {
 		return false
 	}
-	// 互いに省略した項目を除いたため、UseImmutableSubject はどちらも持たないか、どちらも持つ
-	return c.UseImmutableSubject == nil || *c.UseImmutableSubject == *other.UseImmutableSubject
+	if c.UseImmutableSubject == nil || other.UseImmutableSubject == nil {
+		return c.UseImmutableSubject == other.UseImmutableSubject
+	}
+	return *c.UseImmutableSubject == *other.UseImmutableSubject
 }
 
 // format は、変更計画に示す1行の表記を返す。観測した key は形式を確かめていないため、改行などが行を偽装しないよう、エスケープして引用符で囲む。

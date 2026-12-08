@@ -122,7 +122,7 @@ func unverifiableConfirmationFailure(reason observation.UnverifiableReason, desi
 // そうでなく期待値と比べる設定に観測不能があれば、値を確認できていないため確認失敗にし、期待状態の並びで最初に観測不能だった管理設定を伴わせる。
 // 期待状態のない論理的な設定変更を一致にすると何も確かめずに完了になるため止まる。
 func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChange, observed observation.Result) desiredStateConfirmation {
-	if len(change.DesiredState) == 0 {
+	if len(change.ManagedSettings) == 0 {
 		return invariant.Violated[desiredStateConfirmation]("apply: logical change has no desired state to confirm")
 	}
 	if observed.RepositoryID() != approvedID {
@@ -131,7 +131,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 	if mismatched := mismatchedManagedSettings(change, observed); len(mismatched) > 0 {
 		return confirmationMismatched(mismatched)
 	}
-	for _, managed := range change.DesiredState {
+	for _, managed := range change.ManagedSettings {
 		current := observed.Setting(managed.Unit)
 		if changeplan.ReconcileSetting(managed.Desired, current) == changeplan.NotComparable {
 			return confirmationUnavailable(managed.Unit, current.UnavailableReason(), managed.Desired)
@@ -143,7 +143,7 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 // mismatchedManagedSettings は、change の期待状態のうち、observed で期待値と異なる値を観測した管理設定を、期待状態の並びで返す。観測不能だった管理設定は含めない。
 func mismatchedManagedSettings(change changeplan.LogicalChange, observed observation.Result) []setting.Unit {
 	var mismatched []setting.Unit
-	for _, managed := range change.DesiredState {
+	for _, managed := range change.ManagedSettings {
 		if changeplan.ReconcileSetting(managed.Desired, observed.Setting(managed.Unit)) == changeplan.Mismatch {
 			mismatched = append(mismatched, managed.Unit)
 		}

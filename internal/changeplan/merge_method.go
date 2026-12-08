@@ -54,7 +54,7 @@ func mergeMethodsChange(settings []SettingPlan) LogicalChange {
 		return invariant.Violated[LogicalChange]("changeplan: no merge method change to bundle")
 	}
 	return LogicalChange{
-		DesiredState: desired,
-		Operations:   []UpdateOperation{{Kind: MergeMethodsUpdate, Unit: desired[0].Unit, Settings: desired, PreconditionBases: bases}},
+		ManagedSettings: desired,
+		Operations:      []UpdateOperation{{Kind: MergeMethodsUpdate, Unit: desired[0].Unit, Settings: desired, PreconditionBases: bases}},
 	}
 }

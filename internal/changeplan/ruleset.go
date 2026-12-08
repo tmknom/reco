@@ -27,7 +27,7 @@ func rulesetChangeOf(s SettingPlan) LogicalChange {
 		kind = RulesetCreation
 	}
 	return LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
 		Operations: []UpdateOperation{{
 			Kind: kind, Unit: s.Unit, Value: value,
 			PreconditionBases: []PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed), RulesetIdentityBasis: s.RulesetIdentityBasis}},

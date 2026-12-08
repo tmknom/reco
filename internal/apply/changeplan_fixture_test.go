@@ -140,7 +140,7 @@ func creationChange(t *testing.T, name string) changeplan.LogicalChange {
 	environment := mustEnvironmentName(t, name)
 	unit := setting.EnvironmentUnit(environment)
 	return changeplan.LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}},
 		Operations: []changeplan.UpdateOperation{{
 			Kind: changeplan.EnvironmentCreation, Unit: unit,
 			PreconditionBases: []changeplan.PreconditionBasis{{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}},
@@ -154,7 +154,7 @@ func creationWithModeChange(t *testing.T, name string, mode setting.DeploymentBr
 	environment := mustEnvironmentName(t, name)
 	unit := setting.EnvironmentUnit(environment)
 	return changeplan.LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}, {Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Desired: modeValue(mode)}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}, {Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Desired: modeValue(mode)}},
 		Operations: []changeplan.UpdateOperation{{
 			Kind: changeplan.EnvironmentCreationWithMode, Unit: unit, Mode: mode,
 			PreconditionBases: []changeplan.PreconditionBasis{{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}},
@@ -171,7 +171,7 @@ func modeChange(t *testing.T, name string, approved observation.Environment, des
 	if !ok {
 		t.Fatalf("deployment branch policy of %q is unavailable, want an observed value", approved.Name)
 	}
-	return changeplan.LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: policy, Desired: modeValue(desired)}}, Operations: []changeplan.UpdateOperation{{
+	return changeplan.LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: policy, Desired: modeValue(desired)}}, Operations: []changeplan.UpdateOperation{{
 		Kind: changeplan.DeploymentBranchPolicyModeUpdate, Unit: policy, Mode: desired,
 		PreconditionBases: []changeplan.PreconditionBasis{
 			{
@@ -203,8 +203,8 @@ func basesOf(key setting.Key, observed setting.Value) []changeplan.PreconditionB
 func singleUpdate(key setting.Key, desired setting.Value, bases []changeplan.PreconditionBasis) changeplan.LogicalChange {
 	unit := setting.RepositorySettingUnit(key)
 	return changeplan.LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
-		Operations:   []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
+		Operations:      []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
 	}
 }
 
@@ -572,7 +572,7 @@ func toSelectedChange() changeplan.LogicalChange {
 	policy, criteria := setting.RepositorySettingUnit(setting.AllowedActions), setting.RepositorySettingUnit(setting.SelectedActions)
 	selected, declared := setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected), setting.SelectedActionsCriteriaValue(declaredCriteria)
 	return changeplan.LogicalChange{
-		DesiredState: []configuration.ManagedSetting{{Unit: policy, Desired: selected}, {Unit: criteria, Desired: declared}},
+		ManagedSettings: []configuration.ManagedSetting{{Unit: policy, Desired: selected}, {Unit: criteria, Desired: declared}},
 		Operations: []changeplan.UpdateOperation{
 			{
 				Kind: changeplan.SettingUpdate, Unit: policy, Value: selected,

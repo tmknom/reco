@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -66,6 +67,45 @@ func TestDefaultSetupSettingsUnderState(t *testing.T) {
 	want := []Key{DefaultSetupLanguages, DefaultSetupQuerySuite, DefaultSetupThreatModel}
 	if got := DefaultSetupSettingsUnderState(); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("DefaultSetupSettingsUnderState() = %v, want %v in any order", got, want)
+	}
+}
+
+// TestKey_IsUnderDefaultSetupState は、状態の下位の設定が状態そのものを含まないことを確かめる。
+func TestKey_IsUnderDefaultSetupState(t *testing.T) {
+	cases := []struct {
+		key  Key
+		want bool
+	}{
+		{key: DefaultSetupLanguages, want: true},
+		{key: DefaultSetupState, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.key), func(t *testing.T) {
+			if got := tc.key.IsUnderDefaultSetupState(); got != tc.want {
+				t.Errorf("IsUnderDefaultSetupState() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestConfiguresDefaultSetup は、構成済みにする宣言が、状態を configured とする宣言に限られることを確かめる。
+func TestConfiguresDefaultSetup(t *testing.T) {
+	cases := []struct {
+		name    string
+		key     Key
+		desired Value
+		want    bool
+	}{
+		{name: "state configured configures", key: DefaultSetupState, desired: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupConfigured), want: true},
+		{name: "state not-configured does not configure", key: DefaultSetupState, desired: CodeScanningDefaultSetupStateValue(CodeScanningDefaultSetupNotConfigured), want: false},
+		{name: "a setting under the state does not configure", key: DefaultSetupQuerySuite, desired: CodeScanningQuerySuiteValue(CodeScanningQuerySuiteExtended), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ConfiguresDefaultSetup(tc.key, tc.desired); got != tc.want {
+				t.Errorf("ConfiguresDefaultSetup() = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -230,6 +270,54 @@ func TestKeyArea_UnknownKeyPanics(t *testing.T) {
 		}
 	}()
 	Key("general.unknown").Area()
+}
+
+// TestMappingKeys_EncloseTheirKeys は、すべての Key の値のパスが、まとまりのキーの名前を正しい位置に並べ、管理の単位を宣言するキーで終わることを確かめる。
+// まとまりのキーの名前と Key の値は、どちらも設定宣言のキーの名前を書くため、片方だけを直すか、まとまりのキーの定数を足し忘れたら失敗させる。
+// 期待するパスを設定の領域ごとに定数から組み立てるため、設定の領域を足すと、lint の exhaustive がこの switch の足し忘れを報告する。
+func TestMappingKeys_EncloseTheirKeys(t *testing.T) {
+	environments := EnvironmentResource.DeclaredKeyName()
+	enclosing := func(key Key) []string {
+		switch key.Area() {
+		case AreaGeneral:
+			return []string{GeneralMappingKey}
+		case AreaActionsPermissions:
+			return []string{ActionsMappingKey, ActionsPermissionsMappingKey}
+		case AreaWorkflowPermissions:
+			return []string{ActionsMappingKey, WorkflowPermissionsMappingKey}
+		case AreaActionsAccess:
+			return []string{ActionsMappingKey, ActionsAccessMappingKey}
+		case AreaForkPullRequestApproval:
+			return []string{ActionsMappingKey, ForkPullRequestApprovalMappingKey}
+		case AreaRetention:
+			return []string{ActionsMappingKey, RetentionMappingKey}
+		case AreaPrivateForkPullRequestWorkflows, AreaOIDCSubject, AreaRepositoryVariables:
+			return []string{ActionsMappingKey}
+		case AreaEnvironments:
+			if key == EnvironmentResource {
+				return nil
+			}
+			return []string{environments}
+		case AreaEnvironmentVariables:
+			return []string{environments}
+		case AreaDependabot, AreaSecretScanning, AreaPrivateVulnerabilityReporting:
+			return []string{SecurityMappingKey}
+		case AreaCodeScanningDefaultSetup:
+			return []string{SecurityMappingKey, DefaultSetupMappingKey}
+		case AreaRulesets:
+			return nil
+		}
+		t.Fatalf("no enclosing mapping keys for %s", key)
+		return nil
+	}
+	for _, key := range Keys() {
+		t.Run(string(key), func(t *testing.T) {
+			want := strings.Join(append(enclosing(key), key.DeclaredKeyName()), ".")
+			if string(key) != want {
+				t.Errorf("key path = %q, want %q", key, want)
+			}
+		})
+	}
 }
 
 // TestKey_DeclaredKeyName は、管理の単位を宣言するキーとして、キーのパスの最も内側の要素を返し、パスが一つの要素だけならそれを返すことを確かめる。

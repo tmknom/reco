@@ -51,7 +51,7 @@ func TestScopeBeforeUpdate(t *testing.T) {
 			change: func() changeplan.LogicalChange {
 				change := creationChange(t, "production")
 				change.Operations[0].PreconditionBases = nil
-				change.DesiredState = nil
+				change.ManagedSettings = nil
 				return change
 			}(),
 			want: observation.ScopeOf([]setting.Unit{productionExistence}),
@@ -67,7 +67,7 @@ func TestScopeBeforeUpdate(t *testing.T) {
 			name: "environment of a desired setting is also named",
 			change: func() changeplan.LogicalChange {
 				change := allowAutoMergeChange()
-				change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
+				change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
 				return change
 			}(),
 			want: observation.ScopeOf([]setting.Unit{allowAutoMerge, stagingPolicy}).WithAreas(repositoryEndpointAreas...),
@@ -107,7 +107,7 @@ func TestScopeAfterUpdate(t *testing.T) {
 			name: "environment other than the deletion destination is still named",
 			change: func() changeplan.LogicalChange {
 				change := environmentDeletionChange(t, "production", deletableEnvironment(7, "production"))
-				change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
+				change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: stagingPolicy, Desired: modeValue(setting.DeploymentBranchPolicyAll)})
 				return change
 			}(),
 			want: observation.ScopeOf([]setting.Unit{productionExistence, stagingPolicy}).WithoutResourceReadsOf(production),

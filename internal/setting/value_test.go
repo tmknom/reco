@@ -535,6 +535,80 @@ func TestOIDCSubjectCustomizationValue_Equal(t *testing.T) {
 	}
 }
 
+// TestValue_EqualIsTransitive は、省略できる項目を省略した値が、その項目の違う二つの値のどちらとも同じにならないことを確かめる。
+// 省略した値を両方と同じとすると、互いに違う二つの値が同じ値を介してつながり、値の同一が推移的でなくなる。
+//
+//trace:checks FR-005
+func TestValue_EqualIsTransitive(t *testing.T) {
+	withImmutable := func(immutable *bool) Value {
+		c := newOIDCSubjectCustomization()
+		c.UseImmutableSubject = immutable
+		return OIDCSubjectCustomizationValue(c)
+	}
+	omitted, immutable, mutable := withImmutable(nil), withImmutable(new(true)), withImmutable(new(false))
+
+	if immutable.Equal(mutable) {
+		t.Fatal("Equal() = true for different immutable subjects, want false")
+	}
+	if omitted.Equal(immutable) || omitted.Equal(mutable) {
+		t.Errorf("Equal() = true between a value omitting the item and a value holding it, want false")
+	}
+}
+
+// TestValue_SatisfiedBy は、期待値の充足が、期待値の宣言した項目だけを比べることを確かめる。
+//
+//trace:checks FR-005 INV-001
+func TestValue_SatisfiedBy(t *testing.T) {
+	withImmutable := func(immutable *bool) Value {
+		c := newOIDCSubjectCustomization()
+		c.UseImmutableSubject = immutable
+		return OIDCSubjectCustomizationValue(c)
+	}
+	reordered := newOIDCSubjectCustomization()
+	reordered.IncludeClaimKeys = []string{"context", "repo"}
+	reordered.UseImmutableSubject = nil
+	cases := []struct {
+		name      string
+		desired   Value
+		observed  Value
+		satisfied bool
+	}{
+		{name: "desired value omitting the item is satisfied by either value of the item", desired: withImmutable(nil), observed: withImmutable(new(false)), satisfied: true},
+		{name: "desired value omitting the item is not satisfied by a different declared item", desired: OIDCSubjectCustomizationValue(reordered), observed: withImmutable(new(true)), satisfied: false},
+		{name: "desired value declaring the item is not satisfied by a different value of the item", desired: withImmutable(new(true)), observed: withImmutable(new(false)), satisfied: false},
+		{name: "desired value declaring the item is satisfied by the same value", desired: withImmutable(new(true)), observed: withImmutable(new(true)), satisfied: true},
+		{name: "desired value declaring the item is not satisfied by a value omitting it", desired: withImmutable(new(true)), observed: withImmutable(nil), satisfied: false},
+		{name: "value of a kind without optional items is satisfied as by Equal", desired: BoolValue(true), observed: BoolValue(false), satisfied: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.desired.SatisfiedBy(tc.observed); got != tc.satisfied {
+				t.Errorf("SatisfiedBy() = %v, want %v", got, tc.satisfied)
+			}
+		})
+	}
+}
+
+func TestValue_SatisfiedByWithZeroValuePanics(t *testing.T) {
+	cases := []struct {
+		name              string
+		desired, observed Value
+	}{
+		{name: "zero value as the desired value", desired: Value{}, observed: BoolValue(true)},
+		{name: "zero value as the observed value", desired: BoolValue(true), observed: Value{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("SatisfiedBy() did not panic for the zero value")
+				}
+			}()
+			_ = tc.desired.SatisfiedBy(tc.observed)
+		})
+	}
+}
+
 func TestOIDCSubjectCustomizationValue_String(t *testing.T) {
 	want := `use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true`
 	if got := OIDCSubjectCustomizationValue(newOIDCSubjectCustomization()).String(); got != want {

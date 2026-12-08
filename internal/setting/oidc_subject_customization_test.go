@@ -27,8 +27,8 @@ func TestOIDCSubjectCustomization_Equal(t *testing.T) {
 		{name: "claim keys differing only in letter case differ", a: custom("repo"), b: custom("Repo"), equal: false},
 		{name: "same immutable subjects held by different pointers are equal", a: withImmutable(defaultForm, true), b: withImmutable(defaultForm, true), equal: true},
 		{name: "different immutable subjects differ", a: withImmutable(defaultForm, true), b: withImmutable(defaultForm, false), equal: false},
-		{name: "immutable subject held by only the receiver is not compared", a: withImmutable(defaultForm, true), b: defaultForm, equal: true},
-		{name: "immutable subject held by only the argument is not compared", a: defaultForm, b: withImmutable(defaultForm, false), equal: true},
+		{name: "immutable subject held by only the receiver differs", a: withImmutable(defaultForm, true), b: defaultForm, equal: false},
+		{name: "immutable subject held by only the argument differs", a: defaultForm, b: withImmutable(defaultForm, false), equal: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

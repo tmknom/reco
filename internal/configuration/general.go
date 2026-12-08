@@ -10,90 +10,101 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// boolField は、general の真偽値のキーと、読んだ値を書き込む先の組。
+// boolField は、general の真偽値の設定と、読んだ値を書き込む先の組。
 type boolField struct {
-	key string
+	key setting.Key
 	dst **bool
 }
 
 // general は general の設定を読む。マージ方式の組み合わせの規則は 3 つの値で決まるため、すべての値の誤りを先に示す。
 // 誤りは YAML 設定仕様の General の表の並びで示すため、真偽値の設定を、表で間に挟まるほかの設定の前後に分けて読む。
 func (d document) general(n *yaml.Node, path string) (General, error) {
-	entries, err := d.mappingEntries(n, path, nil, []string{"delete_branch_on_merge", "allow_auto_merge", "allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "allow_update_branch", "squash_merge_commit", "merge_commit", "has_issues", "has_projects", "has_wiki", "web_commit_signoff_required", "description", "homepage", "topics", "is_template", "has_pull_requests", "pull_request_creation_policy", "default_branch"})
+	squashMergeCommitKey := setting.SquashMergeCommit.DeclaredKeyName()
+	mergeCommitKey := setting.MergeCommit.DeclaredKeyName()
+	descriptionKey := setting.Description.DeclaredKeyName()
+	homepageKey := setting.Homepage.DeclaredKeyName()
+	topicsKey := setting.Topics.DeclaredKeyName()
+	pullRequestCreationKey := setting.PullRequestCreation.DeclaredKeyName()
+	defaultBranchKey := setting.DefaultBranch.DeclaredKeyName()
+	entries, err := d.mappingEntries(n, path, nil, declaredKeyNames(
+		setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
+		setting.SquashMergeCommit, setting.MergeCommit, setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
+		setting.Description, setting.Homepage, setting.Topics, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch))
 	if err != nil {
 		return General{}, err
 	}
 	var general General
 	if err := d.boolFields(entries, path, []boolField{
-		{"delete_branch_on_merge", &general.DeleteBranchOnMerge},
-		{"allow_auto_merge", &general.AllowAutoMerge},
-		{"allow_squash_merge", &general.AllowSquashMerge},
-		{"allow_merge_commit", &general.AllowMergeCommit},
-		{"allow_rebase_merge", &general.AllowRebaseMerge},
-		{"allow_update_branch", &general.AllowUpdateBranch},
+		{setting.DeleteBranchOnMerge, &general.DeleteBranchOnMerge},
+		{setting.AllowAutoMerge, &general.AllowAutoMerge},
+		{setting.AllowSquashMerge, &general.AllowSquashMerge},
+		{setting.AllowMergeCommit, &general.AllowMergeCommit},
+		{setting.AllowRebaseMerge, &general.AllowRebaseMerge},
+		{setting.AllowUpdateBranch, &general.AllowUpdateBranch},
 	}); err != nil {
 		return General{}, err
 	}
-	if value, ok := entries["squash_merge_commit"]; ok {
-		v, err := d.squashMergeCommit(value, path+".squash_merge_commit")
+	if value, ok := entries[squashMergeCommitKey]; ok {
+		v, err := d.squashMergeCommit(value, path+"."+squashMergeCommitKey)
 		if err != nil {
 			return General{}, err
 		}
 		general.SquashMergeCommit = &v
 	}
-	if value, ok := entries["merge_commit"]; ok {
-		v, err := d.mergeCommit(value, path+".merge_commit")
+	if value, ok := entries[mergeCommitKey]; ok {
+		v, err := d.mergeCommit(value, path+"."+mergeCommitKey)
 		if err != nil {
 			return General{}, err
 		}
 		general.MergeCommit = &v
 	}
 	if err := d.boolFields(entries, path, []boolField{
-		{"has_issues", &general.HasIssues},
-		{"has_projects", &general.HasProjects},
-		{"has_wiki", &general.HasWiki},
-		{"web_commit_signoff_required", &general.WebCommitSignoffRequired},
+		{setting.HasIssues, &general.HasIssues},
+		{setting.HasProjects, &general.HasProjects},
+		{setting.HasWiki, &general.HasWiki},
+		{setting.WebCommitSignoffRequired, &general.WebCommitSignoffRequired},
 	}); err != nil {
 		return General{}, err
 	}
-	if value, ok := entries["description"]; ok {
-		v, err := d.freeFormValue(value, path+".description", validateDescription)
+	if value, ok := entries[descriptionKey]; ok {
+		v, err := d.freeFormValue(value, path+"."+descriptionKey, validateDescription)
 		if err != nil {
 			return General{}, err
 		}
 		general.Description = &v
 	}
-	if value, ok := entries["homepage"]; ok {
-		v, err := d.freeFormValue(value, path+".homepage", validateHomepage)
+	if value, ok := entries[homepageKey]; ok {
+		v, err := d.freeFormValue(value, path+"."+homepageKey, validateHomepage)
 		if err != nil {
 			return General{}, err
 		}
 		general.Homepage = &v
 	}
-	if value, ok := entries["topics"]; ok {
-		if general.Topics, err = d.topicsValue(value, path+".topics"); err != nil {
+	if value, ok := entries[topicsKey]; ok {
+		if general.Topics, err = d.topicsValue(value, path+"."+topicsKey); err != nil {
 			return General{}, err
 		}
 	}
-	if err := d.boolFields(entries, path, []boolField{{"is_template", &general.IsTemplate}, {"has_pull_requests", &general.HasPullRequests}}); err != nil {
+	if err := d.boolFields(entries, path, []boolField{{setting.IsTemplate, &general.IsTemplate}, {setting.HasPullRequests, &general.HasPullRequests}}); err != nil {
 		return General{}, err
 	}
-	if value, ok := entries["pull_request_creation_policy"]; ok {
-		v, err := enumValue(d, value, path+".pull_request_creation_policy", setting.ParsePullRequestCreationPolicy, "all or collaborators_only")
+	if value, ok := entries[pullRequestCreationKey]; ok {
+		v, err := enumValue(d, value, path+"."+pullRequestCreationKey, setting.ParsePullRequestCreationPolicy, "all or collaborators_only")
 		if err != nil {
 			return General{}, err
 		}
 		general.PullRequestCreationPolicy = &v
 	}
-	if value, ok := entries["default_branch"]; ok {
-		v, err := d.defaultBranchValue(value, path+".default_branch")
+	if value, ok := entries[defaultBranchKey]; ok {
+		v, err := d.defaultBranchValue(value, path+"."+defaultBranchKey)
 		if err != nil {
 			return General{}, err
 		}
 		general.DefaultBranch = &v
 	}
 	if disablesEveryMergeMethod(general) {
-		return General{}, invalid(n, path, "allow_squash_merge, allow_merge_commit, and allow_rebase_merge cannot all be false; GitHub requires at least one merge method")
+		return General{}, invalid(n, path, "%s, %s, and %s cannot all be false; GitHub requires at least one merge method",
+			setting.AllowSquashMerge.DeclaredKeyName(), setting.AllowMergeCommit.DeclaredKeyName(), setting.AllowRebaseMerge.DeclaredKeyName())
 	}
 	return general, nil
 }
@@ -101,11 +112,12 @@ func (d document) general(n *yaml.Node, path string) (General, error) {
 // boolFields は、entries にある fields のキーを並びの順に真偽値として読み、最初の誤りを返す。
 func (d document) boolFields(entries map[string]*yaml.Node, path string, fields []boolField) error {
 	for _, field := range fields {
-		value, ok := entries[field.key]
+		name := field.key.DeclaredKeyName()
+		value, ok := entries[name]
 		if !ok {
 			continue
 		}
-		v, err := d.boolValue(value, path+"."+field.key)
+		v, err := d.boolValue(value, path+"."+name)
 		if err != nil {
 			return err
 		}

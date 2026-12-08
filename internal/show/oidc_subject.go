@@ -15,16 +15,16 @@ func writeOIDCSubject(b *strings.Builder, observed observation.Result) {
 	customization := observation.Convert(repositorySetting(observed, setting.OIDCSubject), setting.Value.OIDCSubjectCustomization)
 	c, ok := customization.Value()
 	if !ok {
-		requireNotReturned("oidc_subject", customization.UnavailableReason())
-		b.WriteString("      # oidc_subject: " + notReturnedText + "\n")
+		requireNotReturned(setting.OIDCSubject, customization.UnavailableReason())
+		b.WriteString(commentedKeyLine("      ", setting.OIDCSubject, notReturnedText))
 		return
 	}
-	b.WriteString("      oidc_subject:\n")
+	b.WriteString(mappingLine("      ", setting.OIDCSubject.DeclaredKeyName()))
 	fmt.Fprintf(b, "        use_default: %t\n", c.UseDefault)
 	if !c.UseDefault {
 		writeIncludeClaimKeys(b, c.IncludeClaimKeys)
 	}
-	fmt.Fprintf(b, "        use_immutable_subject: %t\n", *c.UseImmutableSubject)
+	fmt.Fprintf(b, "        %s: %t\n", string(setting.OIDCSubjectUseImmutableSubject), *c.UseImmutableSubject)
 }
 
 // writeIncludeClaimKeys は include_claim_keys を、空なら [] で、そうでなければ観測した順に一行に一つずつ書く。

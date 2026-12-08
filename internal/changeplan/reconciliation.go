@@ -19,14 +19,14 @@ const (
 	NotComparable
 )
 
-// ReconcileSetting は、一つの管理設定の期待値 desired と設定の観測結果 observed を照合する。観測不能なら Equal に渡さずに比較不能とする。
+// ReconcileSetting は、一つの管理設定の期待値 desired と設定の観測結果 observed を照合する。観測値が期待値を充足すれば一致とし、観測不能なら値を比べずに比較不能とする。
 // 計画時の照合と、更新後の観測での期待状態の確認が、同じ判定を使うため公開する。
 func ReconcileSetting(desired setting.Value, observed observation.SettingObservation[setting.Value]) ReconciliationResult {
 	v, ok := observed.Value()
 	if !ok {
 		return NotComparable
 	}
-	if v.Equal(desired) {
+	if desired.SatisfiedBy(v) {
 		return Match
 	}
 	return Mismatch

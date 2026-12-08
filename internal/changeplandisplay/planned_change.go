@@ -140,7 +140,7 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 	key := s.Unit.Key()
 	switch a.Reason() {
 	case changeplan.NotApplicableActionsDisabled:
-		return "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
+		return "GitHub Actions is disabled; declare " + setting.ActionsEnabled.DeclaredKeyName() + ": true or " + setting.AllowedActions.DeclaredKeyName() + " to enable it"
 	case changeplan.NotApplicablePublicRepository:
 		return "the repository is public; remove " + removalKeyName(key) + ", which applies only to private repositories"
 	case changeplan.NotApplicableExistenceUnknown:
@@ -151,9 +151,9 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 	case changeplan.NotApplicableDependabotAlertsDisabled:
 		// 宣言を消す直し方は、無効にする変更予定にだけ示す (Security の設計)
 		if s.Desired.DependabotSecurityUpdates() == setting.DependabotSecurityUpdatesDisabled {
-			return "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove " + removalKeyName(key)
+			return "Dependabot alerts is disabled; declare " + setting.DependabotAlerts.DeclaredKeyName() + ": true to enable it, or remove " + removalKeyName(key)
 		}
-		return "Dependabot alerts is disabled; declare dependabot_alerts: true to enable it"
+		return "Dependabot alerts is disabled; declare " + setting.DependabotAlerts.DeclaredKeyName() + ": true to enable it"
 	case changeplan.NotApplicablePrivateRepository:
 		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す
 		if key == setting.ForkPullRequestApproval {
@@ -161,15 +161,15 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		}
 		// 非公開リポジトリでは Default setup のどの設定も管理しないため、どの設定でもマッピングごと消させる
 		if key.Area() == setting.AreaCodeScanningDefaultSetup {
-			return "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
+			return "the repository is private; remove " + setting.DefaultSetupMappingKey + ", which reco manages only on public repositories"
 		}
 		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableSecretScanningDisabled:
-		return "Secret scanning is disabled; declare secret_scanning: true to enable it"
+		return "Secret scanning is disabled; declare " + setting.SecretScanningEnabled.DeclaredKeyName() + ": true to enable it"
 	case changeplan.NotApplicableSecretScanningUnknown:
-		return "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
+		return "GitHub returned a value of " + setting.SecretScanningEnabled.DeclaredKeyName() + " that reco does not know; remove " + setting.RepositoryPushProtection.DeclaredKeyName() + " from the configuration"
 	case changeplan.NotApplicableSecretScanningNotReturned:
-		return "GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration"
+		return "GitHub did not return the value of " + setting.SecretScanningEnabled.DeclaredKeyName() + "; remove " + setting.RepositoryPushProtection.DeclaredKeyName() + " from the configuration"
 	case changeplan.NotApplicableNoMergeMethodEnabled:
 		return noMergeMethodEnabledText(a.UnmanagedSettings())
 	case changeplan.NotApplicableUninterpretedParts:
@@ -181,7 +181,8 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		maximum := a.MaximumAllowed()
 		return fmt.Sprintf("%d days exceeds the maximum of %d days that GitHub allows for this repository; declare %s: %d or less", s.Desired.RetentionDays(), maximum, key.DeclaredKeyName(), maximum)
 	case changeplan.NotApplicableNoReviewers:
-		return "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
+		preventSelfReview := setting.EnvironmentPreventSelfReview.DeclaredKeyName()
+		return "the environment would have no required reviewers, which GitHub requires to set " + preventSelfReview + "; declare " + setting.EnvironmentReviewerSet.DeclaredKeyName() + " with at least one reviewer or remove " + preventSelfReview
 	case changeplan.NotApplicableMergeMethodDisabled:
 		method, ok := key.CorrespondingMergeMethod()
 		if !ok {
@@ -205,14 +206,14 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		}
 		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
-		return "the default setup is not configured; declare state: configured to configure it, or remove " + removalKeyName(key)
+		return "the default setup is not configured; declare " + setting.DefaultSetupState.DeclaredKeyName() + ": configured to configure it, or remove " + removalKeyName(key)
 	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:
 		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(a.AbsentEnvironments()) +
-			"; declare them in environments without state: absent, or remove them from required_deployment_environments"
+			"; declare them in " + setting.EnvironmentResource.DeclaredKeyName() + " without state: absent, or remove them from required_deployment_environments"
 	case changeplan.NotApplicableDeclaredBranchAbsent:
 		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
 	case changeplan.NotApplicableDefaultSetupResumable:
-		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove " +
+		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm " + setting.DefaultSetupState.DeclaredKeyName() + ": not-configured; remove " +
 			removalKeyName(setting.DefaultSetupState) + " to enable GitHub Actions in this run, then declare it again and run again"
 	}
 	return invariant.UnhandledCase[string](a.Reason())
@@ -225,13 +226,13 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 func removalKeyName(key setting.Key) string {
 	switch {
 	case key == setting.ActionsAccessLevel:
-		return "access"
+		return setting.ActionsAccessMappingKey
 	case key == setting.ForkPullRequestApproval:
-		return "fork_pr_contributor_approval"
+		return setting.ForkPullRequestApprovalMappingKey
 	case key == setting.DefaultSetupState:
-		return "code_scanning_default_setup"
-	case slices.Contains(setting.DefaultSetupSettingsUnderState(), key):
-		return key.DeclaredKeyName() + " (or code_scanning_default_setup if no other key remains)"
+		return setting.DefaultSetupMappingKey
+	case key.IsUnderDefaultSetupState():
+		return key.DeclaredKeyName() + " (or " + setting.DefaultSetupMappingKey + " if no other key remains)"
 	default:
 		return key.DeclaredKeyName()
 	}
@@ -280,50 +281,54 @@ func resumedSettingsText(keys []setting.Key) string {
 func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) string {
 	switch effect.Kind {
 	case changeplan.SideEffectSelectedActionsDiscarded:
+		selectedActions := setting.SelectedActions.DeclaredKeyName()
 		if lost, ok := effect.Observed.Value(); ok {
-			return "GitHub discards the current selected_actions (" + lost.String() + ")"
+			return "GitHub discards the current " + selectedActions + " (" + lost.String() + ")"
 		}
 		switch reason := effect.Observed.UnavailableReason(); reason {
 		case observation.UpperSettingState(setting.ActionsEnabled):
-			return `GitHub may discard selected_actions if allowed_actions was "selected" before GitHub Actions was disabled (` + unreadWhileDisabled + `)`
+			return "GitHub may discard " + selectedActions + " if " + setting.AllowedActions.DeclaredKeyName() + ` was "selected" before GitHub Actions was disabled (` + unreadWhileDisabled + `)`
 		case observation.UnverifiableNotReturned:
 			// ポリシーは selected と観測しており、許可条件の値だけが返らなかった
-			return "GitHub discards the current selected_actions (GitHub did not return the value)"
+			return "GitHub discards the current " + selectedActions + " (GitHub did not return the value)"
 		default:
 			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %v", reason)
 		}
 	case changeplan.SideEffectPreventSelfReviewDiscarded:
+		preventSelfReview := setting.EnvironmentPreventSelfReview.DeclaredKeyName()
 		// 観測値は計画時に真と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
-			return "GitHub also discards prevent_self_review, which is currently " + current.String()
+			return "GitHub also discards " + preventSelfReview + ", which is currently " + current.String()
 		}
 		requireUnavailableReason("prevent self review side effect", effect.Observed.UnavailableReason(), observation.UnverifiableNotReturned)
-		return "GitHub may also discard prevent_self_review (GitHub did not return its current value)"
+		return "GitHub may also discard " + preventSelfReview + " (GitHub did not return its current value)"
 	case changeplan.SideEffectDependencyGraphEnabled:
 		return "GitHub also enables the dependency graph"
 	case changeplan.SideEffectDependencyGraphDisabled:
 		return "GitHub also disables the dependency graph"
 	case changeplan.SideEffectDependabotSecurityUpdatesDisabled:
+		securityUpdates := setting.DependabotSecurityUpdates.DeclaredKeyName()
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
-			return "GitHub also disables dependabot_security_updates, which is currently " + current.String()
+			return "GitHub also disables " + securityUpdates + ", which is currently " + current.String()
 		}
 		// 観測は Dependabot security updates を知らない値でだけ観測不能にする
 		requireUnavailableReason("security updates side effect", effect.Observed.UnavailableReason(), observation.UnverifiableUnknownValue)
-		return "GitHub may also disable dependabot_security_updates (reco does not know its current value)"
+		return "GitHub may also disable " + securityUpdates + " (reco does not know its current value)"
 	case changeplan.SideEffectPushProtectionDisabled:
+		pushProtection := setting.RepositoryPushProtection.DeclaredKeyName()
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
-			return "GitHub also disables secret_scanning_push_protection, which is currently " + current.String()
+			return "GitHub also disables " + pushProtection + ", which is currently " + current.String()
 		}
-		return "GitHub may also disable secret_scanning_push_protection (" +
+		return "GitHub may also disable " + pushProtection + " (" +
 			unknownOrNotReturnedText("push protection side effect", effect.Observed.UnavailableReason(), "reco does not know its current value", "GitHub did not return its current value") + ")"
 	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
-		return defaultSetupDiscardedText("languages", effect.Observed)
+		return defaultSetupDiscardedText(setting.DefaultSetupLanguages.DeclaredKeyName(), effect.Observed)
 	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
-		return defaultSetupDiscardedText("query_suite", effect.Observed)
+		return defaultSetupDiscardedText(setting.DefaultSetupQuerySuite.DeclaredKeyName(), effect.Observed)
 	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
-		return defaultSetupDiscardedText("threat_model", effect.Observed)
+		return defaultSetupDiscardedText(setting.DefaultSetupThreatModel.DeclaredKeyName(), effect.Observed)
 	case changeplan.SideEffectDefaultSetupTreatedAsNotConfigured:
 		// 観測値は計画時に構成済みと観測した状態である
 		if current, ok := effect.Observed.Value(); ok {

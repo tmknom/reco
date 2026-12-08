@@ -13,8 +13,9 @@ import (
 // LogicalChange は、承認の対象になる論理的な設定変更。
 // 実行は承認した変更内容だけを使い、設定宣言を読み直さずに変更前提と期待状態を確かめる。
 type LogicalChange struct {
-	// DesiredState は期待状態。まとめた管理設定の期待値を、管理設定ごとに一つずつ、計画の並びで持つ。一つ以上を持つ。
-	DesiredState []configuration.ManagedSetting
+	// ManagedSettings は、まとめた管理設定を期待値とともに、管理設定ごとに一つずつ、計画の並びで持つ。一つ以上を持つ。
+	// 期待値の全体が、この論理的な設定変更の期待状態 (リポジトリの期待状態 configuration.DesiredState の一部) になる。
+	ManagedSettings []configuration.ManagedSetting
 	// Operations は構成する更新操作を実行順に並べたもの。一つ以上を持つ。
 	Operations []UpdateOperation
 	// SideEffectSettings は、変更に伴う副作用として提示した設定のうち reco が観測するもの。Environment の中の設定は、その Environment の名前を持つ単位で持つ。
@@ -112,8 +113,8 @@ type PreconditionBasis struct {
 
 // Units は、c が変える管理設定の管理の単位を、期待状態の並びで返す。
 func (c LogicalChange) Units() []setting.Unit {
-	units := make([]setting.Unit, len(c.DesiredState))
-	for i, desired := range c.DesiredState {
+	units := make([]setting.Unit, len(c.ManagedSettings))
+	for i, desired := range c.ManagedSettings {
 		units[i] = desired.Unit
 	}
 	return units
@@ -141,7 +142,7 @@ func (o UpdateOperation) ReflectsAfterProcessing() bool {
 	switch o.Kind {
 	case DefaultSetupUpdate:
 		return slices.ContainsFunc(o.Settings, func(s configuration.ManagedSetting) bool {
-			return slices.Contains(setting.DefaultSetupSettingsUnderState(), s.Unit.Key())
+			return s.Unit.Key().IsUnderDefaultSetupState()
 		})
 	case SettingUpdate, MergeMethodsUpdate,
 		EnvironmentCreation, EnvironmentCreationWithMode, DeploymentBranchPolicyModeUpdate,
@@ -284,7 +285,7 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 		case s.Unit.Key() == setting.EnvironmentVariable:
 			// Environment の作成とまとめず、変数ごとに一つの論理的な設定変更にする (Environments の設計の論理的な設定変更と更新操作)
 			if operation, ok := r.environmentVariableOperationOf(s); ok {
-				changes = append(changes, LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}})
+				changes = append(changes, LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}})
 			}
 			continue
 		case s.Unit.Key() == setting.RulesetResource:
@@ -305,13 +306,13 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 			})
 		}
 		change := LogicalChange{
-			DesiredState: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}, SideEffectSettings: sideEffectSettingsOf(s),
+			ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}, SideEffectSettings: sideEffectSettingsOf(s),
 		}
 		if targetsSelectedPolicy(s) {
 			if !paired {
 				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key(), setting.SelectedActions)
 			}
-			change.DesiredState = append(change.DesiredState, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
+			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
 			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映したポリシーである
 			change.Operations = append(change.Operations, UpdateOperation{
 				Kind: SettingUpdate, Unit: criteria.Unit, Value: criteria.Desired,
@@ -330,7 +331,7 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 // 期待状態のない論理的な設定変更は更新後に何も確かめずに完了になり、変更前提の基準のない更新操作は何も確かめずに送られるため、
 // apply はどちらも書き込みのあとで止まる。
 func checkBeforeApproval(change LogicalChange) {
-	if len(change.DesiredState) == 0 {
+	if len(change.ManagedSettings) == 0 {
 		invariant.Violated[struct{}]("changeplan: logical change has no desired state to confirm")
 	}
 	for _, operation := range change.Operations {

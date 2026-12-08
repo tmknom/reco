@@ -191,8 +191,8 @@ func TestConfirmDesiredState(t *testing.T) {
 		{
 			// 計画が作らない並び。観測不能の設定が先に並んでも、観測できた値の不一致が優先されることを確かめる
 			name: "mismatch after an unavailable desired value in the order of the desired state is still a mismatch",
-			change: changeplan.LogicalChange{DesiredState: []configuration.ManagedSetting{
-				toSelectedChange().DesiredState[1], toSelectedChange().DesiredState[0],
+			change: changeplan.LogicalChange{ManagedSettings: []configuration.ManagedSetting{
+				toSelectedChange().ManagedSettings[1], toSelectedChange().ManagedSettings[0],
 			}},
 			observed: allowingAll,
 			want:     desiredStateMismatched,
@@ -218,7 +218,7 @@ func TestConfirmDesiredState(t *testing.T) {
 	t.Run("unavailable desired values return the first unavailable setting in the order of the desired state", func(t *testing.T) {
 		change := toSelectedChange()
 		observed := observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.ActionsDisabled())
-		want := unavailableManagedSetting{unit: change.DesiredState[0].Unit, reason: observation.UpperSettingState(setting.ActionsEnabled)}
+		want := unavailableManagedSetting{unit: change.ManagedSettings[0].Unit, reason: observation.UpperSettingState(setting.ActionsEnabled)}
 		if got := confirmDesiredState(1, change, observed); got.unavailable != want {
 			t.Errorf("confirmDesiredState() unavailable setting = %v, want %v", got.unavailable, want)
 		}
@@ -231,7 +231,7 @@ func TestConfirmDesiredState(t *testing.T) {
 			}
 		}()
 		change := allowAutoMergeChange()
-		change.DesiredState = nil
+		change.ManagedSettings = nil
 		confirmDesiredState(1, change, observationtest.ResultOf(observationtest.RepositoryID(1)))
 	})
 }
@@ -394,7 +394,7 @@ func TestConfirmDesiredState_RulesetValue(t *testing.T) {
 			})},
 		}
 	}
-	change := changeplan.LogicalChange{DesiredState: []configuration.ManagedSetting{{Unit: unit, Desired: setting.RulesetValue(value(false))}}}
+	change := changeplan.LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.RulesetValue(value(false))}}}
 	cases := []struct {
 		name     string
 		observed setting.Ruleset
@@ -548,7 +548,7 @@ func TestConfirmDesiredState_EnvironmentCreationWithAbsentVariable(t *testing.T)
 			name:           "created environment with the variable does not match by the variable",
 			existing:       []observation.Environment{observedEnvironment(8, "staging", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "DEBUG", Value: "x"}))},
 			want:           desiredStateMismatched,
-			wantMismatched: []setting.Unit{change.DesiredState[1].Unit},
+			wantMismatched: []setting.Unit{change.ManagedSettings[1].Unit},
 		},
 	}
 	for _, tc := range cases {

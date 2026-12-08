@@ -12,10 +12,10 @@ import (
 func writeEnvironments(b *strings.Builder, observed observation.Result) {
 	environments := observed.Environments().Existing
 	if len(environments) == 0 {
-		b.WriteString("    # environments: none\n")
+		b.WriteString(commentedKeyLine("    ", setting.EnvironmentResource, "none"))
 		return
 	}
-	b.WriteString("    environments:\n")
+	b.WriteString(mappingLine("    ", setting.EnvironmentResource.DeclaredKeyName()))
 	for _, environment := range environments {
 		// 名前は任意の文字を含み得るため、制御文字をエスケープして一行に収める
 		fmt.Fprintf(b, "      - name: %s\n", quote(environment.Name))
@@ -31,10 +31,11 @@ func writeEnvironments(b *strings.Builder, observed observation.Result) {
 func writeDeploymentBranchPolicy(b *strings.Builder, o observation.SettingObservation[setting.DeploymentBranchPolicy]) {
 	policy, ok := o.Value()
 	if !ok {
-		fmt.Fprintf(b, "        # deployment_branch_policy: %s\n", unknownOrNotReturnedText("deployment_branch_policy", o.UnavailableReason()))
+		b.WriteString(commentedKeyLine("        ", setting.EnvironmentDeploymentBranchPolicy, unknownOrNotReturnedText(setting.EnvironmentDeploymentBranchPolicy, o.UnavailableReason())))
 		return
 	}
-	fmt.Fprintf(b, "        deployment_branch_policy:\n          mode: %s\n", policy.Mode())
+	b.WriteString(mappingLine("        ", setting.EnvironmentDeploymentBranchPolicy.DeclaredKeyName()))
+	fmt.Fprintf(b, "          mode: %s\n", policy.Mode())
 	if policy.Mode() == setting.DeploymentBranchPolicySelected {
 		writeDeploymentPatterns(b, policy.Patterns())
 	}
@@ -46,19 +47,19 @@ func writeDeploymentBranchPolicy(b *strings.Builder, o observation.SettingObserv
 func writeReviewerSet(b *strings.Builder, o observation.SettingObservation[setting.ReviewerSet]) {
 	reviewers, ok := o.Value()
 	if !ok {
-		fmt.Fprintf(b, "        # reviewers: %s\n", unknownOrNotReturnedText("reviewers", o.UnavailableReason()))
+		b.WriteString(commentedKeyLine("        ", setting.EnvironmentReviewerSet, unknownOrNotReturnedText(setting.EnvironmentReviewerSet, o.UnavailableReason())))
 		return
 	}
 	if reviewers.IsRuleWithoutReviewers() {
-		b.WriteString("        # reviewers: no reviewers (a protection rule without reviewers remains)\n")
+		b.WriteString(commentedKeyLine("        ", setting.EnvironmentReviewerSet, "no reviewers (a protection rule without reviewers remains)"))
 		return
 	}
 	list := reviewers.Reviewers()
 	if len(list) == 0 {
-		b.WriteString("        reviewers: []\n")
+		b.WriteString(keyLine("        ", setting.EnvironmentReviewerSet, "[]"))
 		return
 	}
-	b.WriteString("        reviewers:\n")
+	b.WriteString(mappingLine("        ", setting.EnvironmentReviewerSet.DeclaredKeyName()))
 	for _, reviewer := range list {
 		fmt.Fprintf(b, "          - type: %s\n            id: %d", reviewer.Type, reviewer.ID)
 		if login, ok := reviewers.Login(reviewer); ok {
@@ -74,19 +75,19 @@ func writeReviewerSet(b *strings.Builder, o observation.SettingObservation[setti
 func writePreventSelfReviewWaitTimerAndAdminBypass(b *strings.Builder, environment observation.Environment) {
 	preventSelfReviewObservation := observation.Convert(environment.Setting(setting.EnvironmentPreventSelfReview), setting.Value.Bool)
 	if preventSelfReview, ok := preventSelfReviewObservation.Value(); ok {
-		fmt.Fprintf(b, "        prevent_self_review: %t\n", preventSelfReview)
+		b.WriteString(boolKeyLine("        ", setting.EnvironmentPreventSelfReview, preventSelfReview))
 	} else {
-		requireNotReturned("prevent_self_review", preventSelfReviewObservation.UnavailableReason())
-		b.WriteString("        # prevent_self_review: " + notReturnedText + "\n")
+		requireNotReturned(setting.EnvironmentPreventSelfReview, preventSelfReviewObservation.UnavailableReason())
+		b.WriteString(commentedKeyLine("        ", setting.EnvironmentPreventSelfReview, notReturnedText))
 	}
 	waitTimerObservation := observation.Convert(environment.Setting(setting.EnvironmentWaitTimer), setting.Value.WaitTimer)
 	if waitTimer, ok := waitTimerObservation.Value(); ok {
-		fmt.Fprintf(b, "        wait_timer: %d # minutes\n", waitTimer)
+		b.WriteString(keyLine("        ", setting.EnvironmentWaitTimer, fmt.Sprintf("%d # minutes", waitTimer)))
 	} else {
-		requireNotReturned("wait_timer", waitTimerObservation.UnavailableReason())
-		b.WriteString("        # wait_timer: " + notReturnedText + "\n")
+		requireNotReturned(setting.EnvironmentWaitTimer, waitTimerObservation.UnavailableReason())
+		b.WriteString(commentedKeyLine("        ", setting.EnvironmentWaitTimer, notReturnedText))
 	}
-	fmt.Fprintf(b, "        can_admins_bypass: %t\n", requireObserved(setting.EnvironmentAdminBypass, environment.Setting(setting.EnvironmentAdminBypass)).Bool())
+	b.WriteString(boolKeyLine("        ", setting.EnvironmentAdminBypass, requireObserved(setting.EnvironmentAdminBypass, environment.Setting(setting.EnvironmentAdminBypass)).Bool()))
 }
 
 // writeDeploymentPatterns は個別パターンを、空なら [] で、そうでなければ type と name の要素で書く。

@@ -238,7 +238,7 @@ func TestPossibleCause(t *testing.T) {
 		for _, key := range keys {
 			desired = append(desired, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)})
 		}
-		return changeplan.LogicalChange{DesiredState: desired, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired}}}
+		return changeplan.LogicalChange{ManagedSettings: desired, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired}}}
 	}
 	enableWiki := singleUpdate(setting.HasWiki, setting.BoolValue(true), basesOf(setting.HasWiki, setting.BoolValue(false)))
 	deletion := environmentDeletionChange(t, "production", deletableEnvironment(7, "production"))
@@ -299,7 +299,7 @@ func TestPossibleCause(t *testing.T) {
 			name: "environment deletion not confirmed after a successful update has no possible cause",
 			record: changeRecord{
 				change: deletion, operations: succeeded,
-				confirmation: confirmationUnavailable(deletion.DesiredState[0].Unit, observation.UnverifiableExistenceUnknown, deletion.DesiredState[0].Desired),
+				confirmation: confirmationUnavailable(deletion.ManagedSettings[0].Unit, observation.UnverifiableExistenceUnknown, deletion.ManagedSettings[0].Desired),
 			},
 			want: "",
 		},
@@ -449,7 +449,7 @@ func TestWriteChangeReport_SingleChange(t *testing.T) {
 			name: "success with an unavailable desired value shows that the declaration is not in effect with the reason",
 			record: changeRecord{
 				change: allowedActionsChange(), operations: []operationRecord{{precondition: heldPrecondition(), update: github.UpdateSucceeded}},
-				confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().DesiredState[0].Desired),
+				confirmation: confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().ManagedSettings[0].Desired),
 			},
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (GitHub Actions is disabled)\n\n" +
 				rollbackNote,
@@ -849,7 +849,7 @@ func TestWriteChangeReport_InternalError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、変更結果の組み立てを止める
 	t.Run("repository whose result cannot be built is replaced by the internal error line and the others are still written", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().ManagedSettings[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{
 			{target: a, changes: []changeRecord{completedRecord(allowAutoMergeChange())}},
 			{target: b, changes: []changeRecord{broken}},
@@ -911,7 +911,7 @@ func TestRepositoriesError(t *testing.T) {
 
 	// 観測が作らない、観測不能の理由と管理設定の組は、error の文言を組み立てる途中で止まる
 	t.Run("record whose error cannot be built returns an error instead of stopping", func(t *testing.T) {
-		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().DesiredState[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
+		broken := toSelectedRecord(confirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UnverifiableExistenceUnknown, toSelectedChange().ManagedSettings[0].Desired), started(github.UpdateSucceeded), started(github.UpdateSucceeded))
 		records := []repositoryRecord{{target: first, changes: []changeRecord{broken}}}
 		if err := repositoriesError(records); err == nil {
 			t.Error("repositoriesError() = nil, want an error")
@@ -999,12 +999,12 @@ func TestWriteChangeReport_Environments(t *testing.T) {
 		},
 		{
 			name:    "mode change of an environment absent after the update is not in effect",
-			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.DesiredState[0].Unit, observation.ParentExistence(setting.EnvironmentResource), staging.DesiredState[0].Desired)}},
+			records: []changeRecord{{change: staging, operations: succeeded, confirmation: confirmationUnavailable(staging.ManagedSettings[0].Unit, observation.ParentExistence(setting.EnvironmentResource), staging.ManagedSettings[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not in effect (the environment does not exist)\n\n" + rollbackNote,
 		},
 		{
 			name:    "creation whose existence cannot be determined after the update is not confirmed",
-			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.DesiredState[0].Unit, observation.UnverifiableExistenceUnknown, creation.DesiredState[0].Desired)}},
+			records: []changeRecord{{change: creation, operations: succeeded, confirmation: confirmationUnavailable(creation.ManagedSettings[0].Unit, observation.UnverifiableExistenceUnknown, creation.ManagedSettings[0].Desired)}},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (environment existence unknown)\n\n" + rollbackNote,
 		},
 		{
