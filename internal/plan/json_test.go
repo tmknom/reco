@@ -4,36 +4,29 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/changeplanjson"
-	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestWriteJSON は、承認の対象を導いた終わり方を status にし、succeeded と書いたあとに error を返す経路がないことを確かめる。
-// 適用不能でも変更計画の全体を書く。
+// TestWriteJSON は、承認の対象を導けなかった error と書いた status が食い違わず、succeeded と書いたあとに error を返す経路がないことを確かめる。
+// status と変更計画の JSON 表現は changeplanview のテストが確かめる。
 //
-//trace:checks FR-007 FR-014 QR-002
+//trace:checks FR-007 FR-014
 func TestWriteJSON(t *testing.T) {
 	planOf := func(settings ...changeplan.SettingPlan) changeplan.Plan {
 		return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: settings}}}
 	}
-	mismatch := func(applicability changeplan.Applicability) changeplan.SettingPlan {
-		return changeplan.SettingPlan{
-			Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
-			Judgment: changeplan.MismatchJudgment(applicability),
-		}
+	applicable := changeplan.SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
-	match := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: changeplan.MatchJudgment()}
 	notApplicable := changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
 		Judgment: changeplan.NotComparableJudgment(shaPinningUnresolved()),
 	}
-	strict := jsonoutputtest.Strict(t, schemaPath, nil)
 
 	cases := []struct {
 		name       string
@@ -41,12 +34,8 @@ func TestWriteJSON(t *testing.T) {
 		wantStatus string
 		wantErr    error
 	}{
-		{name: "a plan without planned changes is succeeded", plan: planOf(match), wantStatus: "succeeded"},
-		{name: "a plan whose planned changes are all applicable is succeeded", plan: planOf(match, mismatch(changeplan.Applicable())), wantStatus: "succeeded"},
-		{
-			name: "a plan with a planned change that is not applicable is written in full as not_applicable",
-			plan: planOf(mismatch(changeplan.Applicable()), notApplicable), wantStatus: "not_applicable", wantErr: changeplan.ErrNotApplicable,
-		},
+		{name: "an applicable plan is succeeded without an error", plan: planOf(applicable), wantStatus: "succeeded"},
+		{name: "a plan that is not applicable is written as not_applicable and returns the reason", plan: planOf(applicable, notApplicable), wantStatus: "not_applicable", wantErr: changeplan.ErrNotApplicable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,17 +53,11 @@ func TestWriteJSON(t *testing.T) {
 			if got["status"] != tc.wantStatus {
 				t.Errorf("got status %v, want %q", got["status"], tc.wantStatus)
 			}
-			if want := jsonValue(t, changeplanjson.RepositoryPlans(tc.plan)); !reflect.DeepEqual(got["repositories"], want) {
-				t.Errorf("got repositories %v, want %v", got["repositories"], want)
-			}
-			if err := strict.Validate(any(got)); err != nil {
-				t.Errorf("the result does not conform to the schema: %v", err)
-			}
 		})
 	}
 
 	t.Run("write failure is returned", func(t *testing.T) {
-		if err := writeJSON(failingWriter{}, planOf(match)); !errors.Is(err, errWrite) {
+		if err := writeJSON(failingWriter{}, planOf(applicable)); !errors.Is(err, errWrite) {
 			t.Errorf("writeJSON() error = %v, want %v", err, errWrite)
 		}
 	})
@@ -85,18 +68,4 @@ func TestWriteJSON(t *testing.T) {
 			t.Errorf("writeJSON() error = %v, want both %v and %v", err, errWrite, changeplan.ErrNotApplicable)
 		}
 	})
-}
-
-// jsonValue は、v を JSON にして読み戻した値を返す。JSON での形を、Go の型によらずに比べるために使う。
-func jsonValue(t *testing.T, v any) any {
-	t.Helper()
-	data, err := json.Marshal(v)
-	if err != nil {
-		t.Fatalf("json.Marshal() error = %v", err)
-	}
-	var decoded any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatalf("decode %s: %v", data, err)
-	}
-	return decoded
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/apply"
+	"github.com/tmknom/reco/internal/approval"
 )
 
 // approvalPrompt は、変更計画を提示したあとに書く承認プロンプト。
@@ -20,7 +21,7 @@ const autoApprovalNotice = "Changes automatically approved (--auto-approve).\n"
 // requestApproval は、利用者に対話承認を求め、承認されたときだけ nil を返す。
 func requestApproval(ctx context.Context, in io.Reader, interactive bool, prompt io.Writer) error {
 	if !interactive {
-		return &apply.NotApprovedError{Reason: apply.ApprovalTerminalUnavailable, Err: errors.New("approval not available: standard input is not a terminal")}
+		return &apply.NotApprovedError{Reason: approval.TerminalUnavailable, Err: errors.New("approval not available: standard input is not a terminal")}
 	}
 	if _, err := io.WriteString(prompt, approvalPrompt); err != nil {
 		return &apply.PresentationError{Err: fmt.Errorf("write approval prompt: %w", err)}
@@ -33,7 +34,7 @@ func requestApproval(ctx context.Context, in io.Reader, interactive bool, prompt
 		return err
 	}
 	if !isApproval(line) {
-		return &apply.NotApprovedError{Reason: apply.ApprovalDeclined, Err: errors.New("approval declined")}
+		return &apply.NotApprovedError{Reason: approval.Declined, Err: errors.New("approval declined")}
 	}
 	return nil
 }
@@ -56,10 +57,10 @@ func readApprovalLine(ctx context.Context, in io.Reader) (string, error) {
 	}()
 	select {
 	case <-ctx.Done():
-		return "", &apply.NotApprovedError{Reason: apply.ApprovalInterrupted, Err: fmt.Errorf("wait for approval: %w", ctx.Err())}
+		return "", &apply.NotApprovedError{Reason: approval.Interrupted, Err: fmt.Errorf("wait for approval: %w", ctx.Err())}
 	case r := <-result:
 		if r.err != nil {
-			return "", &apply.NotApprovedError{Reason: apply.ApprovalDeclined, Err: fmt.Errorf("read approval: %w", r.err)}
+			return "", &apply.NotApprovedError{Reason: approval.Declined, Err: fmt.Errorf("read approval: %w", r.err)}
 		}
 		return strings.TrimSuffix(r.line, "\n"), nil
 	}
@@ -75,7 +76,7 @@ func isApproval(line string) bool {
 // 中断を受けたあとに書くと、成立しない承認を利用者に伝えることになるため、先に中断を確かめる。
 func approveAutomatically(ctx context.Context, notice io.Writer) error {
 	if err := ctx.Err(); err != nil {
-		return &apply.NotApprovedError{Reason: apply.ApprovalInterrupted, Err: fmt.Errorf("auto-approval: %w", err)}
+		return &apply.NotApprovedError{Reason: approval.Interrupted, Err: fmt.Errorf("auto-approval: %w", err)}
 	}
 	if _, err := io.WriteString(notice, autoApprovalNotice); err != nil {
 		return &apply.PresentationError{Err: fmt.Errorf("write auto-approval notice: %w", err)}

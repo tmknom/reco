@@ -337,7 +337,7 @@ func TestShow_JSON_InvalidFormat(t *testing.T) {
 	}
 }
 
-// 応答から失敗の種類への対応は internal/github が、種類から語への対応は internal/jsonoutput が確かめている。
+// 応答から失敗の種類への対応は internal/github が、種類から語への対応は internal/present/jsonresult が確かめている。
 // ここでは、観測操作の失敗が観測不能にも途中までの結果にもならず、失敗結果だけになることを、応答の種類ごとに execute から確かめる。
 //
 //trace:checks FR-004 FR-014 QR-001 QR-002

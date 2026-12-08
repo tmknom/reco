@@ -2,7 +2,6 @@ package setting
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/tmknom/reco/internal/invariant"
 )
@@ -267,88 +266,6 @@ func (v Value) Equal(other Value) bool {
 // 省略した項目を持たない期待値では Equal と同じ結果になる。
 func (v Value) SatisfiedBy(other Value) bool {
 	return other.WithItemsDeclaredIn(v).Equal(v)
-}
-
-// String は、表示に使う表記で値を返す。値のないゼロ値と Ruleset の値は 1 行の表記を持たず、止まる。
-// fmt は %s に渡した値の String の panic を回復して出力に埋めるため、呼び出し側は String を明示的に呼ぶ。
-func (v Value) String() string {
-	switch v.kind {
-	case kindBool:
-		return strconv.FormatBool(v.boolean)
-	case kindPermissionLevel:
-		return string(v.level)
-	case kindAllowedActionsPolicy:
-		return string(v.policy)
-	case kindSelectedActionsCriteria:
-		return "github_owned_allowed: " + strconv.FormatBool(v.criteria.GitHubOwnedAllowed) +
-			", verified_allowed: " + strconv.FormatBool(v.criteria.VerifiedAllowed) +
-			", patterns_allowed: " + v.criteria.PatternsAllowedString()
-	case kindAccessLevel:
-		return string(v.accessLevel)
-	case kindForkPullRequestApprovalPolicy:
-		return string(v.approvalPolicy)
-	case kindPullRequestCreationPolicy:
-		return string(v.creationPolicy)
-	case kindPrivateForkPullRequestWorkflowConditions:
-		return "run_workflows_from_fork_pull_requests: " + strconv.FormatBool(v.conditions.RunWorkflowsFromForkPullRequests) +
-			", send_write_tokens_to_workflows: " + strconv.FormatBool(v.conditions.SendWriteTokensToWorkflows) +
-			", send_secrets_and_variables: " + strconv.FormatBool(v.conditions.SendSecretsAndVariables) +
-			", require_approval_for_fork_pr_workflows: " + strconv.FormatBool(v.conditions.RequireApprovalForForkPullRequestWorkflows)
-	case kindRetentionDays:
-		return strconv.Itoa(v.days)
-	case kindWaitTimer:
-		// 単位を添えて、分の数だと表示から分かるようにする
-		if v.minutes == 1 {
-			return "1 minute"
-		}
-		return strconv.Itoa(v.minutes) + " minutes"
-	case kindOIDCSubjectCustomization:
-		return v.customization.format()
-	case kindSquashMergeCommitDefault:
-		return "title: " + string(v.squashDefault.Title) + ", message: " + string(v.squashDefault.Message)
-	case kindMergeCommitDefault:
-		return "title: " + string(v.mergeDefault.Title) + ", message: " + string(v.mergeDefault.Message)
-	case kindDeploymentBranchPolicy:
-		if v.branchPolicy.mode == DeploymentBranchPolicySelected {
-			return string(v.branchPolicy.mode) + " " + DeploymentPatternsString(v.branchPolicy.patterns)
-		}
-		return string(v.branchPolicy.mode)
-	case kindReviewerSet:
-		return v.reviewerSet.String()
-	case kindDependabotSecurityUpdates:
-		if v.securityUpdates == DependabotSecurityUpdatesPaused {
-			return "true (paused by GitHub)"
-		}
-		return strconv.FormatBool(v.securityUpdates.Enabled())
-	case kindCodeScanningDefaultSetupState:
-		return string(v.defaultSetupState)
-	case kindCodeScanningLanguages:
-		return languagesString(v.languages)
-	case kindCodeScanningQuerySuite:
-		return string(v.querySuite)
-	case kindCodeScanningThreatModel:
-		return string(v.threatModel)
-	case kindVariable:
-		// 値の改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。引用符で、存在の present と absent と見分けられる
-		return strconv.Quote(v.variable)
-	case kindFreeForm:
-		// Variable の値と同じく、改行や制御文字が変更計画の行を偽装しないよう、エスケープした1行で示す。未設定は "" と示す
-		return strconv.Quote(v.freeForm)
-	case kindTopics:
-		return topicsString(v.topics)
-	case kindDefaultBranch:
-		// 名前の / や # と、観測値の改行や制御文字を、変更計画の1行のまま区別できるよう引用する
-		return strconv.Quote(v.defaultBranch)
-	case kindPresent:
-		return "present"
-	case kindAbsent:
-		return "absent"
-	case kindRuleset:
-		// 1行の表記を持たない。変更計画の表示は値の差から行を組み立てる
-		return invariant.Violated[string]("setting: ruleset value has no one-line format")
-	case kindNone:
-	}
-	return invariant.Violated[string]("setting: no value to format")
 }
 
 // Bool は、真偽値の設定の値を返す。

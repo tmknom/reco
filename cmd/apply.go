@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/apply"
+	"github.com/tmknom/reco/internal/approval"
 )
 
 func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
@@ -20,12 +21,12 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			// 承認の手段と承認方法は同じ分岐で決め、結果に示す承認方法と実際の承認の手段を食い違わせない
-			method := apply.ApprovalInteractive
+			method := approval.Interactive
 			approve := func(ctx context.Context) error {
 				return requestApproval(ctx, env.Stdin, env.StdinIsTerminal, c.ErrOrStderr())
 			}
 			if autoApprove {
-				method = apply.ApprovalAutomatic
+				method = approval.Automatic
 				approve = func(ctx context.Context) error {
 					return approveAutomatically(ctx, c.ErrOrStderr())
 				}

@@ -68,7 +68,7 @@ func TestValue_Item(t *testing.T) {
 		c := newOIDCSubjectCustomization()
 		c.UseImmutableSubject = &want
 		if got := OIDCSubjectCustomizationValue(c).Item(OIDCSubjectUseImmutableSubject); !got.Equal(BoolValue(want)) {
-			t.Errorf("Item(%s) = %s, want %t", OIDCSubjectUseImmutableSubject, got.String(), want)
+			t.Errorf("Item(%s) = %+v, want %t", OIDCSubjectUseImmutableSubject, got, want)
 		}
 	}
 }
@@ -106,15 +106,15 @@ func TestValue_WithItemsDeclaredIn(t *testing.T) {
 		if got.OIDCSubjectCustomization().UseImmutableSubject != nil {
 			t.Errorf("UseImmutableSubject = %v, want nil", *got.OIDCSubjectCustomization().UseImmutableSubject)
 		}
-		if want := OIDCSubjectCustomizationValue(omitted); got.String() != want.String() {
-			t.Errorf("WithItemsDeclaredIn() = %s, want %s", got.String(), want.String())
+		if want := OIDCSubjectCustomizationValue(omitted); !got.Equal(want) {
+			t.Errorf("WithItemsDeclaredIn() = %+v, want %+v", got.OIDCSubjectCustomization(), want.OIDCSubjectCustomization())
 		}
 	})
 
 	t.Run("observed value keeps the item the desired value declares", func(t *testing.T) {
 		got := observed.WithItemsDeclaredIn(OIDCSubjectCustomizationValue(newOIDCSubjectCustomization()))
-		if got.String() != observed.String() {
-			t.Errorf("WithItemsDeclaredIn() = %s, want %s", got.String(), observed.String())
+		if !got.Equal(observed) {
+			t.Errorf("WithItemsDeclaredIn() = %+v, want %+v", got.OIDCSubjectCustomization(), observed.OIDCSubjectCustomization())
 		}
 	})
 
@@ -128,7 +128,7 @@ func TestValue_WithItemsDeclaredIn(t *testing.T) {
 	t.Run("values of other kinds are returned unchanged", func(t *testing.T) {
 		got := BoolValue(true).WithItemsDeclaredIn(BoolValue(false))
 		if !got.Equal(BoolValue(true)) {
-			t.Errorf("WithItemsDeclaredIn() = %s, want true", got.String())
+			t.Errorf("WithItemsDeclaredIn() = %+v, want true", got)
 		}
 	})
 }

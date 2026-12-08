@@ -26,6 +26,7 @@ flowchart TB
     SHOW[Show]
     PLANNING[Change Planning]
     EXECUTION[Change Execution]
+    PRESENT[Result Presentation]
     CFG[Configuration]
     REC[Reconciliation]
     OBS[Observation]
@@ -41,6 +42,9 @@ flowchart TB
     SHOW -->|取得| ACCESS
     PLAN -->|取得| ACCESS
     APPLY -->|取得| ACCESS
+    SHOW -->|示す| PRESENT
+    PLAN -->|示す| PRESENT
+    APPLY -->|示す| PRESENT
     PLANNING --> CFG
     PLANNING --> REC
     PLANNING -->|観測結果を読む| OBS
@@ -51,7 +55,7 @@ flowchart TB
     ACCESS --> GH
 ```
 
-図の矢印は主な呼び出し方向を示します。`Plan`・`Apply`・`Show` はコマンド解析ではなく、各利用者の操作の調整と、その結果の表示の整形を担います。`Change Planning` は共有の計画生成、`Change Execution` は承認済み計画の実行を担います。
+図の矢印は主な呼び出し方向を示します。`Plan`・`Apply`・`Show` はコマンド解析ではなく、各利用者の操作の調整を担い、結果の表示と JSON の整形は `Result Presentation` に任せます。`Change Planning` は共有の計画生成、`Change Execution` は承認済み計画の実行を担います。
 
 | 領域 | 主な責務 | 境界 |
 |---|---|---|
@@ -63,6 +67,7 @@ flowchart TB
 | Change Execution | 承認の成立と承認された変更計画、承認された変更計画に従う各更新直前の前提確認、逐次更新、更新後の再観測と期待状態・変更対象外の設定の確認、停止、実行の記録とそこから導く変更結果、完了を妨げた最初の出来事、原因の候補 | 承認された変更計画のほかを入力に取らない。承認内容や管理範囲を黙って変更しない。結果の示し方（表示の文言、JSON の語）を持たない |
 | Configuration | YAML 全体の解析・入力検証、設定宣言への変換 | GitHub 上の実在性・権限確認を行わない |
 | Reconciliation | 管理範囲内の期待状態と観測結果の意味的な比較 | API 通信、適用可能性・更新順序の判断を行わない |
+| Result Presentation | 観測結果、変更計画、実行の記録を、利用者の操作ごとの表示（`default` の表示と Show の YAML）と JSON に写す。値の表記、表示の並び、文言、外部契約の語への対応を持つ | 判断を行わず、ほかの領域が決めた区別をそのまま写す。ほかの領域とすべての文脈が共有する語は、この領域に依存しない |
 | Observation | 観測結果のモデル（設定の観測結果、観測不能の理由、リポジトリリソースの観測結果、観測の範囲、観測操作の失敗の種類）と、確かめていないことを推測しない認識の規則 | HTTP、JSON、エンドポイントを知らない。管理範囲を知らない |
 | GitHub Access | GitHub API 通信、応答から観測結果への翻訳、GitHub への要求への変換、応答・取得制約・失敗の解釈 | CLI の規則、管理範囲や変更可否の判断を行わない。応答の区切りに沿った値のまとまりを外に出さない |
 
@@ -114,15 +119,18 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 - 観測結果は、設定の観測結果（管理の単位で引く）、リポジトリリソースの一覧とその観測結果、設定できる値の範囲、名指したものの存在、Repository ID を引く操作だけを公開する。GitHub の読み取りの応答の区切りに沿った値のまとまりは GitHub Access の中に置き、観測結果へは設定ごとに写す。まとまりを公開すると、計画と表示がエンドポイントの区切りで判断し、上位の設定とその取得条件に従う設定の組（Actions が無効なのに許可ポリシーが観測値を持つ、など）を、観測結果を使う側が矛盾した形で作れるため。観測結果を組み立てられるのは GitHub Access と、次項のテストだけが使う package に限る
 - 観測結果を使う側のテストが観測結果を組み立てる部品は、テストだけが使う package（`internal/observationtest`）に置く。上位の設定とその取得条件に従う設定の組は、GitHub Access の読み取りと同じ規則の関数でだけ作れる。この規則は GitHub Access の読み取りの規則の写しのため、GitHub Access のテストで、同じ状態の応答を読み取った結果と一致することを確かめる
 - 管理範囲の列挙は、宣言の文脈の package に置く。照合と、計画時の観測の範囲の選択が、同じ列挙から管理設定を決めるため
-- 変更計画の表示（リポジトリごとの節、変更予定の行、`Side effect:`、集計）は、利用者の操作の package の外の一つの package に置く。Plan と Apply が同じ変更予定を別々の形で示すことを防ぐため。この package は変更計画に依存するため、Show からは使わない
-- JSON の出力のうち、設定の識別、設定の値、観測結果の表現は、利用者の操作の package の外の一つの package に置く。Show、Plan、Apply が、同じ設定と同じ観測結果を別々の形で示すことを防ぐため。この package は、すべての文脈が共有する語と、現在状態の文脈にだけ依存し、変更計画にも GitHub Access にも依存しない。Show が使うためである
-- 同じ package に、どのコマンドの JSON にも共通する枠（版、`status`、失敗結果、GitHub への要求の失敗の種類の語）と、JSON の書き出しを置く。三つのコマンドが同じ枠を別々の形で書くことを防ぐため。コマンドごとの結果の構造（`show` の設定とリポジトリリソースの並べ方、`apply` の承認と変更結果など）は、利用者の操作の package に置く。コマンドごとの規定に従って別々に変わるため。`apply` の変更結果は、Change Execution の実行の記録の読み取りの操作から導く
-- 変更計画の JSON の表現（リポジトリごとの変更予定、期待値、適用可能性、副作用、注記）は、設定の識別と観測結果の JSON の表現とも、利用者の操作の package とも別の package に置く。前者は Show が使うため変更計画に依存できず、後者に置くと、変更計画を示す利用者の操作ごとに表現が分かれ得るため（変更計画の表示を一つの package に置くのと同じ理由）。この package は変更計画と、設定の識別と観測結果の JSON の表現に依存し、適用不能の理由の文を変更計画の表示から借りる。文言は表示が決めるためである。変更計画に依存するため、Show からは使わない。表示の文字列を解析し直さず、変更計画から直接導く
+- 結果の提示（2.1節の Result Presentation）は、利用者の操作の package の外の `internal/present` に置き、利用者の操作の package は流れの調整だけを持つ。表示の判断（値の表記、表示の並び、文言、外部契約の語への対応）の変更が、文脈の判断とすべての文脈が共有する語に及ばないようにするため。文脈の package とすべての文脈が共有する語の package は、結果の提示に依存しない
+- 結果の提示は、示すものの依存で package を分ける。観測結果を示す package（`internal/present/observationview`）は、すべての文脈が共有する語と現在状態と JSON の共通の枠にだけ依存する。変更計画を示す package（`internal/present/changeplanview`）は変更計画に依存し、実行の記録を示す package（`internal/present/executionview`）は実行の記録を読み取りの操作だけで読む
+- 結果の提示を一つの package にする案は採らない。変更計画を示す部分が変更計画に依存するため、一つにすると Show の出力の経路から宣言と変更計画の型に届くようになり、Show が宣言、照合、変更計画を使わないことを package の依存で検査できなくなるため。変更計画を示す package と実行の記録を示す package を分けるのは、Plan と Apply が同じ変更予定を同じ形で示すためと、Apply の結果は変更計画の表示と別の規定に従って変わるためである。実行の記録を示す package は、変更計画の表現を変更計画を示す package から使う
+- 各 package の中で、表示と JSON は同じ入力から導き、表示の文字列を解析し直さない。同じ文言を両方に使うもの（適用不能の理由の文と JSON の `message`）は、同じ package の同じ関数から使う
+- どのコマンドの JSON にも共通する枠（版、`status`、失敗結果、GitHub への要求の失敗の種類の語）と、JSON の書き出しは、結果の提示の中の別の package（`internal/present/jsonresult`）に置く。Show、Plan、Apply と CLI の失敗結果が同じ枠を別々の形で書くことを防ぐため。観測結果を示す package に置かないのは、承認の不成立や失敗結果のように観測結果と関係のない語を持つためで、変更計画を示す package に置かないのは、Show が使うため
+- 設定の値の表記（変更予定の現在値と期待値、変更対象外の設定の予期しない変化の値）は、変更計画を示す package が設定の Key ごとに決める。表記は表示の判断で、値の表現、値の同一と期待値の充足の判定とは別の理由で変わるため、すべての文脈が共有する語には置かない。設定の領域の並び（YAML 設定仕様の章の並び）は設定宣言の構造の事実として、すべての文脈が共有する語に置く。変更計画の並び（実行の順序の基本）と Show の表示の並びは、それぞれを決める側がこの並びを使う
+- 承認と実行の文脈の語のうち、承認を求める側が持つ区別（承認方法、承認の結果、承認が得られない形）は、Apply の package の外の一つの package（`internal/approval`）に置く。承認を求める Apply、承認の手段を選ぶ CLI、結果を示す実行の記録の package が同じ区別を使い、Apply の package は CLI のほかから使わないため。Change Planning と Change Execution はこの package に依存しない。承認方法を知る手段を持たない構成で、承認方法が計画と実行の判断を変えないことを保つため（4.3節）
 - 出力形式の選択は CLI が解釈し、利用者の操作の package には形式ごとの入口関数を置いて CLI が選ぶ。Change Planning と Change Execution には出力形式を渡さない。出力形式が判断を変えないことを、依存の形で保つため。結果を作れなかったときの失敗結果は、エラーの1行を書くのと同じ CLI が書く。失敗の分類が、利用者の操作をまたいで同じ規則になるようにするため
 - JSON の出力が JSON Schema に適合することを確かめる部品は、テストだけが使う package（`internal/jsonoutputtest`）に置く。JSON を書く複数の package のテストが同じ読み方で検証するため
 - JSON の形は出力のための型として定義し、すべての文脈が共有する語と観測結果の型には持たせない。それらの型を変えても、JSON の形が変わらないようにするため。JSON の形は出力のための型と [JSON Schema](../spec/json-output.schema.json) の二か所にあるため、片方だけを直すとテストが失敗する状態に保つ
-- Show は、表示を設定宣言と同じ構造の YAML で書くが（[表示仕様](../spec/output.md) 5章）、Configuration に依存しない。Show が観測だけで成り立つようにするため。二つの構造の一致は、CLI のテストで Show の表示を設定宣言として読み戻して確かめる。YAML と JSON は、観測結果の同じ操作（管理の単位で引く設定の観測結果と、リポジトリリソースの一覧）から値を読む。リポジトリ設定は、観測結果がほかの読み方を公開しないため、二つの形式が別の値を示す経路がない。Environment の中の設定は、Environment の観測結果が保護設定の値も公開するため、二つの形式がどちらも Environment の中の設定を Key で引く操作から読むことで同じ値を示す
-- 観測不能をどう示すかは、利用者の操作ごとの表示が決める。同じ観測不能でも、利用者がその場面で知りたいことが利用者の操作ごとに違うため
+- Show は、表示を設定宣言と同じ構造の YAML で書くが（[表示仕様](../spec/output.md) 5章）、Configuration に依存しない。Show が観測だけで成り立つようにするため。二つの構造の一致は、CLI のテストで Show の表示を設定宣言として読み戻して確かめる。観測結果を示す package の YAML と JSON の書き手は、観測結果の同じ操作（管理の単位で引く設定の観測結果と、リポジトリリソースの一覧）から値を読む。リポジトリ設定は、観測結果がほかの読み方を公開しないため、二つの形式が別の値を示す経路がない。Environment の中の設定は、Environment の観測結果が保護設定の値も公開するため、二つの形式がどちらも Environment の中の設定を Key で引く操作から読むことで同じ値を示す。結果の提示の本体が保護設定の値をフィールドから読まないことは、forbidigo 規則で検査する。フィールドを公開しないことにしないのは、観測結果を組み立てるテストがフィールドに値を入れて Environment を作るためである
+- 観測不能をどう示すかは、結果の提示が利用者の操作ごとに決める。同じ観測不能でも、利用者がその場面で知りたいことが利用者の操作ごとに違うため
 
 [ドメインモデル](domain.md) 4.9節の文脈と、2.1節の領域と、package は次のように対応します。文脈は語の意味が通用する範囲で、領域と package はそれを実現する構成のため、一対一とは限りません。
 
@@ -132,15 +140,16 @@ Go の package は、2.1節の領域を次の考え方で分けます。
 | 現在状態 | Observation | `internal/observation` |
 | GitHub 連携 | GitHub Access | `internal/github` |
 | 計画 | Change Planning（Reconciliation を含む） | `internal/changeplan` |
-| 承認と実行 | Apply のうち承認の要求、Change Execution | `internal/apply`（承認の要求。承認方法の選択の解釈と承認の入出力は `cmd`）、`internal/execution`（承認の成立と変更の実行） |
+| 承認と実行 | Apply のうち承認の要求、Change Execution | `internal/apply`（承認の要求。承認方法の選択の解釈と承認の入出力は `cmd`）、`internal/approval`（承認方法と承認の結果の区別）、`internal/execution`（承認の成立と変更の実行） |
 | すべての文脈が共有する語 | なし | `internal/setting`、`internal/settingdef`（設定の定義）、`internal/repository` |
-| どの文脈にも属さない利用者の操作の調整と表示 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/planobservation`、`internal/changeplandisplay`、`internal/jsonoutput`、`internal/changeplanjson` |
+| どの文脈にも属さない利用者の操作の調整 | CLI、Plan、Apply、Show | `cmd`、`internal/plan`、`internal/apply`、`internal/show`、`internal/planobservation` |
+| どの文脈にも属さない結果の提示 | Result Presentation | `internal/present/jsonresult`、`internal/present/observationview`、`internal/present/changeplanview`、`internal/present/executionview` |
 
-package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Change Execution に限れません。GitHub へ更新要求を送るメソッドは、更新エンドポイントと送る値を受け取る一つのメソッドにし、それを定める GitHub Access のほかには `internal/execution` だけが直接呼ぶことを、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。そのため、更新の送信を interface で抽象化する案は採りません。interface を経た呼び出しにすると、更新要求を送る経路が `internal/execution` に限られることを静的に確かめられなくなるためです。Change Execution が宣言を読まず、結果の示し方を持たないことは、`internal/execution` が `internal/configuration` と表示と JSON の package に依存しないことを depguard 規則で検査して保ちます。承認の成立と変更の実行の入口を `internal/apply` とテストのほかで呼ばないことと、実行の記録とその部品を組み立てる関数を `internal/execution` とテストのほかで呼ばないことも、forbidigo 規則で検査します。承認の成立は承認の手段を関数で受けるため、型だけでは、承認を求めずに成立を返す関数を渡す呼び出しを防げないためです。import ごとは禁じません。実行の記録を示す package が記録の型を読むためです。更新エンドポイントの種類を GitHub Access と設定の定義のほかで読まないことも、同じ forbidigo 規則で検査します。Change Planning が GitHub と通信しないことは、`internal/changeplan` がテストを含めて GitHub Access（GitHub のスタブを含む）と HTTP に依存しないことを depguard 規則で検査して保ちます。Observation が GitHub の形を知らないことは、`internal/observation` が HTTP と、すべての文脈が共有する語（設定の定義を含む）と `internal/invariant` のほかの reco の package に依存しないことを、同じ depguard 規則で検査します。設定の定義がどの文脈の判断も持たないことは、`internal/settingdef` がすべての文脈が共有する語（`internal/setting`、`internal/repository`）と `internal/invariant` のほかの reco の package に依存しないことを、同じ depguard 規則で検査します。観測結果を組み立てられるのが GitHub Access と `internal/observationtest` に限られることは、組み立ての関数とメソッドの呼び出しを forbidigo 規則で検査します。
+package 間の依存の制約は、`scripts/golangci-lint/.golangci.yml` の depguard 規則で検査します。GitHub Access は観測と更新要求を一つの package に持つため、package の依存だけでは更新要求を送る経路を Change Execution に限れません。GitHub へ更新要求を送るメソッドは、更新エンドポイントと送る値を受け取る一つのメソッドにし、それを定める GitHub Access のほかには `internal/execution` だけが直接呼ぶことを、同じ設定の forbidigo 規則で検査します。interface やメソッド値を経た呼び出しは、この規則では検出できません。そのため、更新の送信を interface で抽象化する案は採りません。interface を経た呼び出しにすると、更新要求を送る経路が `internal/execution` に限られることを静的に確かめられなくなるためです。Change Execution が宣言を読まないことは、`internal/execution` が `internal/configuration` に依存しないことを depguard 規則で検査して保ちます。文脈とすべての文脈が共有する語が結果の示し方を持たないことは、利用者の操作の package と結果の提示のほかの `internal` の package が `internal/present` に依存しないことを、同じ depguard 規則で検査して保ちます。Show が宣言、照合、変更計画を使わないことは、`internal/show` が宣言、計画、実行と、変更計画と実行の記録を示す package に依存しないことと、観測結果を示す package がすべての文脈が共有する語と現在状態と JSON の共通の枠と `internal/invariant`（テストではテスト用の部品）のほかの reco の package に依存しないことと、JSON の共通の枠の package が現在状態のほかの reco の package に依存しないことを、同じ depguard 規則で検査して保ちます。承認方法が計画と実行の判断を変えないことは、`internal/apply` と実行の記録を示す package のほかの `internal` の package が `internal/approval` に依存しないことを、同じ depguard 規則で検査して保ちます。承認の成立と変更の実行の入口を `internal/apply` とテストのほかで呼ばないことと、実行の記録とその部品を組み立てる関数を `internal/execution` とテストのほかで呼ばないことも、forbidigo 規則で検査します。承認の成立は承認の手段を関数で受けるため、型だけでは、承認を求めずに成立を返す関数を渡す呼び出しを防げないためです。import ごとは禁じません。実行の記録を示す package が記録の型を読むためです。更新エンドポイントの種類を GitHub Access と設定の定義のほかで読まないことも、同じ forbidigo 規則で検査します。Change Planning が GitHub と通信しないことは、`internal/changeplan` がテストを含めて GitHub Access（GitHub のスタブを含む）と HTTP に依存しないことを depguard 規則で検査して保ちます。Observation が GitHub の形を知らないことは、`internal/observation` が HTTP と、すべての文脈が共有する語（設定の定義を含む）と `internal/invariant` のほかの reco の package に依存しないことを、同じ depguard 規則で検査します。設定の定義がどの文脈の判断も持たないことは、`internal/settingdef` がすべての文脈が共有する語（`internal/setting`、`internal/repository`）と `internal/invariant` のほかの reco の package に依存しないことを、同じ depguard 規則で検査します。観測結果を組み立てられるのが GitHub Access と `internal/observationtest` に限られることは、組み立ての関数とメソッドの呼び出しを forbidigo 規則で検査します。
 
 プログラムの不変条件の破れで処理を止めるのは `internal/invariant` の関数に限り、ほかの package が `panic` を直接呼ばないことも、同じ forbidigo 規則で検査します。列挙の網羅と、型で表せずに残った不変条件の破れを関数の名前で区別し、後者の呼び出しを、型で表せていない不変条件として数えられるようにするためです。`internal/invariant` はどの文脈の語も持たないため、`internal/setting` と `internal/repository` が依存してよい唯一の `internal` の package です（`internal/settingdef` は、これに加えて `internal/setting` と `internal/repository` に依存します）。
 
-不変条件の破れは、承認の前に確かめられるものは承認の前に確かめ、破れていれば更新を始めずに止めます（論理的な設定変更の形は Change Planning が確かめます）。承認のあとで止まると、GitHub に適用した変更を示さないまま終わるためです。承認のあとでしか分からない破れに備え、Change Execution は論理的な設定変更の実行を、Apply は変更結果の組み立てを、止まった処理を内部エラーとして拾う境界（`invariant.Catch`）で包みます（扱いは [CLI 仕様](../spec/cli.md) 4章）。変更結果の組み立ては、出力形式によらず対象リポジトリごとに包み、止まった対象リポジトリだけを、変更結果を示せないものとして出します。JSON モードの結果のうち実行より前に作れるもの（承認方法の語、変更計画の表現、承認の結果の表現）は、実行より前に作ります。テストのほかで `recover` を書かないことは、forbidigo 規則で検査します。ほかの場所で拾うと、不具合が黙って通常の失敗に変わるためです。承認の前の破れも拾いません。承認の前は GitHub に変更を加えておらず、止まっても示し損ねる変更がないためです。このとき JSON モードでも JSON は返りません（[CLI 仕様](../spec/cli.md) 5.1節）。
+不変条件の破れは、承認の前に確かめられるものは承認の前に確かめ、破れていれば更新を始めずに止めます（論理的な設定変更の形は Change Planning が確かめます）。承認のあとで止まると、GitHub に適用した変更を示さないまま終わるためです。承認のあとでしか分からない破れに備え、Change Execution は論理的な設定変更の実行を、実行の記録を示す package は変更結果の組み立てを、止まった処理を内部エラーとして拾う境界（`invariant.Catch`）で包みます（扱いは [CLI 仕様](../spec/cli.md) 4章）。変更結果の組み立ては、出力形式によらず対象リポジトリごとに包み、止まった対象リポジトリだけを、変更結果を示せないものとして出します。JSON モードの結果のうち実行より前に作れるもの（承認方法の語、変更計画の表現、承認の結果の表現）は、実行より前に作ります。テストのほかで `recover` を書かないことは、forbidigo 規則で検査します。ほかの場所で拾うと、不具合が黙って通常の失敗に変わるためです。承認の前の破れも拾いません。承認の前は GitHub に変更を加えておらず、止まっても示し損ねる変更がないためです。このとき JSON モードでも JSON は返りません（[CLI 仕様](../spec/cli.md) 5.1節）。
 
 ## 3. 情報の流れと変更計画
 
@@ -228,7 +237,7 @@ Apply と Change Execution は次の境界を順に通過します。
 
 Apply は承認の成立で得た承認された変更計画を Change Execution に渡し、Change Execution だけが GitHub Access の更新機能を呼び出す構成とします。承認された変更計画は承認の成立だけが作るため、承認が成立しなかった実行から Change Execution へ進む経路はありません（2.3節）。CLI、Plan、Show、Change Planning は更新機能を呼び出しません。複数リポジトリでも更新を並列化せず、既に実施した更新操作の自動的な取り消しは行いません。
 
-承認方法を扱うのは CLI と Apply のうち承認の要求だけで、Change Planning と Change Execution には承認方法を渡しません。CLI が承認方法に応じて承認の手段を選び、Apply はその手段から、承認が成立したか、承認が得られない形のどれか、提示に失敗したかを受け取ります。承認方法によって変更計画、適用可能性、更新操作、変更前提の確認が変わらないことを、承認方法を知る手段を持たない構成で保つためです（[ドメインモデル](domain.md) 4.7節）。Apply は、利用者が選んだ承認方法の値も受け取りますが、JSON モードの結果に示すためだけに使い、判断には使いません。
+承認方法を扱うのは CLI と Apply のうち承認の要求だけで、Change Planning と Change Execution には承認方法を渡しません。CLI が承認方法に応じて承認の手段を選び、Apply はその手段から、承認が成立したか、承認が得られない形のどれか、提示に失敗したかを受け取ります。承認方法によって変更計画、適用可能性、更新操作、変更前提の確認が変わらないことを、承認方法を知る手段を持たない構成で保つためです（[ドメインモデル](domain.md) 4.7節）。Apply は、利用者が選んだ承認方法の値も受け取りますが、JSON モードの結果に示すためだけに結果の提示へ渡し、判断には使いません。
 
 出力形式を扱うのは CLI と Apply だけです。JSON モードでは、CLI が承認の前の変更計画の提示先を stderr にし、Apply は、提示、承認、Change Execution を `default` と同じ順で通ったあと、結果を stdout に一度だけ書きます。
 

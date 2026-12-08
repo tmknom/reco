@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/apply"
+	"github.com/tmknom/reco/internal/approval"
 )
 
 //trace:checks INV-003
@@ -157,7 +158,7 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 		approve func(t *testing.T) error
 		// wantNotApproved は、承認が得られなかった error として形を伴うか。
 		wantNotApproved bool
-		wantReason      apply.NotApprovedReason
+		wantReason      approval.NotApprovedReason
 		// wantErr は文言、wantErrIs はたどれるべき原因。空か nil なら問わない。
 		wantErr   string
 		wantErrIs error
@@ -169,21 +170,21 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 			approve: func(t *testing.T) error {
 				return requestApproval(context.Background(), unreadableReader{t}, false, io.Discard)
 			},
-			wantNotApproved: true, wantReason: apply.ApprovalTerminalUnavailable, wantErr: "approval not available: standard input is not a terminal",
+			wantNotApproved: true, wantReason: approval.TerminalUnavailable, wantErr: "approval not available: standard input is not a terminal",
 		},
 		{
 			name: "n line is declined",
 			approve: func(*testing.T) error {
 				return requestApproval(context.Background(), strings.NewReader("n\n"), true, io.Discard)
 			},
-			wantNotApproved: true, wantReason: apply.ApprovalDeclined, wantErr: "approval declined",
+			wantNotApproved: true, wantReason: approval.Declined, wantErr: "approval declined",
 		},
 		{
 			name: "y without a newline is declined as EOF",
 			approve: func(*testing.T) error {
 				return requestApproval(context.Background(), strings.NewReader("y"), true, io.Discard)
 			},
-			wantNotApproved: true, wantReason: apply.ApprovalDeclined, wantErrIs: io.EOF,
+			wantNotApproved: true, wantReason: approval.Declined, wantErrIs: io.EOF,
 		},
 		{
 			name: "interruption while waiting for approval is interrupted",
@@ -194,7 +195,7 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 				t.Cleanup(func() { close(done) })
 				return requestApproval(ctx, blockingReader{cancel: cancel, done: done}, true, io.Discard)
 			},
-			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErrIs: context.Canceled,
+			wantNotApproved: true, wantReason: approval.Interrupted, wantErrIs: context.Canceled,
 		},
 		{
 			name: "approval prompt write failure is a presentation failure",
@@ -210,7 +211,7 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 				cancel()
 				return approveAutomatically(ctx, io.Discard)
 			},
-			wantNotApproved: true, wantReason: apply.ApprovalInterrupted, wantErr: "auto-approval: context canceled",
+			wantNotApproved: true, wantReason: approval.Interrupted, wantErr: "auto-approval: context canceled",
 		},
 		{
 			name: "auto-approval notice write failure is a presentation failure",

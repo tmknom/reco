@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 // ReviewerSet は、Environment の担当者の集合の値。担当者は種類と ID の組で一つに定まり、login は識別に含めない。
@@ -123,23 +121,6 @@ func (s ReviewerSet) WithLoginsFrom(other ReviewerSet) ReviewerSet {
 func (s ReviewerSet) WithoutLogins() ReviewerSet {
 	s.logins = nil
 	return s
-}
-
-// String は、担当者を [User 583231 (octocat), Team 42] の表記で、並びのまま返す。login は持つ担当者にだけ添える。
-// 担当者のいない保護ルールは、空集合の [] と見分けられるよう注記を添える。
-func (s ReviewerSet) String() string {
-	formatted := make([]string, len(s.reviewers))
-	for i, reviewer := range s.reviewers {
-		formatted[i] = string(reviewer.Type) + " " + strconv.FormatInt(reviewer.ID, 10)
-		if login, ok := s.logins[reviewer]; ok {
-			formatted[i] += " (" + login + ")"
-		}
-	}
-	text := "[" + strings.Join(formatted, ", ") + "]"
-	if s.ruleWithoutReviewers {
-		return text + " (protection rule without reviewers)"
-	}
-	return text
 }
 
 // equal は、担当者のいない保護ルールかどうかが同じで、担当者が種類と ID の組の集合として同じかを返す。並び、重複、login は比べない。

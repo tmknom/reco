@@ -3,8 +3,6 @@ package setting
 import (
 	"cmp"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 // DeploymentBranchPolicy は、Environment のデプロイ元制限の値。方式と、方式が selected のときに限って持つ個別パターンの集合からなる。
@@ -56,16 +54,6 @@ func ParseDeploymentPatternType(s string) (DeploymentPatternType, bool) {
 	default:
 		return "", false
 	}
-}
-
-// DeploymentPatternsString は、個別パターンを [branch "a", tag "b"] の表記で返す。
-// 名前は任意の文字を含み得るため、strconv.Quote で制御文字をエスケープし、一つのパターンが複数の行に見えないようにする。
-func DeploymentPatternsString(patterns []DeploymentPattern) string {
-	formatted := make([]string, len(patterns))
-	for i, pattern := range patterns {
-		formatted[i] = string(pattern.Type) + " " + strconv.Quote(pattern.Name)
-	}
-	return "[" + strings.Join(formatted, ", ") + "]"
 }
 
 // DeploymentBranchPolicyOf は、個別パターンを持たない、方式 mode のデプロイ元制限を返す。

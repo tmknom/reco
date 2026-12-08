@@ -394,8 +394,15 @@ func TestDocumentReviewerSet(t *testing.T) {
 			if !slices.Equal(got.Reviewers(), tc.want) {
 				t.Errorf("reviewerSet().Reviewers() = %v, want %v", got.Reviewers(), tc.want)
 			}
-			if got.String() != setting.ReviewerSetOf(tc.want).String() {
-				t.Errorf("reviewerSet().String() = %s, want %s", got, setting.ReviewerSetOf(tc.want))
+			// 宣言の空の並びは担当者のいない保護ルールではなく、空集合である
+			if got.IsRuleWithoutReviewers() {
+				t.Error("reviewerSet().IsRuleWithoutReviewers() = true, want false")
+			}
+			// 宣言は login を持たない。login は観測した担当者にだけ添える
+			for _, reviewer := range got.Reviewers() {
+				if login, ok := got.Login(reviewer); ok {
+					t.Errorf("reviewerSet().Login(%v) = %q, want no login", reviewer, login)
+				}
 			}
 		})
 	}

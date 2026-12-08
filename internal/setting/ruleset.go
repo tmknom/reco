@@ -3,7 +3,6 @@ package setting
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/tmknom/reco/internal/invariant"
 )
@@ -240,16 +239,6 @@ func ParseAllowedMergeMethod(s string) (AllowedMergeMethod, bool) {
 	default:
 		return "", false
 	}
-}
-
-// AllowedMergeMethodsText は、許すマージ方式の並びを、受け取った順のまま重複も残した表示の表記で返す。
-// 要素は定義された値だけで、行を偽装する文字を含み得ないため、引用符で囲まない。
-func AllowedMergeMethodsText(methods []AllowedMergeMethod) string {
-	texts := make([]string, len(methods))
-	for i, m := range methods {
-		texts[i] = string(m)
-	}
-	return "[" + strings.Join(texts, ", ") + "]"
 }
 
 // PullRequestRule は、パラメータ parameters を持つ pull_request のルールを作る。
