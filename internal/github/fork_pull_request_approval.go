@@ -26,7 +26,7 @@ func (c *Client) observeForkPullRequestApproval(ctx context.Context, reference r
 	if reason, unavailable := observation.UnavailableForVisibility(setting.ForkPullRequestApproval, private); unavailable {
 		return forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](reason)}, nil
 	}
-	_, body, err := c.send(ctx, http.MethodGet, c.forkPullRequestApprovalURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.forkPullRequestApprovalURL(reference), http.StatusOK)
 	if err != nil {
 		return forkPullRequestApproval{}, err
 	}

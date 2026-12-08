@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestMatchesAnticipatedValue は、承認時に予定した値と更新直前の設定の観測結果が同じかの規則を確かめる。
@@ -203,7 +204,10 @@ func TestCheckPrecondition(t *testing.T) {
 				t.Error("checkPrecondition() did not panic")
 			}
 		}()
-		empty := changeplan.UpdateOperation{Kind: changeplan.SettingUpdate, Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Value: setting.BoolValue(true)}
+		empty := changeplan.UpdateOperation{
+			Endpoint:   settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
+			SentValues: []settingdef.SentValue{settingdef.SendValue(setting.RepositorySettingUnit(setting.AllowAutoMerge), setting.BoolValue(true))},
+		}
 		checkPrecondition(1, empty, observationtest.ResultOf(observationtest.RepositoryID(1)), createdEnvironmentBases{})
 	})
 }

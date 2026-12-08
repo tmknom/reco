@@ -18,7 +18,43 @@ func environments() Definitions {
 		// Environment の中の設定と Environment Variable は、Environment が存在しないと GitHub が値を返さない。
 		// Environments の設計の観測。GitHub デプロイ環境 API 仕様、GitHub Actions 変数 API 仕様
 		ParentRetrievals: parentRetrievals(setting.EnvironmentResource, append(setting.EnvironmentSettingUnits(), setting.EnvironmentVariable)),
+		UpdateEndpointContracts: []UpdateEndpointContract{
+			// Environment の PUT は、Environment を作り、送った方式と保護設定の項目だけを変える。個別パターンは別の更新エンドポイントのため、方式だけを観測する。
+			// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、実際の動作で確かめた
+			{
+				Endpoint: EndpointEnvironment,
+				Accepts:  append([]setting.Key{setting.EnvironmentResource}, setting.EnvironmentSettingUnits()...),
+				Observed: []ObservedSetting{
+					{Key: setting.EnvironmentDeploymentBranchPolicy, Part: ObservedDeploymentBranchPolicyMode},
+					{Key: setting.EnvironmentWaitTimer, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentReviewerSet, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentPreventSelfReview, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentAdminBypass, Part: ObservedWholeValue},
+				},
+				Sends: SentWholeValue,
+			},
+			// Environment の DELETE は、名前の Environment を削除する。失わせるものは、削除の変更予定が示すため、観測する設定を持たない。
+			// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、実際の動作で確かめた
+			resourceDeletionContract(EndpointEnvironmentDeletion, setting.EnvironmentResource),
+			// 個別パターンは POST で一つ加え、DELETE で一つ取り除く。reco が観測するのは個別パターンの集合だが、個別パターンだけを観測する部分を設けず、
+			// デプロイ元制限の値の全体とする。個別パターンを送る論理的な設定変更は必ずデプロイ元制限を変えるため、変更対象外の設定として比べることがない。
+			// Environments の設計の更新方式。GitHub デプロイ元パターン API 仕様で、実際の動作で確かめた
+			deploymentPatternContract(EndpointDeploymentPatternAddition, SentElementToAdd),
+			deploymentPatternContract(EndpointDeploymentPatternRemoval, SentElementToRemove),
+			// 変数の作成、値の変更、削除は、同じ Environment のほかの変数と Environment を変えない。削除の DELETE は、名前の変数を削除する。
+			// Environments の設計の更新方式。GitHub Actions 変数 API 仕様で、実際の動作で確かめた
+			resourceContract(EndpointEnvironmentVariableCreation, setting.EnvironmentVariable),
+			resourceContract(EndpointEnvironmentVariableValueUpdate, setting.EnvironmentVariable),
+			resourceDeletionContract(EndpointEnvironmentVariableDeletion, setting.EnvironmentVariable),
+		},
 	}
+}
+
+// deploymentPatternContract は、個別パターンの要素 sends を一つ送る更新エンドポイント endpoint の契約を返す。
+func deploymentPatternContract(endpoint UpdateEndpointKind, sends SentPart) UpdateEndpointContract {
+	c := wholeValueContract(endpoint, setting.EnvironmentDeploymentBranchPolicy)
+	c.Sends = sends
+	return c
 }
 
 // parentRetrievals は、members のそれぞれを、parent を属する先とする取得条件にして返す。

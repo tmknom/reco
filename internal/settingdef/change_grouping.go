@@ -9,24 +9,10 @@ import (
 // ChangeGrouping は変更予定のまとめ方で、メンバーの変更予定を一つの論理的な設定変更にまとめることと、その要求の送り方。
 // どれをまとめるかは事実から一意には決まらない reco の判断で、理由は設定ごとの設計が定める。まとめない設定はこの事実を持たない。
 type ChangeGrouping struct {
-	Grouping Grouping
 	// Members は、まとめる設定を要求に入れる並び (順に送るなら送る順) で持つ。
 	Members  []setting.Key
 	Requests GroupingRequests
 }
-
-// Grouping は、変更予定のまとめ方の識別。更新操作の種類を選ぶために引く。
-type Grouping int
-
-// ゼロ値を定義済みのまとめ方と取り違えないよう 1 から始める。
-const (
-	// MergeMethodsGrouping は、マージ方式をまとめること。
-	MergeMethodsGrouping Grouping = iota + 1
-	// DefaultSetupGrouping は、CodeQL Default setup の設定をまとめること。
-	DefaultSetupGrouping
-	// SelectedActionsGrouping は、Actions 許可ポリシーと選択方式の Actions 許可条件をまとめること。
-	SelectedActionsGrouping
-)
 
 // GroupingRequests は、まとめた変更予定の要求の送り方。
 type GroupingRequests int

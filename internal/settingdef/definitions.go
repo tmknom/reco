@@ -19,10 +19,11 @@ type Definitions struct {
 	ParentRetrievals       []RetrievalUnderParent
 	ImpliedStates          []ImpliedState
 	// ValueSideEffects は、明示した値を変える副作用で、設定の依存関係から導くものを含まない。両方を引くには ValueSideEffectsCausedBy か ValueSideEffectsOn を使う。
-	ValueSideEffects      []ValueSideEffect
-	UnobservedSideEffects []UnobservedSideEffect
-	PlannedChangeNotes    []PlannedChangeNote
-	UnknownValueNotations []UnknownValueNotation
+	ValueSideEffects        []ValueSideEffect
+	UnobservedSideEffects   []UnobservedSideEffect
+	PlannedChangeNotes      []PlannedChangeNote
+	UnknownValueNotations   []UnknownValueNotation
+	UpdateEndpointContracts []UpdateEndpointContract
 }
 
 // All は、すべての設定の事実を返す。
@@ -44,6 +45,7 @@ func All() Definitions {
 		d.UnobservedSideEffects = append(d.UnobservedSideEffects, part.UnobservedSideEffects...)
 		d.PlannedChangeNotes = append(d.PlannedChangeNotes, part.PlannedChangeNotes...)
 		d.UnknownValueNotations = append(d.UnknownValueNotations, part.UnknownValueNotations...)
+		d.UpdateEndpointContracts = append(d.UpdateEndpointContracts, part.UpdateEndpointContracts...)
 	}
 	return d
 }

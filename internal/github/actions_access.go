@@ -26,7 +26,7 @@ func (c *Client) observeActionsAccess(ctx context.Context, reference repository.
 	if reason, unavailable := observation.UnavailableForVisibility(setting.ActionsAccessLevel, private); unavailable {
 		return actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](reason)}, nil
 	}
-	_, body, err := c.send(ctx, http.MethodGet, c.actionsAccessURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.actionsAccessURL(reference), http.StatusOK)
 	if err != nil {
 		return actionsAccess{}, err
 	}

@@ -30,7 +30,7 @@ func (p actionsPermissions) recordSettings(b *observation.ResultBuilder) {
 
 // observeActionsPermissions は Actions permissions を読み取る。選択方式の Actions 許可条件は別の要求のため決めない。
 func (c *Client) observeActionsPermissions(ctx context.Context, reference repository.Reference) (actionsPermissions, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.actionsPermissionsURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.actionsPermissionsURL(reference), http.StatusOK)
 	if err != nil {
 		return actionsPermissions{}, err
 	}
@@ -43,7 +43,7 @@ func (c *Client) observeSelectedActions(ctx context.Context, reference repositor
 	if reason, unavailable := selectedActionsUnavailability(allowed); unavailable {
 		return observation.Unavailable[setting.SelectedActionsCriteria](reason), nil
 	}
-	_, body, err := c.send(ctx, http.MethodGet, c.selectedActionsURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.selectedActionsURL(reference), http.StatusOK)
 	if err != nil {
 		return observation.SettingObservation[setting.SelectedActionsCriteria]{}, err
 	}

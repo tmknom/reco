@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestRepositoryPlan_EnvironmentChangeOfModeMismatchPanicsWithoutMatchedExistence は、存在する Environment の方式の不一致を、
@@ -30,12 +31,13 @@ func TestRepositoryPlan_EnvironmentChangeOfModeMismatchPanicsWithoutMatchedExist
 	_, _ = r.environmentChangeOf(modeChange)
 }
 
-// TestEnvironmentDeletionOf は、Environment の削除の変更予定を、存在しないことを期待状態にし、値を送らない削除の更新操作一つにして、
+// TestEnvironmentDeletionOf は、Environment の削除の変更予定を、存在しないことを期待状態にし、存在しないことを送る削除の更新操作一つにして、
 // 計画時の存在、ID、削除で失われるものを一つの基準に載せることを確かめる。承認のあとに作り直されたか変わった Environment を消さないため。
 //
 //trace:checks INV-001 INV-004 FR-011
 func TestEnvironmentDeletionOf(t *testing.T) {
-	unit := setting.EnvironmentUnit(mustEnvironmentName(t, "legacy"))
+	legacy := mustEnvironmentName(t, "legacy")
+	unit := setting.EnvironmentUnit(legacy)
 	loss := &EnvironmentDeletionLoss{DeletedValue: setting.EnvironmentDeletedValue{WaitTimer: 30}, Variables: []observation.Variable{{Name: "REGION", Value: "eu"}}}
 	deletion := SettingPlan{
 		Unit: unit, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7),
@@ -46,7 +48,7 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 	want := LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Absent()}},
 		Operations: []UpdateOperation{{
-			Kind: EnvironmentDeletion, Unit: unit,
+			Endpoint: settingdef.EnvironmentDeletionEndpoint(legacy), SentValues: []settingdef.SentValue{settingdef.SendValue(unit, setting.Absent())},
 			PreconditionBases: []PreconditionBasis{{
 				Unit: unit, AnticipatedValue: AnticipateValue(setting.Present()), EnvironmentIdentityBasis: ObservedEnvironmentIdentityBasis(7), AnticipatedEnvironmentDeletionLoss: loss,
 			}},
@@ -55,17 +57,48 @@ func TestEnvironmentDeletionOf(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("environmentDeletionOf() =\n%+v\nwant\n%+v", got, want)
 	}
+}
 
-	t.Run("deletion without what it loses panics", func(t *testing.T) {
-		withoutLoss := deletion
-		withoutLoss.EnvironmentDeletionLoss = nil
-		defer func() {
-			if recover() == nil {
-				t.Error("environmentDeletionOf() did not panic")
+// TestUpdateOperation_CreatesAndDeletesEnvironment は、Environment そのものに存在することを送る更新操作だけが作成に、存在しないことを送る更新操作だけが削除に当たることを確かめる。
+func TestUpdateOperation_CreatesAndDeletesEnvironment(t *testing.T) {
+	production := mustEnvironmentName(t, "production")
+	productionUnit := setting.EnvironmentUnit(production)
+	policyUnit := setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production)
+	variable := environmentVariableUnit(production, mustVariableName(t, "REGION"))
+	all := setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))
+	operation := func(endpoint settingdef.UpdateEndpoint, sent ...settingdef.SentValue) UpdateOperation {
+		return UpdateOperation{Endpoint: endpoint, SentValues: sent}
+	}
+	cases := []struct {
+		name        string
+		operation   UpdateOperation
+		wantCreates bool
+		wantDeletes bool
+	}{
+		{name: "sending only the existence is a creation", operation: operation(settingdef.EnvironmentEndpoint(production), settingdef.SendValue(productionUnit, setting.Present())), wantCreates: true},
+		{
+			name:        "sending the existence with a mode is a creation",
+			operation:   operation(settingdef.EnvironmentEndpoint(production), settingdef.SendValue(productionUnit, setting.Present()), settingdef.SendValue(policyUnit, all)),
+			wantCreates: true,
+		},
+		{name: "sending only a mode is neither", operation: operation(settingdef.EnvironmentEndpoint(production), settingdef.SendValue(policyUnit, all))},
+		{
+			name:      "sending a pattern is neither",
+			operation: operation(settingdef.DeploymentPatternAdditionEndpoint(production), settingdef.SendDeploymentPattern(policyUnit, setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "main"})),
+		},
+		{name: "sending the absence of the environment is a deletion", operation: operation(settingdef.EnvironmentDeletionEndpoint(production), settingdef.SendValue(productionUnit, setting.Absent())), wantDeletes: true},
+		{name: "sending the absence of a variable is neither", operation: operation(settingdef.VariableDeletionEndpoint(variable), settingdef.SendValue(variable, setting.Absent()))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.operation.CreatesEnvironment(); got != tc.wantCreates {
+				t.Errorf("CreatesEnvironment() = %t, want %t", got, tc.wantCreates)
 			}
-		}()
-		environmentDeletionOf(withoutLoss)
-	})
+			if got := tc.operation.DeletesEnvironment(); got != tc.wantDeletes {
+				t.Errorf("DeletesEnvironment() = %t, want %t", got, tc.wantDeletes)
+			}
+		})
+	}
 }
 
 // TestSendsNoUpdate は、Environment の中の設定の変更予定のうち、作成に吸収されるものと、同じ変更計画のほかの変更が決める値が期待値になるものだけが、

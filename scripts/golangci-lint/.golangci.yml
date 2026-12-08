@@ -66,6 +66,11 @@ linters:
         linters:
           - forbidigo
         text: "only internal/apply sends update requests"
+      # テストは、更新エンドポイントの契約の事実をリテラルで書くために種類の定数を使う
+      - path: (^internal/(github|settingdef)/|_test\.go$)
+        linters:
+          - forbidigo
+        text: "only internal/github and internal/settingdef read the kind of an update endpoint"
       - path: ^internal/(github|observation|observationtest)/
         linters:
           - forbidigo
@@ -299,9 +304,12 @@ linters:
         - pattern: ^os\.(Getenv|LookupEnv|Environ)$
         - pattern: ^slog\.(SetDefault|Default|With|Log|LogAttrs|Debug|Info|Warn|Error|DebugContext|InfoContext|WarnContext|ErrorContext)$
         # 承認した変更を実行する経路を Apply に限るため、GitHub への更新要求を送るメソッドは internal/apply だけが呼ぶ
-        # 接頭辞の並びは internal/github のテストが読み、Client の公開メソッドがどれかで始まることを確かめる
-        - pattern: ^github\.Client\.(Update|Create|Delete|Add|Remove)\w*$
+        # メソッドの名前は internal/github のテストが読み、Client の公開メソッドが Observe で始まるかこの名前であることを確かめる
+        - pattern: ^github\.Client\.Update$
           msg: only internal/apply sends update requests
+        # 更新エンドポイントから要求の形への対応を GitHub Access だけに持たせるため、更新エンドポイントの種類は internal/github と internal/settingdef だけが読む
+        - pattern: ^settingdef\.(UpdateEndpoint\.Kind|Endpoint[A-Z]\w*)$
+          msg: only internal/github and internal/settingdef read the kind of an update endpoint
         # 上位の設定とその取得条件に従う設定の組を矛盾した形で作らせないため、観測結果は GitHub Access とテスト用の部品だけが組み立てる
         - pattern: ^observation\.(NewResultBuilder|ResultBuilder(\.\w+)?)$
           msg: only internal/github and internal/observationtest build observation results

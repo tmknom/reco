@@ -10,6 +10,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
@@ -24,24 +25,27 @@ func TestNew(t *testing.T) {
 	}
 }
 
-// TestClientMethodPrefixes は、Client の公開メソッドが、読み取りの Observe か、lint の forbidigo 規則が internal/apply の外で禁じる更新の接頭辞で始まることを確かめる。
-// 規則は更新メソッドを接頭辞で見分けるため、別の接頭辞の更新メソッドを足すと、ほかの package から呼んでも lint が検出しない。
-// 接頭辞は lint の設定から読み、その接頭辞を規則に足すか、名前を合わせるまで、このテストが失敗するようにする。
+// TestClientMethods は、Client の公開メソッドが、読み取りの Observe で始まるか、lint の forbidigo 規則が internal/apply の外で禁じる一つの更新メソッドであることを確かめる。
+// 規則は更新メソッドを名前で見分けるため、別の名前の更新メソッドを足すと、ほかの package から呼んでも lint が検出しない。
+// 名前は lint の設定から読み、規則と名前を合わせるまで、このテストが失敗するようにする。
 //
 //trace:checks INV-003
-func TestClientMethodPrefixes(t *testing.T) {
+func TestClientMethods(t *testing.T) {
 	config, err := os.ReadFile("../../scripts/golangci-lint/.golangci.yml")
 	if err != nil {
 		t.Fatalf("read lint configuration: %v", err)
 	}
-	rule := regexp.MustCompile(`pattern: \^github\\\.Client\\\.\(([A-Za-z|]+)\)`).FindSubmatch(config)
+	rule := regexp.MustCompile(`pattern: \^github\\\.Client\\\.([A-Za-z]+)\$`).FindSubmatch(config)
 	if rule == nil {
-		t.Fatal("lint configuration has no forbidigo pattern for update methods of github.Client")
+		t.Fatal("lint configuration has no forbidigo pattern for the update method of github.Client")
 	}
-	prefixes := regexp.MustCompile(`^(Observe|` + string(rule[1]) + `)`)
+	update := string(rule[1])
+	if _, ok := reflect.TypeFor[*Client]().MethodByName(update); !ok {
+		t.Errorf("Client has no method %s, which the lint configuration forbids outside internal/apply", update)
+	}
 	for method := range reflect.TypeFor[*Client]().Methods() {
-		if !prefixes.MatchString(method.Name) {
-			t.Errorf("method %s starts with neither Observe nor a prefix of update methods forbidden outside internal/apply", method.Name)
+		if !strings.HasPrefix(method.Name, "Observe") && method.Name != update {
+			t.Errorf("method %s neither starts with Observe nor is the update method %s forbidden outside internal/apply", method.Name, update)
 		}
 	}
 }
@@ -94,10 +98,10 @@ func TestSendWithBodyLimitNormalStatuses(t *testing.T) {
 	}
 }
 
-// TestSendBodyLimit は、send が要求ごとの上限を渡さないとき、応答本文を maxResponseBytes まで読むことを確かめる。
+// TestGetBodyLimit は、get が要求ごとの上限を渡さないとき、応答本文を maxResponseBytes まで読むことを確かめる。
 //
 //trace:checks FR-004 QR-002
-func TestSendBodyLimit(t *testing.T) {
+func TestGetBodyLimit(t *testing.T) {
 	cases := []struct {
 		name    string
 		size    int
@@ -110,18 +114,18 @@ func TestSendBodyLimit(t *testing.T) {
 			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write(bytes.Repeat([]byte("a"), tc.size))
 			})
-			_, data, err := c.send(t.Context(), http.MethodGet, c.repositoryURL(mustReference(t, "owner/repo")), nil, http.StatusOK)
+			data, err := c.get(t.Context(), c.repositoryURL(mustReference(t, "owner/repo")), http.StatusOK)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
-					t.Errorf("send() error = %v, want %v", err, tc.wantErr)
+					t.Errorf("get() error = %v, want %v", err, tc.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("send() error = %v", err)
+				t.Fatalf("get() error = %v", err)
 			}
 			if len(data) != tc.size {
-				t.Errorf("send() returned %d bytes, want %d", len(data), tc.size)
+				t.Errorf("get() returned %d bytes, want %d", len(data), tc.size)
 			}
 		})
 	}

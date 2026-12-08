@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks INV-001 FR-011
@@ -231,7 +232,7 @@ func TestEncodeRulesetCreationPanics(t *testing.T) {
 }
 
 //trace:checks INV-001 FR-011 INV-005
-func TestCreateRuleset(t *testing.T) {
+func TestUpdate_RulesetCreation(t *testing.T) {
 	cases := []struct {
 		name string
 		body []byte
@@ -255,9 +256,10 @@ func TestCreateRuleset(t *testing.T) {
 			})
 			name, value := mustRulesetName(t, "protect"), interpretedRulesetValue()
 
-			outcome, err := c.CreateRuleset(t.Context(), mustReference(t, "owner/repo"), name, value)
+			values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.RulesetValue(value))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.RulesetCreationEndpoint(name), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("CreateRuleset() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -276,10 +278,10 @@ func TestCreateRuleset(t *testing.T) {
 	}
 }
 
-// TestCreateRulesetOutcome は、作成の応答の分類と、要求を送り直さないこと、GitHub が返した本文を文言に入れないことを確かめる。
+// TestUpdate_RulesetCreationOutcome は、作成の応答の分類と、要求を送り直さないこと、GitHub が返した本文を文言に入れないことを確かめる。
 //
 //trace:checks FR-013 INV-005 QR-001
-func TestCreateRulesetOutcome(t *testing.T) {
+func TestUpdate_RulesetCreationOutcome(t *testing.T) {
 	const bodyMarker = "Name must be unique"
 	cases := []struct {
 		name        string
@@ -323,13 +325,15 @@ func TestCreateRulesetOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.CreateRuleset(t.Context(), mustReference(t, "example/project-a"), mustRulesetName(t, "protect"), interpretedRulesetValue())
+			name := mustRulesetName(t, "protect")
+			values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.RulesetValue(interpretedRulesetValue()))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.RulesetCreationEndpoint(name), values, UpdateDestination{})
 
 			if outcome != tc.wantOutcome {
-				t.Errorf("CreateRuleset() outcome = %v, want %v", outcome, tc.wantOutcome)
+				t.Errorf("Update() outcome = %v, want %v", outcome, tc.wantOutcome)
 			}
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("CreateRuleset() error = %v, want %v", err, tc.wantErr)
+				t.Fatalf("Update() error = %v, want %v", err, tc.wantErr)
 			}
 			if want := `create ruleset "protect" example/project-a: `; !strings.HasPrefix(err.Error(), want) {
 				t.Errorf("error = %q, want prefix %q", err, want)
@@ -345,7 +349,7 @@ func TestCreateRulesetOutcome(t *testing.T) {
 }
 
 //trace:checks INV-001 FR-011 INV-005
-func TestUpdateRulesetValue(t *testing.T) {
+func TestUpdate_RulesetValueUpdate(t *testing.T) {
 	cases := []struct {
 		name string
 		body []byte
@@ -369,9 +373,10 @@ func TestUpdateRulesetValue(t *testing.T) {
 			})
 			name, value := mustRulesetName(t, "protect"), interpretedRulesetValue()
 
-			outcome, err := c.UpdateRulesetValue(t.Context(), mustReference(t, "owner/repo"), 42, name, value)
+			values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.RulesetValue(value))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.RulesetValueUpdateEndpoint(name), values, UpdateDestination{}.WithRulesetID(42))
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateRulesetValue() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -390,10 +395,10 @@ func TestUpdateRulesetValue(t *testing.T) {
 	}
 }
 
-// TestUpdateRulesetValueOutcome は、値の変更の応答の分類と、要求を送り直さないこと、GitHub が返した本文を文言に入れないことを確かめる。
+// TestUpdate_RulesetValueUpdateOutcome は、値の変更の応答の分類と、要求を送り直さないこと、GitHub が返した本文を文言に入れないことを確かめる。
 //
 //trace:checks FR-013 INV-005 QR-001
-func TestUpdateRulesetValueOutcome(t *testing.T) {
+func TestUpdate_RulesetValueUpdateOutcome(t *testing.T) {
 	const bodyMarker = "Name must be unique"
 	cases := []struct {
 		name        string
@@ -437,13 +442,15 @@ func TestUpdateRulesetValueOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.UpdateRulesetValue(t.Context(), mustReference(t, "example/project-a"), 42, mustRulesetName(t, "protect"), interpretedRulesetValue())
+			name := mustRulesetName(t, "protect")
+			values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.RulesetValue(interpretedRulesetValue()))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.RulesetValueUpdateEndpoint(name), values, UpdateDestination{}.WithRulesetID(42))
 
 			if outcome != tc.wantOutcome {
-				t.Errorf("UpdateRulesetValue() outcome = %v, want %v", outcome, tc.wantOutcome)
+				t.Errorf("Update() outcome = %v, want %v", outcome, tc.wantOutcome)
 			}
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("UpdateRulesetValue() error = %v, want %v", err, tc.wantErr)
+				t.Fatalf("Update() error = %v, want %v", err, tc.wantErr)
 			}
 			if want := `update ruleset "protect" example/project-a: `; !strings.HasPrefix(err.Error(), want) {
 				t.Errorf("error = %q, want prefix %q", err, want)
@@ -458,10 +465,10 @@ func TestUpdateRulesetValueOutcome(t *testing.T) {
 	}
 }
 
-// TestDeleteRuleset は、削除が引数の ID の URL へ、本文も Content-Type もなしで DELETE を一度だけ送ることを確かめる。
+// TestUpdate_RulesetDeletion は、削除が引数の ID の URL へ、本文も Content-Type もなしで DELETE を一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011 INV-005
-func TestDeleteRuleset(t *testing.T) {
+func TestUpdate_RulesetDeletion(t *testing.T) {
 	var received atomic.Int32
 	var gotMethod, gotPath, gotRawQuery, gotContentType string
 	var gotBody []byte
@@ -472,9 +479,11 @@ func TestDeleteRuleset(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.DeleteRuleset(t.Context(), mustReference(t, "owner/repo"), 42, mustRulesetName(t, "legacy"))
+	name := mustRulesetName(t, "legacy")
+	values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.Absent())}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.RulesetDeletionEndpoint(name), values, UpdateDestination{}.WithRulesetID(42))
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("DeleteRuleset() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if n := received.Load(); n != 1 {
@@ -488,10 +497,10 @@ func TestDeleteRuleset(t *testing.T) {
 	}
 }
 
-// TestDeleteRulesetOutcome は、削除の応答の分類と、要求を送り直さないことを確かめる。
+// TestUpdate_RulesetDeletionOutcome は、削除の応答の分類と、要求を送り直さないことを確かめる。
 //
 //trace:checks FR-012 FR-013 INV-005
-func TestDeleteRulesetOutcome(t *testing.T) {
+func TestUpdate_RulesetDeletionOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      int
@@ -510,13 +519,15 @@ func TestDeleteRulesetOutcome(t *testing.T) {
 				w.WriteHeader(tc.status)
 			})
 
-			outcome, err := c.DeleteRuleset(t.Context(), mustReference(t, "owner/repo"), 42, mustRulesetName(t, "legacy"))
+			name := mustRulesetName(t, "legacy")
+			values := []settingdef.SentValue{settingdef.SendValue(setting.RulesetUnit(name), setting.Absent())}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.RulesetDeletionEndpoint(name), values, UpdateDestination{}.WithRulesetID(42))
 
 			if outcome != tc.wantOutcome {
-				t.Errorf("DeleteRuleset() outcome = %v, want %v", outcome, tc.wantOutcome)
+				t.Errorf("Update() outcome = %v, want %v", outcome, tc.wantOutcome)
 			}
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("DeleteRuleset() error = %v, want %v", err, tc.wantErr)
+				t.Fatalf("Update() error = %v, want %v", err, tc.wantErr)
 			}
 			if want := `delete ruleset "legacy" owner/repo: `; !strings.HasPrefix(err.Error(), want) {
 				t.Errorf("error = %q, want prefix %q", err, want)

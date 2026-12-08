@@ -9,10 +9,12 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks INV-001 FR-011
-func TestCreateRepositoryVariable(t *testing.T) {
+func TestUpdate_RepositoryVariableCreation(t *testing.T) {
 	cases := []struct {
 		name  string
 		value string
@@ -35,9 +37,11 @@ func TestCreateRepositoryVariable(t *testing.T) {
 				_, _ = w.Write([]byte(`{}`))
 			})
 
-			outcome, err := c.CreateRepositoryVariable(t.Context(), mustReference(t, "owner/repo"), mustVariableName(t, "GO_VERSION"), tc.value)
+			variable := repositoryVariable(t, "GO_VERSION")
+			values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue(tc.value))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableCreationEndpoint(variable), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("CreateRepositoryVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -56,10 +60,10 @@ func TestCreateRepositoryVariable(t *testing.T) {
 	}
 }
 
-// TestUpdateRepositoryVariableValue は、値の変更が名前を本文に含めず、変数の名前を変える経路を作らないことを確かめる。
+// TestUpdate_RepositoryVariableValueUpdate は、値の変更が名前を本文に含めず、変数の名前を変える経路を作らないことを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateRepositoryVariableValue(t *testing.T) {
+func TestUpdate_RepositoryVariableValueUpdate(t *testing.T) {
 	var received atomic.Int32
 	var gotMethod, gotPath, gotRawQuery, gotContentType string
 	var gotBody []byte
@@ -70,9 +74,11 @@ func TestUpdateRepositoryVariableValue(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.UpdateRepositoryVariableValue(t.Context(), mustReference(t, "owner/repo"), mustVariableName(t, "GO_VERSION"), "a\x01\"b\n")
+	variable := repositoryVariable(t, "GO_VERSION")
+	values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue("a\x01\"b\n"))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableValueUpdateEndpoint(variable), values, UpdateDestination{})
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("UpdateRepositoryVariableValue() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if n := received.Load(); n != 1 {
@@ -89,10 +95,10 @@ func TestUpdateRepositoryVariableValue(t *testing.T) {
 	}
 }
 
-// TestDeleteRepositoryVariable は、削除が宣言された名前1つの URL へ、本文も Content-Type もなしで DELETE を一度だけ送ることを確かめる。
+// TestUpdate_RepositoryVariableDeletion は、削除が宣言された名前1つの URL へ、本文も Content-Type もなしで DELETE を一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestDeleteRepositoryVariable(t *testing.T) {
+func TestUpdate_RepositoryVariableDeletion(t *testing.T) {
 	var received atomic.Int32
 	var gotMethod, gotPath, gotRawQuery string
 	var gotHeader http.Header
@@ -104,9 +110,11 @@ func TestDeleteRepositoryVariable(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.DeleteRepositoryVariable(t.Context(), mustReference(t, "owner/repo"), mustVariableName(t, "GO_VERSION"))
+	variable := repositoryVariable(t, "GO_VERSION")
+	values := []settingdef.SentValue{settingdef.SendValue(variable, setting.Absent())}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableDeletionEndpoint(variable), values, UpdateDestination{})
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("DeleteRepositoryVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if n := received.Load(); n != 1 {
@@ -124,7 +132,7 @@ func TestDeleteRepositoryVariable(t *testing.T) {
 }
 
 //trace:checks INV-001 FR-011
-func TestDeleteEnvironmentVariable(t *testing.T) {
+func TestUpdate_EnvironmentVariableDeletion(t *testing.T) {
 	t.Run("deletes the variable at the escaped environment path without a body", func(t *testing.T) {
 		var received atomic.Int32
 		var gotMethod, gotPath string
@@ -137,9 +145,11 @@ func TestDeleteEnvironmentVariable(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 
-		outcome, err := c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), destination("a/b c"), mustVariableName(t, "REGION"))
+		variable := environmentVariable(t, "a/b c", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.Absent())}
+		outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableDeletionEndpoint(variable), values, inNoEnvironments())
 		if err != nil || outcome != UpdateSucceeded {
-			t.Fatalf("DeleteEnvironmentVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
 		if n := received.Load(); n != 1 {
 			t.Errorf("server received %d requests, want 1", n)
@@ -156,19 +166,25 @@ func TestDeleteEnvironmentVariable(t *testing.T) {
 	})
 }
 
-// TestRepositoryVariableUpdateOutcome は、変数の作成、値の変更、削除の応答から成否を判定し、再送せず、error に値を含めないことを確かめる。
+// TestUpdate_RepositoryVariableOutcome は、変数の作成、値の変更、削除の応答から成否を判定し、再送せず、error に値を含めないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestRepositoryVariableUpdateOutcome(t *testing.T) {
+func TestUpdate_RepositoryVariableOutcome(t *testing.T) {
 	const value = "s3cr3t-value-1.27"
 	create := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.CreateRepositoryVariable(t.Context(), mustReference(t, "example/project-a"), mustVariableName(t, "GO_VERSION"), value)
+		variable := repositoryVariable(t, "GO_VERSION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue(value))}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableCreationEndpoint(variable), values, UpdateDestination{})
 	}
 	update := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.UpdateRepositoryVariableValue(t.Context(), mustReference(t, "example/project-a"), mustVariableName(t, "GO_VERSION"), value)
+		variable := repositoryVariable(t, "GO_VERSION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue(value))}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableValueUpdateEndpoint(variable), values, UpdateDestination{})
 	}
 	remove := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.DeleteRepositoryVariable(t.Context(), mustReference(t, "example/project-a"), mustVariableName(t, "GO_VERSION"))
+		variable := repositoryVariable(t, "GO_VERSION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.Absent())}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableDeletionEndpoint(variable), values, UpdateDestination{})
 	}
 	cases := []struct {
 		name        string
@@ -215,7 +231,7 @@ func TestRepositoryVariableUpdateOutcome(t *testing.T) {
 }
 
 //trace:checks INV-001 FR-011
-func TestCreateEnvironmentVariable(t *testing.T) {
+func TestUpdate_EnvironmentVariableCreation(t *testing.T) {
 	t.Run("posts the name and the value to the environment's variables", func(t *testing.T) {
 		var gotMethod, gotPath string
 		var gotBody []byte
@@ -226,9 +242,11 @@ func TestCreateEnvironmentVariable(t *testing.T) {
 			_, _ = w.Write([]byte(`{}`))
 		})
 
-		outcome, err := c.CreateEnvironmentVariable(t.Context(), mustReference(t, "owner/repo"), destination("production"), mustVariableName(t, "REGION"), "eu")
+		variable := environmentVariable(t, "production", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue("eu"))}
+		outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableCreationEndpoint(variable), values, inNoEnvironments())
 		if err != nil || outcome != UpdateSucceeded {
-			t.Fatalf("CreateEnvironmentVariable() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
 		if gotMethod != http.MethodPost || gotPath != "/repos/owner/repo/environments/production/variables" {
 			t.Errorf("request = %s %s, want POST /repos/owner/repo/environments/production/variables", gotMethod, gotPath)
@@ -240,7 +258,7 @@ func TestCreateEnvironmentVariable(t *testing.T) {
 }
 
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentVariableValue(t *testing.T) {
+func TestUpdate_EnvironmentVariableValueUpdate(t *testing.T) {
 	t.Run("patches only the value to the variable of the environment", func(t *testing.T) {
 		var gotMethod, gotPath string
 		var gotBody []byte
@@ -250,9 +268,11 @@ func TestUpdateEnvironmentVariableValue(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 
-		outcome, err := c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "owner/repo"), destination("production"), mustVariableName(t, "REGION"), "eu")
+		variable := environmentVariable(t, "production", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue("eu"))}
+		outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.VariableValueUpdateEndpoint(variable), values, inNoEnvironments())
 		if err != nil || outcome != UpdateSucceeded {
-			t.Fatalf("UpdateEnvironmentVariableValue() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
 		if gotMethod != http.MethodPatch || gotPath != "/repos/owner/repo/environments/production/variables/REGION" {
 			t.Errorf("request = %s %s, want PATCH /repos/owner/repo/environments/production/variables/REGION", gotMethod, gotPath)
@@ -263,20 +283,26 @@ func TestUpdateEnvironmentVariableValue(t *testing.T) {
 	})
 }
 
-// TestEnvironmentVariableUpdateOutcome は、Environment の変数の作成、値の変更、削除のエラーが、操作名と Environment と変数の名前を示し、値を含めないことを確かめる。
-// 操作名はメソッドごとに組み立てるため確かめ、応答の分類と再送しないことは TestRepositoryVariableUpdateOutcome が確かめる。
+// TestUpdate_EnvironmentVariableOutcome は、Environment の変数の作成、値の変更、削除のエラーが、操作名と Environment と変数の名前を示し、値を含めないことを確かめる。
+// 操作名は更新エンドポイントごとに組み立てるため確かめ、応答の分類と再送しないことは TestUpdate_RepositoryVariableOutcome が確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestEnvironmentVariableUpdateOutcome(t *testing.T) {
+func TestUpdate_EnvironmentVariableOutcome(t *testing.T) {
 	const value = "s3cr3t-value-eu"
 	create := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.CreateEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"), value)
+		variable := environmentVariable(t, "production", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue(value))}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableCreationEndpoint(variable), values, inNoEnvironments())
 	}
 	update := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.UpdateEnvironmentVariableValue(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"), value)
+		variable := environmentVariable(t, "production", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.VariableValue(value))}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableValueUpdateEndpoint(variable), values, inNoEnvironments())
 	}
 	remove := func(c *Client, t *testing.T) (UpdateOutcome, error) {
-		return c.DeleteEnvironmentVariable(t.Context(), mustReference(t, "example/project-a"), destination("production"), mustVariableName(t, "REGION"))
+		variable := environmentVariable(t, "production", "REGION")
+		values := []settingdef.SentValue{settingdef.SendValue(variable, setting.Absent())}
+		return c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.VariableDeletionEndpoint(variable), values, inNoEnvironments())
 	}
 	cases := []struct {
 		name       string

@@ -30,6 +30,21 @@ func general() Definitions {
 		PlannedChangeNotes: []PlannedChangeNote{NoteOnEveryChange(setting.DefaultBranch, NoteDefaultBranchChanged)},
 		// 変更予定ごとに送ると、先に送る無効化が全無効の要求になって拒否されるが、一つの要求なら両方が反映される。
 		// General の設計の論理的な設定変更と更新操作。GitHub リポジトリ API 仕様で、実際の動作で確かめた
-		ChangeGroupings: []ChangeGrouping{{Grouping: MergeMethodsGrouping, Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},
+		ChangeGroupings: []ChangeGrouping{{Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},
+		UpdateEndpointContracts: []UpdateEndpointContract{
+			// PATCH /repos/{owner}/{repo} は、変える設定だけを送る要求で、送らなかった General の設定を変えない。
+			// Secret scanning の2設定は security_and_analysis の項目として同じ PATCH で送るため、この更新エンドポイントに含める。
+			// General の設計の更新方式、Security の設計の更新方式。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointRepository,
+				setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
+				setting.SquashMergeCommit, setting.MergeCommit,
+				setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
+				setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch,
+				setting.SecretScanningEnabled, setting.RepositoryPushProtection,
+			),
+			// PATCH の本文の topics では Topics が変わらないため、PUT /repos/{owner}/{repo}/topics で送る。この PUT はほかの設定を変えない。
+			// General の設計の更新方式。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointTopics, setting.Topics),
+		},
 	}
 }

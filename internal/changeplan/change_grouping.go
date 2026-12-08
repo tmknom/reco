@@ -12,11 +12,11 @@ import (
 // groupedChange は、同じリポジトリの管理設定の計画 settings のうち、一つの要求で送るまとめ方 grouping のメンバーの変更予定を、計画の並びで、
 // 一つの更新操作からなる一つの論理的な設定変更にまとめる。
 // 基準は、まとめた各変更予定の計画時の観測結果と、その副作用の設定で、宣言していないメンバーと一致したメンバーは含めない。
-// まとめた要求を送る更新操作の種類を持たないまとめ方と、メンバーの変更予定がない形は、送るものが決まらないため止まる。
-func groupedChange(grouping settingdef.ChangeGrouping, settings []SettingPlan) LogicalChange {
-	kind, ok := groupedUpdateKind(grouping.Grouping)
-	if !ok {
-		return invariant.Violated[LogicalChange]("changeplan: grouping %d is not sent in one request", int(grouping.Grouping))
+// 送る値はまとめた変更予定の期待値で、更新エンドポイントはメンバーが共有するもの (設定の定義 definitions の契約) である。
+// 一つの要求で送らないまとめ方と、メンバーの変更予定がない形は、送るものが決まらないため止まる。
+func groupedChange(grouping settingdef.ChangeGrouping, settings []SettingPlan, definitions settingdef.Definitions) LogicalChange {
+	if grouping.Requests != settingdef.GroupedInOneRequest {
+		return invariant.Violated[LogicalChange]("changeplan: grouping of %s is not sent in one request", grouping.Members[0])
 	}
 	var desired []configuration.ManagedSetting
 	var bases []PreconditionBasis
@@ -31,11 +31,11 @@ func groupedChange(grouping settingdef.ChangeGrouping, settings []SettingPlan) L
 		sideEffects = append(sideEffects, sideEffectSettingsOf(s)...)
 	}
 	if len(desired) == 0 {
-		return invariant.Violated[LogicalChange]("changeplan: no change of grouping %d to bundle", int(grouping.Grouping))
+		return invariant.Violated[LogicalChange]("changeplan: no change of grouping of %s to bundle", grouping.Members[0])
 	}
 	return LogicalChange{
 		ManagedSettings:    desired,
-		Operations:         []UpdateOperation{{Kind: kind, Unit: desired[0].Unit, Settings: desired, PreconditionBases: bases}},
+		Operations:         []UpdateOperation{settingOperation(desired, bases, definitions)},
 		SideEffectSettings: sideEffects,
 	}
 }
@@ -65,20 +65,6 @@ func requiresFollower(leader SettingPlan, definitions settingdef.Definitions) bo
 		return false
 	}
 	return slices.ContainsFunc(g.Members[1:], func(key setting.Key) bool { return enablesPrerequisiteOf(key, leader, definitions) })
-}
-
-// groupedUpdateKind は、一つの要求で送るまとめ方 g の、まとめた要求を送る更新操作の種類と真を返す。順に要求を送るまとめ方は一つの種類を持たないため偽を返す。
-// 更新操作の種類は送る更新要求の形で、更新エンドポイントの契約の事実を設定の定義に移すまで、まとめ方を名指して決める。
-func groupedUpdateKind(g settingdef.Grouping) (UpdateOperationKind, bool) {
-	switch g {
-	case settingdef.MergeMethodsGrouping:
-		return MergeMethodsUpdate, true
-	case settingdef.DefaultSetupGrouping:
-		return DefaultSetupUpdate, true
-	case settingdef.SelectedActionsGrouping:
-		return 0, false
-	}
-	return invariant.UnhandledCase[UpdateOperationKind](g), false
 }
 
 // enablesPrerequisiteOf は、変更予定 leader の期待値が、key の設定の更新の前提のうち leader の設定を前提とするものを成り立たせるかを返す。

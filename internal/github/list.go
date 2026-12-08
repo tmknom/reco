@@ -106,7 +106,7 @@ func (c *Client) listSinglePage(ctx context.Context, u *url.URL) ([]json.RawMess
 	query := paged.Query()
 	query.Set("per_page", strconv.Itoa(listPerPage))
 	paged.RawQuery = query.Encode()
-	_, body, err := c.send(ctx, http.MethodGet, &paged, nil, http.StatusOK)
+	body, err := c.get(ctx, &paged, http.StatusOK)
 	if err != nil {
 		return nil, err
 	}

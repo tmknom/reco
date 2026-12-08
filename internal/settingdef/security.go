@@ -27,7 +27,11 @@ func security() Definitions {
 		{key: setting.DefaultSetupThreatModel, discarded: SideEffectDefaultSetupThreatModelDiscarded},
 	}
 	var retrievals []RetrievalUnderUpperState
+	var processed []setting.Key
 	for _, lower := range lowers {
+		// 3設定のどれかを送ると、構成の検証の実行が完了するまで取得が変更前の値を返す。状態は直後に反映される。
+		// Security の設計の更新方式。GitHub Code scanning API 仕様で、実際の動作で確かめた
+		processed = append(processed, lower.key)
 		// 未構成の Default setup は3設定を保存せず、構成済みから未構成にすると GitHub は3設定の値を捨てる。
 		// Security の設計の観測、適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
 		retrievals = append(retrievals, DiscardedOutside(lower.key, setting.DefaultSetupState, RequiresValue(configured), lower.discarded))
@@ -69,8 +73,26 @@ func security() Definitions {
 		// GitHub は、構成の処理中の別の構成を 409 で拒否するため、Default setup の変更予定を一つの要求で送る。
 		// Security の設計の論理的な設定変更と更新操作。GitHub Code scanning API 仕様で、実際の動作で確かめた
 		ChangeGroupings: []ChangeGrouping{{
-			Grouping: DefaultSetupGrouping, Requests: GroupedInOneRequest,
-			Members: []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel},
+			Requests: GroupedInOneRequest,
+			Members:  []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel},
 		}},
+		UpdateEndpointContracts: []UpdateEndpointContract{
+			// 3つの有効化は、期待値が true なら PUT、false なら DELETE を送る。どれも、ほかの更新エンドポイントの設定を変えない
+			// (Dependabot alerts の DELETE の影響は、変更に伴う副作用として設定の依存関係が持つ)。
+			// Security の設計の更新方式。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointDependabotAlerts, setting.DependabotAlerts),
+			wholeValueContract(EndpointDependabotSecurityUpdates, setting.DependabotSecurityUpdates),
+			wholeValueContract(EndpointPrivateVulnerabilityReporting, setting.PrivateVulnerabilityReportingEnabled),
+			defaultSetupContract(processed),
+		},
 	}
+}
+
+// defaultSetupContract は、Default setup の PATCH の契約を返す。processed は、受け付けたあとも処理を続ける設定 (下位の3設定) である。
+// 変える設定だけを送り、GitHub は送らなかった項目を保存された値のまま保つ。
+// Security の設計の更新方式。GitHub Code scanning API 仕様で、実際の動作で確かめた
+func defaultSetupContract(processed []setting.Key) UpdateEndpointContract {
+	c := wholeValueContract(EndpointCodeScanningDefaultSetup, setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel)
+	c.ProcessedAfterAcceptance = processed
+	return c
 }

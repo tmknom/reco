@@ -1,70 +1,79 @@
 package github
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
 
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// CreateRepositoryVariable は、reference のリポジトリに、名前が name で値が value の Repository Variable を作る POST を一度だけ送る。再送はしない。
-// value は error に含めない。
-func (c *Client) CreateRepositoryVariable(ctx context.Context, reference repository.Reference, name setting.VariableName, value string) (UpdateOutcome, error) {
-	return c.createVariable(ctx, fmt.Sprintf("create repository variable %q", name.String()), reference, c.repositoryVariablesURL(reference), name, value)
+// repositoryVariableCreation は、reference のリポジトリに Repository Variable variable を、送る値 sent の値で作る POST の要求を返す。値は error に含めない。
+func (c *Client) repositoryVariableCreation(reference repository.Reference, variable setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := variable.Variable()
+	return variableCreation(fmt.Sprintf("create repository variable %q", name.String()), c.repositoryVariablesURL(reference), name, sent)
 }
 
-// UpdateRepositoryVariableValue は、reference のリポジトリの name の Repository Variable の値を value にする PATCH を一度だけ送る。再送はしない。
-// value は error に含めない。
-func (c *Client) UpdateRepositoryVariableValue(ctx context.Context, reference repository.Reference, name setting.VariableName, value string) (UpdateOutcome, error) {
-	return c.updateVariableValue(ctx, fmt.Sprintf("update repository variable %q", name.String()), reference, c.repositoryVariableURL(reference, name.String()), value)
+// repositoryVariableValueUpdate は、reference のリポジトリの Repository Variable variable の値を、送る値 sent の値にする PATCH の要求を返す。値は error に含めない。
+func (c *Client) repositoryVariableValueUpdate(reference repository.Reference, variable setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := variable.Variable()
+	return variableValueUpdate(fmt.Sprintf("update repository variable %q", name.String()), c.repositoryVariableURL(reference, name.String()), sent)
 }
 
-// CreateEnvironmentVariable は、reference のリポジトリの宛先 d の Environment に、名前が name で値が value の Environment Variable を作る POST を一度だけ送る。
-func (c *Client) CreateEnvironmentVariable(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName, value string) (UpdateOutcome, error) {
+// repositoryVariableDeletion は、reference のリポジトリの Repository Variable variable を削除する DELETE の要求を返す。
+// 存在しない名前への 404 は、存在しないことの確認にせず、更新操作の失敗として扱う。
+func (c *Client) repositoryVariableDeletion(reference repository.Reference, variable setting.Unit) updateRequest {
+	name := variable.Variable()
+	return variableDeletion(fmt.Sprintf("delete repository variable %q", name.String()), c.repositoryVariableURL(reference, name.String()))
+}
+
+// environmentVariableCreation は、宛先 d の Environment に Environment Variable variable を、送る値 sent の値で作る POST の要求を返す。
+func (c *Client) environmentVariableCreation(reference repository.Reference, d environmentDestination, variable setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := variable.Variable()
 	u := environmentVariablesURL(c.destinationURL(reference, d))
-	return c.createVariable(ctx, fmt.Sprintf("create environment variable %q in environment %q", name.String(), d.name), reference, u, name, value)
+	return variableCreation(fmt.Sprintf("create environment variable %q in environment %q", name.String(), d.name), u, name, sent)
 }
 
-// UpdateEnvironmentVariableValue は、reference のリポジトリの宛先 d の Environment の name の Environment Variable の値を value にする PATCH を一度だけ送る。
-func (c *Client) UpdateEnvironmentVariableValue(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName, value string) (UpdateOutcome, error) {
+// environmentVariableValueUpdate は、宛先 d の Environment の Environment Variable variable の値を、送る値 sent の値にする PATCH の要求を返す。
+func (c *Client) environmentVariableValueUpdate(reference repository.Reference, d environmentDestination, variable setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := variable.Variable()
 	u := environmentVariableURL(c.destinationURL(reference, d), name.String())
-	return c.updateVariableValue(ctx, fmt.Sprintf("update environment variable %q in environment %q", name.String(), d.name), reference, u, value)
+	return variableValueUpdate(fmt.Sprintf("update environment variable %q in environment %q", name.String(), d.name), u, sent)
 }
 
-// DeleteRepositoryVariable は、reference のリポジトリの name の Repository Variable を削除する DELETE を一度だけ送る。再送はしない。
-// 本文と Content-Type を送らず、正常応答は本文のない 204 である。存在しない名前への 404 は、存在しないことの確認にせず、更新操作の失敗として扱う。
-func (c *Client) DeleteRepositoryVariable(ctx context.Context, reference repository.Reference, name setting.VariableName) (UpdateOutcome, error) {
-	return c.deleteVariable(ctx, fmt.Sprintf("delete repository variable %q", name.String()), reference, c.repositoryVariableURL(reference, name.String()))
-}
-
-// DeleteEnvironmentVariable は、reference のリポジトリの宛先 d の Environment の name の Environment Variable を削除する DELETE を一度だけ送る。
-// 本文と応答の扱いは DeleteRepositoryVariable と同じ。
-func (c *Client) DeleteEnvironmentVariable(ctx context.Context, reference repository.Reference, d EnvironmentDestination, name setting.VariableName) (UpdateOutcome, error) {
+// environmentVariableDeletion は、宛先 d の Environment の Environment Variable variable を削除する DELETE の要求を返す。
+func (c *Client) environmentVariableDeletion(reference repository.Reference, d environmentDestination, variable setting.Unit) updateRequest {
+	name := variable.Variable()
 	u := environmentVariableURL(c.destinationURL(reference, d), name.String())
-	return c.deleteVariable(ctx, fmt.Sprintf("delete environment variable %q in environment %q", name.String(), d.name), reference, u)
+	return variableDeletion(fmt.Sprintf("delete environment variable %q in environment %q", name.String(), d.name), u)
 }
 
-// createVariable は、変数の一覧の u へ、名前が name で値が value の変数を作る POST を送る。Repository Variable と Environment Variable で、本文と応答の扱いは同じ。
+// variableCreation は、変数の一覧の u へ、名前が name で値が送る値 sent の値の変数を作る POST の要求を返す。Repository Variable と Environment Variable で、本文と応答の扱いは同じ。
 // 正常応答の 201 の本文は変数を含まないため、解釈しない。
-func (c *Client) createVariable(ctx context.Context, operation string, reference repository.Reference, u *url.URL, name setting.VariableName, value string) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPost, u, encodeVariableCreation(name, value), http.StatusCreated)
-	return describeUpdateOutcome(operation, reference, status, err)
+func variableCreation(description string, u *url.URL, name setting.VariableName, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: description, method: http.MethodPost, url: u, body: encodeVariableCreation(name, value.VariableValue()),
+		normalStatuses: []int{http.StatusCreated},
+	}
 }
 
-// updateVariableValue は、変数の u へ、値を value にする PATCH を送る。Repository Variable と Environment Variable で、本文と応答の扱いは同じ。
+// variableValueUpdate は、変数の u へ、値を送る値 sent の値にする PATCH の要求を返す。Repository Variable と Environment Variable で、本文と応答の扱いは同じ。
 // 本文は value だけで、name を送らない。reco は変数の名前を変えないため。
-func (c *Client) updateVariableValue(ctx context.Context, operation string, reference repository.Reference, u *url.URL, value string) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPatch, u, encodeVariableValue(value), http.StatusNoContent)
-	return describeUpdateOutcome(operation, reference, status, err)
+func variableValueUpdate(description string, u *url.URL, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: description, method: http.MethodPatch, url: u, body: encodeVariableValue(value.VariableValue()),
+		normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// deleteVariable は、変数の u へ、変数を削除する DELETE を本文なしで送る。Repository Variable と Environment Variable で、応答の扱いは同じ。
-func (c *Client) deleteVariable(ctx context.Context, operation string, reference repository.Reference, u *url.URL) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodDelete, u, nil, http.StatusNoContent)
-	return describeUpdateOutcome(operation, reference, status, err)
+// variableDeletion は、変数の u へ、変数を削除する DELETE の要求を本文なしで返す。Repository Variable と Environment Variable で、応答の扱いは同じ。
+// 本文と Content-Type を送らず、正常応答は本文のない 204 である。送る値は存在しないことで、本文に写すものはない。
+func variableDeletion(description string, u *url.URL) updateRequest {
+	return updateRequest{description: description, method: http.MethodDelete, url: u, normalStatuses: []int{http.StatusNoContent}}
 }
 
 // encodeVariableCreation は、変数を作る POST の本文にする。値は任意の文字列のため、JSON の規則でエスケープする。

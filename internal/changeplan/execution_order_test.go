@@ -23,7 +23,7 @@ func TestExecutionOrder(t *testing.T) {
 			settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()),
 			settingdef.UnchangedWithout(setting.IsTemplate, setting.HasIssues, setting.BoolValue(true)).OnlyWhenDesired(setting.BoolValue(true)),
 		},
-		ChangeGroupings: []settingdef.ChangeGrouping{{Grouping: settingdef.MergeMethodsGrouping, Members: []setting.Key{setting.HasIssues, setting.HasProjects}, Requests: settingdef.GroupedInOneRequest}},
+		ChangeGroupings: []settingdef.ChangeGrouping{{Members: []setting.Key{setting.HasIssues, setting.HasProjects}, Requests: settingdef.GroupedInOneRequest}},
 		ValueSideEffects: []settingdef.ValueSideEffect{
 			settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.AllowRebaseMerge, enabled, setting.AllowSquashMerge, setting.BoolValue(false)).RestoredOnReturn(),
 		},

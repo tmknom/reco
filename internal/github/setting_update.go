@@ -1,103 +1,111 @@
 package github
 
 import (
-	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// updateRequestFunc は、reference のリポジトリの設定を value にする更新要求を一度送る。
-// メソッド式 ((*Client).updateActionsEnabled など) をそのまま渡せるよう、受け手の Client を先頭に置く。
-type updateRequestFunc func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error)
-
-// updateRequest は、一つの設定を変える更新要求の送り方。送り先の更新エンドポイントは setting.UpdateEndpointOf が持つ。
-// 一つずつ送る経路を持たない設定 (マージ方式と Default setup の設定) では send が nil である。
-type updateRequest struct {
-	send updateRequestFunc
-}
-
-// UpdateSetting は、reference のリポジトリの key の設定を value にする更新要求を、setting.UpdateEndpointOf(key) へ一度だけ送る。再送はしない。
-// error が nil になるのは UpdateSucceeded のときだけで、呼び出し側は error から結果を導かない。
-// マージ方式と Default setup の設定は一つずつ送る経路を持たないため (UpdateMergeMethods、UpdateCodeScanningDefaultSetup)、渡されたら要求を送る前に止まる。
-func (c *Client) UpdateSetting(ctx context.Context, reference repository.Reference, key setting.Key, value setting.Value) (UpdateOutcome, error) {
-	request := updateRequestOf(key)
-	if request.send == nil {
-		return invariant.Violated[UpdateOutcome]("github: %s has no update request of its own", key), nil
+// repositoryUpdate は、リポジトリの PATCH の要求を返す。送る値ごとのフィールドを一つの本文にまとめ、ほかのフィールドは送らず、省略したフィールドの保持に依拠する。
+// 自由な文字列の設定を未設定にする更新も空文字列を送り、null は送らない (General の設計の更新方式)。
+// Secret scanning の2設定は security_and_analysis の中の項目だけを送り、もう一方の項目とトップレベルの一般設定の保持に依拠する (Security の設計の更新方式)。
+// 成功応答の本文は、更新の契約に適合するかを確かめるためだけに解釈する。
+func (c *Client) repositoryUpdate(reference repository.Reference, values []settingdef.SentValue) updateRequest {
+	body := map[string]any{}
+	for _, sent := range values {
+		addRepositoryField(body, sent)
 	}
-	return request.send(c, ctx, reference, value)
-}
-
-// UpdateMergeMethods は、reference のリポジトリのマージ方式を allowed の値にする更新要求を、一つの PATCH で一度だけ送る。再送はしない。
-// allowed にないマージ方式は送らず、省略したフィールドの保持に依拠する。
-// 空の allowed と、マージ方式でない設定を含む allowed は、要求を送る前に止まる。
-func (c *Client) UpdateMergeMethods(ctx context.Context, reference repository.Reference, allowed map[setting.Key]bool) (UpdateOutcome, error) {
-	if len(allowed) == 0 {
-		return invariant.Violated[UpdateOutcome]("github: no merge method to update"), nil
+	return updateRequest{
+		description: "update repository", method: http.MethodPatch, url: c.repositoryURL(reference), body: mustMarshalJSON(body),
+		normalStatuses: []int{http.StatusOK}, decode: decodeRepositoryUpdateResponse,
 	}
-	fields := make(map[string]bool, len(allowed))
-	for key, allow := range allowed {
-		fields[mergeMethodField(key)] = allow
+}
+
+// addRepositoryField は、送る値 sent をリポジトリの PATCH の本文 body のフィールドに写す。
+func addRepositoryField(body map[string]any, sent settingdef.SentValue) {
+	value, _ := sent.Value()
+	switch key := sent.Unit().Key(); key {
+	case setting.DeleteBranchOnMerge:
+		body["delete_branch_on_merge"] = value.Bool()
+	case setting.AllowAutoMerge:
+		body["allow_auto_merge"] = value.Bool()
+	case setting.AllowSquashMerge:
+		body["allow_squash_merge"] = value.Bool()
+	case setting.AllowMergeCommit:
+		body["allow_merge_commit"] = value.Bool()
+	case setting.AllowRebaseMerge:
+		body["allow_rebase_merge"] = value.Bool()
+	case setting.AllowUpdateBranch:
+		body["allow_update_branch"] = value.Bool()
+	case setting.SquashMergeCommit:
+		// タイトルと本文の両方を送る
+		d := value.SquashMergeCommitDefault()
+		body["squash_merge_commit_title"], body["squash_merge_commit_message"] = string(d.Title), string(d.Message)
+	case setting.MergeCommit:
+		d := value.MergeCommitDefault()
+		body["merge_commit_title"], body["merge_commit_message"] = string(d.Title), string(d.Message)
+	case setting.HasIssues:
+		body["has_issues"] = value.Bool()
+	case setting.HasProjects:
+		body["has_projects"] = value.Bool()
+	case setting.HasWiki:
+		body["has_wiki"] = value.Bool()
+	case setting.WebCommitSignoffRequired:
+		body["web_commit_signoff_required"] = value.Bool()
+	case setting.Description:
+		body["description"] = value.FreeForm()
+	case setting.Homepage:
+		body["homepage"] = value.FreeForm()
+	case setting.IsTemplate:
+		body["is_template"] = value.Bool()
+	case setting.HasPullRequests:
+		body["has_pull_requests"] = value.Bool()
+	case setting.PullRequestCreation:
+		body["pull_request_creation_policy"] = string(value.PullRequestCreationPolicy())
+	case setting.DefaultBranch:
+		body["default_branch"] = value.DefaultBranch()
+	case setting.SecretScanningEnabled:
+		addSecurityAndAnalysisItem(body, "secret_scanning", value.Bool())
+	case setting.RepositoryPushProtection:
+		addSecurityAndAnalysisItem(body, "secret_scanning_push_protection", value.Bool())
+	default:
+		invariant.Violated[struct{}]("github: %s is not sent in the update request of the repository", key)
 	}
-	return c.updateRepository(ctx, reference, mustMarshalJSON(fields))
 }
 
-// UpdateCodeScanningDefaultSetup は、reference のリポジトリの CodeQL Default setup の設定を values の値にする更新要求を、一つの PATCH で一度だけ送る。再送はしない。
-// values にない設定は送らず、省略したフィールドの保持に依拠する。送る項目と、正常応答の 200 と 202 の本文を解釈しないことは、Security の設計の更新方式に従う。
-// 空の values と、Default setup でない設定を含む values は、要求を送る前に止まる。
-func (c *Client) UpdateCodeScanningDefaultSetup(ctx context.Context, reference repository.Reference, values map[setting.Key]setting.Value) (UpdateOutcome, error) {
-	if len(values) == 0 {
-		return invariant.Violated[UpdateOutcome]("github: no code scanning default setup setting to update"), nil
+// addSecurityAndAnalysisItem は、リポジトリの PATCH の本文 body の security_and_analysis に、item の status を足す。
+func addSecurityAndAnalysisItem(body map[string]any, item string, enabled bool) {
+	items, ok := body["security_and_analysis"].(map[string]any)
+	if !ok {
+		items = map[string]any{}
+		body["security_and_analysis"] = items
 	}
-	fields := make(map[string]any, len(values))
-	for key, value := range values {
-		switch key {
-		case setting.DefaultSetupState:
-			fields["state"] = string(value.CodeScanningDefaultSetupState())
-		case setting.DefaultSetupLanguages:
-			fields["languages"] = value.CodeScanningLanguages()
-		case setting.DefaultSetupQuerySuite:
-			fields["query_suite"] = string(value.CodeScanningQuerySuite())
-		case setting.DefaultSetupThreatModel:
-			fields["threat_model"] = string(value.CodeScanningThreatModel())
-		default:
-			return invariant.Violated[UpdateOutcome]("github: %s is not a code scanning default setup setting", key), nil
-		}
-	}
-	status, _, err := c.sendWithBodyLimit(ctx, http.MethodPatch, c.codeScanningDefaultSetupURL(reference), mustMarshalJSON(fields), []int{http.StatusOK, http.StatusAccepted}, maxResponseBytes)
-	return describeUpdateOutcome("update code scanning default setup", reference, status, err)
+	items[item] = map[string]string{"status": securityStatus(enabled)}
 }
 
-// updateRepositoryBool は reference のリポジトリの真偽値のフィールド field を value に更新する。field の項目だけを送る。
-func (c *Client) updateRepositoryBool(ctx context.Context, reference repository.Reference, field string, value bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]bool{field: value}))
+// decodeRepositoryUpdateResponse は、リポジトリの更新要求の 200 の本文が、リポジトリの取得の契約に適合するかを確かめる。
+func decodeRepositoryUpdateResponse(data []byte) error {
+	_, _, err := decodeRepository(data)
+	return err
 }
 
-// updateDescription は reference のリポジトリの description を text に更新する。
-// 未設定にする更新も空文字列を送り、null は送らない (General の設計の更新方式)。
-func (c *Client) updateDescription(ctx context.Context, reference repository.Reference, text string) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"description": text}))
-}
-
-// updateHomepage は reference のリポジトリの homepage を text に更新する。未設定にする更新は updateDescription と同じく空文字列を送る。
-func (c *Client) updateHomepage(ctx context.Context, reference repository.Reference, text string) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"homepage": text}))
-}
-
-// updateTopics は reference のリポジトリの Topics の全体を topics に置き換える。
-// Topics の名前は PATCH の本文では変わらないため、専用の更新エンドポイントへ送る (General の設計の更新方式)。空の topics も null にせず空の配列で送る。
+// topicsUpdate は、Topics の全体を送る値 sent に置き換える PUT の要求を返す。
+// Topics の名前は PATCH の本文では変わらないため、専用の更新エンドポイントへ送る (General の設計の更新方式)。空の Topics も null にせず空の配列で送る。
 // 正常応答の 200 は Topics の表現を返すため、本文が names の配列を持つことを更新の契約とし、値は比べない。
-func (c *Client) updateTopics(ctx context.Context, reference repository.Reference, topics []string) (UpdateOutcome, error) {
-	status, data, err := c.send(ctx, http.MethodPut, c.topicsURL(reference), mustMarshalJSON(map[string][]string{"names": nonNil(topics)}), http.StatusOK)
-	if err == nil {
-		err = decodeTopicsUpdateResponse(data)
+func (c *Client) topicsUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update topics", method: http.MethodPut, url: c.topicsURL(reference),
+		body:           mustMarshalJSON(map[string][]string{"names": nonNil(value.Topics())}),
+		normalStatuses: []int{http.StatusOK}, decode: decodeTopicsUpdateResponse,
 	}
-	return describeUpdateOutcome("update topics", reference, status, err)
 }
 
 // decodeTopicsUpdateResponse は、Topics の更新要求の 200 の本文が更新の契約に適合するかを確かめる。
@@ -118,130 +126,124 @@ func decodeTopicsUpdateResponse(data []byte) error {
 	return nil
 }
 
-// updateDefaultBranch は reference のリポジトリの default_branch を name に更新する。
-func (c *Client) updateDefaultBranch(ctx context.Context, reference repository.Reference, name string) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{"default_branch": name}))
-}
-
-// updatePullRequestCreationPolicy は reference のリポジトリの pull_request_creation_policy を policy に更新する。
-func (c *Client) updatePullRequestCreationPolicy(ctx context.Context, reference repository.Reference, policy setting.PullRequestCreationPolicy) (UpdateOutcome, error) {
-	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
-	return c.updateRepository(ctx, reference, fmt.Appendf(nil, `{"pull_request_creation_policy":%q}`, policy))
-}
-
-// updateSquashMergeCommitDefault は reference のリポジトリの squash merge のマージメッセージを d に更新する。
-// タイトルと本文の両方だけを送り、マージ方式のフィールドは送らない。
-func (c *Client) updateSquashMergeCommitDefault(ctx context.Context, reference repository.Reference, d setting.SquashMergeCommitDefault) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{
-		"squash_merge_commit_title":   string(d.Title),
-		"squash_merge_commit_message": string(d.Message),
-	}))
-}
-
-// updateMergeCommitDefault は reference のリポジトリの merge commit のマージメッセージを d に更新する。
-func (c *Client) updateMergeCommitDefault(ctx context.Context, reference repository.Reference, d setting.MergeCommitDefault) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, mustMarshalJSON(map[string]string{
-		"merge_commit_title":   string(d.Title),
-		"merge_commit_message": string(d.Message),
-	}))
-}
-
-// updateSecretScanningEnabled は reference のリポジトリの Secret scanning の有効状態を enabled に更新する。
-// security_and_analysis の中のこの項目だけを送り、もう一方の項目とトップレベルの一般設定の保持に依拠する（Security の設計の更新方式）。
-func (c *Client) updateSecretScanningEnabled(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, encodeSecurityAndAnalysis("secret_scanning", enabled))
-}
-
-// updateRepositoryPushProtection は reference のリポジトリの push protection を enabled に更新する。
-// 送る項目と依拠する保持は updateSecretScanningEnabled と同じ。
-func (c *Client) updateRepositoryPushProtection(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateRepository(ctx, reference, encodeSecurityAndAnalysis("secret_scanning_push_protection", enabled))
-}
-
-// updateRepository は body を本文とする更新要求を送る。
-// 成功応答の本文は、更新の契約に適合するかを確かめるためだけに解釈する。
-func (c *Client) updateRepository(ctx context.Context, reference repository.Reference, body []byte) (UpdateOutcome, error) {
-	status, data, err := c.send(ctx, http.MethodPatch, c.repositoryURL(reference), body, http.StatusOK)
-	if err == nil {
-		_, _, err = decodeRepository(data)
+// actionsPermissionsUpdate は、Actions 権限の PUT の要求を返す。本文は送る値にある設定のフィールドだけを持つ。
+// 必須の項目 enabled を併送するかは送る値を導く側が決め、ここでは足さない (Actions の設計の更新方式)。
+// 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
+func (c *Client) actionsPermissionsUpdate(reference repository.Reference, values []settingdef.SentValue) updateRequest {
+	var body struct {
+		Enabled            *bool   `json:"enabled,omitempty"`
+		AllowedActions     *string `json:"allowed_actions,omitempty"`
+		SHAPinningRequired *bool   `json:"sha_pinning_required,omitempty"`
 	}
-	return describeUpdateOutcome("update repository", reference, status, err)
+	for _, sent := range values {
+		value, _ := sent.Value()
+		switch key := sent.Unit().Key(); key {
+		case setting.ActionsEnabled:
+			body.Enabled = new(value.Bool())
+		case setting.AllowedActions:
+			body.AllowedActions = new(string(value.AllowedActionsPolicy()))
+		case setting.SHAPinningRequired:
+			body.SHAPinningRequired = new(value.Bool())
+		default:
+			invariant.Violated[struct{}]("github: %s is not sent in the update request of actions permissions", key)
+		}
+	}
+	return updateRequest{
+		description: "update actions permissions", method: http.MethodPut, url: c.actionsPermissionsURL(reference), body: mustMarshalJSON(body),
+		normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateDefaultWorkflowPermissions は reference のリポジトリの default_workflow_permissions を level に更新する。
-func (c *Client) updateDefaultWorkflowPermissions(ctx context.Context, reference repository.Reference, level setting.PermissionLevel) (UpdateOutcome, error) {
-	return c.updateWorkflowPermissions(ctx, reference, fmt.Appendf(nil, `{"default_workflow_permissions":%q}`, level))
+// selectedActionsUpdate は、選択方式の Actions 許可条件を送る値 sent にする PUT の要求を返す。
+// GitHub は、要求の前提となる設定の状態が成り立たないとき 409 で拒否する（GitHub Actions 権限 API 仕様の Selected actions）。
+func (c *Client) selectedActionsUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update selected actions", method: http.MethodPut, url: c.selectedActionsURL(reference),
+		body: encodeSelectedActions(value.SelectedActionsCriteria()), normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateCanApprovePullRequestReviews は reference のリポジトリの can_approve_pull_request_reviews を canApprove に更新する。
-func (c *Client) updateCanApprovePullRequestReviews(ctx context.Context, reference repository.Reference, canApprove bool) (UpdateOutcome, error) {
-	return c.updateWorkflowPermissions(ctx, reference, fmt.Appendf(nil, `{"can_approve_pull_request_reviews":%t}`, canApprove))
-}
-
-// updateWorkflowPermissions は body を本文とする更新要求を送る。
+// workflowPermissionsUpdate は、ワークフロー権限の PUT の要求を返す。本文は送る値にある設定のフィールドだけを持つ。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateWorkflowPermissions(ctx context.Context, reference repository.Reference, body []byte) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPut, c.workflowPermissionsURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update workflow permissions", reference, status, err)
+func (c *Client) workflowPermissionsUpdate(reference repository.Reference, values []settingdef.SentValue) updateRequest {
+	var body struct {
+		DefaultWorkflowPermissions   *string `json:"default_workflow_permissions,omitempty"`
+		CanApprovePullRequestReviews *bool   `json:"can_approve_pull_request_reviews,omitempty"`
+	}
+	for _, sent := range values {
+		value, _ := sent.Value()
+		switch key := sent.Unit().Key(); key {
+		case setting.DefaultWorkflowPermissions:
+			body.DefaultWorkflowPermissions = new(string(value.PermissionLevel()))
+		case setting.CanApprovePullRequestReviews:
+			body.CanApprovePullRequestReviews = new(value.Bool())
+		default:
+			invariant.Violated[struct{}]("github: %s is not sent in the update request of workflow permissions", key)
+		}
+	}
+	return updateRequest{
+		description: "update workflow permissions", method: http.MethodPut, url: c.workflowPermissionsURL(reference), body: mustMarshalJSON(body),
+		normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateActionsEnabled は reference のリポジトリの Actions の有効状態を enabled に更新する。
-// allowed_actions と sha_pinning_required は送らず、GitHub が省略した値を保持することに依拠する（Actions の設計の更新方式）。
-func (c *Client) updateActionsEnabled(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	return c.updateActionsPermissions(ctx, reference, fmt.Appendf(nil, `{"enabled":%t}`, enabled))
-}
-
-// updateAllowedActions は reference のリポジトリの Actions 許可ポリシーを policy に更新する。
-// Actions が無効のリポジトリでは、同じ要求が Actions を有効にする。
-func (c *Client) updateAllowedActions(ctx context.Context, reference repository.Reference, policy setting.AllowedActionsPolicy) (UpdateOutcome, error) {
-	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
-	return c.updateActionsPermissions(ctx, reference, fmt.Appendf(nil, `{"enabled":true,"allowed_actions":%q}`, policy))
-}
-
-// updateSHAPinningRequired は reference のリポジトリの sha_pinning_required を required に更新する。
-// 必須の enabled には true を送り、allowed_actions は送らない（Actions の設計の更新方式）。
-// 無効のリポジトリへ送ると Actions を有効にするため、呼び出し側が更新直前に有効と確かめる。
-func (c *Client) updateSHAPinningRequired(ctx context.Context, reference repository.Reference, required bool) (UpdateOutcome, error) {
-	return c.updateActionsPermissions(ctx, reference, fmt.Appendf(nil, `{"enabled":true,"sha_pinning_required":%t}`, required))
-}
-
-// updateActionsPermissions は body を本文とする更新要求を送る。
+// actionsAccessUpdate は、リポジトリ外のワークフローからのアクセスの範囲を送る値 sent にする PUT の要求を返す。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateActionsPermissions(ctx context.Context, reference repository.Reference, body []byte) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPut, c.actionsPermissionsURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update actions permissions", reference, status, err)
+func (c *Client) actionsAccessUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update actions access", method: http.MethodPut, url: c.actionsAccessURL(reference),
+		body: mustMarshalJSON(map[string]string{"access_level": string(value.AccessLevel())}), normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateAccessLevel は reference のリポジトリの、リポジトリ外のワークフローからのアクセスの範囲を level に更新する。
+// forkPullRequestApprovalUpdate は、Fork Pull Request ワークフローの承認ポリシーを送る値 sent にする PUT の要求を返す。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateAccessLevel(ctx context.Context, reference repository.Reference, level setting.AccessLevel) (UpdateOutcome, error) {
-	// level は英小文字だけの定義済みの値で、%q の表記が JSON の文字列と一致する
-	body := fmt.Appendf(nil, `{"access_level":%q}`, level)
-	status, _, err := c.send(ctx, http.MethodPut, c.actionsAccessURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update actions access", reference, status, err)
+func (c *Client) forkPullRequestApprovalUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update fork pull request approval", method: http.MethodPut, url: c.forkPullRequestApprovalURL(reference),
+		body:           mustMarshalJSON(map[string]string{"approval_policy": string(value.ForkPullRequestApprovalPolicy())}),
+		normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateForkPullRequestApprovalPolicy は reference のリポジトリの、Fork Pull Request ワークフローの承認ポリシーを policy に更新する。
+// privateForkPullRequestWorkflowsUpdate は、非公開リポジトリの Fork Pull Request ワークフローの実行条件を送る値 sent にする PUT の要求を返す。
+// 4項目をすべて一つの要求で送り、省略したフィールドの保持に依拠しない（Actions の設計の更新方式）。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateForkPullRequestApprovalPolicy(ctx context.Context, reference repository.Reference, policy setting.ForkPullRequestApprovalPolicy) (UpdateOutcome, error) {
-	// policy は英小文字と _ だけの定義済みの値で、%q の表記が JSON の文字列と一致する
-	body := fmt.Appendf(nil, `{"approval_policy":%q}`, policy)
-	status, _, err := c.send(ctx, http.MethodPut, c.forkPullRequestApprovalURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update fork pull request approval", reference, status, err)
+func (c *Client) privateForkPullRequestWorkflowsUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	conditions := value.PrivateForkPullRequestWorkflowConditions()
+	body := mustMarshalJSON(struct {
+		RunWorkflowsFromForkPullRequests           bool `json:"run_workflows_from_fork_pull_requests"`
+		SendWriteTokensToWorkflows                 bool `json:"send_write_tokens_to_workflows"`
+		SendSecretsAndVariables                    bool `json:"send_secrets_and_variables"`
+		RequireApprovalForForkPullRequestWorkflows bool `json:"require_approval_for_fork_pr_workflows"`
+	}{conditions.RunWorkflowsFromForkPullRequests, conditions.SendWriteTokensToWorkflows, conditions.SendSecretsAndVariables, conditions.RequireApprovalForForkPullRequestWorkflows})
+	return updateRequest{
+		description: "update private fork pull request workflows", method: http.MethodPut, url: c.privateForkPullRequestWorkflowsURL(reference),
+		body: body, normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateRetentionDays は reference のリポジトリの保持日数を days に更新する。上限は設定ではないため送らない。
+// retentionUpdate は、保持日数を送る値 sent にする PUT の要求を返す。上限は設定ではないため送らない。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateRetentionDays(ctx context.Context, reference repository.Reference, days int) (UpdateOutcome, error) {
-	body := fmt.Appendf(nil, `{"days":%d}`, days)
-	status, _, err := c.send(ctx, http.MethodPut, c.retentionURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update retention", reference, status, err)
+func (c *Client) retentionUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update retention", method: http.MethodPut, url: c.retentionURL(reference),
+		body: mustMarshalJSON(map[string]int{"days": value.RetentionDays()}), normalStatuses: []int{http.StatusNoContent},
+	}
 }
 
-// updateOIDCSubjectCustomization は reference のリポジトリの subject のカスタマイズを customization に更新する。
-func (c *Client) updateOIDCSubjectCustomization(ctx context.Context, reference repository.Reference, customization setting.OIDCSubjectCustomization) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPut, c.oidcSubjectURL(reference), encodeOIDCSubjectCustomization(customization), http.StatusCreated)
-	return describeUpdateOutcome("update oidc subject", reference, status, err)
+// oidcSubjectUpdate は、subject のカスタマイズを送る値 sent にする PUT の要求を返す。
+func (c *Client) oidcSubjectUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return updateRequest{
+		description: "update oidc subject", method: http.MethodPut, url: c.oidcSubjectURL(reference),
+		body: encodeOIDCSubjectCustomization(value.OIDCSubjectCustomization()), normalStatuses: []int{http.StatusCreated},
+	}
 }
 
 // encodeOIDCSubjectCustomization は、subject のカスタマイズの更新要求の本文を組み立てる。
@@ -259,46 +261,30 @@ func encodeOIDCSubjectCustomization(customization setting.OIDCSubjectCustomizati
 	return mustMarshalJSON(body)
 }
 
-// updatePrivateForkPullRequestWorkflowConditions は reference のリポジトリの、非公開リポジトリの Fork Pull Request ワークフローの実行条件を conditions に更新する。
-// 4項目をすべて一つの要求で送り、省略したフィールドの保持に依拠しない（Actions の設計の更新方式）。
+// dependabotAlertsUpdate は、Dependabot alerts を送る値 sent にする要求を返す。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updatePrivateForkPullRequestWorkflowConditions(ctx context.Context, reference repository.Reference, conditions setting.PrivateForkPullRequestWorkflowConditions) (UpdateOutcome, error) {
-	body := mustMarshalJSON(struct {
-		RunWorkflowsFromForkPullRequests           bool `json:"run_workflows_from_fork_pull_requests"`
-		SendWriteTokensToWorkflows                 bool `json:"send_write_tokens_to_workflows"`
-		SendSecretsAndVariables                    bool `json:"send_secrets_and_variables"`
-		RequireApprovalForForkPullRequestWorkflows bool `json:"require_approval_for_fork_pr_workflows"`
-	}{conditions.RunWorkflowsFromForkPullRequests, conditions.SendWriteTokensToWorkflows, conditions.SendSecretsAndVariables, conditions.RequireApprovalForForkPullRequestWorkflows})
-	status, _, err := c.send(ctx, http.MethodPut, c.privateForkPullRequestWorkflowsURL(reference), body, http.StatusNoContent)
-	return describeUpdateOutcome("update private fork pull request workflows", reference, status, err)
+func (c *Client) dependabotAlertsUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return enablementUpdate("update dependabot alerts", c.vulnerabilityAlertsURL(reference), value.Bool())
 }
 
-// updateSelectedActions は reference のリポジトリの選択方式の Actions 許可条件を criteria に更新する。
-// GitHub は、要求の前提となる設定の状態が成り立たないとき 409 で拒否する（GitHub Actions 権限 API 仕様の Selected actions）。
-func (c *Client) updateSelectedActions(ctx context.Context, reference repository.Reference, criteria setting.SelectedActionsCriteria) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodPut, c.selectedActionsURL(reference), encodeSelectedActions(criteria), http.StatusNoContent)
-	return describeUpdateOutcome("update selected actions", reference, status, err)
+// dependabotSecurityUpdatesUpdate は、Dependabot security updates を送る値 sent にする要求を返す。
+// 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
+func (c *Client) dependabotSecurityUpdatesUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return enablementUpdate("update dependabot security updates", c.automatedSecurityFixesURL(reference), value.DependabotSecurityUpdates().Enabled())
 }
 
-// updateDependabotAlerts は reference のリポジトリの Dependabot alerts を enabled に更新する。
+// privateVulnerabilityReportingUpdate は、Private vulnerability reporting を送る値 sent にする要求を返す。
 // 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateDependabotAlerts(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, enablementMethod(enabled), c.vulnerabilityAlertsURL(reference), nil, http.StatusNoContent)
-	return describeUpdateOutcome("update dependabot alerts", reference, status, err)
+func (c *Client) privateVulnerabilityReportingUpdate(reference repository.Reference, sent settingdef.SentValue) updateRequest {
+	value, _ := sent.Value()
+	return enablementUpdate("update private vulnerability reporting", c.privateVulnerabilityReportingURL(reference), value.Bool())
 }
 
-// updateDependabotSecurityUpdates は reference のリポジトリの Dependabot security updates を enabled に更新する。
-// 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updateDependabotSecurityUpdates(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, enablementMethod(enabled), c.automatedSecurityFixesURL(reference), nil, http.StatusNoContent)
-	return describeUpdateOutcome("update dependabot security updates", reference, status, err)
-}
-
-// updatePrivateVulnerabilityReporting は reference のリポジトリの Private vulnerability reporting を enabled に更新する。
-// 正常応答の 204 は本文を持たず、成功の判定に本文を使わない。
-func (c *Client) updatePrivateVulnerabilityReporting(ctx context.Context, reference repository.Reference, enabled bool) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, enablementMethod(enabled), c.privateVulnerabilityReportingURL(reference), nil, http.StatusNoContent)
-	return describeUpdateOutcome("update private vulnerability reporting", reference, status, err)
+// enablementUpdate は、u の有効化の更新エンドポイントを enabled にする、本文のない要求を返す。
+func enablementUpdate(description string, u *url.URL, enabled bool) updateRequest {
+	return updateRequest{description: description, method: enablementMethod(enabled), url: u, normalStatuses: []int{http.StatusNoContent}}
 }
 
 // enablementMethod は、有効にする要求と無効にする要求の HTTP メソッドを返す。
@@ -310,145 +296,28 @@ func enablementMethod(enabled bool) string {
 	return http.MethodDelete
 }
 
-// updateRequestOf は、key の設定を変える更新要求を返す。
-func updateRequestOf(key setting.Key) updateRequest {
-	switch key {
-	case setting.DeleteBranchOnMerge:
-		return updateRequest{repositoryBoolUpdate("delete_branch_on_merge")}
-	case setting.AllowAutoMerge:
-		return updateRequest{repositoryBoolUpdate("allow_auto_merge")}
-	case setting.AllowUpdateBranch:
-		return updateRequest{repositoryBoolUpdate("allow_update_branch")}
-	case setting.SquashMergeCommit:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateSquashMergeCommitDefault(ctx, reference, value.SquashMergeCommitDefault())
-		}}
-	case setting.MergeCommit:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateMergeCommitDefault(ctx, reference, value.MergeCommitDefault())
-		}}
-	case setting.HasIssues:
-		return updateRequest{repositoryBoolUpdate("has_issues")}
-	case setting.HasProjects:
-		return updateRequest{repositoryBoolUpdate("has_projects")}
-	case setting.HasWiki:
-		return updateRequest{repositoryBoolUpdate("has_wiki")}
-	case setting.WebCommitSignoffRequired:
-		return updateRequest{repositoryBoolUpdate("web_commit_signoff_required")}
-	case setting.Description:
-		return updateRequest{freeFormUpdate((*Client).updateDescription)}
-	case setting.Homepage:
-		return updateRequest{freeFormUpdate((*Client).updateHomepage)}
-	case setting.Topics:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateTopics(ctx, reference, value.Topics())
-		}}
-	case setting.IsTemplate:
-		return updateRequest{repositoryBoolUpdate("is_template")}
-	case setting.HasPullRequests:
-		return updateRequest{repositoryBoolUpdate("has_pull_requests")}
-	case setting.PullRequestCreation:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updatePullRequestCreationPolicy(ctx, reference, value.PullRequestCreationPolicy())
-		}}
-	case setting.DefaultBranch:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateDefaultBranch(ctx, reference, value.DefaultBranch())
-		}}
-	case setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge:
-		return updateRequest{}
-	case setting.ActionsEnabled:
-		return updateRequest{boolUpdate((*Client).updateActionsEnabled)}
-	case setting.AllowedActions:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateAllowedActions(ctx, reference, value.AllowedActionsPolicy())
-		}}
-	case setting.SelectedActions:
-		// Actions 許可ポリシーが selected のまま3項目だけを変えるときも、ポリシーの更新要求は送らない。
-		// selected を送り直すと、GitHub が github_owned_allowed を true に変えるため。
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateSelectedActions(ctx, reference, value.SelectedActionsCriteria())
-		}}
-	case setting.DefaultWorkflowPermissions:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateDefaultWorkflowPermissions(ctx, reference, value.PermissionLevel())
-		}}
-	case setting.CanApprovePullRequestReviews:
-		return updateRequest{boolUpdate((*Client).updateCanApprovePullRequestReviews)}
-	case setting.SHAPinningRequired:
-		return updateRequest{boolUpdate((*Client).updateSHAPinningRequired)}
-	case setting.ActionsAccessLevel:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateAccessLevel(ctx, reference, value.AccessLevel())
-		}}
-	case setting.ForkPullRequestApproval:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateForkPullRequestApprovalPolicy(ctx, reference, value.ForkPullRequestApprovalPolicy())
-		}}
-	case setting.PrivateForkPullRequestWorkflows:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updatePrivateForkPullRequestWorkflowConditions(ctx, reference, value.PrivateForkPullRequestWorkflowConditions())
-		}}
-	case setting.RetentionDays:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateRetentionDays(ctx, reference, value.RetentionDays())
-		}}
-	case setting.OIDCSubject:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateOIDCSubjectCustomization(ctx, reference, value.OIDCSubjectCustomization())
-		}}
-	case setting.DependabotAlerts:
-		return updateRequest{boolUpdate((*Client).updateDependabotAlerts)}
-	case setting.DependabotSecurityUpdates:
-		return updateRequest{func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-			return c.updateDependabotSecurityUpdates(ctx, reference, value.DependabotSecurityUpdates().Enabled())
-		}}
-	case setting.SecretScanningEnabled:
-		return updateRequest{boolUpdate((*Client).updateSecretScanningEnabled)}
-	case setting.RepositoryPushProtection:
-		return updateRequest{boolUpdate((*Client).updateRepositoryPushProtection)}
-	case setting.PrivateVulnerabilityReportingEnabled:
-		return updateRequest{boolUpdate((*Client).updatePrivateVulnerabilityReporting)}
-	case setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel:
-		return updateRequest{}
-	case setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass, setting.EnvironmentVariable, setting.RulesetResource:
-		// リポジトリリソースの更新要求は宛先に名前か ID が要るため、設定の識別だけで引くこの関数では扱えない。
+// codeScanningDefaultSetupUpdate は、CodeQL Default setup の PATCH の要求を返す。本文は送る値にある設定のフィールドだけを持ち、省略したフィールドの保持に依拠する。
+// 送る項目と、正常応答の 200 と 202 の本文を解釈しないことは、Security の設計の更新方式に従う。
+func (c *Client) codeScanningDefaultSetupUpdate(reference repository.Reference, values []settingdef.SentValue) updateRequest {
+	body := map[string]any{}
+	for _, sent := range values {
+		value, _ := sent.Value()
+		switch key := sent.Unit().Key(); key {
+		case setting.DefaultSetupState:
+			body["state"] = string(value.CodeScanningDefaultSetupState())
+		case setting.DefaultSetupLanguages:
+			body["languages"] = value.CodeScanningLanguages()
+		case setting.DefaultSetupQuerySuite:
+			body["query_suite"] = string(value.CodeScanningQuerySuite())
+		case setting.DefaultSetupThreatModel:
+			body["threat_model"] = string(value.CodeScanningThreatModel())
+		default:
+			invariant.Violated[struct{}]("github: %s is not sent in the update request of code scanning default setup", key)
+		}
 	}
-	return invariant.Violated[updateRequest]("github: no update request for %s", key)
-}
-
-// boolUpdate は、真偽値を受ける更新メソッドを、設定の値を受ける更新要求にする。
-func boolUpdate(update func(*Client, context.Context, repository.Reference, bool) (UpdateOutcome, error)) updateRequestFunc {
-	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-		return update(c, ctx, reference, value.Bool())
-	}
-}
-
-// repositoryBoolUpdate は、リポジトリの真偽値のフィールド field だけを送る更新要求を返す。
-func repositoryBoolUpdate(field string) updateRequestFunc {
-	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-		return c.updateRepositoryBool(ctx, reference, field, value.Bool())
-	}
-}
-
-// freeFormUpdate は、自由な文字列を受け取る更新要求の関数を、設定の値を受け取る形にする。
-func freeFormUpdate(update func(*Client, context.Context, repository.Reference, string) (UpdateOutcome, error)) updateRequestFunc {
-	return func(c *Client, ctx context.Context, reference repository.Reference, value setting.Value) (UpdateOutcome, error) {
-		return update(c, ctx, reference, value.FreeForm())
-	}
-}
-
-// mergeMethodField は、マージ方式 key の、更新要求の本文のフィールド名を返す。
-func mergeMethodField(key setting.Key) string {
-	switch key {
-	case setting.AllowSquashMerge:
-		return "allow_squash_merge"
-	case setting.AllowMergeCommit:
-		return "allow_merge_commit"
-	case setting.AllowRebaseMerge:
-		return "allow_rebase_merge"
-	default:
-		return invariant.Violated[string]("github: %s is not a merge method", key)
+	return updateRequest{
+		description: "update code scanning default setup", method: http.MethodPatch, url: c.codeScanningDefaultSetupURL(reference), body: mustMarshalJSON(body),
+		normalStatuses: []int{http.StatusOK, http.StatusAccepted},
 	}
 }
 
@@ -460,11 +329,4 @@ func encodeSelectedActions(criteria setting.SelectedActionsCriteria) []byte {
 		VerifiedAllowed    bool     `json:"verified_allowed"`
 		PatternsAllowed    []string `json:"patterns_allowed"`
 	}{criteria.GitHubOwnedAllowed, criteria.VerifiedAllowed, nonNil(criteria.PatternsAllowed)})
-}
-
-// encodeSecurityAndAnalysis は、security_and_analysis の中の item の status だけを送る PATCH の本文にする。
-func encodeSecurityAndAnalysis(item string, enabled bool) []byte {
-	return mustMarshalJSON(map[string]map[string]map[string]string{
-		"security_and_analysis": {item: {"status": securityStatus(enabled)}},
-	})
 }

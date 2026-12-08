@@ -6,10 +6,11 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// TestVariableOperationOf は、承認時に予定した変数の値から、変数の更新操作の種類と変更前提の基準を決めることを確かめる。
-// 種類の組は、Repository Variable と Environment Variable で宛先が違うため、管理の単位の形で選ぶ。
+// TestVariableOperationOf は、承認時に予定した変数の値から、変数の更新操作の更新エンドポイントと変更前提の基準を決めることを確かめる。
+// 更新エンドポイントは、Repository Variable と Environment Variable で宛先が違うため、管理の単位の形で選ぶ。
 //
 //trace:checks INV-001 INV-004 FR-010 FR-011
 func TestVariableOperationOf(t *testing.T) {
@@ -17,22 +18,22 @@ func TestVariableOperationOf(t *testing.T) {
 	environmentUnit := environmentVariableUnit(mustEnvironmentName(t, "production"), mustVariableName(t, "GO_VERSION"))
 	desired := setting.VariableValue("1.27")
 	cases := []struct {
-		name        string
-		unit        setting.Unit
-		anticipated setting.Value
-		wantKind    UpdateOperationKind
+		name         string
+		unit         setting.Unit
+		anticipated  setting.Value
+		wantEndpoint func(setting.Unit) settingdef.UpdateEndpoint
 	}{
-		{name: "absent repository variable is a creation based on its absence", unit: repositoryUnit, anticipated: setting.Absent(), wantKind: RepositoryVariableCreation},
-		{name: "different repository variable value is a value update based on the planned value", unit: repositoryUnit, anticipated: setting.VariableValue("1.26"), wantKind: RepositoryVariableValueUpdate},
-		{name: "empty value is an existing variable and a value update", unit: repositoryUnit, anticipated: setting.VariableValue(""), wantKind: RepositoryVariableValueUpdate},
-		{name: "absent environment variable is an environment variable creation", unit: environmentUnit, anticipated: setting.Absent(), wantKind: EnvironmentVariableCreation},
-		{name: "different environment variable value is an environment variable value update", unit: environmentUnit, anticipated: setting.VariableValue("1.26"), wantKind: EnvironmentVariableValueUpdate},
+		{name: "absent repository variable is a creation based on its absence", unit: repositoryUnit, anticipated: setting.Absent(), wantEndpoint: settingdef.VariableCreationEndpoint},
+		{name: "different repository variable value is a value update based on the planned value", unit: repositoryUnit, anticipated: setting.VariableValue("1.26"), wantEndpoint: settingdef.VariableValueUpdateEndpoint},
+		{name: "empty value is an existing variable and a value update", unit: repositoryUnit, anticipated: setting.VariableValue(""), wantEndpoint: settingdef.VariableValueUpdateEndpoint},
+		{name: "absent environment variable is an environment variable creation", unit: environmentUnit, anticipated: setting.Absent(), wantEndpoint: settingdef.VariableCreationEndpoint},
+		{name: "different environment variable value is an environment variable value update", unit: environmentUnit, anticipated: setting.VariableValue("1.26"), wantEndpoint: settingdef.VariableValueUpdateEndpoint},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := SettingPlan{Unit: tc.unit, Desired: desired, Judgment: MismatchJudgment(Applicable())}
 			want := UpdateOperation{
-				Kind: tc.wantKind, Unit: tc.unit, Value: desired,
+				Endpoint: tc.wantEndpoint(tc.unit), SentValues: []settingdef.SentValue{settingdef.SendValue(tc.unit, desired)},
 				PreconditionBases: []PreconditionBasis{{Unit: tc.unit, AnticipatedValue: AnticipateValue(tc.anticipated)}},
 			}
 			if got := variableOperationOf(s, AnticipateValue(tc.anticipated)); !reflect.DeepEqual(got, want) {
@@ -41,22 +42,21 @@ func TestVariableOperationOf(t *testing.T) {
 		})
 	}
 
-	// 削除は期待値で選び、送る値を持たない。基準は計画時の値である
+	// 削除は期待値で選び、存在しないことを送る。基準は計画時の値である
 	deletions := []struct {
 		name        string
 		unit        setting.Unit
 		anticipated setting.Value
-		wantKind    UpdateOperationKind
 	}{
-		{name: "declared absence of an existing repository variable is a deletion based on the planned value", unit: repositoryUnit, anticipated: setting.VariableValue("1.26"), wantKind: RepositoryVariableDeletion},
-		{name: "declared absence of an empty value is a deletion", unit: repositoryUnit, anticipated: setting.VariableValue(""), wantKind: RepositoryVariableDeletion},
-		{name: "declared absence of an existing environment variable is an environment variable deletion", unit: environmentUnit, anticipated: setting.VariableValue("1.26"), wantKind: EnvironmentVariableDeletion},
+		{name: "declared absence of an existing repository variable is a deletion based on the planned value", unit: repositoryUnit, anticipated: setting.VariableValue("1.26")},
+		{name: "declared absence of an empty value is a deletion", unit: repositoryUnit, anticipated: setting.VariableValue("")},
+		{name: "declared absence of an existing environment variable is an environment variable deletion", unit: environmentUnit, anticipated: setting.VariableValue("1.26")},
 	}
 	for _, tc := range deletions {
 		t.Run(tc.name, func(t *testing.T) {
 			s := SettingPlan{Unit: tc.unit, Desired: setting.Absent(), Judgment: MismatchJudgment(Applicable())}
 			want := UpdateOperation{
-				Kind: tc.wantKind, Unit: tc.unit,
+				Endpoint: settingdef.VariableDeletionEndpoint(tc.unit), SentValues: []settingdef.SentValue{settingdef.SendValue(tc.unit, setting.Absent())},
 				PreconditionBases: []PreconditionBasis{{Unit: tc.unit, AnticipatedValue: AnticipateValue(tc.anticipated)}},
 			}
 			if got := variableOperationOf(s, AnticipateValue(tc.anticipated)); !reflect.DeepEqual(got, want) {

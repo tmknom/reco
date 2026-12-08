@@ -179,3 +179,22 @@ func planSetting(s reconciledSetting, settings []reconciledSetting, observed obs
 func declaresEnvironmentAbsent(unit setting.Unit, desired setting.Value) bool {
 	return unit.Key() == setting.EnvironmentResource && desired.Equal(setting.Absent())
 }
+
+// relatedUnit は、管理の単位 unit の設定が関わる設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。
+// Environment の名前を含む形は、unit と同じ Environment の中の設定を指す。
+func relatedUnit(unit setting.Unit, key setting.Key) setting.Unit {
+	if key.HasEnvironmentName() {
+		return setting.EnvironmentSettingUnit(key, unit.Environment())
+	}
+	return setting.RepositorySettingUnit(key)
+}
+
+// settingPlanIn は、管理設定の計画 settings から、管理の単位 unit の計画を返す。なければ偽を返す。
+func settingPlanIn(settings []SettingPlan, unit setting.Unit) (SettingPlan, bool) {
+	for _, s := range settings {
+		if s.Unit.Same(unit) {
+			return s, true
+		}
+	}
+	return SettingPlan{}, false
+}

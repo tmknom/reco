@@ -25,7 +25,7 @@ func (s oidcSubject) recordSettings(b *observation.ResultBuilder) {
 
 // observeOIDCSubject は subject のカスタマイズを、公開範囲によらず読み取る。
 func (c *Client) observeOIDCSubject(ctx context.Context, reference repository.Reference) (oidcSubject, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.oidcSubjectURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.oidcSubjectURL(reference), http.StatusOK)
 	if err != nil {
 		return oidcSubject{}, err
 	}

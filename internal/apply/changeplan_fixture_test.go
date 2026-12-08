@@ -92,11 +92,11 @@ func canApprovePullRequestReviewsChange() changeplan.LogicalChange {
 
 // allowedActionsChange は、Actions 許可ポリシーを all から local_only にする、副作用のない論理的な設定変更。
 func allowedActionsChange() changeplan.LogicalChange {
-	return singleUpdate(
+	return sendingActionsEnabled(singleUpdate(
 		setting.AllowedActions,
 		setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
 		basesOf(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
-	)
+	))
 }
 
 // selectedActionsChange は、Actions 許可ポリシーが selected のまま、選択方式の Actions 許可条件の verified_allowed だけを
@@ -111,10 +111,10 @@ func selectedActionsChange() changeplan.LogicalChange {
 
 // enableActionsChange は、enableActionsNotComparable から導く論理的な設定変更。基準はどちらも Actions が無効による観測不能。
 func enableActionsChange() changeplan.LogicalChange {
-	return singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), []changeplan.PreconditionBasis{
+	return sendingActionsEnabled(singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), []changeplan.PreconditionBasis{
 		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)))},
 		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateUnchanged(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)))},
-	})
+	}))
 }
 
 // enabledStateChange は、Actions の有効状態を to にする論理的な設定変更。基準は有効状態の反対の観測値だけである。
@@ -124,15 +124,15 @@ func enabledStateChange(to bool) changeplan.LogicalChange {
 
 // shaPinningRequiredChange は、Actions が有効のリポジトリで sha_pinning_required を false から true にする論理的な設定変更。
 func shaPinningRequiredChange() changeplan.LogicalChange {
-	return singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), []changeplan.PreconditionBasis{
+	return sendingActionsEnabled(singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), []changeplan.PreconditionBasis{
 		{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(false))},
 		{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), AnticipatedValue: changeplan.AnticipateValue(setting.BoolValue(true))},
-	})
+	}))
 }
 
 // shaPinningRequiredAfterEnablingChange は、Actions が無効のリポジトリで、Actions を有効にする変更のあとに sha_pinning_required を true にする論理的な設定変更。
 func shaPinningRequiredAfterEnablingChange() changeplan.LogicalChange {
-	return singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), basesOf(setting.ActionsEnabled, setting.BoolValue(true)))
+	return sendingActionsEnabled(singleUpdate(setting.SHAPinningRequired, setting.BoolValue(true), basesOf(setting.ActionsEnabled, setting.BoolValue(true))))
 }
 
 // creationChange は、計画時に存在しなかった name の Environment を、デプロイ元制限を送らずに作成する論理的な設定変更。
@@ -143,7 +143,7 @@ func creationChange(t *testing.T, name string) changeplan.LogicalChange {
 	return changeplan.LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}},
 		Operations: []changeplan.UpdateOperation{{
-			Kind: changeplan.EnvironmentCreation, Unit: unit,
+			Endpoint: settingdef.EnvironmentEndpoint(environment), SentValues: []settingdef.SentValue{settingdef.SendValue(unit, setting.Present())},
 			PreconditionBases: []changeplan.PreconditionBasis{{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}},
 		}},
 	}
@@ -157,7 +157,11 @@ func creationWithModeChange(t *testing.T, name string, mode setting.DeploymentBr
 	return changeplan.LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: setting.Present()}, {Unit: setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), Desired: modeValue(mode)}},
 		Operations: []changeplan.UpdateOperation{{
-			Kind: changeplan.EnvironmentCreationWithMode, Unit: unit, Mode: mode,
+			Endpoint: settingdef.EnvironmentEndpoint(environment),
+			SentValues: []settingdef.SentValue{
+				settingdef.SendValue(unit, setting.Present()),
+				settingdef.SendValue(setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, environment), modeValue(mode)),
+			},
 			PreconditionBases: []changeplan.PreconditionBasis{{Unit: unit, AnticipatedValue: changeplan.AnticipateValue(setting.Absent())}},
 		}},
 	}
@@ -173,7 +177,7 @@ func modeChange(t *testing.T, name string, approved observation.Environment, des
 		t.Fatalf("deployment branch policy of %q is unavailable, want an observed value", approved.Name)
 	}
 	return changeplan.LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: policy, Desired: modeValue(desired)}}, Operations: []changeplan.UpdateOperation{{
-		Kind: changeplan.DeploymentBranchPolicyModeUpdate, Unit: policy, Mode: desired,
+		Endpoint: settingdef.EnvironmentEndpoint(environment), SentValues: []settingdef.SentValue{settingdef.SendValue(policy, modeValue(desired))},
 		PreconditionBases: []changeplan.PreconditionBasis{
 			{
 				Unit: setting.EnvironmentUnit(environment), AnticipatedValue: changeplan.AnticipateValue(setting.Present()),
@@ -200,13 +204,22 @@ func basesOf(key setting.Key, observed setting.Value) []changeplan.PreconditionB
 	return []changeplan.PreconditionBasis{{Unit: setting.RepositorySettingUnit(key), AnticipatedValue: changeplan.AnticipateValue(observed)}}
 }
 
-// singleUpdate は、key を desired にする更新操作一つからなる論理的な設定変更。
+// singleUpdate は、key を desired にする更新操作一つからなる論理的な設定変更。送る値は key の期待値だけである。
 func singleUpdate(key setting.Key, desired setting.Value, bases []changeplan.PreconditionBasis) changeplan.LogicalChange {
 	unit := setting.RepositorySettingUnit(key)
 	return changeplan.LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
-		Operations:      []changeplan.UpdateOperation{{Kind: changeplan.SettingUpdate, Unit: unit, Value: desired, PreconditionBases: bases}},
+		Operations: []changeplan.UpdateOperation{{
+			Endpoint: settingdef.All().UpdateEndpointOf(key), SentValues: []settingdef.SentValue{settingdef.SendValue(unit, desired)}, PreconditionBases: bases,
+		}},
 	}
+}
+
+// sendingActionsEnabled は、Actions 権限の更新エンドポイントへの更新操作一つからなる change に、Actions の有効を送る値として足したもの。
+// Actions 許可ポリシーでは期待値が含む状態、sha_pinning_required では必須の項目の併送として、changeplan が送る値に入れる。
+func sendingActionsEnabled(change changeplan.LogicalChange) changeplan.LogicalChange {
+	change.Operations[0].SentValues = append(change.Operations[0].SentValues, settingdef.SendValue(setting.RepositorySettingUnit(setting.ActionsEnabled), setting.BoolValue(true)))
+	return change
 }
 
 // defaultBranchChange は、計画時に approved と観測したデフォルトブランチを desired のブランチにする論理的な設定変更。
@@ -541,10 +554,10 @@ func deleteBranchOnMergeMismatch() changeplan.SettingPlan {
 // selectedToAllChange は、Actions 許可ポリシーを selected から all にし、lostCriteria を失わせる副作用を伴う論理的な設定変更。
 // 失われる値も変更前提の基準に並ぶ。
 func selectedToAllChange() changeplan.LogicalChange {
-	return singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), []changeplan.PreconditionBasis{
+	return sendingActionsEnabled(singleUpdate(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), []changeplan.PreconditionBasis{
 		{Unit: setting.RepositorySettingUnit(setting.AllowedActions), AnticipatedValue: changeplan.AnticipateValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))},
 		{Unit: setting.RepositorySettingUnit(setting.SelectedActions), AnticipatedValue: changeplan.AnticipateValue(setting.SelectedActionsCriteriaValue(lostCriteria))},
-	})
+	}))
 }
 
 // enableActionsNotComparable は、Actions が無効のリポジトリで Actions 許可ポリシーを local_only と宣言した、
@@ -576,11 +589,13 @@ func toSelectedChange() changeplan.LogicalChange {
 		ManagedSettings: []configuration.ManagedSetting{{Unit: policy, Desired: selected}, {Unit: criteria, Desired: declared}},
 		Operations: []changeplan.UpdateOperation{
 			{
-				Kind: changeplan.SettingUpdate, Unit: policy, Value: selected,
+				Endpoint:          settingdef.All().UpdateEndpointOf(setting.AllowedActions),
+				SentValues:        []settingdef.SentValue{settingdef.SendValue(policy, selected), settingdef.SendValue(setting.RepositorySettingUnit(setting.ActionsEnabled), setting.BoolValue(true))},
 				PreconditionBases: basesOf(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)),
 			},
 			{
-				Kind: changeplan.SettingUpdate, Unit: criteria, Value: declared,
+				Endpoint:          settingdef.All().UpdateEndpointOf(setting.SelectedActions),
+				SentValues:        []settingdef.SentValue{settingdef.SendValue(criteria, declared)},
 				PreconditionBases: basesOf(setting.AllowedActions, selected),
 			},
 		},

@@ -10,11 +10,10 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// protectionItem は、保護設定の項目 (Environments の設計の設定と管理の単位) の一つで、その設定だけを送る更新操作の種類と、作成直後の値を持つ。
-// 種類ごとの属性を一か所に置き、作成への吸収、更新操作、変更前提の基準が同じ定義から決まるようにする。
+// protectionItem は、保護設定の項目 (Environments の設計の設定と管理の単位) の一つで、作成直後の値を持つ。
+// 項目ごとの属性を一か所に置き、作成への吸収、更新操作、変更前提の基準が同じ定義から決まるようにする。
 type protectionItem struct {
 	key     setting.Key
-	kind    UpdateOperationKind
 	created setting.Value
 }
 
@@ -41,19 +40,37 @@ func (r RepositoryPlan) environmentChangeOf(s SettingPlan) (LogicalChange, bool)
 	return LogicalChange{ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: deploymentBranchPolicyOperations(s, environment)}, true
 }
 
-// environmentDeletionOf は、Environment の削除の変更予定 s を、存在しないことを期待状態にし、値を送らない削除の更新操作一つからなる論理的な設定変更にして返す。
+// environmentDeletionOf は、Environment の削除の変更予定 s を、存在しないことを期待状態にし、存在しないことを送る削除の更新操作一つからなる論理的な設定変更にして返す。
 // 基準は一つで、計画時の存在と ID に加えて、承認の前に示した削除で失われるものを載せる。示した内容と比べる内容を同じ値から取るため。
-// 削除で失われるもののない削除は、失われる値を示せずに適用不能のはずで (judge)、ここに届けば止まる。
+// 削除で失われるもののない削除 (失われる値を示せずに適用不能のはず。judge) と、計画時に観測した ID のない削除は、承認の前の検査 (checkEnvironmentDeletionBasis) が止める。
 func environmentDeletionOf(s SettingPlan) LogicalChange {
-	if s.EnvironmentDeletionLoss == nil {
-		return invariant.Violated[LogicalChange]("changeplan: deletion of %s has no loss shown before approval", s.Unit.String())
-	}
 	basis := s.existenceBasis()
 	basis.AnticipatedEnvironmentDeletionLoss = s.EnvironmentDeletionLoss
 	return LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-		Operations:      []UpdateOperation{{Kind: EnvironmentDeletion, Unit: s.Unit, PreconditionBases: []PreconditionBasis{basis}}},
+		Operations: []UpdateOperation{{
+			Endpoint: settingdef.EnvironmentDeletionEndpoint(s.Unit.Environment()), SentValues: []settingdef.SentValue{settingdef.SendValue(s.Unit, setting.Absent())},
+			PreconditionBases: []PreconditionBasis{basis},
+		}},
 	}
+}
+
+// CreatesEnvironment は、この更新操作が Environment の作成 (Environment が存在することを送る更新操作) かを返す。
+func (o UpdateOperation) CreatesEnvironment() bool {
+	return o.sendsEnvironmentExistence(setting.Present())
+}
+
+// DeletesEnvironment は、この更新操作が Environment の削除 (Environment が存在しないことを送る更新操作) かを返す。
+func (o UpdateOperation) DeletesEnvironment() bool {
+	return o.sendsEnvironmentExistence(setting.Absent())
+}
+
+// sendsEnvironmentExistence は、この更新操作が、Environment そのものの値として existence (存在することか存在しないこと) を送るかを返す。
+func (o UpdateOperation) sendsEnvironmentExistence(existence setting.Value) bool {
+	return slices.ContainsFunc(o.SentValues, func(v settingdef.SentValue) bool {
+		value, isValue := v.Value()
+		return isValue && v.Unit().Key() == setting.EnvironmentResource && value.Equal(existence)
+	})
 }
 
 // creationOf は、Environment の作成の変更予定 s と、同じ名前のデプロイ元制限の変更予定と、同じ名前の Environment の作成直後の値と同じ保護設定の項目の宣言と、
@@ -87,12 +104,14 @@ func (r RepositoryPlan) creationOf(s SettingPlan) LogicalChange {
 			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: variable.Unit, Desired: variable.Desired})
 		}
 	}
+	endpoint := settingdef.EnvironmentEndpoint(s.Unit.Environment())
+	present := settingdef.SendValue(s.Unit, setting.Present())
 	if !ok {
-		change.Operations = []UpdateOperation{{Kind: EnvironmentCreation, Unit: s.Unit, PreconditionBases: existence}}
+		change.Operations = []UpdateOperation{{Endpoint: endpoint, SentValues: []settingdef.SentValue{present}, PreconditionBases: existence}}
 		return change
 	}
 	desired := policy.Desired.DeploymentBranchPolicy()
-	change.Operations = []UpdateOperation{{Kind: EnvironmentCreationWithMode, Unit: s.Unit, Mode: desired.Mode(), PreconditionBases: existence}}
+	change.Operations = []UpdateOperation{{Endpoint: endpoint, SentValues: []settingdef.SentValue{present, modeOnly(policyUnit, desired.Mode())}, PreconditionBases: existence}}
 	if desired.Mode() != setting.DeploymentBranchPolicySelected {
 		return change
 	}
@@ -111,23 +130,25 @@ func (r RepositoryPlan) protectionItemChangeOf(s SettingPlan, p protectionItem) 
 		if s.Desired.SatisfiedBy(p.created) {
 			return LogicalChange{}, false
 		}
-		return protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
+		return protectionItemChange(s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateValue(p.created)}), true
 	}
 	if s.Unit.Key() == setting.EnvironmentPreventSelfReview && r.removesEveryReviewer(s) {
 		return LogicalChange{}, false
 	}
-	change := protectionItemChange(p, s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
+	change := protectionItemChange(s, environment, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
 	if s.Unit.Key() == setting.EnvironmentReviewerSet && s.Desired.ReviewerSet().HasNoReviewers() {
 		return r.withPreventSelfReviewOfRemoval(change, s), true
 	}
 	return change, true
 }
 
-// protectionItemChange は、保護設定の項目 p の変更予定 s の期待値だけを送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
-func protectionItemChange(p protectionItem, s SettingPlan, bases ...PreconditionBasis) LogicalChange {
+// protectionItemChange は、保護設定の項目の変更予定 s の期待値だけを Environment の更新エンドポイントへ送る更新操作一つからなる論理的な設定変更を、基準 bases で返す。
+func protectionItemChange(s SettingPlan, bases ...PreconditionBasis) LogicalChange {
 	return LogicalChange{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}},
-		Operations:      []UpdateOperation{{Kind: p.kind, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}},
+		Operations: []UpdateOperation{{
+			Endpoint: settingdef.EnvironmentEndpoint(s.Unit.Environment()), SentValues: []settingdef.SentValue{settingdef.SendValue(s.Unit, s.Desired)}, PreconditionBases: bases,
+		}},
 	}
 }
 
@@ -183,10 +204,10 @@ func (r RepositoryPlan) environmentBasisOf(s SettingPlan) (basis PreconditionBas
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
 func protectionItems() []protectionItem {
 	return []protectionItem{
-		{key: setting.EnvironmentReviewerSet, kind: ReviewerSetUpdate, created: setting.ReviewerSetValue(setting.ReviewerSetOf(nil))},
-		{key: setting.EnvironmentPreventSelfReview, kind: PreventSelfReviewUpdate, created: setting.BoolValue(false)},
-		{key: setting.EnvironmentWaitTimer, kind: WaitTimerUpdate, created: setting.WaitTimerValue(0)},
-		{key: setting.EnvironmentAdminBypass, kind: AdminBypassUpdate, created: setting.BoolValue(true)},
+		{key: setting.EnvironmentReviewerSet, created: setting.ReviewerSetValue(setting.ReviewerSetOf(nil))},
+		{key: setting.EnvironmentPreventSelfReview, created: setting.BoolValue(false)},
+		{key: setting.EnvironmentWaitTimer, created: setting.WaitTimerValue(0)},
+		{key: setting.EnvironmentAdminBypass, created: setting.BoolValue(true)},
 	}
 }
 
@@ -303,7 +324,7 @@ func deploymentBranchPolicyOperations(s SettingPlan, environment PreconditionBas
 		return deploymentPatternOperations(s.Unit, environment, before, before.PatternsNotIn(after), after.PatternsNotIn(before))
 	}
 	operations := []UpdateOperation{{
-		Kind: DeploymentBranchPolicyModeUpdate, Unit: s.Unit, Mode: after.Mode(),
+		Endpoint: settingdef.EnvironmentEndpoint(s.Unit.Environment()), SentValues: []settingdef.SentValue{modeOnly(s.Unit, after.Mode())},
 		PreconditionBases: []PreconditionBasis{environment, {Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}},
 	}}
 	if after.Mode() != setting.DeploymentBranchPolicySelected {
@@ -317,24 +338,30 @@ func emptySelected() setting.DeploymentBranchPolicy {
 	return setting.SelectedDeploymentBranchPolicy([]setting.DeploymentPattern{})
 }
 
+// modeOnly は、デプロイ元制限の管理の単位 unit に、方式 mode を送る送る値を返す。Environment の更新エンドポイントは方式だけを受け、
+// 個別パターンは別の更新エンドポイントで一つずつ送るため、個別パターンを持たない値にする。
+func modeOnly(unit setting.Unit, mode setting.DeploymentBranchPolicyMode) settingdef.SentValue {
+	return settingdef.SendValue(unit, setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(mode)))
+}
+
 // deploymentPatternOperations は、個別パターンを取り除く更新操作、加える更新操作の順に並べる。
 // from は最初の更新操作の基準のデプロイ元制限で、各更新操作の基準は、直前までの更新操作を反映した値にする。
 func deploymentPatternOperations(unit setting.Unit, environment PreconditionBasis, from setting.DeploymentBranchPolicy, remove, add []setting.DeploymentPattern) []UpdateOperation {
 	patterns := slices.Clone(from.Patterns())
 	var operations []UpdateOperation
-	next := func(kind UpdateOperationKind, pattern setting.DeploymentPattern) {
+	next := func(endpoint settingdef.UpdateEndpoint, pattern setting.DeploymentPattern) {
 		base := setting.DeploymentBranchPolicyValue(setting.SelectedDeploymentBranchPolicy(patterns))
 		operations = append(operations, UpdateOperation{
-			Kind: kind, Unit: unit, Pattern: pattern,
+			Endpoint: endpoint, SentValues: []settingdef.SentValue{settingdef.SendDeploymentPattern(unit, pattern)},
 			PreconditionBases: []PreconditionBasis{environment, {Unit: unit, AnticipatedValue: AnticipateValue(base)}},
 		})
 	}
 	for _, pattern := range remove {
-		next(DeploymentPatternRemoval, pattern)
+		next(settingdef.DeploymentPatternRemovalEndpoint(unit.Environment()), pattern)
 		patterns = slices.DeleteFunc(patterns, func(p setting.DeploymentPattern) bool { return p == pattern })
 	}
 	for _, pattern := range add {
-		next(DeploymentPatternAddition, pattern)
+		next(settingdef.DeploymentPatternAdditionEndpoint(unit.Environment()), pattern)
 		patterns = append(patterns, pattern)
 	}
 	return operations
