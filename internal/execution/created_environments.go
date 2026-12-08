@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"github.com/tmknom/reco/internal/changeplan"
@@ -34,7 +34,7 @@ func (c *createdEnvironments) add(change changeplan.LogicalChange, before []obse
 		created, ok = after.Environments().Lookup(creation.Unit().Environment()).Existing()
 	}
 	if !ok {
-		invariant.Violated[struct{}]("apply: %s completed without the created environment in the read after the update", creation.Unit().String())
+		invariant.Violated[struct{}]("execution: %s completed without the created environment in the read after the update", creation.Unit().String())
 	}
 	c.environments.Existing = append(c.environments.Existing, created)
 }

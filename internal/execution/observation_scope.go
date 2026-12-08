@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"github.com/tmknom/reco/internal/changeplan"
@@ -25,6 +25,16 @@ func anticipatedExistingBranch(change changeplan.LogicalChange) string {
 	for _, operation := range change.Operations {
 		if name := anticipatedExistingBranchOfOperation(operation); name != "" {
 			return name
+		}
+	}
+	return ""
+}
+
+// anticipatedExistingBranchOfOperation は、operation の変更前提が存在を予定するブランチの名前を返す。予定しなければ空文字列を返す。
+func anticipatedExistingBranchOfOperation(operation changeplan.UpdateOperation) string {
+	for _, basis := range operation.PreconditionBases {
+		if branch, ok := anticipatedExistingBranchOf(basis); ok {
+			return branch
 		}
 	}
 	return ""

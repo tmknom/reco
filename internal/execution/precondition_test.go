@@ -1,4 +1,4 @@
-package apply
+package execution
 
 import (
 	"reflect"
@@ -48,8 +48,8 @@ func TestMatchesAnticipatedValue(t *testing.T) {
 func TestPreconditionConstructors(t *testing.T) {
 	t.Run("current value change carries the changed setting", func(t *testing.T) {
 		unit := setting.RepositorySettingUnit(setting.AllowAutoMerge)
-		if got := changedPrecondition(unit); got.outcome != preconditionCurrentValueChanged || got.changedSetting != unit {
-			t.Errorf("changedPrecondition() = %v, %v, want %v, %v", got.outcome, got.changedSetting, preconditionCurrentValueChanged, unit)
+		if got := ChangedPrecondition(unit); got.outcome != PreconditionCurrentValueChanged || got.changedSetting != unit {
+			t.Errorf("ChangedPrecondition() = %v, %v, want %v, %v", got.outcome, got.changedSetting, PreconditionCurrentValueChanged, unit)
 		}
 	})
 
@@ -57,10 +57,38 @@ func TestPreconditionConstructors(t *testing.T) {
 	t.Run("unconfirmed precondition without the error of the failed operation panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("unconfirmedPrecondition() did not panic")
+				t.Error("UnconfirmedPrecondition() did not panic")
 			}
 		}()
-		unconfirmedPrecondition(executionFailure{interrupted: true})
+		UnconfirmedPrecondition(OperationFailure{interrupted: true})
+	})
+
+	// 区別ごとに伴うものだけを読め、ほかの区別では読めない
+	t.Run("each constructor carries only its own accompanying fact", func(t *testing.T) {
+		unit := setting.RepositorySettingUnit(setting.AllowAutoMerge)
+		failure := OperationFailure{err: observation.ErrUnexpectedResponse}
+		cases := []struct {
+			name             string
+			check            PreconditionCheck
+			wantOutcome      PreconditionOutcome
+			wantChanged      setting.Unit
+			wantAbsentBranch string
+			wantFailure      OperationFailure
+		}{
+			{name: "held", check: HeldPrecondition(), wantOutcome: PreconditionHeld},
+			{name: "identity mismatch", check: IdentityMismatchedPrecondition(), wantOutcome: PreconditionIdentityMismatch},
+			{name: "current value change", check: ChangedPrecondition(unit), wantOutcome: PreconditionCurrentValueChanged, wantChanged: unit},
+			{name: "absent declared branch", check: DeclaredBranchAbsentPrecondition("release"), wantOutcome: PreconditionDeclaredBranchAbsent, wantAbsentBranch: "release"},
+			{name: "unconfirmed", check: UnconfirmedPrecondition(failure), wantOutcome: PreconditionUnconfirmed, wantFailure: failure},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				if tc.check.Outcome() != tc.wantOutcome || tc.check.ChangedSetting() != tc.wantChanged || tc.check.AbsentBranch() != tc.wantAbsentBranch || tc.check.OperationFailure() != tc.wantFailure {
+					t.Errorf("Outcome(), ChangedSetting(), AbsentBranch(), OperationFailure() = %v, %v, %q, %v, want %v, %v, %q, %v",
+						tc.check.Outcome(), tc.check.ChangedSetting(), tc.check.AbsentBranch(), tc.check.OperationFailure(), tc.wantOutcome, tc.wantChanged, tc.wantAbsentBranch, tc.wantFailure)
+				}
+			})
+		}
 	})
 }
 
@@ -70,34 +98,34 @@ func TestCheckPrecondition(t *testing.T) {
 	cases := []struct {
 		name        string
 		observed    observation.Result
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
 			name:     "same identity and current value hold",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), boolSetting(setting.AllowAutoMerge, false)),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:     "changed value of another setting alone holds",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, true)),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:     "different ID alone is an identity mismatch",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(2), boolSetting(setting.AllowAutoMerge, false)),
-			want:     preconditionIdentityMismatch,
+			want:     PreconditionIdentityMismatch,
 		},
 		{
 			name:        "changed current value alone is a current value change of the setting even if it equals the desired value",
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), boolSetting(setting.AllowAutoMerge, true)),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.AllowAutoMerge,
 		},
 		{
 			name:     "different ID and current value is an identity mismatch",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(2), boolSetting(setting.AllowAutoMerge, true)),
-			want:     preconditionIdentityMismatch,
+			want:     PreconditionIdentityMismatch,
 		},
 	}
 	for _, tc := range cases {
@@ -112,32 +140,33 @@ func TestCheckPrecondition(t *testing.T) {
 	branchCases := []struct {
 		name        string
 		observed    observation.Result
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Key
+		wantBranch  string
 	}{
 		{
 			name:     "default branch unchanged with the declared branch existing holds",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")), observationtest.NamedBranch("develop", true)),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:     "declared branch deleted after the approval is an absent declared branch",
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")), observationtest.NamedBranch("develop", false)),
-			want:     preconditionDeclaredBranchAbsent,
+			want:     PreconditionDeclaredBranchAbsent, wantBranch: "develop",
 		},
 		{
 			// 宣言したブランチと同じ名前に変わっていれば存在を読まないため、存在より先に現在値を比べる
 			name:        "default branch changed to the declared branch is a current value change",
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("develop"))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.DefaultBranch,
 		},
 	}
 	for _, tc := range branchCases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkPrecondition(1, defaultBranchChange("main", "develop").Operations[0], tc.observed, createdEnvironmentBases{})
-			if got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) {
-				t.Errorf("checkPrecondition() = %v, %q, want %v, %q", got.outcome, got.changedSetting.Key(), tc.want, tc.wantChanged)
+			if got.outcome != tc.want || got.changedSetting != setting.RepositorySettingUnit(tc.wantChanged) || got.absentBranch != tc.wantBranch {
+				t.Errorf("checkPrecondition() = %v, %q, %q, want %v, %q, %q", got.outcome, got.changedSetting.Key(), got.absentBranch, tc.want, tc.wantChanged, tc.wantBranch)
 			}
 		})
 	}
@@ -149,7 +178,7 @@ func TestCheckPrecondition(t *testing.T) {
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
 		observed    observationtest.Option
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Key
 	}{
 		{
@@ -158,35 +187,35 @@ func TestCheckPrecondition(t *testing.T) {
 			change:   toSelectedChange(),
 			index:    1,
 			observed: actionsSelecting(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{}}),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "second update to selected with the policy not selected is a current value change of allowed_actions",
 			change:      toSelectedChange(),
 			index:       1,
 			observed:    actionsAllowing(setting.AllowedActionsLocalOnly, false),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.AllowedActions,
 		},
 		{
 			name:        "selected to all with criteria other than shown before approval is a current value change of selected_actions",
 			change:      selectedToAllChange(),
 			observed:    actionsSelecting(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"a/*", "b/*", "c/*"}}),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.SelectedActions,
 		},
 		{
 			name:        "selected to all with the policy no longer selected is a current value change of allowed_actions",
 			change:      selectedToAllChange(),
 			observed:    actionsAllowing(setting.AllowedActionsLocalOnly, false),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.AllowedActions,
 		},
 		{
 			name:     "enabling actions holds while actions is still disabled",
 			change:   enableActionsChange(),
 			observed: observationtest.ActionsDisabled(),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 	}
 	for _, tc := range actionsCases {
@@ -610,23 +639,23 @@ func TestCheckPrecondition_ReviewerSetRemoval(t *testing.T) {
 		name              string
 		approved, current observation.Environment
 		desired           setting.ReviewerSet
-		want              preconditionOutcome
+		want              PreconditionOutcome
 		wantChanged       setting.Unit
 	}{
-		{name: "removal anticipating true holds with true", approved: withReviewers(staging, true, 1), current: withReviewers(staging, true, 1), desired: reviewerSet(), want: preconditionHeld},
+		{name: "removal anticipating true holds with true", approved: withReviewers(staging, true, 1), current: withReviewers(staging, true, 1), desired: reviewerSet(), want: PreconditionHeld},
 		{
 			name: "removal with only prevent_self_review changed from true is a change of prevent_self_review", approved: withReviewers(staging, true, 1), current: withReviewers(staging, false, 1),
-			desired: reviewerSet(), want: preconditionCurrentValueChanged, wantChanged: preventSelfReview,
+			desired: reviewerSet(), want: PreconditionCurrentValueChanged, wantChanged: preventSelfReview,
 		},
 		{
 			name: "removal with only prevent_self_review changed from false is a change of prevent_self_review", approved: withReviewers(staging, false, 1), current: withReviewers(staging, true, 1),
-			desired: reviewerSet(), want: preconditionCurrentValueChanged, wantChanged: preventSelfReview,
+			desired: reviewerSet(), want: PreconditionCurrentValueChanged, wantChanged: preventSelfReview,
 		},
 		{
 			name: "removal with both reviewers and prevent_self_review changed is a change of reviewers", approved: withReviewers(staging, true, 1), current: withReviewers(staging, false, 2),
-			desired: reviewerSet(), want: preconditionCurrentValueChanged, wantChanged: reviewers,
+			desired: reviewerSet(), want: PreconditionCurrentValueChanged, wantChanged: reviewers,
 		},
-		{name: "update keeping reviewers does not compare prevent_self_review", approved: withReviewers(staging, true, 1), current: withReviewers(staging, false, 1), desired: reviewerSet(2), want: preconditionHeld},
+		{name: "update keeping reviewers does not compare prevent_self_review", approved: withReviewers(staging, true, 1), current: withReviewers(staging, false, 1), desired: reviewerSet(2), want: PreconditionHeld},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -785,47 +814,47 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 		// index は、確かめる更新操作の change.Operations の添字。
 		index       int
 		observed    observation.Result
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
 			name:     "creation holds when no environment of the same name exists",
 			change:   creationChange(t, "production"),
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(approvedStaging)),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "creation with the environment created since approval is a change of the environment",
 			change:      creationWithModeChange(t, "production", setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(8, "production", setting.DeploymentBranchPolicyProtectedBranches))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:        "creation with an environment of a name differing only in case is a change of the environment",
 			change:      creationChange(t, "production"),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:        "creation with an undetermined name is a change of the environment",
 			change:      creationChange(t, "production"),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(8, "prodüction", setting.DeploymentBranchPolicyAll))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(production),
 		},
 		{
 			name:     "creation in another repository is an identity mismatch",
 			change:   creationChange(t, "production"),
 			observed: observationtest.ResultOf(observationtest.RepositoryID(2), observationtest.Environments()),
-			want:     preconditionIdentityMismatch,
+			want:     PreconditionIdentityMismatch,
 		},
 		{
 			name:     "mode change holds with the same ID and mode",
 			change:   modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(approvedStaging)),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:   "mode change holds when only the protection changed and an undetermined name appeared",
@@ -833,61 +862,61 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(
 				observedEnvironment(8, "prodüction", setting.DeploymentBranchPolicyAll), protectedStaging,
 			)),
-			want: preconditionHeld,
+			want: PreconditionHeld,
 		},
 		{
 			name:     "mode change holds when the patterns differ only in order",
 			change:   modeChange(t, "staging", selected(7, "main", "release"), setting.DeploymentBranchPolicyProtectedBranches),
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selected(7, "release", "main"))),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "mode change with another set of patterns is a change of the mode",
 			change:      modeChange(t, "staging", selected(7, "main"), setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selected(7, "main", "release"))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
 		{
 			name:        "mode change with another mode is a change of the mode",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(7, "Staging", setting.DeploymentBranchPolicyProtectedBranches))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
 		{
 			name:        "mode change of an environment recreated with another ID is a change of the environment",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyAll))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:        "mode change of an environment recreated with another mode is reported as a change of the environment first",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(observedEnvironment(8, "Staging", setting.DeploymentBranchPolicyProtectedBranches))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:        "mode change of an environment that no longer exists is a change of the environment",
 			change:      modeChange(t, "staging", approvedStaging, setting.DeploymentBranchPolicyProtectedBranches),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments()),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:     "pattern removal holds when only the IDs of the patterns differ",
 			change:   replacement,
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, feature}, 20, 21))),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "pattern addition with a pattern outside the expected set is a change of the policy",
 			change:      replacement,
 			index:       1,
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selectedEnvironment(7, "Staging", []setting.DeploymentPattern{main, branchPattern("other/*")}, 10, 12))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: stagingPolicy,
 		},
 		{
@@ -895,27 +924,27 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			change:      replacement,
 			index:       1,
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selectedEnvironment(8, "Staging", []setting.DeploymentPattern{main}, 10))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence(staging),
 		},
 		{
 			name:     "reviewers update holds with the same ID and reviewers",
 			change:   reviewersChange(t, "staging", withReviewers(approvedStaging, false, 1), reviewerSet(2)),
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(withReviewers(approvedStaging, false, 1))),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "reviewers update with reviewers changed since approval is a change of the reviewers",
 			change:      reviewersChange(t, "staging", withReviewers(approvedStaging, false, 1), reviewerSet(2)),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(withReviewers(approvedStaging, false, 1, 3))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, staging),
 		},
 		{
 			name:        "can_admins_bypass update with the value changed since approval is a change of can_admins_bypass",
 			change:      protectionItemChange(t, "staging", withAdminBypass(approvedStaging, true), setting.EnvironmentAdminBypass, setting.BoolValue(false)),
 			observed:    observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(withAdminBypass(approvedStaging, false))),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: setting.EnvironmentSettingUnit(setting.EnvironmentAdminBypass, staging),
 		},
 		{
@@ -923,7 +952,7 @@ func TestCheckPrecondition_Environments(t *testing.T) {
 			change:   creation,
 			index:    1,
 			observed: observationtest.ResultOf(observationtest.RepositoryID(1), observationtest.Environments(selectedEnvironment(8, "production", nil))),
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 	}
 	for _, tc := range cases {
@@ -945,40 +974,40 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 		name        string
 		change      changeplan.LogicalChange
 		variables   observation.Variables
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
 			name:      "creation holds when only another variable exists",
 			change:    variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables: variables(observation.Variable{Name: "OTHER", Value: "x"}),
-			want:      preconditionHeld,
+			want:      PreconditionHeld,
 		},
 		{
 			name:        "creation with the variable created since approval with the declared value is a change of the variable",
 			change:      variableCreationChange(t, "GO_VERSION", "1.27"),
 			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 		{
 			name:      "value change holds when the value is the planned value",
 			change:    variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
 			variables: variables(observation.Variable{Name: "GO_VERSION", Value: "1.26"}),
-			want:      preconditionHeld,
+			want:      PreconditionHeld,
 		},
 		{
 			name:        "value change with the declared value since approval is a change of the variable",
 			change:      variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
 			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 		{
 			name:        "value change with the variable deleted since approval is a change of the variable",
 			change:      variableValueChange(t, "GO_VERSION", "1.26", "1.27"),
 			variables:   variables(),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 		{
@@ -986,14 +1015,14 @@ func TestCheckPrecondition_RepositoryVariables(t *testing.T) {
 			name:        "deletion with another value since approval is a change of the variable",
 			change:      variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables:   variables(observation.Variable{Name: "GO_VERSION", Value: "1.27"}),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 		{
 			name:        "deletion with the variable deleted since approval is a change of the variable",
 			change:      variableDeletionChange(t, "GO_VERSION", "1.26"),
 			variables:   variables(),
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: goVersion,
 		},
 	}
@@ -1028,20 +1057,20 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 		existing []observation.Environment
 		// created は、先行する論理的な設定変更が作成した Environment。計画時に存在した Environment の変更では持たない。
 		created     createdEnvironmentBases
-		want        preconditionOutcome
+		want        PreconditionOutcome
 		wantChanged setting.Unit
 	}{
 		{
 			name:     "value change holds when the environment and the value are as planned",
 			change:   valueChange,
 			existing: []observation.Environment{approved},
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "value change of an environment that no longer exists is a change of the environment",
 			change:      valueChange,
 			existing:    nil,
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
@@ -1049,14 +1078,14 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			name:        "value change of an environment recreated with another ID is a change of the environment even if the value is as planned",
 			change:      valueChange,
 			existing:    []observation.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(planned))},
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
 			name:        "value change with another value since approval is a change of the variable",
 			change:      valueChange,
 			existing:    []observation.Environment{observedEnvironment(7, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "REGION", Value: "us-east-1"}))},
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: region,
 		},
 		{
@@ -1064,7 +1093,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			name:        "deletion in an environment recreated with another ID is a change of the environment even if the value is as planned",
 			change:      deletion,
 			existing:    []observation.Environment{observedEnvironment(8, "Production", setting.DeploymentBranchPolicyAll).WithVariables(variables(planned))},
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
@@ -1072,14 +1101,14 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			change:   creation,
 			existing: []observation.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll).WithVariables(variables(observation.Variable{Name: "OTHER", Value: "x"}))},
 			created:  createdProduction,
-			want:     preconditionHeld,
+			want:     PreconditionHeld,
 		},
 		{
 			name:        "creation in a created environment that does not exist is a change of the environment",
 			change:      creation,
 			existing:    nil,
 			created:     createdProduction,
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: existence,
 		},
 		{
@@ -1087,7 +1116,7 @@ func TestCheckPrecondition_EnvironmentVariables(t *testing.T) {
 			change:      creation,
 			existing:    []observation.Environment{observedEnvironment(8, "production", setting.DeploymentBranchPolicyAll).WithVariables(variables(planned))},
 			created:     createdProduction,
-			want:        preconditionCurrentValueChanged,
+			want:        PreconditionCurrentValueChanged,
 			wantChanged: region,
 		},
 	}

@@ -4,29 +4,8 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/observation"
-	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
 )
-
-// boolSetting は、リポジトリ設定 key を、真偽値 enabled の観測値にする指定。
-func boolSetting(key setting.Key, enabled bool) observationtest.Option {
-	return observationtest.Setting(key, setting.BoolValue(enabled))
-}
-
-// actionsAllowing は、Actions が有効で、許可ポリシーが selected でない policy、sha_pinning_required が shaPinningRequired の観測値の指定。
-func actionsAllowing(policy setting.AllowedActionsPolicy, shaPinningRequired bool) observationtest.Option {
-	return observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(shaPinningRequired))
-}
-
-// actionsSelecting は、Actions が有効で、許可ポリシーが selected、選択方式の許可条件が criteria、sha_pinning_required が false の観測値の指定。
-func actionsSelecting(criteria setting.SelectedActionsCriteria) observationtest.Option {
-	return observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false))
-}
-
-// publicSecretScanning は、公開リポジトリの Secret scanning の観測結果の指定。
-func publicSecretScanning(enabled, pushProtection bool) []observationtest.Option {
-	return []observationtest.Option{boolSetting(setting.SecretScanningEnabled, enabled), boolSetting(setting.RepositoryPushProtection, pushProtection)}
-}
 
 // observedEnvironment は、ID id、GitHub の綴り name、方式 mode で、保護ルールのない Environment の観測結果。
 func observedEnvironment(id observation.EnvironmentID, name string, mode setting.DeploymentBranchPolicyMode) observation.Environment {
@@ -81,12 +60,6 @@ func selectedPolicy(patterns ...setting.DeploymentPattern) setting.DeploymentBra
 func withReviewers(e observation.Environment, preventSelfReview bool, ids ...int64) observation.Environment {
 	e.Protection.ReviewerSet = observation.Observed(reviewerRule(ids...))
 	e.Protection.PreventSelfReview = observation.Observed(preventSelfReview)
-	return e
-}
-
-// withAdminBypass は、e の管理者による迂回の観測を allowed にした Environment の観測結果。
-func withAdminBypass(e observation.Environment, allowed bool) observation.Environment {
-	e.Protection.AdminBypass = allowed
 	return e
 }
 

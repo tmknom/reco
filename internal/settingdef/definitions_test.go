@@ -358,6 +358,9 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	for _, n := range d.UnknownValueNotations {
 		keys = append(keys, n.Setting)
 	}
+	for _, c := range d.PossibleCauses {
+		keys = append(keys, c.Setting())
+	}
 	for _, c := range d.UpdateEndpointContracts {
 		keys = append(keys, c.Accepts...)
 		keys = append(keys, c.Required...)

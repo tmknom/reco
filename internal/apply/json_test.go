@@ -11,6 +11,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplanjson"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/jsonoutput"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
@@ -33,26 +34,26 @@ func TestWords(t *testing.T) {
 		{name: "declined", got: notApprovedReasonWord(ApprovalDeclined), want: "declined"},
 		{name: "terminal unavailable", got: notApprovedReasonWord(ApprovalTerminalUnavailable), want: "terminal_unavailable"},
 		{name: "interrupted approval", got: notApprovedReasonWord(ApprovalInterrupted), want: "interrupted"},
-		{name: "no change needed repository", got: repositoryResultWord(repositoryNoChangeNeeded), want: "no_change_needed"},
-		{name: "completed repository", got: repositoryResultWord(repositoryCompleted), want: "completed"},
-		{name: "not completed repository", got: repositoryResultWord(repositoryNotCompleted), want: "not_completed"},
-		{name: "stopped repository", got: repositoryResultWord(repositoryStopped), want: "not_attempted"},
-		{name: "completed change", got: changeResultWord(completed), want: "completed"},
-		{name: "failed change", got: changeResultWord(failed), want: "failed"},
-		{name: "not attempted change", got: changeResultWord(notAttempted), want: "not_attempted"},
-		{name: "preceding change", got: blockingReasonWord(blockingPrecedingChangeNotCompleted), want: "preceding_change_not_completed"},
-		{name: "preceding repository", got: blockingReasonWord(blockingPrecedingRepositoryNotCompleted), want: "preceding_repository_not_completed"},
-		{name: "identity mismatch", got: blockingReasonWord(blockingIdentityMismatch), want: "identity_mismatch"},
-		{name: "current value changed", got: blockingReasonWord(blockingCurrentValueChanged), want: "current_value_changed"},
-		{name: "observation failed", got: blockingReasonWord(blockingObservationFailed), want: "observation_failed"},
-		{name: "update rejected", got: blockingReasonWord(blockingUpdateRejected), want: "update_rejected"},
-		{name: "update outcome unknown", got: blockingReasonWord(blockingUpdateOutcomeUnknown), want: "update_outcome_unknown"},
-		{name: "desired state mismatched", got: blockingReasonWord(blockingDesiredStateMismatched), want: "desired_state_mismatched"},
-		{name: "desired state not in effect", got: blockingReasonWord(blockingDesiredStateNotInEffect), want: "desired_state_not_in_effect"},
-		{name: "desired state not confirmed", got: blockingReasonWord(blockingDesiredStateNotConfirmed), want: "desired_state_not_confirmed"},
-		{name: "unexpected change", got: blockingReasonWord(blockingUnexpectedChange), want: "unexpected_change"},
-		{name: "interrupted change", got: blockingReasonWord(blockingInterrupted), want: "interrupted"},
-		{name: "internal error", got: blockingReasonWord(blockingInternalError), want: "internal_error"},
+		{name: "no change needed repository", got: repositoryResultWord(execution.RepositoryNoChangeNeeded), want: "no_change_needed"},
+		{name: "completed repository", got: repositoryResultWord(execution.RepositoryCompleted), want: "completed"},
+		{name: "not completed repository", got: repositoryResultWord(execution.RepositoryNotCompleted), want: "not_completed"},
+		{name: "stopped repository", got: repositoryResultWord(execution.RepositoryStopped), want: "not_attempted"},
+		{name: "completed change", got: changeResultWord(execution.ChangeCompleted), want: "completed"},
+		{name: "failed change", got: changeResultWord(execution.ChangeFailed), want: "failed"},
+		{name: "not attempted change", got: changeResultWord(execution.ChangeNotAttempted), want: "not_attempted"},
+		{name: "preceding change", got: blockingReasonWord(execution.BlockingPrecedingChangeNotCompleted), want: "preceding_change_not_completed"},
+		{name: "preceding repository", got: blockingReasonWord(execution.BlockingPrecedingRepositoryNotCompleted), want: "preceding_repository_not_completed"},
+		{name: "identity mismatch", got: blockingReasonWord(execution.BlockingIdentityMismatch), want: "identity_mismatch"},
+		{name: "current value changed", got: blockingReasonWord(execution.BlockingCurrentValueChanged), want: "current_value_changed"},
+		{name: "observation failed", got: blockingReasonWord(execution.BlockingObservationFailed), want: "observation_failed"},
+		{name: "update rejected", got: blockingReasonWord(execution.BlockingUpdateRejected), want: "update_rejected"},
+		{name: "update outcome unknown", got: blockingReasonWord(execution.BlockingUpdateOutcomeUnknown), want: "update_outcome_unknown"},
+		{name: "desired state mismatched", got: blockingReasonWord(execution.BlockingDesiredStateMismatched), want: "desired_state_mismatched"},
+		{name: "desired state not in effect", got: blockingReasonWord(execution.BlockingDesiredStateNotInEffect), want: "desired_state_not_in_effect"},
+		{name: "desired state not confirmed", got: blockingReasonWord(execution.BlockingDesiredStateNotConfirmed), want: "desired_state_not_confirmed"},
+		{name: "unexpected change", got: blockingReasonWord(execution.BlockingUnexpectedChange), want: "unexpected_change"},
+		{name: "interrupted change", got: blockingReasonWord(execution.BlockingInterrupted), want: "interrupted"},
+		{name: "internal error", got: blockingReasonWord(execution.BlockingInternalError), want: "internal_error"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+" is "+tc.want, func(t *testing.T) {
@@ -73,9 +74,13 @@ func TestWords_ValueOutsideTheListPanics(t *testing.T) {
 		{name: "approval method", word: func() { approvalMethodWord(ApprovalMethod(len(approvalMethods) + 1)) }},
 		{name: "approval result", word: func() { approvalResultWord(approvalResult(len(approvalResults) + 1)) }},
 		{name: "not approved reason", word: func() { notApprovedReasonWord(NotApprovedReason(len(notApprovedReasons) + 1)) }},
-		{name: "repository result", word: func() { repositoryResultWord(repositoryResult(len(repositoryResults))) }},
-		{name: "change result", word: func() { changeResultWord(changeResult(len(changeResults))) }},
-		{name: "blocking event", word: func() { blockingReasonWord(blockingEventKind(len(blockingEventKinds) + 1)) }},
+		{name: "repository result", word: func() {
+			repositoryResultWord(execution.RepositoryResult(len(execution.RepositoryResults())))
+		}},
+		{name: "change result", word: func() { changeResultWord(execution.ChangeResult(len(execution.ChangeResults()))) }},
+		{name: "blocking event", word: func() {
+			blockingReasonWord(execution.BlockingEventKind(len(execution.BlockingEventKinds()) + 1))
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+" panics", func(t *testing.T) {
@@ -156,37 +161,36 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	single := allowAutoMergeChange()
 	allowAutoMerge := []jsonoutput.Identifier{jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
 	errForbidden := fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)
-	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errForbidden})}}
-	mismatched := completedRecord(single)
-	mismatched.confirmation = confirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})
+	rejected := recordOf(single, startedFailing(github.UpdateRejected, failureOf(errForbidden)))
+	mismatched := mismatchedRecord(single, started(github.UpdateSucceeded))
 	target := mustReference(t, "owner/repo")
 
 	cases := []struct {
 		name   string
-		record repositoryRecord
+		record execution.RepositoryRecord
 		index  int
 		want   logicalChangeJSON
 	}{
 		{
-			name: "completed change has neither a reason nor a cause", record: repositoryRecord{target: target, changes: []changeRecord{completedRecord(single)}},
+			name: "completed change has neither a reason nor a cause", record: repositoryOf(target, completedRecord(single)),
 			want: logicalChangeJSON{Settings: allowAutoMerge, Result: "completed"},
 		},
 		{
-			name: "rejected update has the cause of the failed request", record: repositoryRecord{target: target, changes: []changeRecord{rejected}},
+			name: "rejected update has the cause of the failed request", record: repositoryOf(target, rejected),
 			want: logicalChangeJSON{Settings: allowAutoMerge, Result: "failed", Reason: "update_rejected", Cause: jsonoutput.CauseForbidden},
 		},
 		{
-			name: "mismatched desired state has no cause", record: repositoryRecord{target: target, changes: []changeRecord{mismatched}},
+			name: "mismatched desired state has no cause", record: repositoryOf(target, mismatched),
 			want: logicalChangeJSON{Settings: allowAutoMerge, Result: "failed", Reason: "desired_state_mismatched"},
 		},
 		{
 			name:   "change of a stopped repository is blocked by the preceding repository",
-			record: repositoryRecord{target: target, changes: []changeRecord{{change: single}}},
+			record: repositoryOf(target, stoppedRecord(single)),
 			want:   logicalChangeJSON{Settings: allowAutoMerge, Result: "not_attempted", Reason: "preceding_repository_not_completed"},
 		},
 		{
 			name:   "change of two settings lists them in the order of the change plan",
-			record: repositoryRecord{target: target, changes: []changeRecord{completedRecord(toSelectedChange())}},
+			record: repositoryOf(target, completedRecord(toSelectedChange())),
 			want: logicalChangeJSON{
 				Settings: []jsonoutput.Identifier{
 					jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.AllowedActions)), jsonoutput.IdentifierOf(setting.RepositorySettingUnit(setting.SelectedActions)),
@@ -204,13 +208,13 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	}
 
 	t.Run("failed request of no known kind panics", func(t *testing.T) {
-		record := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: errors.New("update owner/repo: broken")})}}
+		record := recordOf(single, startedFailing(github.UpdateRejected, failureOf(errors.New("update owner/repo: broken"))))
 		defer func() {
 			if recover() == nil {
 				t.Error("logicalChangeJSONOf() did not panic")
 			}
 		}()
-		logicalChangeJSONOf(repositoryRecord{target: target, changes: []changeRecord{record}}, 0)
+		logicalChangeJSONOf(repositoryOf(target, record), 0)
 	})
 }
 
@@ -220,10 +224,9 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 //trace:checks FR-013
 func TestExecutedRepositories(t *testing.T) {
 	single := allowAutoMergeChange()
-	rejected := changeRecord{change: single, operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update: %w", observation.ErrForbidden)})}}
+	rejected := recordOf(single, startedFailing(github.UpdateRejected, failureOf(fmt.Errorf("update: %w", observation.ErrForbidden))))
 	// 更新操作が成功したのに期待状態を確かめていない記録は、完了でないのに完了を妨げた事実がなく、実行が作らない
-	broken := completedRecord(single)
-	broken.confirmation = desiredStateConfirmation{}
+	broken := uncheckedRecord(single)
 	plans := func(names ...string) []changeplanjson.RepositoryPlan {
 		plans := make([]changeplanjson.RepositoryPlan, len(names))
 		for i, name := range names {
@@ -231,16 +234,16 @@ func TestExecutedRepositories(t *testing.T) {
 		}
 		return plans
 	}
-	record := func(name string, changes ...changeRecord) repositoryRecord {
-		return repositoryRecord{target: mustReference(t, name), changes: changes}
+	record := func(name string, changes ...execution.ChangeRecord) execution.RepositoryRecord {
+		return repositoryOf(mustReference(t, name), changes...)
 	}
 
 	t.Run("each repository has its result word and the logical changes in the same order as the plans", func(t *testing.T) {
-		records := []repositoryRecord{
+		records := []execution.RepositoryRecord{
 			record("owner/first", completedRecord(single)),
 			record("owner/second"),
 			record("owner/third", rejected),
-			record("owner/fourth", changeRecord{change: single}),
+			record("owner/fourth", stoppedRecord(single)),
 		}
 
 		got, err := executedRepositories(plans("owner/first", "owner/second", "owner/third", "owner/fourth"), records)
@@ -267,7 +270,7 @@ func TestExecutedRepositories(t *testing.T) {
 	})
 
 	t.Run("repository whose result cannot be built is not_determined without logical changes and the others are kept", func(t *testing.T) {
-		records := []repositoryRecord{record("owner/first", broken), record("owner/second", changeRecord{change: single})}
+		records := []execution.RepositoryRecord{record("owner/first", broken), record("owner/second", stoppedRecord(single))}
 
 		got, err := executedRepositories(plans("owner/first", "owner/second"), records)
 
@@ -289,29 +292,25 @@ func TestExecutedRepositories(t *testing.T) {
 //trace:checks FR-013 FR-014
 func TestResultAfterExecution(t *testing.T) {
 	approval := approvalJSON{Method: "automatic", Result: "approved"}
-	broken := completedRecord(allowAutoMergeChange())
-	broken.confirmation = desiredStateConfirmation{}
+	broken := uncheckedRecord(allowAutoMergeChange())
 	cases := []struct {
 		name       string
-		record     changeRecord
+		record     execution.ChangeRecord
 		wantStatus jsonoutput.Status
 		// wantErr は、返す error が含むべき文。空なら nil を返す。
 		wantErr string
 	}{
 		{name: "all completed is succeeded without an error", record: completedRecord(allowAutoMergeChange()), wantStatus: jsonoutput.StatusSucceeded},
 		{
-			name: "a change not completed is not_completed with its error",
-			record: changeRecord{
-				change:     allowAutoMergeChange(),
-				operations: []operationRecord{startedFailing(github.UpdateRejected, executionFailure{err: fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)})},
-			},
+			name:       "a change not completed is not_completed with its error",
+			record:     recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)))),
 			wantStatus: jsonoutput.StatusNotCompleted, wantErr: "change general.allow_auto_merge failed",
 		},
 		{name: "a result that cannot be built is not_completed with the internal error", record: broken, wantStatus: jsonoutput.StatusNotCompleted, wantErr: "build the change result of owner/repo"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			records := []repositoryRecord{{target: mustReference(t, "owner/repo"), changes: []changeRecord{tc.record}}}
+			records := []execution.RepositoryRecord{repositoryOf(mustReference(t, "owner/repo"), tc.record)}
 
 			got, err := resultAfterExecution(approval, []changeplanjson.RepositoryPlan{{Name: "owner/repo"}}, records)
 
@@ -336,12 +335,11 @@ func TestResultAfterExecution(t *testing.T) {
 //
 //trace:checks FR-013 FR-014 QR-002
 func TestResultAfterExecution_Written(t *testing.T) {
-	broken := completedRecord(allowAutoMergeChange())
-	broken.confirmation = desiredStateConfirmation{}
-	records := []repositoryRecord{
-		{target: mustReference(t, "owner/first"), changes: []changeRecord{completedRecord(allowAutoMergeChange())}},
-		{target: mustReference(t, "owner/second")},
-		{target: mustReference(t, "owner/third"), changes: []changeRecord{broken}},
+	broken := uncheckedRecord(allowAutoMergeChange())
+	records := []execution.RepositoryRecord{
+		repositoryOf(mustReference(t, "owner/first"), completedRecord(allowAutoMergeChange())),
+		repositoryOf(mustReference(t, "owner/second")),
+		repositoryOf(mustReference(t, "owner/third"), broken),
 	}
 	plans := []changeplanjson.RepositoryPlan{{Name: "owner/first"}, {Name: "owner/second"}, {Name: "owner/third"}}
 	result, _ := resultAfterExecution(approvalJSON{Method: "automatic", Result: "approved"}, plans, records)

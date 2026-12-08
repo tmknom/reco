@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/changeplandisplay"
+	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
@@ -22,25 +23,25 @@ import (
 // 注記は、先に完了した対象リポジトリの変更も GitHub に残るため、すべての対象リポジトリの記録から判定する。
 // 対象リポジトリの変更結果の組み立てが reco の不具合で止まったら、その対象リポジトリだけを内部エラーの行にし、
 // ほかの対象リポジトリの変更結果と注記は書き切って、内部エラーを error で返す。GitHub に適用した変更を示さずに終わらないため。
-func writeChangeReport(w io.Writer, records []repositoryRecord) error {
+func writeChangeReport(w io.Writer, records []execution.RepositoryRecord) error {
 	var b strings.Builder
-	var all []changeRecord
+	var all []execution.ChangeRecord
 	var reportErr error
 	completedRepositories := 0
 	for _, r := range records {
 		var repository strings.Builder
 		if err := invariant.Catch(func() { writeRepositoryReport(&repository, r) }); err != nil {
-			fmt.Fprintf(&b, "  %s\n    %s\n", r.target, reportInternalErrorLine)
-			reportErr = errors.Join(reportErr, fmt.Errorf("show the change result of %s: %w", r.target, err))
+			fmt.Fprintf(&b, "  %s\n    %s\n", r.Target(), reportInternalErrorLine)
+			reportErr = errors.Join(reportErr, fmt.Errorf("show the change result of %s: %w", r.Target(), err))
 		} else {
 			b.WriteString(repository.String())
 		}
-		all = append(all, r.changes...)
-		if r.result() == repositoryCompleted {
+		all = append(all, r.Changes()...)
+		if r.Result() == execution.RepositoryCompleted {
 			completedRepositories++
 		}
 	}
-	if allCompleted(all) {
+	if execution.AllCompleted(all) {
 		fmt.Fprintf(&b, "\nApply complete.\nRepositories completed: %d\n", completedRepositories)
 	}
 	if note := changeNote(all); note != "" {
@@ -60,25 +61,26 @@ const (
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
 // 先行する対象リポジトリの異常で開始しなかった対象リポジトリは、どの論理的な設定変更も同じ理由の未実行で、
 // 分けて示しても情報が増えないため、論理的な設定変更の数によらずリポジトリの行に一つ示す。
-func writeRepositoryReport(b *strings.Builder, r repositoryRecord) {
-	switch r.result() {
-	case repositoryNoChangeNeeded:
-		fmt.Fprintf(b, "  %s: no change needed\n", r.target)
-	case repositoryCompleted:
-		fmt.Fprintf(b, "  %s: %s\n", r.target, resultLabel(completed))
-	case repositoryStopped:
-		fmt.Fprintf(b, "  %s: %s\n", r.target, resultLabel(notAttempted))
+func writeRepositoryReport(b *strings.Builder, r execution.RepositoryRecord) {
+	switch r.Result() {
+	case execution.RepositoryNoChangeNeeded:
+		fmt.Fprintf(b, "  %s: no change needed\n", r.Target())
+	case execution.RepositoryCompleted:
+		fmt.Fprintf(b, "  %s: %s\n", r.Target(), resultLabel(execution.ChangeCompleted))
+	case execution.RepositoryStopped:
+		fmt.Fprintf(b, "  %s: %s\n", r.Target(), resultLabel(execution.ChangeNotAttempted))
 		writeDetails(b, "    ", []string{"Stopped: a preceding repository did not complete"})
-	case repositoryNotCompleted:
-		if len(r.changes) == 1 {
-			fmt.Fprintf(b, "  %s: %s\n", r.target, resultLabel(r.changes[0].result()))
-			writeDetails(b, "    ", details(r.changes[0]))
+	case execution.RepositoryNotCompleted:
+		changes := r.Changes()
+		if len(changes) == 1 {
+			fmt.Fprintf(b, "  %s: %s\n", r.Target(), resultLabel(changes[0].Result()))
+			writeDetails(b, "    ", details(changes[0]))
 			return
 		}
-		fmt.Fprintf(b, "  %s\n", r.target)
-		for _, record := range r.changes {
-			fmt.Fprintf(b, "    %s: %s\n", changeLabel(record.change), resultLabel(record.result()))
-			if record.result() != completed {
+		fmt.Fprintf(b, "  %s\n", r.Target())
+		for _, record := range changes {
+			fmt.Fprintf(b, "    %s: %s\n", changeLabel(record.Change()), resultLabel(record.Result()))
+			if record.Result() != execution.ChangeCompleted {
 				writeDetails(b, "      ", details(record))
 			}
 		}
@@ -89,10 +91,10 @@ func writeRepositoryReport(b *strings.Builder, r repositoryRecord) {
 // 停止した対象リポジトリは、その原因が先行する対象リポジトリの記録にあるため error を足さない。
 // 停止した対象リポジトリより前には必ず完了以外を含む対象リポジトリがあり、最初の error で返せば停止の記録に届かない。
 // error の文言の組み立てが reco の不具合で止まったら、その内部エラーを返す。更新のあとで止まらず、失敗の終了コードで終えるため。
-func repositoriesError(records []repositoryRecord) (err error) {
+func repositoriesError(records []execution.RepositoryRecord) (err error) {
 	if caught := invariant.Catch(func() {
 		for _, r := range records {
-			if err = changesError(r.changes, r.target); err != nil {
+			if err = changesError(r.Changes(), r.Target()); err != nil {
 				return
 			}
 		}
@@ -105,16 +107,16 @@ func repositoriesError(records []repositoryRecord) (err error) {
 // changesError は、最初の完了以外の変更結果を error にする。
 // 先行する異常による停止の記録は、その原因が先行する記録にあるため error を足さない。
 // cause の文言は対象名と失敗した操作を含むため、設定と変更結果だけを前置する。cause がなければ対象名と理由を書く。
-func changesError(records []changeRecord, target repository.Reference) error {
+func changesError(records []execution.ChangeRecord, target repository.Reference) error {
 	for _, record := range records {
-		result := record.result()
-		if result == completed {
+		result := record.Result()
+		if result == execution.ChangeCompleted {
 			continue
 		}
-		if cause := errors.Join(record.cause(), record.internalError); cause != nil {
-			return fmt.Errorf("change %s %s: %w", changeLabel(record.change), resultLabel(result), cause)
+		if cause := errors.Join(record.Cause(), record.InternalError()); cause != nil {
+			return fmt.Errorf("change %s %s: %w", changeLabel(record.Change()), resultLabel(result), cause)
 		}
-		return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.change), resultLabel(result), strings.Join(details(record), "; "))
+		return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.Change()), resultLabel(result), strings.Join(details(record), "; "))
 	}
 	return nil
 }
@@ -129,11 +131,11 @@ func changeLabel(change changeplan.LogicalChange) string {
 	return strings.Join(names, " + ")
 }
 
-func resultLabel(r changeResult) string {
+func resultLabel(r execution.ChangeResult) string {
 	switch r {
-	case completed:
+	case execution.ChangeCompleted:
 		return "completed"
-	case failed:
+	case execution.ChangeFailed:
 		return "failed"
 	default:
 		return "not attempted"
@@ -141,53 +143,55 @@ func resultLabel(r changeResult) string {
 }
 
 // details は、完了以外の変更結果の理由を表示の 1 行ずつで返す。
-func details(record changeRecord) []string {
+func details(record execution.ChangeRecord) []string {
 	var lines []string
 	switch {
-	case record.updateStarted():
+	case record.UpdateStarted():
 		lines = append(lines, updateRequestLines(record)...)
 		lines = append(lines, "Desired state: "+confirmationText(record))
-	case len(record.operations) > 0 || record.stoppedByPrecedingAnomaly():
-		lines = append(lines, notAttemptedReason(record))
+	case record.StoppedByPrecedingAnomaly():
+		lines = append(lines, "Stopped: a preceding change did not complete")
+	case record.Operation(0).Precondition().Outcome() != execution.PreconditionNotChecked:
+		lines = append(lines, preconditionText(record.Change(), 0, record.Operation(0).Precondition()))
 	}
-	if record.internalError != nil {
+	if record.InternalError() != nil {
 		lines = append(lines, changeInternalErrorLine)
 	}
-	if cause := possibleCause(record); cause != "" {
-		lines = append(lines, "Possible cause: "+cause)
+	if cause, ok := record.PossibleCause(); ok {
+		lines = append(lines, "Possible cause: "+possibleCauseText(cause))
 	}
-	for _, c := range record.unexpectedOutsideChanges {
+	for _, c := range record.UnexpectedOutsideChanges() {
 		lines = append(lines, outsideChangeText(c))
 	}
 	return lines
 }
 
 // outsideChangeText は、変更対象外の設定の予期しない変化を Other settings: の行で返す。
-func outsideChangeText(c unexpectedOutsideChange) string {
-	return fmt.Sprintf("Other settings: %s changed %s -> %s (cause not determined)", outsideSettingName(c.setting), outsideObservationText(c.setting, c.before), outsideObservationText(c.setting, c.after))
+func outsideChangeText(c execution.UnexpectedOutsideChange) string {
+	return fmt.Sprintf("Other settings: %s changed %s -> %s (cause not determined)", outsideSettingName(c), outsideObservationText(c.Setting(), c.Before()), outsideObservationText(c.Setting(), c.After()))
 }
 
 // outsideSettingName は、比べた変更対象外の設定の名前を返す。省略した項目だけを比べたときは、設定の名前の下に項目のキーを続ける。
-func outsideSettingName(s outsideSetting) string {
-	if s.item == "" {
-		return s.unit.String()
+func outsideSettingName(c execution.UnexpectedOutsideChange) string {
+	if c.Item() == "" {
+		return c.Setting().String()
 	}
-	return s.unit.String() + "." + string(s.item)
+	return c.Setting().String() + "." + string(c.Item())
 }
 
-// outsideObservationText は、変更対象外の設定 s の観測結果 o を、変更予定の現在値と同じ表記で返す。
+// outsideObservationText は、変更対象外の設定 unit の観測結果 o を、変更予定の現在値と同じ表記で返す。
 // デプロイ元制限の方式は方式の名前で示し、担当者の集合は login を示さない。
-func outsideObservationText(s outsideSetting, o outsideObservation) string {
-	switch {
-	case !o.observed:
+func outsideObservationText(unit setting.Unit, o execution.OutsideObservation) string {
+	if !o.Observed() {
 		return changeplandisplay.UnknownValueText
-	case o.value.mode != "":
-		return string(o.value.mode)
-	case s.unit.Key() == setting.EnvironmentReviewerSet:
-		return o.value.value.ReviewerSet().WithoutLogins().String()
-	default:
-		return o.value.value.String()
 	}
+	if mode, ok := o.Mode(); ok {
+		return string(mode)
+	}
+	if unit.Key() == setting.EnvironmentReviewerSet {
+		return o.Value().ReviewerSet().WithoutLogins().String()
+	}
+	return o.Value().String()
 }
 
 // updateRequestRow は、変更結果の Update request の 1 行が表す、続けて並ぶ更新操作のまとまり。
@@ -205,17 +209,18 @@ type updateRequestRow struct {
 // 更新操作が一つなら、どの更新操作かを示さずに 1 行で示す。
 // 二つ以上なら更新操作の結果を実行順に示し、開始しなかった更新操作は、変更前提を確かめていれば、それを含む行の次に不成立の理由の行を続ける。
 // 個別パターンの更新操作は数が多くなり得るため、加えるか取り除くかと結果が同じで続けて並ぶものを 1 行にまとめる。
-func updateRequestLines(record changeRecord) []string {
-	if len(record.change.Operations) == 1 {
-		return []string{"Update request: " + updateOutcomeText(record.operation(0).update)}
+func updateRequestLines(record execution.ChangeRecord) []string {
+	change := record.Change()
+	if len(change.Operations) == 1 {
+		return []string{"Update request: " + updateOutcomeText(record.Operation(0).Update())}
 	}
 	definitions := settingdef.All()
 	var rows []updateRequestRow
-	for i, operation := range record.change.Operations {
-		o := record.operation(i)
+	for i, operation := range change.Operations {
+		o := record.Operation(i)
 		outcome := "not started"
-		if o.started() {
-			outcome = updateOutcomeText(o.update)
+		if o.Started() {
+			outcome = updateOutcomeText(o.Update())
 		}
 		last := len(rows) - 1
 		sends := definitions.ContractOf(operation.Endpoint).Sends
@@ -229,8 +234,8 @@ func updateRequestLines(record changeRecord) []string {
 		default:
 			rows = append(rows, updateRequestRow{operation: operation, sends: sends, patterns: []setting.DeploymentPattern{pattern}, outcome: outcome})
 		}
-		if !o.started() && o.precondition.outcome != preconditionNotChecked {
-			rows[len(rows)-1].precondition = preconditionText(record, i)
+		if !o.Started() && o.Precondition().Outcome() != execution.PreconditionNotChecked {
+			rows[len(rows)-1].precondition = preconditionText(change, i, o.Precondition())
 		}
 	}
 	var lines []string
@@ -258,37 +263,23 @@ func updateRequestLabel(operation changeplan.UpdateOperation, sends settingdef.S
 	return invariant.UnhandledCase[string](sends)
 }
 
-// possibleCause は、設定に既知の原因の候補を返す。候補がなければ空文字列を返す。
-// 候補を添える条件は、General の設計、Environments の設計、Security の設計の更新方式が定める。
-func possibleCause(record changeRecord) string {
-	if !record.updatesSucceeded() || record.confirmation.outcome != desiredStateMismatched {
-		return ""
-	}
-	switch units := record.change.Units(); {
-	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}) && record.change.ManagedSettings[0].Desired.Bool():
+// possibleCauseText は、原因の候補の種類 kind の文言を返す。候補を添える条件は実行が設定の定義から導く。
+// 処理が終わっていない候補は、受け付けたあとも処理を続ける設定を持つ更新エンドポイントが CodeQL の Default setup だけのため、その構成の検証の実行を名指す。
+func possibleCauseText(kind settingdef.PossibleCauseKind) string {
+	switch kind {
+	case settingdef.CauseAutoMergeUnavailable:
 		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
-	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.HasWiki)}) && record.change.ManagedSettings[0].Desired.Bool():
+	case settingdef.CauseWikiUnavailable:
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
-	case record.change.Operations[0].DeletesEnvironment():
+	case settingdef.CauseEnvironmentCreatedByWorkflow:
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
-	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
-		return slices.Contains(settingdef.All().LowerSettingsOf(setting.DefaultSetupState), unit.Key())
-	}):
-		// 状態は構成の途中でも直後に反映されるため、状態だけの不一致には添えない
+	case settingdef.CauseProcessingNotFinished:
 		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
 	}
-	return ""
+	return invariant.UnhandledCase[string](kind)
 }
 
-// notAttemptedReason は、未実行の理由を、先行する異常による停止と変更前提の不成立に分けて表示の 1 行で返す。
-func notAttemptedReason(record changeRecord) string {
-	if len(record.operations) == 0 {
-		return "Stopped: a preceding change did not complete"
-	}
-	return preconditionText(record, 0)
-}
-
-// preconditionText は、record の index 番目の更新操作の変更前提が成立しなかった理由を表示の 1 行で返す。
+// preconditionText は、論理的な設定変更 change の index 番目の更新操作の変更前提が成立しなかった理由 check を表示の 1 行で返す。
 // 後続の更新操作の関係する現在値の変化は、先行する更新操作の反映の遅れでも外部主体の変更でも起き、
 // 値が承認のあとに変わったとは限らないため、予定どおりの値でないことを示す。
 // 先頭の更新操作の承認時に予定した値が、先行する論理的な設定変更の結果 (有効にした Actions) の場合も、
@@ -296,17 +287,15 @@ func notAttemptedReason(record changeRecord) string {
 // ただし、後続の更新操作でも、承認時に観測した Environment そのものを基準にした変化は、先行する更新操作が変えるものではないため、承認のあとの変化として示す。
 // この実行が先に作成した Environment の基準 (同じ論理的な設定変更か、先行する論理的な設定変更による作成) は、
 // 値ではなく作成した Environment の存在と同一性のため、先頭の更新操作でも、予定どおりの値ではなく、予定どおりの Environment でないことを示す。
-// 不成立の記録だけを受け取るため、変更前提が成立した記録と確かめていない記録は止まる。
-func preconditionText(record changeRecord, index int) string {
-	change := record.change
-	o := record.operation(index)
-	changed := o.precondition.changedSetting
-	switch o.precondition.outcome {
-	case preconditionUnconfirmed:
-		return "Precondition: " + observationFailureText(o.precondition.executionFailure)
-	case preconditionIdentityMismatch:
+// 不成立の確認結果だけを受け取るため、変更前提が成立した確認結果と確かめていない確認結果は止まる。
+func preconditionText(change changeplan.LogicalChange, index int, check execution.PreconditionCheck) string {
+	changed := check.ChangedSetting()
+	switch check.Outcome() {
+	case execution.PreconditionUnconfirmed:
+		return "Precondition: " + observationFailureText(check.OperationFailure())
+	case execution.PreconditionIdentityMismatch:
 		return "Precondition: repository ID differs from the approved repository"
-	case preconditionCurrentValueChanged:
+	case execution.PreconditionCurrentValueChanged:
 		switch {
 		case changed.Key() == setting.EnvironmentResource && expectsEnvironmentCreatedInRun(change.Operations[index]):
 			return "Precondition: " + changed.String() + " is not the environment expected after the preceding update"
@@ -317,8 +306,8 @@ func preconditionText(record changeRecord, index int) string {
 		default:
 			return "Precondition: " + changed.String() + " is not the value expected after the preceding update"
 		}
-	case preconditionDeclaredBranchAbsent:
-		return "Precondition: branch " + strconv.Quote(anticipatedExistingBranchOfOperation(change.Operations[index])) + " does not exist on GitHub"
+	case execution.PreconditionDeclaredBranchAbsent:
+		return "Precondition: branch " + strconv.Quote(check.AbsentBranch()) + " does not exist on GitHub"
 	default:
 		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit().String())
 	}
@@ -332,14 +321,13 @@ func expectsEnvironmentCreatedInRun(operation changeplan.UpdateOperation) bool {
 }
 
 // observationFailureText は、変更前提か期待状態を確かめる観測操作の失敗 f の表示を、原因で分けて返す。
-// 中断かどうかは、JSON の完了を妨げた最初の出来事と食い違わないよう、同じ判定から選ぶ。
+// 中断かどうかは、JSON の完了を妨げた最初の出来事と食い違わないよう、同じ失敗の中断の有無から選ぶ。
 // アーカイブ済みのリポジトリでは読み取りが成功したうえで観測を打ち切っているため、読み取りの失敗と分ける。
-func observationFailureText(f executionFailure) string {
-	event := failureBlockingEvent(f, blockingObservationFailed)
-	if event.kind == blockingInterrupted {
+func observationFailureText(f execution.OperationFailure) string {
+	if f.Interrupted() {
 		return "not confirmed (interrupted)"
 	}
-	if errors.Is(event.requestFailure, observation.ErrArchivedRepository) {
+	if errors.Is(f.Err(), observation.ErrArchivedRepository) {
 		return "not confirmed (the repository is archived)"
 	}
 	return "not confirmed (read failed)"
@@ -360,24 +348,26 @@ func updateOutcomeText(u github.UpdateOutcome) string {
 // confirmationText は、更新操作の結果に応じた期待状態の確認結果の表示を返す。
 // 成否不明のときの一致は、更新操作の成否が判明したことにならないため、その旨を添える。
 // 二つ以上の管理設定をまとめた論理的な設定変更の不一致にだけ、一致しなかった管理設定を添える (表示仕様の Desired state: の区分)。
-func confirmationText(record changeRecord) string {
-	switch record.confirmation.outcome {
-	case desiredStateMatched:
-		if record.hasUnknownOutcome() {
+func confirmationText(record execution.ChangeRecord) string {
+	confirmation := record.Confirmation()
+	switch confirmation.Outcome() {
+	case execution.DesiredStateMatched:
+		if record.HasUnknownOutcome() {
 			return "matches (update outcome still unknown)"
 		}
 		return "matches"
-	case desiredStateMismatched:
-		if len(record.change.ManagedSettings) == 1 {
+	case execution.DesiredStateMismatched:
+		if len(record.Change().ManagedSettings) == 1 {
 			return "does not match"
 		}
-		return "does not match (" + mismatchedSettingsText(record.confirmation.mismatched) + ")"
-	case desiredStateObservationFailed:
-		return observationFailureText(record.confirmation.executionFailure)
-	case desiredStateIdentityMismatch:
+		return "does not match (" + mismatchedSettingsText(confirmation.Mismatched()) + ")"
+	case execution.DesiredStateObservationFailed:
+		return observationFailureText(confirmation.OperationFailure())
+	case execution.DesiredStateIdentityMismatch:
 		return "not confirmed (repository ID changed)"
-	case desiredStateUnavailable:
-		return unavailableConfirmationText(record.confirmation)
+	case execution.DesiredStateUnavailable:
+		unit, reason := confirmation.UnavailableSetting()
+		return unavailableConfirmationText(confirmation.FailureKind(), unit, reason)
 	default:
 		return "not checked"
 	}
@@ -392,26 +382,26 @@ func mismatchedSettingsText(units []setting.Unit) string {
 	return strings.Join(names, ", ")
 }
 
-// unavailableConfirmationText は、期待値と比べる設定が観測不能だったことによる確認失敗 c の表示を、確認失敗の形で分けて返す。
-func unavailableConfirmationText(c desiredStateConfirmation) string {
-	switch c.failure {
-	case confirmationFailureNotInEffect:
-		return notInEffectText(c.unavailable)
-	case confirmationFailureNotConfirmed:
-		return notConfirmedText(c.unavailable)
+// unavailableConfirmationText は、期待値と比べる管理設定 unit が理由 reason で観測不能だったことによる確認失敗の表示を、確認失敗の形 failure で分けて返す。
+func unavailableConfirmationText(failure execution.ConfirmationFailureKind, unit setting.Unit, reason observation.UnavailableReason) string {
+	switch failure {
+	case execution.ConfirmationFailureNotInEffect:
+		return notInEffectText(unit, reason)
+	case execution.ConfirmationFailureNotConfirmed:
+		return notConfirmedText(unit, reason)
 	}
-	return invariant.UnhandledCase[string](c.failure)
+	return invariant.UnhandledCase[string](failure)
 }
 
-// notInEffectText は、設定が効いていないことが確定した確認失敗の表示を返す。
+// notInEffectText は、管理設定 unit が理由 reason で観測不能で、設定が効いていないことが確定した確認失敗の表示を返す。
 // 理由だけでは文言が決まらないため、観測不能だった管理設定の種類からも選び、観測が作らない組は既定の文言で埋めずに止まる。
-func notInEffectText(u unavailableManagedSetting) string {
-	switch reason := u.reason.(type) {
+func notInEffectText(unit setting.Unit, reason observation.UnavailableReason) string {
+	switch reason := reason.(type) {
 	case observation.UnverifiableReason:
 		switch reason {
 		case observation.UnverifiableUninterpretedParts:
 			// 削除した名前の Ruleset が残っていた場合で、値は比べられなくても、存在することで削除が効いていないと分かる
-			if u.unit.Key() == setting.RulesetResource {
+			if unit.Key() == setting.RulesetResource {
 				return "not in effect (the ruleset contains parts that reco does not interpret)"
 			}
 		case observation.UnverifiableExistenceUnknown, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
@@ -440,23 +430,23 @@ func notInEffectText(u unavailableManagedSetting) string {
 			return "not in effect (the environment does not exist)"
 		}
 	}
-	return invariant.Violated[string]("apply: no not-in-effect text for unavailable reason %v of %s", u.reason, u.unit.String())
+	return invariant.Violated[string]("apply: no not-in-effect text for unavailable reason %v of %s", reason, unit.String())
 }
 
-// notConfirmedText は、reco が確かめられなかった確認失敗の表示を返す。観測が作らない組は既定の文言で埋めずに止まる。
-func notConfirmedText(u unavailableManagedSetting) string {
-	switch reason := u.reason.(type) {
+// notConfirmedText は、管理設定 unit が理由 reason で観測不能で、reco が確かめられなかった確認失敗の表示を返す。観測が作らない組は既定の文言で埋めずに止まる。
+func notConfirmedText(unit setting.Unit, reason observation.UnavailableReason) string {
+	switch reason := reason.(type) {
 	case observation.UnverifiableReason:
 		switch reason {
 		case observation.UnverifiableExistenceUnknown:
 			switch {
-			case u.unit.Key() == setting.RulesetResource:
+			case unit.Key() == setting.RulesetResource:
 				return "not confirmed (ruleset existence unknown)"
-			case u.unit.Key().HasEnvironmentName():
+			case unit.Key().HasEnvironmentName():
 				return "not confirmed (environment existence unknown)"
 			}
 		case observation.UnverifiableUninterpretedParts:
-			if u.unit.Key() == setting.RulesetResource {
+			if unit.Key() == setting.RulesetResource {
 				return "not confirmed (the ruleset contains parts that reco does not interpret)"
 			}
 		case observation.UnverifiableUnknownValue:
@@ -467,7 +457,7 @@ func notConfirmedText(u unavailableManagedSetting) string {
 	case observation.UpperSettingStateCondition, observation.VisibilityCondition, observation.ParentExistenceCondition:
 		// 取得条件による観測不能は効いていないことが確定するため、確かめられなかった確認失敗にならない
 	}
-	return invariant.Violated[string]("apply: no not-confirmed text for unavailable reason %v of %s", u.reason, u.unit.String())
+	return invariant.Violated[string]("apply: no not-confirmed text for unavailable reason %v of %s", reason, unit.String())
 }
 
 func writeDetails(b *strings.Builder, indent string, lines []string) {
@@ -479,13 +469,13 @@ func writeDetails(b *strings.Builder, indent string, lines []string) {
 // changeNote は、変更結果の末尾に添える注記を返す。添えないときは空文字列を返す。
 // 状態を変えた可能性のある更新操作がなければ、更新後の観測をしないのと同じ判断で、適用済みの変更が残らないとして添えない。
 // 先に完了した変更のあとで止まった場合も適用済みの変更が残るため、最後の記録だけでなく、すべての記録から選ぶ。
-func changeNote(records []changeRecord) string {
+func changeNote(records []execution.ChangeRecord) string {
 	changed, unknown := false, false
 	for _, record := range records {
-		changed = changed || record.mayHaveChangedState()
-		unknown = unknown || record.hasUnknownOutcome()
+		changed = changed || record.MayHaveChangedState()
+		unknown = unknown || record.HasUnknownOutcome()
 	}
-	if !changed || allCompleted(records) {
+	if !changed || execution.AllCompleted(records) {
 		return ""
 	}
 	const nextStep = " Run reco plan to see the remaining changes."
