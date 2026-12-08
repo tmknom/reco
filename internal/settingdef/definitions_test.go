@@ -43,7 +43,7 @@ func testDefinitions() Definitions {
 		CombinationConstraints: []CombinationConstraint{{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}},
 		ValueRanges:            []ValueRange{{Setting: setting.RetentionDays, Magnitude: setting.Value.RetentionDays}},
 		References:             []Reference{ReferenceToBranch(setting.DefaultBranch, setting.Value.DefaultBranch)},
-		ChangeGroupings:        []ChangeGrouping{{Grouping: MergeMethodsGrouping, Members: []setting.Key{setting.HasIssues, setting.HasProjects}, Requests: GroupedInOneRequest}},
+		ChangeGroupings:        []ChangeGrouping{{Members: []setting.Key{setting.HasIssues, setting.HasProjects}, Requests: GroupedInOneRequest}},
 	}
 }
 
@@ -99,7 +99,7 @@ func TestDefinitions_ReferencesOf(t *testing.T) {
 
 func TestDefinitions_GroupingOf(t *testing.T) {
 	d := testDefinitions()
-	if got, ok := d.GroupingOf(setting.HasProjects); !ok || got.Grouping != MergeMethodsGrouping {
+	if got, ok := d.GroupingOf(setting.HasProjects); !ok || !slices.Equal(got.Members, []setting.Key{setting.HasIssues, setting.HasProjects}) {
 		t.Errorf("GroupingOf(%s) = (%+v, %v), want the grouping", setting.HasProjects, got, ok)
 	}
 	if _, ok := d.GroupingOf(setting.HasWiki); ok {
@@ -358,6 +358,14 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	for _, n := range d.UnknownValueNotations {
 		keys = append(keys, n.Setting)
 	}
+	for _, c := range d.UpdateEndpointContracts {
+		keys = append(keys, c.Accepts...)
+		keys = append(keys, c.Required...)
+		keys = append(keys, c.ProcessedAfterAcceptance...)
+		for _, s := range c.Observed {
+			keys = append(keys, s.Key)
+		}
+	}
 	for _, key := range keys {
 		if !slices.Contains(setting.Keys(), key) {
 			t.Errorf("%q is not a management unit", key)
@@ -509,22 +517,21 @@ func TestAll_References(t *testing.T) {
 // 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
 func TestAll_ChangeGroupings(t *testing.T) {
 	cases := []struct {
-		grouping Grouping
 		members  []setting.Key
 		requests GroupingRequests
 	}{
-		{grouping: MergeMethodsGrouping, members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}, requests: GroupedInOneRequest},
-		{grouping: SelectedActionsGrouping, members: []setting.Key{setting.AllowedActions, setting.SelectedActions}, requests: GroupedInSequentialRequests},
+		{members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}, requests: GroupedInOneRequest},
+		{members: []setting.Key{setting.AllowedActions, setting.SelectedActions}, requests: GroupedInSequentialRequests},
 		{
-			grouping: DefaultSetupGrouping, requests: GroupedInOneRequest,
-			members: []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel},
+			requests: GroupedInOneRequest,
+			members:  []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel},
 		},
 	}
 	d := All()
 	for _, tc := range cases {
 		g, ok := d.GroupingOf(tc.members[0])
-		if !ok || g.Grouping != tc.grouping || !slices.Equal(g.Members, tc.members) || g.Requests != tc.requests {
-			t.Errorf("GroupingOf(%s) = (%+v, %v), want %d of %v with requests %d", tc.members[0], g, ok, tc.grouping, tc.members, tc.requests)
+		if !ok || !slices.Equal(g.Members, tc.members) || g.Requests != tc.requests {
+			t.Errorf("GroupingOf(%s) = (%+v, %v), want %v with requests %d", tc.members[0], g, ok, tc.members, tc.requests)
 		}
 	}
 }
@@ -815,4 +822,256 @@ func TestAll_RestoredSideEffectKeepsRetrievalState(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestAll_UpdateEndpointContracts は、更新エンドポイントの契約の網羅と、受け付ける設定と観測する設定の関係を確かめる。
+//
+//trace:checks INV-001 FR-012
+func TestAll_UpdateEndpointContracts(t *testing.T) {
+	d := All()
+
+	// 契約を書き忘れると、その更新エンドポイントの送り方と比べる設定を引けず、二つ書くと最初の一つだけが引かれる。
+	t.Run("every kind of update endpoint has exactly one contract that sends a part", func(t *testing.T) {
+		kinds := declaredConstantCount(t, "update_endpoint.go", "UpdateEndpointKind")
+		counts := map[UpdateEndpointKind]int{}
+		for _, c := range d.UpdateEndpointContracts {
+			counts[c.Endpoint]++
+			if c.Sends == 0 {
+				t.Errorf("contract of %d has no sent part", c.Endpoint)
+			}
+		}
+		for i := range kinds {
+			if kind := UpdateEndpointKind(i + 1); counts[kind] != 1 {
+				t.Errorf("update endpoint %d has %d contracts, want one", kind, counts[kind])
+			}
+		}
+		if len(d.UpdateEndpointContracts) != kinds {
+			t.Errorf("%d contracts for %d kinds of update endpoint", len(d.UpdateEndpointContracts), kinds)
+		}
+	})
+
+	// 受け付ける更新エンドポイントのない管理の単位は、変える更新操作を導けない。
+	t.Run("every shape of management unit is accepted by some contract", func(t *testing.T) {
+		for _, key := range setting.Keys() {
+			if !slices.ContainsFunc(d.UpdateEndpointContracts, func(c UpdateEndpointContract) bool { return slices.Contains(c.Accepts, key) }) {
+				t.Errorf("%s is accepted by no contract", key)
+			}
+		}
+	})
+
+	// 観測する設定に足し忘れると、同じ更新エンドポイントのほかの設定を変えるときに、その設定を変更対象外の設定として比べ漏らす。
+	// リポジトリリソースそのものは、論理的な設定変更が変えるか、削除で失われると示したものにしかならないため、観測する設定に挙げない。
+	t.Run("every accepted setting other than a repository resource itself is observed by the same contract", func(t *testing.T) {
+		for _, c := range d.UpdateEndpointContracts {
+			for _, key := range c.Accepts {
+				if isRepositoryResource(key) {
+					continue
+				}
+				if !slices.ContainsFunc(c.Observed, func(s ObservedSetting) bool { return s.Key == key }) {
+					t.Errorf("contract of %d accepts %s but does not observe it", c.Endpoint, key)
+				}
+			}
+		}
+	})
+
+	// リポジトリ設定は名前なしで更新エンドポイントを引くため、二つの契約が受け付けると引く先が一つに決まらない。
+	t.Run("every repository setting is accepted by exactly one contract", func(t *testing.T) {
+		for _, key := range setting.RepositorySettingUnits() {
+			count := 0
+			for _, c := range d.UpdateEndpointContracts {
+				if slices.Contains(c.Accepts, key) {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Errorf("%s is accepted by %d contracts, want one", key, count)
+			}
+		}
+	})
+}
+
+// TestAll_UpdateEndpointContractFacts は、更新エンドポイントの契約ごとの事実が、設定ごとの設計の更新方式の定めるものであることを確かめる。
+// 観測する設定の並びは、変更対象外の設定の変化を示す並びである。事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+//
+//trace:checks INV-001 FR-012
+func TestAll_UpdateEndpointContractFacts(t *testing.T) {
+	repositorySettings := []setting.Key{
+		setting.DeleteBranchOnMerge, setting.AllowAutoMerge, setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge, setting.AllowUpdateBranch,
+		setting.SquashMergeCommit, setting.MergeCommit,
+		setting.HasIssues, setting.HasProjects, setting.HasWiki, setting.WebCommitSignoffRequired,
+		setting.Description, setting.Homepage, setting.IsTemplate, setting.HasPullRequests, setting.PullRequestCreation, setting.DefaultBranch,
+		setting.SecretScanningEnabled, setting.RepositoryPushProtection,
+	}
+	actionsPermissions := []setting.Key{setting.ActionsEnabled, setting.AllowedActions, setting.SHAPinningRequired}
+	defaultSetup := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
+	only := func(endpoint UpdateEndpointKind, key setting.Key) UpdateEndpointContract {
+		return UpdateEndpointContract{Endpoint: endpoint, Accepts: []setting.Key{key}, Observed: wholeValues(key), Sends: SentWholeValue}
+	}
+	resource := func(endpoint UpdateEndpointKind, key setting.Key) UpdateEndpointContract {
+		return UpdateEndpointContract{Endpoint: endpoint, Accepts: []setting.Key{key}, Sends: SentWholeValue}
+	}
+	// 削除の要求は本文を持たず、リポジトリリソースそのものに存在しないことを送る。
+	deletion := func(endpoint UpdateEndpointKind, key setting.Key) UpdateEndpointContract {
+		c := resource(endpoint, key)
+		c.Deletes = true
+		return c
+	}
+	pattern := func(endpoint UpdateEndpointKind, sends SentPart) UpdateEndpointContract {
+		return UpdateEndpointContract{
+			Endpoint: endpoint, Accepts: []setting.Key{setting.EnvironmentDeploymentBranchPolicy},
+			Observed: wholeValues(setting.EnvironmentDeploymentBranchPolicy), Sends: sends,
+		}
+	}
+	cases := []struct {
+		name string
+		want UpdateEndpointContract
+	}{
+		// 一覧に足し忘れると、その設定を変えない更新の前後でその設定が変わっても検出できない。
+		{
+			name: "repository endpoint accepts and observes the general settings, the merge messages and the secret scanning settings",
+			want: UpdateEndpointContract{Endpoint: EndpointRepository, Accepts: repositorySettings, Observed: wholeValues(repositorySettings...), Sends: SentWholeValue},
+		},
+		// Topics の更新はほかの設定を変えないと確かめたため、更新の前後で比べる変更対象外の設定を持たない。
+		{name: "topics endpoint observes only the topics", want: only(EndpointTopics, setting.Topics)},
+		// どの更新要求も enabled を送らなければならないため、Actions の有効状態は必須の項目である。
+		{
+			name: "actions permissions endpoint requires the actions enabled",
+			want: UpdateEndpointContract{
+				Endpoint: EndpointActionsPermissions, Accepts: actionsPermissions, Observed: wholeValues(actionsPermissions...),
+				Required: []setting.Key{setting.ActionsEnabled}, Sends: SentWholeValue,
+			},
+		},
+		{name: "selected actions endpoint observes only the selected actions", want: only(EndpointSelectedActions, setting.SelectedActions)},
+		{
+			name: "workflow permissions endpoint observes the two workflow permissions",
+			want: UpdateEndpointContract{
+				Endpoint: EndpointWorkflowPermissions, Accepts: []setting.Key{setting.DefaultWorkflowPermissions, setting.CanApprovePullRequestReviews},
+				Observed: wholeValues(setting.DefaultWorkflowPermissions, setting.CanApprovePullRequestReviews), Sends: SentWholeValue,
+			},
+		},
+		{name: "actions access endpoint observes only the access level", want: only(EndpointActionsAccess, setting.ActionsAccessLevel)},
+		{name: "fork pull request approval endpoint observes only the approval policy", want: only(EndpointForkPullRequestApproval, setting.ForkPullRequestApproval)},
+		// 承認ポリシーは別の更新エンドポイントのため、実行条件を変える更新の前後で比べない。
+		{name: "private fork pull request workflows endpoint observes only the execution conditions", want: only(EndpointPrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflows)},
+		// 上限は設定ではないため、保持日数を変える更新の前後で比べる設定に含めない。
+		{name: "retention endpoint observes only the retention days", want: only(EndpointRetention, setting.RetentionDays)},
+		{name: "oidc subject endpoint observes only the oidc subject", want: only(EndpointOIDCSubject, setting.OIDCSubject)},
+		// 更新エンドポイントごとに本文なしの要求を送るため、ほかの設定を観測に含めると、更新後に比べる設定が増えて保全の確認が崩れる。
+		{name: "dependabot alerts endpoint observes only its own setting", want: only(EndpointDependabotAlerts, setting.DependabotAlerts)},
+		{name: "dependabot security updates endpoint observes only its own setting", want: only(EndpointDependabotSecurityUpdates, setting.DependabotSecurityUpdates)},
+		{name: "private vulnerability reporting endpoint observes only its own setting", want: only(EndpointPrivateVulnerabilityReporting, setting.PrivateVulnerabilityReportingEnabled)},
+		// 下位の3設定は、構成の検証の実行が終わるまで取得に値を反映しない。状態は直後に反映される。
+		{
+			name: "default setup endpoint observes the four settings and processes the three lower settings after acceptance",
+			want: UpdateEndpointContract{
+				Endpoint: EndpointCodeScanningDefaultSetup, Accepts: defaultSetup, Observed: wholeValues(defaultSetup...),
+				ProcessedAfterAcceptance: []setting.Key{setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel},
+				Sends:                    SentWholeValue,
+			},
+		},
+		// 個別パターンは別の更新エンドポイントの設定のため、デプロイ元制限は方式だけを比べる。
+		{
+			name: "environment endpoint observes the mode and the protection items of the environment in this order",
+			want: UpdateEndpointContract{
+				Endpoint: EndpointEnvironment,
+				Accepts: []setting.Key{
+					setting.EnvironmentResource, setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet,
+					setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass,
+				},
+				Observed: []ObservedSetting{
+					{Key: setting.EnvironmentDeploymentBranchPolicy, Part: ObservedDeploymentBranchPolicyMode},
+					{Key: setting.EnvironmentWaitTimer, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentReviewerSet, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentPreventSelfReview, Part: ObservedWholeValue},
+					{Key: setting.EnvironmentAdminBypass, Part: ObservedWholeValue},
+				},
+				Sends: SentWholeValue,
+			},
+		},
+		{name: "environment deletion endpoint deletes and observes nothing", want: deletion(EndpointEnvironmentDeletion, setting.EnvironmentResource)},
+		// 個別パターンを一つずつ加えるか取り除くため、送る部分は要素である。
+		{name: "deployment pattern addition endpoint sends an element to add", want: pattern(EndpointDeploymentPatternAddition, SentElementToAdd)},
+		{name: "deployment pattern removal endpoint sends an element to remove", want: pattern(EndpointDeploymentPatternRemoval, SentElementToRemove)},
+		{name: "repository variable creation endpoint observes nothing", want: resource(EndpointRepositoryVariableCreation, setting.RepositoryVariable)},
+		{name: "repository variable value update endpoint observes nothing", want: resource(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable)},
+		{name: "repository variable deletion endpoint deletes and observes nothing", want: deletion(EndpointRepositoryVariableDeletion, setting.RepositoryVariable)},
+		{name: "environment variable creation endpoint observes nothing", want: resource(EndpointEnvironmentVariableCreation, setting.EnvironmentVariable)},
+		{name: "environment variable value update endpoint observes nothing", want: resource(EndpointEnvironmentVariableValueUpdate, setting.EnvironmentVariable)},
+		{name: "environment variable deletion endpoint deletes and observes nothing", want: deletion(EndpointEnvironmentVariableDeletion, setting.EnvironmentVariable)},
+		{name: "ruleset creation endpoint observes nothing", want: resource(EndpointRulesetCreation, setting.RulesetResource)},
+		{name: "ruleset value update endpoint observes nothing", want: resource(EndpointRulesetValueUpdate, setting.RulesetResource)},
+		{name: "ruleset deletion endpoint deletes and observes nothing", want: deletion(EndpointRulesetDeletion, setting.RulesetResource)},
+	}
+	d := All()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			i := slices.IndexFunc(d.UpdateEndpointContracts, func(c UpdateEndpointContract) bool { return c.Endpoint == tc.want.Endpoint })
+			if i < 0 {
+				t.Fatalf("no contract of %d", tc.want.Endpoint)
+			}
+			if got := d.UpdateEndpointContracts[i]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("contract = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAll_RequiredSettingHasAnticipatedValue は、必須の項目を持つ契約が受け付けるどの設定も、必須の項目に送る値を持つことを確かめる。
+// 必須の項目は、自身か、期待値が含む状態か、拒否でない応答の更新の前提が予定した値で送る。どれもなければ、送る値を導けない。
+func TestAll_RequiredSettingHasAnticipatedValue(t *testing.T) {
+	d := All()
+	for _, c := range d.UpdateEndpointContracts {
+		for _, required := range c.Required {
+			for _, key := range c.Accepts {
+				implied := slices.ContainsFunc(d.ImpliedStatesOf(key), func(s ImpliedState) bool { return s.Implied == required })
+				anticipated := slices.ContainsFunc(d.PrerequisitesOf(key), func(p UpdatePrerequisite) bool {
+					_, ok := p.AnticipatedPrerequisite()
+					return p.Prerequisite() == required && ok
+				})
+				if key != required && !implied && !anticipated {
+					t.Errorf("%s has no value to send for the required %s", key, required)
+				}
+			}
+		}
+	}
+}
+
+// TestAll_ImpliedStateIsAcceptedBySameEndpoint は、期待値が含む状態の設定が、含む側の設定と同じ更新エンドポイントに受け付けられることを確かめる。
+// 含む状態の値は、含む側と同じ更新要求で送るため。
+func TestAll_ImpliedStateIsAcceptedBySameEndpoint(t *testing.T) {
+	d := All()
+	for _, s := range d.ImpliedStates {
+		if !d.UpdateEndpointOf(s.Implied).Same(d.UpdateEndpointOf(s.Setting)) {
+			t.Errorf("implied %s is not accepted by the update endpoint of %s", s.Implied, s.Setting)
+		}
+	}
+}
+
+// TestAll_GroupedInOneRequestSharesEndpoint は、一つの要求で送るまとめ方のメンバーが、同じ更新エンドポイントに受け付けられることを確かめる。
+func TestAll_GroupedInOneRequestSharesEndpoint(t *testing.T) {
+	d := All()
+	for _, g := range d.ChangeGroupings {
+		if g.Requests != GroupedInOneRequest {
+			continue
+		}
+		for _, member := range g.Members {
+			if !d.UpdateEndpointOf(member).Same(d.UpdateEndpointOf(g.Members[0])) {
+				t.Errorf("%s is not accepted by the update endpoint of %s", member, g.Members[0])
+			}
+		}
+	}
+}
+
+// isRepositoryResource は、key がリポジトリリソースそのものの形かを返す。
+func isRepositoryResource(key setting.Key) bool {
+	return !slices.Contains(setting.RepositorySettingUnits(), key) && !slices.Contains(setting.EnvironmentSettingUnits(), key)
+}
+
+// wholeValues は、keys をこの並びで値の全体を観測する設定にして返す。
+func wholeValues(keys ...setting.Key) []ObservedSetting {
+	settings := make([]ObservedSetting, len(keys))
+	for i, key := range keys {
+		settings[i] = ObservedSetting{Key: key, Part: ObservedWholeValue}
+	}
+	return settings
 }

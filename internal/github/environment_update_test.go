@@ -13,12 +13,13 @@ import (
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// TestCreateEnvironment は、本文なしの PUT を Environment の名前を1要素にした宛先へ一度だけ送ることを確かめる。
+// TestUpdate_EnvironmentCreation は、本文なしの PUT を Environment の名前を1要素にした宛先へ一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestCreateEnvironment(t *testing.T) {
+func TestUpdate_EnvironmentCreation(t *testing.T) {
 	cases := []struct {
 		name            string
 		environmentName string
@@ -43,9 +44,10 @@ func TestCreateEnvironment(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: tc.environmentName}.JSON()))
 			})
 
-			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), destination(tc.environmentName))
+			endpoint := settingdef.EnvironmentEndpoint(mustEnvironmentName(t, tc.environmentName))
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), endpoint, []settingdef.SentValue{sendEnvironmentPresent(t, tc.environmentName)}, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("CreateEnvironment(%q) = %v, %v, want %v without error", tc.environmentName, outcome, err, UpdateSucceeded)
+				t.Fatalf("Update(%q) = %v, %v, want %v without error", tc.environmentName, outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -67,10 +69,10 @@ func TestCreateEnvironment(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentDeploymentBranchPolicy は、本文が deployment_branch_policy のキーだけで、方式の値を GitHub の形にすることを確かめる。
+// TestUpdate_EnvironmentDeploymentBranchPolicy は、本文が deployment_branch_policy のキーだけで、方式の値を GitHub の形にすることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentDeploymentBranchPolicy(t *testing.T) {
+func TestUpdate_EnvironmentDeploymentBranchPolicy(t *testing.T) {
 	cases := []struct {
 		name string
 		mode setting.DeploymentBranchPolicyMode
@@ -92,9 +94,10 @@ func TestUpdateEnvironmentDeploymentBranchPolicy(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.mode)
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentDeploymentBranchPolicy, modeValue(tc.mode))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateEnvironmentDeploymentBranchPolicy() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -117,52 +120,58 @@ func TestUpdateEnvironmentDeploymentBranchPolicy(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentDeploymentBranchPolicyPanicsWithoutBody は、本文を組めない未定義の方式では、
+// TestUpdate_EnvironmentDeploymentBranchPolicyPanicsWithoutBody は、本文を組めない未定義の方式では、
 // 要求を送らずに panic することを確かめる。未定義の方式を空の本文で送ると、存在する Environment を何も変えない要求が成功として返るため。
 //
 //trace:checks INV-001
-func TestUpdateEnvironmentDeploymentBranchPolicyPanicsWithoutBody(t *testing.T) {
+func TestUpdate_EnvironmentDeploymentBranchPolicyPanicsWithoutBody(t *testing.T) {
 	for _, mode := range []setting.DeploymentBranchPolicyMode{""} {
 		t.Run("undefined mode "+string(mode)+" panics without a request", func(t *testing.T) {
 			var received atomic.Int32
 			c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
 			defer func() {
 				if recover() == nil {
-					t.Errorf("UpdateEnvironmentDeploymentBranchPolicy(%q) did not panic", mode)
+					t.Errorf("Update(%q) did not panic", mode)
 				}
 				if n := received.Load(); n != 0 {
 					t.Errorf("server received %d requests, want 0", n)
 				}
 			}()
-			_, _ = c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "owner/repo"), destination("production"), mode)
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "production", setting.EnvironmentDeploymentBranchPolicy, modeValue(mode))}
+			_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "production")), values, inNoEnvironments())
 		})
 	}
 }
 
-// TestUpdateEnvironmentDeploymentBranchPolicyErrorNamesTheOperation は、方式の要求の失敗が、作成とは別の操作名と名前を示すことを確かめる。
+// TestUpdate_EnvironmentDeploymentBranchPolicyErrorNamesTheOperation は、方式の要求の失敗が、作成とは別の操作名と名前を示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentDeploymentBranchPolicyErrorNamesTheOperation(t *testing.T) {
+func TestUpdate_EnvironmentDeploymentBranchPolicyErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.DeploymentBranchPolicyAll)
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentDeploymentBranchPolicy, modeValue(setting.DeploymentBranchPolicyAll))}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 	if err == nil || !strings.HasPrefix(err.Error(), `set deployment branch policy of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
 }
 
-// TestCreateEnvironmentWithDeploymentBranchPolicy は、方式を伴う作成が方式を本文に入れて送り、
+// TestUpdate_EnvironmentCreationWithDeploymentBranchPolicy は、方式を伴う作成が方式を本文に入れて送り、
 // 失敗を方式の更新ではなく作成として示すことを確かめる。利用者が承認したのは作成のため。
 //
 //trace:checks INV-001 FR-011 FR-013
-func TestCreateEnvironmentWithDeploymentBranchPolicy(t *testing.T) {
+func TestUpdate_EnvironmentCreationWithDeploymentBranchPolicy(t *testing.T) {
 	var gotBody []byte
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotBody, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	_, err := c.CreateEnvironmentWithDeploymentBranchPolicy(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.DeploymentBranchPolicySelected)
+	values := []settingdef.SentValue{
+		sendEnvironmentPresent(t, "Prod/Eu"),
+		sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentDeploymentBranchPolicy, modeValue(setting.DeploymentBranchPolicySelected)),
+	}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 
 	var got map[string]any
 	if err := json.Unmarshal(gotBody, &got); err != nil {
@@ -177,10 +186,10 @@ func TestCreateEnvironmentWithDeploymentBranchPolicy(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentReviewerSet は、本文が reviewers のキーだけで、担当者を種類と ID にして宣言の順に送ることを確かめる。
+// TestUpdate_EnvironmentReviewerSet は、本文が reviewers のキーだけで、担当者を種類と ID にして宣言の順に送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentReviewerSet(t *testing.T) {
+func TestUpdate_EnvironmentReviewerSet(t *testing.T) {
 	cases := []struct {
 		name      string
 		reviewers []setting.Reviewer
@@ -214,9 +223,10 @@ func TestUpdateEnvironmentReviewerSet(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), setting.ReviewerSetOf(tc.reviewers))
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentReviewerSet, setting.ReviewerSetValue(setting.ReviewerSetOf(tc.reviewers)))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateEnvironmentReviewerSet() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -235,41 +245,43 @@ func TestUpdateEnvironmentReviewerSet(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentReviewerSetPanicsOnRuleWithoutReviewers は、担当者のいない保護ルールを要求を送らずに panic することを確かめる。
+// TestUpdate_EnvironmentReviewerSetPanicsOnRuleWithoutReviewers は、担当者のいない保護ルールを要求を送らずに panic することを確かめる。
 // 宣言できない値を空の集合として送ると、保護ルールを外す要求になるため。
 //
 //trace:checks INV-001
-func TestUpdateEnvironmentReviewerSetPanicsOnRuleWithoutReviewers(t *testing.T) {
+func TestUpdate_EnvironmentReviewerSetPanicsOnRuleWithoutReviewers(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(http.ResponseWriter, *http.Request) { received.Add(1) })
 	ruleWithoutReviewers := setting.ReviewerSetOfRule(&setting.RequiredReviewers{})
 	defer func() {
 		if recover() == nil {
-			t.Error("UpdateEnvironmentReviewerSet with a rule without reviewers did not panic")
+			t.Error("Update with a rule without reviewers did not panic")
 		}
 		if n := received.Load(); n != 0 {
 			t.Errorf("server received %d requests, want 0", n)
 		}
 	}()
-	_, _ = c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "owner/repo"), destination("production"), ruleWithoutReviewers)
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "production", setting.EnvironmentReviewerSet, setting.ReviewerSetValue(ruleWithoutReviewers))}
+	_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "production")), values, inNoEnvironments())
 }
 
-// TestUpdateEnvironmentReviewerSetErrorNamesTheOperation は、担当者の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
+// TestUpdate_EnvironmentReviewerSetErrorNamesTheOperation は、担当者の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentReviewerSetErrorNamesTheOperation(t *testing.T) {
+func TestUpdate_EnvironmentReviewerSetErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentReviewerSet(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), setting.ReviewerSetOf(nil))
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentReviewerSet, setting.ReviewerSetValue(setting.ReviewerSetOf(nil)))}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 	if err == nil || !strings.HasPrefix(err.Error(), `set required reviewers of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
 }
 
-// TestUpdateEnvironmentPreventSelfReview は、本文が prevent_self_review のキーだけで、false も省略せずに送ることを確かめる。
+// TestUpdate_EnvironmentPreventSelfReview は、本文が prevent_self_review のキーだけで、false も省略せずに送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentPreventSelfReview(t *testing.T) {
+func TestUpdate_EnvironmentPreventSelfReview(t *testing.T) {
 	cases := []struct {
 		name     string
 		prevent  bool
@@ -290,9 +302,10 @@ func TestUpdateEnvironmentPreventSelfReview(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.prevent)
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentPreventSelfReview, setting.BoolValue(tc.prevent))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateEnvironmentPreventSelfReview() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -311,22 +324,23 @@ func TestUpdateEnvironmentPreventSelfReview(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentPreventSelfReviewErrorNamesTheOperation は、自己承認の禁止の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
+// TestUpdate_EnvironmentPreventSelfReviewErrorNamesTheOperation は、自己承認の禁止の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentPreventSelfReviewErrorNamesTheOperation(t *testing.T) {
+func TestUpdate_EnvironmentPreventSelfReviewErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentPreventSelfReview(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), true)
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentPreventSelfReview, setting.BoolValue(true))}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 	if err == nil || !strings.HasPrefix(err.Error(), `set prevent_self_review of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
 }
 
-// TestUpdateEnvironmentWaitTimer は、本文が wait_timer のキーだけで、分を JSON の整数にし、0 も省略せずに送ることを確かめる。
+// TestUpdate_EnvironmentWaitTimer は、本文が wait_timer のキーだけで、分を JSON の整数にし、0 も省略せずに送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentWaitTimer(t *testing.T) {
+func TestUpdate_EnvironmentWaitTimer(t *testing.T) {
 	cases := []struct {
 		name     string
 		minutes  int
@@ -347,9 +361,10 @@ func TestUpdateEnvironmentWaitTimer(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.minutes)
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentWaitTimer, setting.WaitTimerValue(tc.minutes))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateEnvironmentWaitTimer() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -368,22 +383,23 @@ func TestUpdateEnvironmentWaitTimer(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentWaitTimerErrorNamesTheOperation は、待機時間の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
+// TestUpdate_EnvironmentWaitTimerErrorNamesTheOperation は、待機時間の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentWaitTimerErrorNamesTheOperation(t *testing.T) {
+func TestUpdate_EnvironmentWaitTimerErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentWaitTimer(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), 30)
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentWaitTimer, setting.WaitTimerValue(30))}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 	if err == nil || !strings.HasPrefix(err.Error(), `set wait_timer of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
 }
 
-// TestUpdateEnvironmentAdminBypass は、本文が can_admins_bypass のキーだけで、false も省略せずに真偽値で送ることを確かめる。
+// TestUpdate_EnvironmentAdminBypass は、本文が can_admins_bypass のキーだけで、false も省略せずに真偽値で送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestUpdateEnvironmentAdminBypass(t *testing.T) {
+func TestUpdate_EnvironmentAdminBypass(t *testing.T) {
 	cases := []struct {
 		name     string
 		allowed  bool
@@ -404,9 +420,10 @@ func TestUpdateEnvironmentAdminBypass(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()))
 			})
 
-			outcome, err := c.UpdateEnvironmentAdminBypass(t.Context(), mustReference(t, "owner/repo"), destination("Prod/Eu"), tc.allowed)
+			values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentAdminBypass, setting.BoolValue(tc.allowed))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateEnvironmentAdminBypass() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -425,23 +442,24 @@ func TestUpdateEnvironmentAdminBypass(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentAdminBypassErrorNamesTheOperation は、管理者による迂回の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
+// TestUpdate_EnvironmentAdminBypassErrorNamesTheOperation は、管理者による迂回の要求の失敗が、ほかの Environment の要求とは別の操作名と名前を示すことを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentAdminBypassErrorNamesTheOperation(t *testing.T) {
+func TestUpdate_EnvironmentAdminBypassErrorNamesTheOperation(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnprocessableEntity) })
 
-	_, err := c.UpdateEnvironmentAdminBypass(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"), false)
+	values := []settingdef.SentValue{sendEnvironmentSetting(t, "Prod/Eu", setting.EnvironmentAdminBypass, setting.BoolValue(false))}
+	_, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu")), values, inNoEnvironments())
 	if err == nil || !strings.HasPrefix(err.Error(), `set can_admins_bypass of environment "Prod/Eu" example/project-a: `) {
 		t.Errorf("error = %v, want it to start with the operation, the quoted name and example/project-a", err)
 	}
 }
 
-// TestUpdateEnvironmentOutcome は、Environment の更新の応答から成否を判定し、再送しないことを確かめる。
+// TestUpdate_EnvironmentOutcome は、Environment の更新の応答から成否を判定し、再送しないことを確かめる。
 // 方式の更新と作成は同じ非公開の更新要求を通るため、作成で確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateEnvironmentOutcome(t *testing.T) {
+func TestUpdate_EnvironmentOutcome(t *testing.T) {
 	validBody := githubtest.EnvironmentBody{ID: 7, Name: "Prod/Eu"}.JSON()
 	cases := []struct {
 		name        string
@@ -485,9 +503,10 @@ func TestUpdateEnvironmentOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "example/project-a"), destination("Prod/Eu"))
+			endpoint := settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "Prod/Eu"))
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), endpoint, []settingdef.SentValue{sendEnvironmentPresent(t, "Prod/Eu")}, inNoEnvironments())
 			if outcome != tc.wantOutcome || err == nil {
-				t.Fatalf("CreateEnvironment() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
+				t.Fatalf("Update() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
@@ -502,36 +521,38 @@ func TestUpdateEnvironmentOutcome(t *testing.T) {
 	}
 }
 
-// TestUpdateEnvironmentResponseWithUnknownValues は、更新操作の応答が reco の知らない列挙値を含んでも、取得契約に適合する応答として更新を成功とすることを確かめる。
+// TestUpdate_EnvironmentResponseWithUnknownValues は、更新操作の応答が reco の知らない列挙値を含んでも、取得契約に適合する応答として更新を成功とすることを確かめる。
 // 知らない値の設定は、更新後の観測が観測不能にし、期待状態の確認が扱う。
 //
 //trace:checks FR-013
-func TestUpdateEnvironmentResponseWithUnknownValues(t *testing.T) {
+func TestUpdate_EnvironmentResponseWithUnknownValues(t *testing.T) {
 	respond := func(body string) *Client {
 		return newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
 	}
 	t.Run("a created pattern of an unknown type succeeds", func(t *testing.T) {
 		c := respond(githubtest.DeploymentPatternBody{ID: 5, Name: "release/*", Type: "commit"}.JSON())
-		outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
+		values := []settingdef.SentValue{sendDeploymentPattern(t, "production", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})}
+		outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.DeploymentPatternAdditionEndpoint(mustEnvironmentName(t, "production")), values, inNoEnvironments())
 		if err != nil || outcome != UpdateSucceeded {
-			t.Errorf("AddDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			t.Errorf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
 	})
 	t.Run("an environment with a reviewer of an unknown type succeeds", func(t *testing.T) {
 		c := respond(githubtest.EnvironmentBody{
 			ID: 7, Name: "production", RequiredReviewers: &githubtest.RequiredReviewersBody{Reviewers: []githubtest.ReviewerBody{{Type: "Bot", ID: 9}}},
 		}.JSON())
-		outcome, err := c.CreateEnvironment(t.Context(), mustReference(t, "owner/repo"), destination("production"))
+		endpoint := settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "production"))
+		outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), endpoint, []settingdef.SentValue{sendEnvironmentPresent(t, "production")}, inNoEnvironments())
 		if err != nil || outcome != UpdateSucceeded {
-			t.Errorf("CreateEnvironment() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			t.Errorf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 		}
 	})
 }
 
-// TestAddDeploymentPattern は、個別パターン一つを加える POST を、名前と種類を本文にして一度だけ送ることを確かめる。
+// TestUpdate_DeploymentPatternAddition は、個別パターン一つを加える POST を、名前と種類を本文にして一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestAddDeploymentPattern(t *testing.T) {
+func TestUpdate_DeploymentPatternAddition(t *testing.T) {
 	cases := []struct {
 		name    string
 		pattern setting.DeploymentPattern
@@ -554,9 +575,10 @@ func TestAddDeploymentPattern(t *testing.T) {
 				_, _ = w.Write([]byte(githubtest.DeploymentPatternBody{ID: 5, Name: "created", Type: "branch"}.JSON()))
 			})
 
-			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("production"), tc.pattern)
+			values := []settingdef.SentValue{sendDeploymentPattern(t, "production", tc.pattern)}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.DeploymentPatternAdditionEndpoint(mustEnvironmentName(t, "production")), values, inNoEnvironments())
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("AddDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -575,11 +597,11 @@ func TestAddDeploymentPattern(t *testing.T) {
 	}
 }
 
-// TestAddDeploymentPatternOutcome は、個別パターンを加える応答から成否を判定し、再送しないことを確かめる。
+// TestUpdate_DeploymentPatternAdditionOutcome は、個別パターンを加える応答から成否を判定し、再送しないことを確かめる。
 // 303 は、リポジトリの名前の変更の案内ではなく、同じ個別パターンがすでにあるときの応答であることを示し、成否不明のままにする。
 //
 //trace:checks FR-013 INV-005
-func TestAddDeploymentPatternOutcome(t *testing.T) {
+func TestUpdate_DeploymentPatternAdditionOutcome(t *testing.T) {
 	validBody := githubtest.DeploymentPatternBody{ID: 5, Name: "release/*", Type: "branch"}.JSON()
 	cases := []struct {
 		name        string
@@ -647,9 +669,10 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.AddDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})
+			values := []settingdef.SentValue{sendDeploymentPattern(t, "production", setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "release/*"})}
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.DeploymentPatternAdditionEndpoint(mustEnvironmentName(t, "production")), values, inNoEnvironments())
 			if outcome != tc.wantOutcome || err == nil {
-				t.Fatalf("AddDeploymentPattern() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
+				t.Fatalf("Update() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
@@ -670,10 +693,10 @@ func TestAddDeploymentPatternOutcome(t *testing.T) {
 	}
 }
 
-// TestDeleteEnvironment は、Environment を削除する DELETE を、エスケープした名前の宛先へ、本文も Content-Type もなしで一度だけ送ることを確かめる。
+// TestUpdate_EnvironmentDeletion は、Environment を削除する DELETE を、エスケープした名前の宛先へ、本文も Content-Type もなしで一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011 INV-005
-func TestDeleteEnvironment(t *testing.T) {
+func TestUpdate_EnvironmentDeletion(t *testing.T) {
 	var received atomic.Int32
 	var gotMethod, gotPath, gotRawQuery string
 	var gotHeader http.Header
@@ -685,9 +708,11 @@ func TestDeleteEnvironment(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "owner/repo"), destination("Legacy/Eu 100%"))
+	name := mustEnvironmentName(t, "Legacy/Eu 100%")
+	values := []settingdef.SentValue{settingdef.SendValue(setting.EnvironmentUnit(name), setting.Absent())}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.EnvironmentDeletionEndpoint(name), values, inNoEnvironments())
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("DeleteEnvironment() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if n := received.Load(); n != 1 {
@@ -704,10 +729,10 @@ func TestDeleteEnvironment(t *testing.T) {
 	}
 }
 
-// TestDeleteEnvironmentOutcome は、削除の応答から成否を判定し、再送しないことを確かめる。404 はすでにないことの確認として成功にしない。
+// TestUpdate_EnvironmentDeletionOutcome は、削除の応答から成否を判定し、再送しないことを確かめる。404 はすでにないことの確認として成功にしない。
 //
 //trace:checks FR-012 FR-013 INV-005
-func TestDeleteEnvironmentOutcome(t *testing.T) {
+func TestUpdate_EnvironmentDeletionOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		respond     func(t *testing.T, w http.ResponseWriter)
@@ -753,9 +778,11 @@ func TestDeleteEnvironmentOutcome(t *testing.T) {
 				tc.respond(t, w)
 			})
 
-			outcome, err := c.DeleteEnvironment(t.Context(), mustReference(t, "example/project-a"), destination("legacy"))
+			name := mustEnvironmentName(t, "legacy")
+			values := []settingdef.SentValue{settingdef.SendValue(setting.EnvironmentUnit(name), setting.Absent())}
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), settingdef.EnvironmentDeletionEndpoint(name), values, inNoEnvironments())
 			if outcome != tc.wantOutcome || err == nil {
-				t.Fatalf("DeleteEnvironment() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
+				t.Fatalf("Update() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
@@ -770,10 +797,10 @@ func TestDeleteEnvironmentOutcome(t *testing.T) {
 	}
 }
 
-// TestRemoveDeploymentPattern は、ID の個別パターンを取り除く DELETE を、本文なしで一度だけ送ることを確かめる。
+// TestUpdate_DeploymentPatternRemoval は、ID の個別パターンを取り除く DELETE を、本文なしで一度だけ送ることを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestRemoveDeploymentPattern(t *testing.T) {
+func TestUpdate_DeploymentPatternRemoval(t *testing.T) {
 	var received atomic.Int32
 	var gotMethod, gotPath string
 	var gotHeader http.Header
@@ -785,9 +812,11 @@ func TestRemoveDeploymentPattern(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "owner/repo"), destination("a/b"), setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "feature/*"}, 67527066)
+	pattern := setting.DeploymentPattern{Type: setting.DeploymentPatternBranch, Name: "feature/*"}
+	values := []settingdef.SentValue{sendDeploymentPattern(t, "a/b", pattern)}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), settingdef.DeploymentPatternRemovalEndpoint(mustEnvironmentName(t, "a/b")), values, inEnvironmentWithPattern("a/b", pattern, 67527066))
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("RemoveDeploymentPattern() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if n := received.Load(); n != 1 {
@@ -804,10 +833,10 @@ func TestRemoveDeploymentPattern(t *testing.T) {
 	}
 }
 
-// TestRemoveDeploymentPatternOutcome は、個別パターンを取り除く応答から成否を判定し、再送しないことを確かめる。
+// TestUpdate_DeploymentPatternRemovalOutcome は、個別パターンを取り除く応答から成否を判定し、再送しないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestRemoveDeploymentPatternOutcome(t *testing.T) {
+func TestUpdate_DeploymentPatternRemovalOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      int
@@ -826,9 +855,12 @@ func TestRemoveDeploymentPatternOutcome(t *testing.T) {
 				w.WriteHeader(tc.status)
 			})
 
-			outcome, err := c.RemoveDeploymentPattern(t.Context(), mustReference(t, "example/project-a"), destination("production"), setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}, 67527066)
+			pattern := setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: "v*"}
+			values := []settingdef.SentValue{sendDeploymentPattern(t, "production", pattern)}
+			endpoint := settingdef.DeploymentPatternRemovalEndpoint(mustEnvironmentName(t, "production"))
+			outcome, err := c.Update(t.Context(), mustReference(t, "example/project-a"), endpoint, values, inEnvironmentWithPattern("production", pattern, 67527066))
 			if outcome != tc.wantOutcome || err == nil {
-				t.Fatalf("RemoveDeploymentPattern() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
+				t.Fatalf("Update() = %v, %v, want %v with an error", outcome, err, tc.wantOutcome)
 			}
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Errorf("error = %v, want it to wrap %v", err, tc.wantErr)
@@ -838,6 +870,50 @@ func TestRemoveDeploymentPatternOutcome(t *testing.T) {
 			}
 			if n := received.Load(); n != 1 {
 				t.Errorf("server received %d requests, want 1", n)
+			}
+		})
+	}
+}
+
+// TestEnvironmentFieldOf_StopsOnSettingItDoesNotSend は、Environment の PUT の写し方が、写し方を持たない設定を受け取ると、黙って落とさずに止まることを確かめる。
+// 受け付ける設定をどれも送れることは TestUpdate_CoversUpdateEndpointContracts が確かめ、ここでは更新エンドポイントの契約と写し方が食い違ったときの止まり方を確かめる。
+//
+//trace:checks INV-001
+func TestEnvironmentFieldOf_StopsOnSettingItDoesNotSend(t *testing.T) {
+	assertPanics(t, func() {
+		_ = environmentFieldOf(destination("production"), sendSetting(setting.HasWiki, setting.BoolValue(true)))
+	})
+}
+
+// TestEnvironmentOperation は、Environment の PUT の失敗に示す操作の文言を、送る値の組で止まらずに決めることを確かめる。
+// 存在を送る要求は、利用者が承認した作成として示し、方式を伴えばそのことも示す。ほかの要求は送る値の先頭の設定の変更として示す。
+//
+//trace:checks FR-013
+func TestEnvironmentOperation(t *testing.T) {
+	present := sendEnvironmentPresent(t, "production")
+	policy := sendEnvironmentSetting(t, "production", setting.EnvironmentDeploymentBranchPolicy, modeValue(setting.DeploymentBranchPolicyAll))
+	waitTimer := sendEnvironmentSetting(t, "production", setting.EnvironmentWaitTimer, setting.WaitTimerValue(5))
+	adminBypass := sendEnvironmentSetting(t, "production", setting.EnvironmentAdminBypass, setting.BoolValue(true))
+	cases := []struct {
+		name   string
+		values []settingdef.SentValue
+		want   string
+	}{
+		{name: "presence alone is a creation", values: []settingdef.SentValue{present}, want: "create environment"},
+		{name: "presence with the mode is a creation with the mode", values: []settingdef.SentValue{present, policy}, want: "create environment with deployment branch policy"},
+		{name: "presence with a protection setting is a creation", values: []settingdef.SentValue{present, waitTimer}, want: "create environment"},
+		{name: "presence after the mode is a creation with the mode", values: []settingdef.SentValue{policy, present}, want: "create environment with deployment branch policy"},
+		{name: "mode alone is the mode", values: []settingdef.SentValue{policy}, want: "set deployment branch policy of environment"},
+		{name: "two protection settings are the first of them", values: []settingdef.SentValue{waitTimer, adminBypass}, want: "set wait_timer of environment"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := make([]environmentField, len(tc.values))
+			for i, sent := range tc.values {
+				fields[i] = environmentFieldOf(destination("production"), sent)
+			}
+			if got := environmentOperation(fields); got != tc.want {
+				t.Errorf("environmentOperation() = %q, want %q", got, tc.want)
 			}
 		})
 	}

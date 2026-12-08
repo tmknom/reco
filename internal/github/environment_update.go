@@ -1,147 +1,172 @@
 package github
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
-	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// CreateEnvironment は、reference のリポジトリに宛先 d の Environment を作る PUT を、本文なしで一度だけ送る。再送はしない。
-// 同じ名前の Environment が存在すれば、この要求は何も変えずに成功を応答する。
-func (c *Client) CreateEnvironment(ctx context.Context, reference repository.Reference, d EnvironmentDestination) (UpdateOutcome, error) {
-	return c.putEnvironment(ctx, "create environment", reference, d, nil)
-}
-
-// CreateEnvironmentWithDeploymentBranchPolicy は、reference のリポジトリに、デプロイ元制限の方式が mode の宛先 d の Environment を作る PUT を一度だけ送る。再送はしない。
-// 要求は UpdateEnvironmentDeploymentBranchPolicy と同じだが、失敗を作成として示すために分ける。利用者が承認したのは作成で、方式の変更ではないため。
-// 本文の組み方は UpdateEnvironmentDeploymentBranchPolicy と同じである。
-func (c *Client) CreateEnvironmentWithDeploymentBranchPolicy(ctx context.Context, reference repository.Reference, d EnvironmentDestination, mode setting.DeploymentBranchPolicyMode) (UpdateOutcome, error) {
-	return c.putEnvironment(ctx, "create environment with deployment branch policy", reference, d, encodeDeploymentBranchPolicyMode(mode))
-}
-
-// UpdateEnvironmentDeploymentBranchPolicy は、reference のリポジトリの宛先 d の Environment のデプロイ元制限の方式を mode にする PUT を一度だけ送る。再送はしない。
-// d の Environment が存在しなければ、この要求は方式が mode の Environment を作る。作成として送るときは CreateEnvironmentWithDeploymentBranchPolicy を使う。
-// 本文は deployment_branch_policy だけで、保護設定を併送しない。
-// selected は方式だけを送り、個別パターンは登録しない。登録は AddDeploymentPattern で一つずつ送る。
-func (c *Client) UpdateEnvironmentDeploymentBranchPolicy(ctx context.Context, reference repository.Reference, d EnvironmentDestination, mode setting.DeploymentBranchPolicyMode) (UpdateOutcome, error) {
-	return c.putEnvironment(ctx, "set deployment branch policy of environment", reference, d, encodeDeploymentBranchPolicyMode(mode))
-}
-
-// UpdateEnvironmentReviewerSet は、reference のリポジトリの宛先 d の Environment の担当者を reviewers にする PUT を一度だけ送る。再送はしない。
-// 本文は reviewers だけで、ほかの保護設定とデプロイ元制限を併送しない。GitHub は本文にない設定を保つ。
-// 空の集合は、担当者をすべて外す。担当者のいない保護ルールは宣言できない値で、空の集合として送ると保護ルールを外す要求になるため止まる。
-func (c *Client) UpdateEnvironmentReviewerSet(ctx context.Context, reference repository.Reference, d EnvironmentDestination, reviewers setting.ReviewerSet) (UpdateOutcome, error) {
-	if reviewers.IsRuleWithoutReviewers() {
-		return invariant.Violated[UpdateOutcome]("github: cannot send a rule without reviewers as the reviewers of environment %q", d.name), nil
+// environmentUpdate は、宛先 d の Environment への PUT の要求を返す。本文は送る値にある設定のフィールドだけを持ち、GitHub は本文にない設定を保つ。
+// 送る値が Environment の存在だけなら本文を送らない。d の Environment が存在すれば、この要求は何も変えずに成功を応答する。
+// 自己承認の禁止、待機時間、管理者による迂回だけの PUT が、ほかの保護設定、方式、個別パターンを保つことを実際の動作で確かめている。
+// false と 0 も省略せずに送る。省略すると本文が空になり、禁止を解く要求にならないため。待機時間の 0 は、GitHub が保存せず保護ルールをなくす。
+// 成功応答の本文は、Environment の取得の契約に適合するかを確かめるためだけに解釈する。
+func (c *Client) environmentUpdate(reference repository.Reference, d environmentDestination, values []settingdef.SentValue) updateRequest {
+	fields := make([]environmentField, len(values))
+	body := map[string]any{}
+	for i, sent := range values {
+		fields[i] = environmentFieldOf(d, sent)
+		if fields[i].name != "" {
+			body[fields[i].name] = fields[i].value
+		}
 	}
-	return c.putEnvironment(ctx, "set required reviewers of environment", reference, d, encodeReviewerSet(reviewers))
-}
-
-// UpdateEnvironmentPreventSelfReview は、reference のリポジトリの宛先 d の Environment の自己承認の禁止を prevent にする PUT を一度だけ送る。再送はしない。
-// 本文は prevent_self_review だけで、ほかの保護設定とデプロイ元制限を併送しない。prevent_self_review だけの PUT が、ほかの保護設定、方式、個別パターンを保つことを実際の動作で確かめている。
-// false も省略せずに送る。省略すると本文が空になり、禁止を解く要求にならないため。
-func (c *Client) UpdateEnvironmentPreventSelfReview(ctx context.Context, reference repository.Reference, d EnvironmentDestination, prevent bool) (UpdateOutcome, error) {
-	body := mustMarshalJSON(struct {
-		PreventSelfReview bool `json:"prevent_self_review"`
-	}{prevent})
-	return c.putEnvironment(ctx, "set prevent_self_review of environment", reference, d, body)
-}
-
-// UpdateEnvironmentWaitTimer は、reference のリポジトリの宛先 d の Environment のデプロイの待機時間を minutes 分にする PUT を一度だけ送る。再送はしない。
-// 本文は wait_timer だけで、ほかの保護設定とデプロイ元制限を併送しない。wait_timer だけの PUT が、ほかの保護設定、方式、個別パターンを保つことを実際の動作で確かめている。
-// 0 も省略せずに送る。GitHub は 0 を保存せず、待機時間の保護ルールをなくすため。
-func (c *Client) UpdateEnvironmentWaitTimer(ctx context.Context, reference repository.Reference, d EnvironmentDestination, minutes int) (UpdateOutcome, error) {
-	body := mustMarshalJSON(struct {
-		WaitTimer int `json:"wait_timer"`
-	}{minutes})
-	return c.putEnvironment(ctx, "set wait_timer of environment", reference, d, body)
-}
-
-// UpdateEnvironmentAdminBypass は、reference のリポジトリの宛先 d の Environment の管理者による迂回を allowed にする PUT を一度だけ送る。再送はしない。
-// 本文は can_admins_bypass だけで、ほかの保護設定とデプロイ元制限を併送しない。can_admins_bypass だけの PUT が、ほかの保護設定、方式、個別パターンを保つことを実際の動作で確かめている。
-// false も省略せずに送る。省略すると本文が空になり、迂回を禁止する要求にならないため。
-func (c *Client) UpdateEnvironmentAdminBypass(ctx context.Context, reference repository.Reference, d EnvironmentDestination, allowed bool) (UpdateOutcome, error) {
-	body := mustMarshalJSON(struct {
-		CanAdminsBypass bool `json:"can_admins_bypass"`
-	}{allowed})
-	return c.putEnvironment(ctx, "set can_admins_bypass of environment", reference, d, body)
-}
-
-// AddDeploymentPattern は、reference のリポジトリの宛先 d の Environment に、個別パターン pattern を加える POST を一度だけ送る。再送はしない。
-// 応答の扱いはアーキテクチャ設計の HTTP 通信とリダイレクトの信頼境界と、Environments の設計の更新方式に従う。
-func (c *Client) AddDeploymentPattern(ctx context.Context, reference repository.Reference, d EnvironmentDestination, pattern setting.DeploymentPattern) (UpdateOutcome, error) {
-	u := deploymentBranchPoliciesURL(c.destinationURL(reference, d))
-	status, data, err := c.send(ctx, http.MethodPost, u, encodeDeploymentPattern(pattern), http.StatusOK)
-	if err == nil {
-		// 応答の type が知らない値でも取得契約に適合し、更新は成功とする。加えた値は更新後の観測で確かめる
-		_, err = decodeDeploymentPattern(data)
+	var encoded []byte
+	if len(body) > 0 {
+		encoded = mustMarshalJSON(body)
 	}
-	if status == http.StatusSeeOther {
-		// classifyFailure のリポジトリの名前の変更の案内は、この応答の原因と異なり、利用者を誤らせる
-		err = fmt.Errorf("%w (HTTP %d): GitHub returns this when the pattern already exists", observation.ErrRedirect, status)
+	return updateRequest{
+		description: fmt.Sprintf("%s %q", environmentOperation(fields), d.name), method: http.MethodPut, url: c.destinationURL(reference, d), body: encoded,
+		normalStatuses: []int{http.StatusOK}, decode: decodeEnvironmentUpdateResponse,
 	}
-	return describeUpdateOutcome(fmt.Sprintf("add deployment pattern %s %q to environment %q", pattern.Type, pattern.Name, d.name), reference, status, err)
 }
 
-// RemoveDeploymentPattern は、reference のリポジトリの宛先 d の Environment から、ID が id の個別パターン pattern を取り除く DELETE を、本文なしで一度だけ送る。再送はしない。
-// pattern は error で取り除く要素を示すためだけに使う。ID だけでは、どの種類と名前の要素かが分からないため。
-func (c *Client) RemoveDeploymentPattern(ctx context.Context, reference repository.Reference, d EnvironmentDestination, pattern setting.DeploymentPattern, id observation.DeploymentPatternID) (UpdateOutcome, error) {
-	u := deploymentBranchPolicyURL(c.destinationURL(reference, d), id)
-	status, _, err := c.send(ctx, http.MethodDelete, u, nil, http.StatusNoContent)
-	return describeUpdateOutcome(fmt.Sprintf("remove deployment pattern %s %q (id %d) from environment %q", pattern.Type, pattern.Name, id, d.name), reference, status, err)
+// environmentField は、Environment の PUT が送る一つの値の写し方。本文のフィールドの名前と値と、その設定の変更として失敗に示す操作の文言を持つ。
+// 存在することは PUT そのものが表すため、本文のフィールドを持たず name が空になる。
+type environmentField struct {
+	key       setting.Key
+	name      string
+	value     any
+	operation string
 }
 
-// DeleteEnvironment は、reference のリポジトリの宛先 d の Environment を削除する DELETE を、本文なしで一度だけ送る。再送はしない。
+// environmentFieldOf は、宛先 d の Environment の PUT が送る値 sent の写し方を返す。
+// 写し方を持たない設定は、契約との照合 (settingdef.Definitions.CheckSentValues) を通らないため届かず、届けば黙って落とさずに止まる。
+func environmentFieldOf(d environmentDestination, sent settingdef.SentValue) environmentField {
+	value, _ := sent.Value()
+	switch key := sent.Unit().Key(); key {
+	case setting.EnvironmentResource:
+		return environmentField{key: key, operation: "create environment"}
+	case setting.EnvironmentDeploymentBranchPolicy:
+		return environmentField{key: key, name: "deployment_branch_policy", value: json.RawMessage(encodeDeploymentBranchPolicy(value.DeploymentBranchPolicy())), operation: "set deployment branch policy of environment"}
+	case setting.EnvironmentReviewerSet:
+		return environmentField{key: key, name: "reviewers", value: reviewerElements(d, value.ReviewerSet()), operation: "set required reviewers of environment"}
+	case setting.EnvironmentPreventSelfReview:
+		return environmentField{key: key, name: "prevent_self_review", value: value.Bool(), operation: "set prevent_self_review of environment"}
+	case setting.EnvironmentWaitTimer:
+		return environmentField{key: key, name: "wait_timer", value: value.WaitTimer(), operation: "set wait_timer of environment"}
+	case setting.EnvironmentAdminBypass:
+		return environmentField{key: key, name: "can_admins_bypass", value: value.Bool(), operation: "set can_admins_bypass of environment"}
+	default:
+		return invariant.Violated[environmentField]("github: %s is not sent in the update request of environment %q", key, d.name)
+	}
+}
+
+// environmentDeletion は、宛先 d の Environment を削除する、本文のない DELETE の要求を返す。送る値は存在しないことで、本文に写すものはない。
 // 削除は Environment の変数と Secret も消すため、呼び出し元は承認の前に示した Environment にだけ送る。
 // 404 はすでにないことの確認として成功にせず、ほかの更新要求と同じく拒否にする。存在しないことは更新後の観測で確かめる。
-func (c *Client) DeleteEnvironment(ctx context.Context, reference repository.Reference, d EnvironmentDestination) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodDelete, c.destinationURL(reference, d), nil, http.StatusNoContent)
-	return describeUpdateOutcome(fmt.Sprintf("delete environment %q", d.name), reference, status, err)
-}
-
-// putEnvironment は宛先 d の Environment へ body を本文とする PUT を送る。body が nil なら本文を送らない。
-// 成功応答の本文は、Environment の取得の契約に適合するかを確かめるためだけに解釈する。
-func (c *Client) putEnvironment(ctx context.Context, operation string, reference repository.Reference, d EnvironmentDestination, body []byte) (UpdateOutcome, error) {
-	status, data, err := c.send(ctx, http.MethodPut, c.destinationURL(reference, d), body, http.StatusOK)
-	if err == nil {
-		_, err = decodeEnvironment(data)
+func (c *Client) environmentDeletion(reference repository.Reference, d environmentDestination) updateRequest {
+	return updateRequest{
+		description: fmt.Sprintf("delete environment %q", d.name), method: http.MethodDelete, url: c.destinationURL(reference, d),
+		normalStatuses: []int{http.StatusNoContent},
 	}
-	return describeUpdateOutcome(fmt.Sprintf("%s %q", operation, d.name), reference, status, err)
 }
 
-// encodeDeploymentBranchPolicyMode は mode を Environment の PUT の本文にする。
-func encodeDeploymentBranchPolicyMode(mode setting.DeploymentBranchPolicyMode) []byte {
-	switch mode {
+// deploymentPatternAddition は、宛先 d の Environment に、送る値 sent の個別パターンを加える POST の要求を返す。
+// 応答の扱いはアーキテクチャ設計の HTTP 通信とリダイレクトの信頼境界と、Environments の設計の更新方式に従う。
+func (c *Client) deploymentPatternAddition(reference repository.Reference, d environmentDestination, sent settingdef.SentValue) updateRequest {
+	pattern, _ := sent.DeploymentPattern()
+	return updateRequest{
+		description: fmt.Sprintf("add deployment pattern %s %q to environment %q", pattern.Type, pattern.Name, d.name),
+		method:      http.MethodPost, url: deploymentBranchPoliciesURL(c.destinationURL(reference, d)), body: encodeDeploymentPattern(pattern),
+		normalStatuses: []int{http.StatusOK}, decode: decodeDeploymentPatternAdditionResponse,
+		seeOther: "GitHub returns this when the pattern already exists",
+	}
+}
+
+// deploymentPatternRemoval は、名前 name の Environment から、送る値 sent の個別パターンを取り除く、本文のない DELETE の要求を返す。
+// 宛先の綴りと個別パターンの ID は、宛先の材料 destination の更新直前の観測から引く。
+// 個別パターンは error で取り除く要素を示すためにも使う。ID だけでは、どの種類と名前の要素かが分からないため。
+func (c *Client) deploymentPatternRemoval(reference repository.Reference, name setting.EnvironmentName, destination UpdateDestination, sent settingdef.SentValue) updateRequest {
+	pattern, _ := sent.DeploymentPattern()
+	d := destination.environment(name)
+	id := destination.deploymentPatternID(name, pattern)
+	return updateRequest{
+		description: fmt.Sprintf("remove deployment pattern %s %q (id %d) from environment %q", pattern.Type, pattern.Name, id, d.name),
+		method:      http.MethodDelete, url: deploymentBranchPolicyURL(c.destinationURL(reference, d), id),
+		normalStatuses: []int{http.StatusNoContent},
+	}
+}
+
+// environmentOperation は、Environment の PUT の写し方 fields から、失敗に示す操作の文言を返す。
+// 存在を送る要求は、方式を伴っても作成として示す。利用者が承認したのは作成で、方式の変更ではないため。
+// ほかの要求は、送る値の先頭の設定 (更新操作を示す管理の単位) の変更として示す。送る値の組は reco の判断で決まり、GitHub の事実ではないため、組で止まらない。
+func environmentOperation(fields []environmentField) string {
+	if sendsKey(fields, setting.EnvironmentResource) {
+		if sendsKey(fields, setting.EnvironmentDeploymentBranchPolicy) {
+			return "create environment with deployment branch policy"
+		}
+		return "create environment"
+	}
+	return fields[0].operation
+}
+
+// sendsKey は、写し方 fields が形 key の設定の値を含むかを返す。
+func sendsKey(fields []environmentField, key setting.Key) bool {
+	return slices.ContainsFunc(fields, func(f environmentField) bool { return f.key == key })
+}
+
+// encodeDeploymentBranchPolicy は、Environment のデプロイ元制限 policy を、Environment の PUT の本文の deployment_branch_policy の値にする。
+// 方式だけを送り、個別パターンは登録しない。個別パターンは一つずつ加えるため、個別パターンを持つデプロイ元制限は契約との照合 (settingdef.Definitions.CheckSentValues) が送る前に止める。
+func encodeDeploymentBranchPolicy(policy setting.DeploymentBranchPolicy) []byte {
+	switch policy.Mode() {
 	case setting.DeploymentBranchPolicyAll:
-		return []byte(`{"deployment_branch_policy":null}`)
+		return []byte(`null`)
 	case setting.DeploymentBranchPolicyProtectedBranches:
-		return []byte(`{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}`)
+		return []byte(`{"protected_branches":true,"custom_branch_policies":false}`)
 	case setting.DeploymentBranchPolicySelected:
-		return []byte(`{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`)
+		return []byte(`{"protected_branches":false,"custom_branch_policies":true}`)
 	}
-	return invariant.UnhandledCase[[]byte](mode)
+	return invariant.UnhandledCase[[]byte](policy.Mode())
 }
 
-// encodeReviewerSet は reviewers を Environment の PUT の本文にする。担当者は宣言の順のまま、種類と ID だけを送る。
-func encodeReviewerSet(reviewers setting.ReviewerSet) []byte {
-	type reviewer struct {
-		Type string `json:"type"`
-		ID   int64  `json:"id"`
+// reviewerElement は、Environment の PUT の本文の reviewers の要素。
+type reviewerElement struct {
+	Type string `json:"type"`
+	ID   int64  `json:"id"`
+}
+
+// reviewerElements は、宛先 d の Environment の担当者 reviewers を、Environment の PUT の本文の reviewers の値にする。担当者は宣言の順のまま、種類と ID だけを送る。
+// 空の集合は、担当者をすべて外す。担当者のいない保護ルールは宣言できない値で、空の集合として送ると保護ルールを外す要求になるため止まる。
+func reviewerElements(d environmentDestination, reviewers setting.ReviewerSet) []reviewerElement {
+	if reviewers.IsRuleWithoutReviewers() {
+		return invariant.Violated[[]reviewerElement]("github: cannot send a rule without reviewers as the reviewers of environment %q", d.name)
 	}
 	// encoding/json は nil のスライスを null にするため、空の集合を [] として送るよう長さ 0 のスライスにする
 	declared := reviewers.Reviewers()
-	elements := make([]reviewer, 0, len(declared))
+	elements := make([]reviewerElement, 0, len(declared))
 	for _, r := range declared {
-		elements = append(elements, reviewer{string(r.Type), r.ID})
+		elements = append(elements, reviewerElement{string(r.Type), r.ID})
 	}
-	return mustMarshalJSON(struct {
-		Reviewers []reviewer `json:"reviewers"`
-	}{elements})
+	return elements
+}
+
+// decodeEnvironmentUpdateResponse は、Environment の PUT の 200 の本文が、Environment の取得の契約に適合するかを確かめる。
+func decodeEnvironmentUpdateResponse(data []byte) error {
+	_, err := decodeEnvironment(data)
+	return err
+}
+
+// decodeDeploymentPatternAdditionResponse は、個別パターンを加える POST の 200 の本文が、個別パターンの取得の契約に適合するかを確かめる。
+// 応答の type が知らない値でも取得契約に適合し、更新は成功とする。加えた値は更新後の観測で確かめる。
+func decodeDeploymentPatternAdditionResponse(data []byte) error {
+	_, err := decodeDeploymentPattern(data)
+	return err
 }
 
 // encodeDeploymentPattern は pattern を個別パターンを加える POST の本文にする。

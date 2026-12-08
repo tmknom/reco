@@ -4,6 +4,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // scopeBeforeUpdate は、change の更新直前の観測の範囲を返す。
@@ -43,12 +44,11 @@ func scopeAfterUpdate(change changeplan.LogicalChange) observation.Scope {
 // endpointAreas は、change の更新操作の更新エンドポイントで観測する設定の領域を返す。
 // 一つの更新エンドポイントが複数の設定の領域の設定を受け付けることがある (General と Secret scanning)。
 func endpointAreas(change changeplan.LogicalChange) []setting.Area {
+	definitions := settingdef.All()
 	var areas []setting.Area
 	for _, operation := range change.Operations {
-		if endpoint, ok := operation.Endpoint(); ok {
-			for _, observed := range endpoint.ObservedSettings() {
-				areas = append(areas, observed.Unit().Key().Area())
-			}
+		for _, observed := range definitions.ObservedSettingsAt(operation.Endpoint) {
+			areas = append(areas, observed.Unit().Key().Area())
 		}
 	}
 	return areas
@@ -58,8 +58,8 @@ func endpointAreas(change changeplan.LogicalChange) []setting.Area {
 func environmentDeletionDestinations(change changeplan.LogicalChange) []setting.EnvironmentName {
 	var names []setting.EnvironmentName
 	for _, operation := range change.Operations {
-		if operation.Kind == changeplan.EnvironmentDeletion {
-			names = append(names, operation.Unit.Environment())
+		if operation.DeletesEnvironment() {
+			names = append(names, operation.Unit().Environment())
 		}
 	}
 	return names
@@ -70,7 +70,7 @@ func environmentDeletionDestinations(change changeplan.LogicalChange) []setting.
 func comparedUnits(change changeplan.LogicalChange) []setting.Unit {
 	var units []setting.Unit
 	for _, operation := range change.Operations {
-		units = append(units, operation.Unit)
+		units = append(units, operation.Unit())
 		for _, basis := range operation.PreconditionBases {
 			units = append(units, basis.Unit)
 		}

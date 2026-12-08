@@ -23,7 +23,7 @@ func (p workflowPermissions) recordSettings(b *observation.ResultBuilder) {
 }
 
 func (c *Client) observeWorkflowPermissions(ctx context.Context, reference repository.Reference) (workflowPermissions, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.workflowPermissionsURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.workflowPermissionsURL(reference), http.StatusOK)
 	if err != nil {
 		return workflowPermissions{}, err
 	}

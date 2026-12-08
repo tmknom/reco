@@ -78,7 +78,7 @@ func (c *Client) environmentURL(reference repository.Reference, name string) (*u
 }
 
 // destinationURL は、更新要求の宛先 d の Environment の URL を返す。宛先は `.` と `..` にならないため、environmentURL の確認を置かない。
-func (c *Client) destinationURL(reference repository.Reference, d EnvironmentDestination) *url.URL {
+func (c *Client) destinationURL(reference repository.Reference, d environmentDestination) *url.URL {
 	return c.environmentPathURL(reference, d.name)
 }
 

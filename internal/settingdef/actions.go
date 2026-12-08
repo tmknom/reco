@@ -63,6 +63,39 @@ func actions() Definitions {
 		ValueRanges: []ValueRange{{Setting: setting.RetentionDays, Magnitude: setting.Value.RetentionDays}},
 		// ポリシーを selected にする変更と、そのあとでしか送れない許可条件を、一つの変更として承認させ、ポリシー、許可条件の順に送る。
 		// Actions の設計の論理的な設定変更と更新操作
-		ChangeGroupings: []ChangeGrouping{{Grouping: SelectedActionsGrouping, Members: []setting.Key{setting.AllowedActions, setting.SelectedActions}, Requests: GroupedInSequentialRequests}},
+		ChangeGroupings: []ChangeGrouping{{Members: []setting.Key{setting.AllowedActions, setting.SelectedActions}, Requests: GroupedInSequentialRequests}},
+		UpdateEndpointContracts: []UpdateEndpointContract{
+			actionsPermissionsContract(),
+			// 3項目を一つの設定グループとしてすべて送る。この PUT は allowed_actions と sha_pinning_required を変えない。
+			// Actions の設計の更新方式。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointSelectedActions, setting.SelectedActions),
+			// 管理する値だけを送り、省略したもう一方の値は保持される。
+			// Actions の設計の更新方式。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointWorkflowPermissions, setting.DefaultWorkflowPermissions, setting.CanApprovePullRequestReviews),
+			// 次の4つの更新エンドポイントは、それぞれ一つの設定 (設定グループ) だけを受け付け、ほかに観測する設定を持たない。保持日数の上限は設定ではない。
+			// Actions の設計の更新方式。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointActionsAccess, setting.ActionsAccessLevel),
+			wholeValueContract(EndpointForkPullRequestApproval, setting.ForkPullRequestApproval),
+			wholeValueContract(EndpointPrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflows),
+			wholeValueContract(EndpointRetention, setting.RetentionDays),
+			// Actions の設計の更新方式。GitHub Actions OIDC API 仕様で、実際の動作で確かめた
+			wholeValueContract(EndpointOIDCSubject, setting.OIDCSubject),
+			// 変数の作成 (POST)、値の変更 (PATCH)、削除 (DELETE) は変数ごとに別の更新エンドポイントで、ほかの変数を変えない。削除の DELETE は、名前の変数を削除する。
+			// Actions の設計の更新方式。GitHub Actions 変数 API 仕様で、実際の動作で確かめた
+			resourceContract(EndpointRepositoryVariableCreation, setting.RepositoryVariable),
+			resourceContract(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable),
+			resourceDeletionContract(EndpointRepositoryVariableDeletion, setting.RepositoryVariable),
+		},
 	}
+}
+
+// actionsPermissionsContract は、Actions 権限の PUT の契約を返す。
+// GitHub は enabled を必須とし、どの更新要求も enabled を送るため、Actions の有効状態は必須の項目である。
+// 省略した allowed_actions と sha_pinning_required と選択方式の Actions 許可条件は保持される。
+// sha_pinning_required の要求が allowed_actions を併送しないのは、selected を送ると GitHub が github_owned_allowed を true に変えるため。
+// Actions の設計の更新方式。GitHub Actions 権限 API 仕様で、公式資料が enabled を必須と記載し、省略した値の保持と github_owned_allowed の変化は実際の動作で確かめた
+func actionsPermissionsContract() UpdateEndpointContract {
+	c := wholeValueContract(EndpointActionsPermissions, setting.ActionsEnabled, setting.AllowedActions, setting.SHAPinningRequired)
+	c.Required = []setting.Key{setting.ActionsEnabled}
+	return c
 }

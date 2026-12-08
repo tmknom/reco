@@ -41,7 +41,7 @@ func (c *Client) observeRulesets(ctx context.Context, reference repository.Refer
 
 // observeRuleset は、一覧の要素 summary の Ruleset の詳細を読み、一覧と同じ実体から読んだと確かめる。
 func (c *Client) observeRuleset(ctx context.Context, reference repository.Reference, summary rulesetSummary) (observation.Ruleset, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.rulesetURL(reference, summary.id), nil, http.StatusOK)
+	body, err := c.get(ctx, c.rulesetURL(reference, summary.id), http.StatusOK)
 	if err != nil {
 		return observation.Ruleset{}, err
 	}

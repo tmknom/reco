@@ -26,7 +26,7 @@ func (c *Client) observePrivateForkPullRequestWorkflows(ctx context.Context, ref
 	if reason, unavailable := observation.UnavailableForVisibility(setting.PrivateForkPullRequestWorkflows, private); unavailable {
 		return privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](reason)}, nil
 	}
-	_, body, err := c.send(ctx, http.MethodGet, c.privateForkPullRequestWorkflowsURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.privateForkPullRequestWorkflowsURL(reference), http.StatusOK)
 	if err != nil {
 		return privateForkPullRequestWorkflows{}, err
 	}

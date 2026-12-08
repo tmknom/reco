@@ -38,15 +38,15 @@ func (c *Client) observeDependabot(ctx context.Context, reference repository.Ref
 }
 
 // observeDependabotAlerts は、ステータスで値を返す Dependabot alerts の取得を送る。
-// リダイレクトやレート制限の分類をほかの取得と揃えるため send を通す。
+// リダイレクトやレート制限の分類をほかの取得と揃えるため get を通す。
 func (c *Client) observeDependabotAlerts(ctx context.Context, reference repository.Reference, admin bool) (bool, error) {
-	_, _, err := c.send(ctx, http.MethodGet, c.vulnerabilityAlertsURL(reference), nil, http.StatusNoContent)
+	_, err := c.get(ctx, c.vulnerabilityAlertsURL(reference), http.StatusNoContent)
 	return dependabotAlertsEnabled(err, admin)
 }
 
 // observeDependabotSecurityUpdates は Dependabot security updates を読み取る。無効も 200 で返るため、404 は読み替えない。
 func (c *Client) observeDependabotSecurityUpdates(ctx context.Context, reference repository.Reference) (observation.SettingObservation[setting.DependabotSecurityUpdatesState], error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.automatedSecurityFixesURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.automatedSecurityFixesURL(reference), http.StatusOK)
 	if err != nil {
 		return observation.SettingObservation[setting.DependabotSecurityUpdatesState]{}, err
 	}

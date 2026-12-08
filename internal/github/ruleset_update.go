@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 
@@ -9,34 +8,45 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// CreateRuleset は、reference のリポジトリに、名前が name で値が value の Ruleset を作る POST を一度だけ送る。再送はしない。
+// rulesetCreation は、reference のリポジトリに Ruleset ruleset を、送る値 sent の値で作る POST の要求を返す。
 // 応答の本文の扱いは Rulesets の設計の更新方式に従い、更新の契約を確かめるためだけに読む。
-func (c *Client) CreateRuleset(ctx context.Context, reference repository.Reference, name setting.RulesetName, value setting.Ruleset) (UpdateOutcome, error) {
-	status, data, err := c.send(ctx, http.MethodPost, c.rulesetsURL(reference), encodeRulesetCreation(name, value), http.StatusCreated)
-	if err == nil {
-		_, err = decodeRuleset(data)
+func (c *Client) rulesetCreation(reference repository.Reference, ruleset setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := ruleset.Ruleset()
+	value, _ := sent.Value()
+	return updateRequest{
+		description: fmt.Sprintf("create ruleset %q", name.String()), method: http.MethodPost, url: c.rulesetsURL(reference),
+		body: encodeRulesetCreation(name, value.Ruleset()), normalStatuses: []int{http.StatusCreated}, decode: decodeRulesetUpdateResponse,
 	}
-	return describeUpdateOutcome(fmt.Sprintf("create ruleset %q", name.String()), reference, status, err)
 }
 
-// UpdateRulesetValue は、reference のリポジトリの、ID が id の Ruleset の値を value にする PUT を一度だけ送る。再送はしない。
-// 宛先は呼び出し側が承認時に予定した ID で、name は本文に入れず、エラーの文言にだけ使う。
-// 応答の本文の扱いは CreateRuleset と同じで、更新の契約を確かめるためだけに読む。
-func (c *Client) UpdateRulesetValue(ctx context.Context, reference repository.Reference, id observation.RulesetID, name setting.RulesetName, value setting.Ruleset) (UpdateOutcome, error) {
-	status, data, err := c.send(ctx, http.MethodPut, c.rulesetURL(reference, id), encodeRulesetValueUpdate(name, value), http.StatusOK)
-	if err == nil {
-		_, err = decodeRuleset(data)
+// rulesetValueUpdate は、reference のリポジトリの、ID が id の Ruleset ruleset の値を、送る値 sent の値にする PUT の要求を返す。
+// 宛先は呼び出し側が承認時に予定した ID で、名前は本文に入れず、エラーの文言にだけ使う。
+// 応答の本文の扱いは作成と同じで、更新の契約を確かめるためだけに読む。
+func (c *Client) rulesetValueUpdate(reference repository.Reference, id observation.RulesetID, ruleset setting.Unit, sent settingdef.SentValue) updateRequest {
+	name := ruleset.Ruleset()
+	value, _ := sent.Value()
+	return updateRequest{
+		description: fmt.Sprintf("update ruleset %q", name.String()), method: http.MethodPut, url: c.rulesetURL(reference, id),
+		body: encodeRulesetValueUpdate(name, value.Ruleset()), normalStatuses: []int{http.StatusOK}, decode: decodeRulesetUpdateResponse,
 	}
-	return describeUpdateOutcome(fmt.Sprintf("update ruleset %q", name.String()), reference, status, err)
 }
 
-// DeleteRuleset は、reference のリポジトリの、ID が id の Ruleset を削除する DELETE を一度だけ送る。再送はしない。
-// 宛先は呼び出し側が承認時に予定した ID で、name はエラーの文言にだけ使う。
-func (c *Client) DeleteRuleset(ctx context.Context, reference repository.Reference, id observation.RulesetID, name setting.RulesetName) (UpdateOutcome, error) {
-	status, _, err := c.send(ctx, http.MethodDelete, c.rulesetURL(reference, id), nil, http.StatusNoContent)
-	return describeUpdateOutcome(fmt.Sprintf("delete ruleset %q", name.String()), reference, status, err)
+// rulesetDeletion は、reference のリポジトリの、ID が id の Ruleset ruleset を削除する DELETE の要求を返す。送る値は存在しないことで、本文に写すものはない。
+// 宛先は呼び出し側が承認時に予定した ID で、名前はエラーの文言にだけ使う。
+func (c *Client) rulesetDeletion(reference repository.Reference, id observation.RulesetID, ruleset setting.Unit) updateRequest {
+	return updateRequest{
+		description: fmt.Sprintf("delete ruleset %q", ruleset.Ruleset().String()), method: http.MethodDelete, url: c.rulesetURL(reference, id),
+		normalStatuses: []int{http.StatusNoContent},
+	}
+}
+
+// decodeRulesetUpdateResponse は、Ruleset の作成と値の変更の正常応答の本文が、Ruleset の取得の契約に適合するかを確かめる。
+func decodeRulesetUpdateResponse(data []byte) error {
+	_, err := decodeRuleset(data)
+	return err
 }
 
 // rulesetCreationBody は、作成の POST の本文。名前と、値の全体を送る。

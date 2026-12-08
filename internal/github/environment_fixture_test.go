@@ -7,6 +7,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // secretUpdatedAt は、environmentSecretsBody が返す updated_at。
@@ -38,6 +39,39 @@ func mustEnvironmentName(t *testing.T, s string) setting.EnvironmentName {
 }
 
 // destination は、更新要求のテストの宛先を名前から作る。宛先を作る規則は TestEnvironmentDestinationOf が確かめる。
-func destination(name string) EnvironmentDestination {
-	return EnvironmentDestination{name: name}
+func destination(name string) environmentDestination {
+	return environmentDestination{name: name}
+}
+
+// sendEnvironmentPresent は、名前 name の Environment が存在することを送る値を作る。
+func sendEnvironmentPresent(t *testing.T, name string) settingdef.SentValue {
+	t.Helper()
+	return settingdef.SendValue(setting.EnvironmentUnit(mustEnvironmentName(t, name)), setting.Present())
+}
+
+// sendEnvironmentSetting は、名前 name の Environment の中の設定 key を value にする送る値を作る。
+func sendEnvironmentSetting(t *testing.T, name string, key setting.Key, value setting.Value) settingdef.SentValue {
+	t.Helper()
+	return settingdef.SendValue(setting.EnvironmentSettingUnit(key, mustEnvironmentName(t, name)), value)
+}
+
+// sendDeploymentPattern は、名前 name の Environment のデプロイ元制限に個別パターン pattern を加えるか取り除く送る値を作る。
+func sendDeploymentPattern(t *testing.T, name string, pattern setting.DeploymentPattern) settingdef.SentValue {
+	t.Helper()
+	return settingdef.SendDeploymentPattern(setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, mustEnvironmentName(t, name)), pattern)
+}
+
+// modeValue は、個別パターンを持たない方式 mode のデプロイ元制限の値を作る。
+func modeValue(mode setting.DeploymentBranchPolicyMode) setting.Value {
+	return setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(mode))
+}
+
+// inEnvironmentWithPattern は、名前 name の Environment が、ID が id の個別パターン pattern を持って存在する観測を材料にした宛先を返す。
+func inEnvironmentWithPattern(name string, pattern setting.DeploymentPattern, id observation.DeploymentPatternID) UpdateDestination {
+	environment := observation.Environment{ID: 7, Name: name, DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected)}.
+		WithDeploymentPatterns(observation.Observed(observation.DeploymentPatterns{
+			Existing: []setting.DeploymentPattern{pattern},
+			IDs:      map[setting.DeploymentPattern]observation.DeploymentPatternID{pattern: id},
+		}))
+	return UpdateDestination{}.InEnvironments(observation.Environments{Existing: []observation.Environment{environment}})
 }

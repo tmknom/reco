@@ -238,7 +238,7 @@ Repository Variable の変更予定は、変数ごとに一つの更新操作か
 
 - **Actions の有効状態**：`enabled` だけを送る。省略した `allowed_actions` と `sha_pinning_required` が保持され、選択方式の Actions 許可条件も変わらないことを、無効にする更新と有効に戻す更新で、公開・非公開のリポジトリで確かめている（[GitHub Actions 権限 API 仕様](../../research/actions-permissions.md) 3.2・4章）
 - **Actions 許可ポリシー**：必須の `enabled` に `true` と、`allowed_actions` を送る。`sha_pinning_required` は送らず、省略した値が保持されることを確かめている（同 3.2）。`enabled` の `true` は期待値が含む状態のため、Actions の有効状態はこの論理的な設定変更が変える設定に含める
-- **`sha_pinning_required`**：`enabled: true` と `sha_pinning_required` だけを送る。省略した `allowed_actions` が保持され、選択方式の Actions 許可条件も変わらないことを、`selected` で3項目を既定と異なる値にした状態で、公開・非公開のリポジトリで確かめている（同 3.2）。`allowed_actions` を併送しないのは、`selected` を送ると GitHub が `github_owned_allowed` を `true` に変えるためである。`enabled` の `true` は既存値の併送で、期待値は Actions の有効を含まないため、Actions の有効状態は変える設定に含めず、変更前提と更新後の比較の両方で確かめる
+- **`sha_pinning_required`**：`enabled: true` と `sha_pinning_required` だけを送る。省略した `allowed_actions` が保持され、選択方式の Actions 許可条件も変わらないことを、`selected` で3項目を既定と異なる値にした状態で、公開・非公開のリポジトリで確かめている（同 3.2）。`allowed_actions` を併送しないのは、`selected` を送ると GitHub が `github_owned_allowed` を `true` に変えるためである。`enabled` はこの更新エンドポイントの必須の項目で、`true` は更新の前提の基準が予定した既存値の併送である（[ドメインモデル](../domain.md) の承認と変更前提）。期待値は Actions の有効を含まないため、Actions の有効状態は変える設定に含めず、変更前提と更新後の比較の両方で確かめる
 
 更新後に更新直前の値と比べるのは、この更新エンドポイントで観測する Actions の有効状態、Actions 許可ポリシー、`sha_pinning_required` のうち、その論理的な設定変更が変えない設定です。選択方式の Actions 許可条件は別の更新エンドポイントの設定のため比べず、上の確認結果を保全の根拠とします。Default setup の状態も別の更新エンドポイントの設定で、Actions を無効にする更新の変更前提でだけ確かめ、更新後には比べません。Actions が無効のあいだは Actions 許可ポリシーと `sha_pinning_required` が観測不能で比べられないため、次の確認結果を保全の根拠とします。
 

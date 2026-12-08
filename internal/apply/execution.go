@@ -11,7 +11,6 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
-	"github.com/tmknom/reco/internal/setting"
 )
 
 // updateIntervalDelay は、更新要求の間隔として待つ時間。観測し直しの待ち時間 (reobservationDelays) とは理由の違う待機のため、別に持つ。
@@ -46,21 +45,17 @@ func verifyUpdate(operation changeplan.UpdateOperation, observed observation.Res
 	return verifiedUpdate{operation: operation, observed: observed}, true
 }
 
-// destination は、Environment を宛先にする更新操作の宛先を、更新直前の観測から引く。
-func (u verifiedUpdate) destination() github.EnvironmentDestination {
-	return github.EnvironmentDestinationOf(u.observed.Environments(), u.operation.Unit.Environment())
-}
-
-// patternID は、個別パターンを取り除く更新操作の宛先の ID を、更新直前の観測から引く。
-// 取り方はドメインモデルの一覧の全体を宣言する設定との違いに従う。
-// 変更前提が成立した観測は、基準のデプロイ元制限が取り除く要素を含むため必ずその要素を持ち、なければ止まる。宛先を決め直して別の要素へ送らないため。
-func (u verifiedUpdate) patternID() observation.DeploymentPatternID {
-	existing, _ := u.observed.Environments().Lookup(u.operation.Unit.Environment()).Existing()
-	id, ok := existing.DeploymentPatternID(u.operation.Pattern)
-	if !ok {
-		return invariant.Violated[observation.DeploymentPatternID]("apply: deployment pattern %s %q to remove is not in the read of environment %q before the update", u.operation.Pattern.Type, u.operation.Pattern.Name, u.operation.Unit.Environment().String())
+// destination は、更新要求の宛先のうち更新エンドポイントから決まらないものを、更新直前の観測と承認時に予定した値から返す。
+// Environment の一覧は、宛先が Environment に属する更新エンドポイントでだけ渡す。ほかの更新操作の観測は一覧を読まないことがあり、引くと止まるため。
+func (u verifiedUpdate) destination() github.UpdateDestination {
+	var d github.UpdateDestination
+	if resource, ok := u.operation.Endpoint.Resource(); ok && resource.Key().HasEnvironmentName() {
+		d = d.InEnvironments(u.observed.Environments())
 	}
-	return id
+	if id, ok := u.operation.AnticipatedRulesetID(); ok {
+		d = d.WithRulesetID(id)
+	}
+	return d
 }
 
 // executeRepositories は、承認した論理的な設定変更を、対象リポジトリの宣言順に実行する。
@@ -195,62 +190,7 @@ func observeBeforeUpdate(ctx context.Context, client *github.Client, r changepla
 
 // sendUpdate は、変更前提を確かめた更新 update の更新要求を一度だけ送る。
 func sendUpdate(ctx context.Context, client *github.Client, target repository.Reference, update verifiedUpdate) (github.UpdateOutcome, error) {
-	operation := update.operation
-	switch operation.Kind {
-	case changeplan.SettingUpdate:
-		return client.UpdateSetting(ctx, target, operation.Unit.Key(), operation.Value)
-	case changeplan.MergeMethodsUpdate:
-		allowed := make(map[setting.Key]bool, len(operation.Settings))
-		for _, s := range operation.Settings {
-			allowed[s.Unit.Key()] = s.Desired.Bool()
-		}
-		return client.UpdateMergeMethods(ctx, target, allowed)
-	case changeplan.DefaultSetupUpdate:
-		values := make(map[setting.Key]setting.Value, len(operation.Settings))
-		for _, s := range operation.Settings {
-			values[s.Unit.Key()] = s.Desired
-		}
-		return client.UpdateCodeScanningDefaultSetup(ctx, target, values)
-	case changeplan.EnvironmentCreation:
-		return client.CreateEnvironment(ctx, target, update.destination())
-	case changeplan.EnvironmentCreationWithMode:
-		return client.CreateEnvironmentWithDeploymentBranchPolicy(ctx, target, update.destination(), operation.Mode)
-	case changeplan.DeploymentBranchPolicyModeUpdate:
-		return client.UpdateEnvironmentDeploymentBranchPolicy(ctx, target, update.destination(), operation.Mode)
-	case changeplan.DeploymentPatternAddition:
-		return client.AddDeploymentPattern(ctx, target, update.destination(), operation.Pattern)
-	case changeplan.DeploymentPatternRemoval:
-		return client.RemoveDeploymentPattern(ctx, target, update.destination(), operation.Pattern, update.patternID())
-	case changeplan.ReviewerSetUpdate:
-		return client.UpdateEnvironmentReviewerSet(ctx, target, update.destination(), operation.Value.ReviewerSet())
-	case changeplan.PreventSelfReviewUpdate:
-		return client.UpdateEnvironmentPreventSelfReview(ctx, target, update.destination(), operation.Value.Bool())
-	case changeplan.WaitTimerUpdate:
-		return client.UpdateEnvironmentWaitTimer(ctx, target, update.destination(), operation.Value.WaitTimer())
-	case changeplan.AdminBypassUpdate:
-		return client.UpdateEnvironmentAdminBypass(ctx, target, update.destination(), operation.Value.Bool())
-	case changeplan.RepositoryVariableCreation:
-		return client.CreateRepositoryVariable(ctx, target, operation.Unit.Variable(), operation.Value.VariableValue())
-	case changeplan.RepositoryVariableValueUpdate:
-		return client.UpdateRepositoryVariableValue(ctx, target, operation.Unit.Variable(), operation.Value.VariableValue())
-	case changeplan.RepositoryVariableDeletion:
-		return client.DeleteRepositoryVariable(ctx, target, operation.Unit.Variable())
-	case changeplan.EnvironmentVariableCreation:
-		return client.CreateEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable(), operation.Value.VariableValue())
-	case changeplan.EnvironmentVariableValueUpdate:
-		return client.UpdateEnvironmentVariableValue(ctx, target, update.destination(), operation.Unit.Variable(), operation.Value.VariableValue())
-	case changeplan.EnvironmentVariableDeletion:
-		return client.DeleteEnvironmentVariable(ctx, target, update.destination(), operation.Unit.Variable())
-	case changeplan.RulesetCreation:
-		return client.CreateRuleset(ctx, target, operation.Unit.Ruleset(), operation.Value.Ruleset())
-	case changeplan.RulesetValueUpdate:
-		return client.UpdateRulesetValue(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset(), operation.Value.Ruleset())
-	case changeplan.RulesetDeletion:
-		return client.DeleteRuleset(ctx, target, operation.AnticipatedRulesetID(), operation.Unit.Ruleset())
-	case changeplan.EnvironmentDeletion:
-		return client.DeleteEnvironment(ctx, target, update.destination())
-	}
-	return invariant.UnhandledCase[github.UpdateOutcome](operation.Kind), nil
+	return client.Update(ctx, target, update.operation.Endpoint, update.operation.SentValues, update.destination())
 }
 
 // reobservationDelays は、GitHub の反映の遅れを待って観測し直す前に待つ時間を、観測し直す順に並べたもの。

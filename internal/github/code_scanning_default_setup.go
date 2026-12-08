@@ -34,7 +34,7 @@ func (c *Client) observeCodeScanningDefaultSetup(ctx context.Context, reference 
 	if reason, unavailable := observation.UnavailableForVisibility(setting.DefaultSetupState, private); unavailable {
 		return unavailableCodeScanningDefaultSetup(reason), nil
 	}
-	_, body, err := c.send(ctx, http.MethodGet, c.codeScanningDefaultSetupURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.codeScanningDefaultSetupURL(reference), http.StatusOK)
 	if err != nil {
 		return codeScanningDefaultSetup{}, err
 	}

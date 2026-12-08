@@ -191,10 +191,11 @@ func outsideObservationText(s outsideSetting, o outsideObservation) string {
 }
 
 // updateRequestRow は、変更結果の Update request の 1 行が表す、続けて並ぶ更新操作のまとまり。
-// operation は先頭の更新操作で、patterns は個別パターンの更新操作のときだけ意味を持つ、まとめた要素の実行順の並び。
+// operation は先頭の更新操作で、sends はその更新エンドポイントの契約の送る部分、patterns は個別パターンの更新操作のときだけ意味を持つ、まとめた要素の実行順の並び。
 // precondition は、まとまりの中に変更前提の不成立で開始しなかった更新操作があるときの、その理由の行である。
 type updateRequestRow struct {
 	operation    changeplan.UpdateOperation
+	sends        settingdef.SentPart
 	patterns     []setting.DeploymentPattern
 	outcome      string
 	precondition string
@@ -208,6 +209,7 @@ func updateRequestLines(record changeRecord) []string {
 	if len(record.change.Operations) == 1 {
 		return []string{"Update request: " + updateOutcomeText(record.operation(0).update)}
 	}
+	definitions := settingdef.All()
 	var rows []updateRequestRow
 	for i, operation := range record.change.Operations {
 		o := record.operation(i)
@@ -216,13 +218,16 @@ func updateRequestLines(record changeRecord) []string {
 			outcome = updateOutcomeText(o.update)
 		}
 		last := len(rows) - 1
+		sends := definitions.ContractOf(operation.Endpoint).Sends
+		// 個別パターンの更新操作は、個別パターンを一つだけ送る (changeplan が承認の前に確かめる)
+		pattern, changesPattern := operation.SentValues[0].DeploymentPattern()
 		switch {
-		case !changesDeploymentPattern(operation):
-			rows = append(rows, updateRequestRow{operation: operation, outcome: outcome})
-		case last >= 0 && rows[last].operation.Kind == operation.Kind && rows[last].outcome == outcome:
-			rows[last].patterns = append(rows[last].patterns, operation.Pattern)
+		case !changesPattern:
+			rows = append(rows, updateRequestRow{operation: operation, sends: sends, outcome: outcome})
+		case last >= 0 && rows[last].operation.Endpoint.Same(operation.Endpoint) && rows[last].outcome == outcome:
+			rows[last].patterns = append(rows[last].patterns, pattern)
 		default:
-			rows = append(rows, updateRequestRow{operation: operation, patterns: []setting.DeploymentPattern{operation.Pattern}, outcome: outcome})
+			rows = append(rows, updateRequestRow{operation: operation, sends: sends, patterns: []setting.DeploymentPattern{pattern}, outcome: outcome})
 		}
 		if !o.started() && o.precondition.outcome != preconditionNotChecked {
 			rows[len(rows)-1].precondition = preconditionText(record, i)
@@ -230,7 +235,7 @@ func updateRequestLines(record changeRecord) []string {
 	}
 	var lines []string
 	for _, row := range rows {
-		lines = append(lines, fmt.Sprintf("Update request (%s): %s", updateRequestLabel(row.operation, row.patterns), row.outcome))
+		lines = append(lines, fmt.Sprintf("Update request (%s): %s", updateRequestLabel(row.operation, row.sends, row.patterns), row.outcome))
 		if row.precondition != "" {
 			lines = append(lines, row.precondition)
 		}
@@ -240,39 +245,17 @@ func updateRequestLines(record changeRecord) []string {
 
 // updateRequestLabel は、Update request の行の括弧の中に示す対象を返す。
 // 個別パターンの更新操作は、変える管理設定がまとまりの中で同じため、加えるか取り除くかと要素 patterns で示す。要素は plan と同じ表記にする。
-// それ以外の更新操作は、更新操作の管理の単位の名前で示す。
-func updateRequestLabel(operation changeplan.UpdateOperation, patterns []setting.DeploymentPattern) string {
-	switch operation.Kind {
-	case changeplan.SettingUpdate, changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
-		changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate, changeplan.AdminBypassUpdate,
-		changeplan.RepositoryVariableCreation, changeplan.RepositoryVariableValueUpdate, changeplan.RepositoryVariableDeletion,
-		changeplan.EnvironmentVariableCreation, changeplan.EnvironmentVariableValueUpdate, changeplan.EnvironmentVariableDeletion,
-		changeplan.RulesetCreation, changeplan.RulesetValueUpdate, changeplan.RulesetDeletion, changeplan.EnvironmentDeletion:
-		return operation.Unit.String()
-	case changeplan.MergeMethodsUpdate, changeplan.DefaultSetupUpdate:
-		// マージ方式と Default setup をまとめた論理的な設定変更は更新操作が一つで、Update request の行に対象を示さないため、ここに届かない
-	case changeplan.DeploymentPatternAddition:
+// それ以外の更新操作は、更新操作の管理の単位の名前で示す。どちらかは、更新エンドポイントの契約の送る部分 sends で決まる。
+func updateRequestLabel(operation changeplan.UpdateOperation, sends settingdef.SentPart, patterns []setting.DeploymentPattern) string {
+	switch sends {
+	case settingdef.SentWholeValue:
+		return operation.Unit().String()
+	case settingdef.SentElementToAdd:
 		return "patterns to add " + setting.DeploymentPatternsString(patterns)
-	case changeplan.DeploymentPatternRemoval:
+	case settingdef.SentElementToRemove:
 		return "patterns to remove " + setting.DeploymentPatternsString(patterns)
 	}
-	return invariant.Violated[string]("apply: undefined kind %d of an update operation", int(operation.Kind))
-}
-
-// changesDeploymentPattern は、operation が個別パターンを一つ加えるか取り除く更新操作かを返す。
-func changesDeploymentPattern(operation changeplan.UpdateOperation) bool {
-	switch operation.Kind {
-	case changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval:
-		return true
-	case changeplan.SettingUpdate, changeplan.MergeMethodsUpdate, changeplan.DefaultSetupUpdate,
-		changeplan.EnvironmentCreation, changeplan.EnvironmentCreationWithMode, changeplan.DeploymentBranchPolicyModeUpdate,
-		changeplan.ReviewerSetUpdate, changeplan.PreventSelfReviewUpdate, changeplan.WaitTimerUpdate, changeplan.AdminBypassUpdate,
-		changeplan.RepositoryVariableCreation, changeplan.RepositoryVariableValueUpdate, changeplan.RepositoryVariableDeletion,
-		changeplan.EnvironmentVariableCreation, changeplan.EnvironmentVariableValueUpdate, changeplan.EnvironmentVariableDeletion,
-		changeplan.RulesetCreation, changeplan.RulesetValueUpdate, changeplan.RulesetDeletion, changeplan.EnvironmentDeletion:
-		return false
-	}
-	return invariant.UnhandledCase[bool](operation.Kind)
+	return invariant.UnhandledCase[string](sends)
 }
 
 // possibleCause は、設定に既知の原因の候補を返す。候補がなければ空文字列を返す。
@@ -286,7 +269,7 @@ func possibleCause(record changeRecord) string {
 		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
 	case slices.Equal(units, []setting.Unit{setting.RepositorySettingUnit(setting.HasWiki)}) && record.change.ManagedSettings[0].Desired.Bool():
 		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
-	case record.change.Operations[0].Kind == changeplan.EnvironmentDeletion:
+	case record.change.Operations[0].DeletesEnvironment():
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
 		return slices.Contains(settingdef.All().LowerSettingsOf(setting.DefaultSetupState), unit.Key())
@@ -337,7 +320,7 @@ func preconditionText(record changeRecord, index int) string {
 	case preconditionDeclaredBranchAbsent:
 		return "Precondition: branch " + strconv.Quote(anticipatedExistingBranchOfOperation(change.Operations[index])) + " does not exist on GitHub"
 	default:
-		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit.String())
+		return invariant.Violated[string]("apply: %s has no reason for not starting the update", change.Operations[index].Unit().String())
 	}
 }
 

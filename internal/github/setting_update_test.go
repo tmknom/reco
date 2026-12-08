@@ -12,30 +12,22 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// mergeMethods は、設定の定義のうち、マージ方式をまとめる変更予定のまとめ方のメンバー (UpdateMergeMethods が一つの要求で送る設定) を返す。
-func mergeMethods(t *testing.T) []setting.Key {
-	t.Helper()
-	g, ok := settingdef.All().GroupingOf(setting.AllowSquashMerge)
-	if !ok || g.Grouping != settingdef.MergeMethodsGrouping {
-		t.Fatalf("GroupingOf(%s) = %+v, %t, want the merge methods grouping", setting.AllowSquashMerge, g, ok)
-	}
-	return g.Members
-}
-
-// TestClientUpdateSetting は、更新操作が変える設定から、その更新要求の送り先と本文を選ぶ規則を確かめる。
+// TestUpdate_RepositorySettingEndpoints は、更新操作が変える設定から、その更新要求の送り先と本文を選ぶ規則を確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdateSetting(t *testing.T) {
+func TestUpdate_RepositorySettingEndpoints(t *testing.T) {
+	enabled := sendSetting(setting.ActionsEnabled, setting.BoolValue(true))
 	cases := []struct {
-		name        string
-		key         setting.Key
-		value       setting.Value
+		name  string
+		key   setting.Key
+		value setting.Value
+		// alongside は、key の設定と同じ要求で送る送る値 (期待値が含む状態の設定と、更新エンドポイントの必須の項目)。
+		alongside   []settingdef.SentValue
 		wantRequest string
 		wantBody    map[string]any
 	}{
@@ -126,12 +118,12 @@ func TestClientUpdateSetting(t *testing.T) {
 		},
 		{
 			name: "allowed_actions sends enabled and allowed_actions only", key: setting.AllowedActions,
-			value:       setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
+			value: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), alongside: []settingdef.SentValue{enabled},
 			wantRequest: "PUT /repos/owner/repo/actions/permissions", wantBody: map[string]any{"enabled": true, "allowed_actions": "local_only"},
 		},
 		{
 			name: "sha_pinning_required sends enabled true and sha_pinning_required only", key: setting.SHAPinningRequired,
-			value:       setting.BoolValue(true),
+			value: setting.BoolValue(true), alongside: []settingdef.SentValue{enabled},
 			wantRequest: "PUT /repos/owner/repo/actions/permissions", wantBody: map[string]any{"enabled": true, "sha_pinning_required": true},
 		},
 		{
@@ -234,8 +226,9 @@ func TestClientUpdateSetting(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			if outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value); err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			values := append([]settingdef.SentValue{sendSetting(tc.key, tc.value)}, tc.alongside...)
+			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(tc.key), values, UpdateDestination{}); err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if want := []string{tc.wantRequest}; !slices.Equal(requests, want) {
@@ -255,74 +248,35 @@ func TestClientUpdateSetting(t *testing.T) {
 			}
 		}()
 		c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-			t.Error("UpdateSetting() sent a request for an undefined setting")
+			t.Error("Update() sent a request for an undefined setting")
 		})
-		_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), undefined, setting.BoolValue(true))
+		values := []settingdef.SentValue{sendSetting(undefined, setting.BoolValue(true))}
+		_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.HasWiki), values, UpdateDestination{})
 	})
-
-	// 担当者、自己承認の禁止、待機時間、管理者による迂回の更新要求は名前との組で引くため、設定の識別だけでは引けず、要求を送る前に止まる。
-	for _, key := range []setting.Key{setting.EnvironmentReviewerSet, setting.EnvironmentPreventSelfReview, setting.EnvironmentWaitTimer, setting.EnvironmentAdminBypass} {
-		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
-			defer func() {
-				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
-					t.Errorf("Update(%q) did not panic naming the setting", key)
-				}
-			}()
-			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("UpdateSetting() sent a request for %q", key)
-			})
-			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
-		})
-	}
-
-	// Default setup の4設定は UpdateCodeScanningDefaultSetup がまとめて送るため、一つだけを送る経路を持たない。
-	for _, key := range []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel} {
-		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
-			defer func() {
-				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
-					t.Errorf("Update(%q) did not panic naming the setting", key)
-				}
-			}()
-			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("UpdateSetting() sent a request for %q", key)
-			})
-			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))
-		})
-	}
-
-	// マージ方式は UpdateMergeMethods がまとめて送るため、一つだけを送る経路を持たない。
-	for _, key := range mergeMethods(t) {
-		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
-			// nil の送り方を呼んだ runtime error ではなく、設定を名指す不変条件の破れで止まることを確かめる
-			defer func() {
-				if message, ok := recover().(string); !ok || !strings.Contains(message, string(key)) {
-					t.Errorf("Update(%q) did not panic naming the setting", key)
-				}
-			}()
-			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Errorf("UpdateSetting() sent a request for %q", key)
-			})
-			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true))
-		})
-	}
 }
 
-// TestClientUpdateMergeMethods は、マージ方式の値を一つの PATCH で送り、渡したマージ方式だけを本文に含めることを確かめる (General の設計の論理的な設定変更と更新操作)。
+// TestUpdate_RepositoryMergeMethods は、マージ方式の値を一つの PATCH で送り、渡したマージ方式だけを本文に含めることを確かめる (General の設計の論理的な設定変更と更新操作)。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdateMergeMethods(t *testing.T) {
+func TestUpdate_RepositoryMergeMethods(t *testing.T) {
 	cases := []struct {
 		name     string
-		allowed  map[setting.Key]bool
+		allowed  []settingdef.SentValue
 		wantBody map[string]any
 	}{
 		{
-			name: "two merge methods are sent in one request with only those fields", allowed: map[setting.Key]bool{setting.AllowSquashMerge: true, setting.AllowMergeCommit: false},
+			name: "two merge methods are sent in one request with only those fields",
+			allowed: []settingdef.SentValue{
+				sendSetting(setting.AllowSquashMerge, setting.BoolValue(true)), sendSetting(setting.AllowMergeCommit, setting.BoolValue(false)),
+			},
 			wantBody: map[string]any{"allow_squash_merge": true, "allow_merge_commit": false},
 		},
 		{
-			name:     "three merge methods are sent in one request",
-			allowed:  map[setting.Key]bool{setting.AllowSquashMerge: false, setting.AllowMergeCommit: true, setting.AllowRebaseMerge: false},
+			name: "three merge methods are sent in one request",
+			allowed: []settingdef.SentValue{
+				sendSetting(setting.AllowSquashMerge, setting.BoolValue(false)), sendSetting(setting.AllowMergeCommit, setting.BoolValue(true)),
+				sendSetting(setting.AllowRebaseMerge, setting.BoolValue(false)),
+			},
 			wantBody: map[string]any{"allow_squash_merge": false, "allow_merge_commit": true, "allow_rebase_merge": false},
 		},
 	}
@@ -341,8 +295,8 @@ func TestClientUpdateMergeMethods(t *testing.T) {
 				_, _ = w.Write([]byte(repositoryBody))
 			})
 
-			if outcome, err := c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), tc.allowed); err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateMergeMethods() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.AllowSquashMerge), tc.allowed, UpdateDestination{}); err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if want := []string{"PATCH /repos/owner/repo"}; !slices.Equal(requests, want) {
@@ -353,66 +307,45 @@ func TestClientUpdateMergeMethods(t *testing.T) {
 			}
 		})
 	}
-
-	panics := []struct {
-		name    string
-		allowed map[setting.Key]bool
-	}{
-		{name: "no merge method panics before sending a request", allowed: map[setting.Key]bool{}},
-		{name: "a setting other than a merge method panics before sending a request", allowed: map[setting.Key]bool{setting.AllowSquashMerge: true, setting.AllowAutoMerge: true}},
-	}
-	for _, tc := range panics {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("UpdateMergeMethods(%v) did not panic", tc.allowed)
-				}
-			}()
-			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Error("UpdateMergeMethods() sent a request")
-			})
-			_, _ = c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), tc.allowed)
-		})
-	}
 }
 
-// TestClientUpdateCodeScanningDefaultSetup は、Default setup の設定を一つの PATCH で送り、渡した設定だけを本文に含めることを確かめる (Security の設計の更新方式)。
+// TestUpdate_CodeScanningDefaultSetup は、Default setup の設定を一つの PATCH で送り、渡した設定だけを本文に含めることを確かめる (Security の設計の更新方式)。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
+func TestUpdate_CodeScanningDefaultSetup(t *testing.T) {
 	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
 	cases := []struct {
 		name     string
-		values   map[setting.Key]setting.Value
+		values   []settingdef.SentValue
 		wantBody map[string]any
 	}{
 		{
 			name:     "configured state alone sends only state",
-			values:   map[setting.Key]setting.Value{setting.DefaultSetupState: configured},
+			values:   []settingdef.SentValue{sendSetting(setting.DefaultSetupState, configured)},
 			wantBody: map[string]any{"state": "configured"},
 		},
 		{
 			name:     "languages alone send only languages in the declared order",
-			values:   map[setting.Key]setting.Value{setting.DefaultSetupLanguages: setting.CodeScanningLanguagesValue([]string{"go", "actions"})},
+			values:   []settingdef.SentValue{sendSetting(setting.DefaultSetupLanguages, setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
 			wantBody: map[string]any{"languages": []any{"go", "actions"}},
 		},
 		{
 			name:     "query suite alone sends only query_suite",
-			values:   map[setting.Key]setting.Value{setting.DefaultSetupQuerySuite: setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended)},
+			values:   []settingdef.SentValue{sendSetting(setting.DefaultSetupQuerySuite, setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
 			wantBody: map[string]any{"query_suite": "extended"},
 		},
 		{
 			name:     "threat model alone sends only threat_model",
-			values:   map[setting.Key]setting.Value{setting.DefaultSetupThreatModel: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal)},
+			values:   []settingdef.SentValue{sendSetting(setting.DefaultSetupThreatModel, setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
 			wantBody: map[string]any{"threat_model": "remote_and_local"},
 		},
 		{
 			name: "state and the three settings are sent in one request",
-			values: map[setting.Key]setting.Value{
-				setting.DefaultSetupState:       configured,
-				setting.DefaultSetupLanguages:   setting.CodeScanningLanguagesValue([]string{"go"}),
-				setting.DefaultSetupQuerySuite:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault),
-				setting.DefaultSetupThreatModel: setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote),
+			values: []settingdef.SentValue{
+				sendSetting(setting.DefaultSetupState, configured),
+				sendSetting(setting.DefaultSetupLanguages, setting.CodeScanningLanguagesValue([]string{"go"})),
+				sendSetting(setting.DefaultSetupQuerySuite, setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault)),
+				sendSetting(setting.DefaultSetupThreatModel, setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote)),
 			},
 			wantBody: map[string]any{"state": "configured", "languages": []any{"go"}, "query_suite": "default", "threat_model": "remote"},
 		},
@@ -433,8 +366,8 @@ func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
 				_, _ = w.Write([]byte(`{"run_id":0,"run_url":""}`))
 			})
 
-			if outcome, err := c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), tc.values); err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateCodeScanningDefaultSetup() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultSetupState), tc.values, UpdateDestination{}); err != nil || outcome != UpdateSucceeded {
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if want := []string{"PATCH /repos/owner/repo/code-scanning/default-setup"}; !slices.Equal(requests, want) {
@@ -446,130 +379,34 @@ func TestClientUpdateCodeScanningDefaultSetup(t *testing.T) {
 		})
 	}
 
-	panics := []struct {
-		name   string
-		values map[setting.Key]setting.Value
-	}{
-		{name: "no setting panics before sending a request", values: map[setting.Key]setting.Value{}},
-		{name: "a setting outside the default setup panics before sending a request", values: map[setting.Key]setting.Value{setting.DefaultSetupState: configured, setting.SecretScanningEnabled: setting.BoolValue(true)}},
-	}
-	for _, tc := range panics {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("UpdateCodeScanningDefaultSetup(%v) did not panic", tc.values)
-				}
-			}()
-			c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
-				t.Error("UpdateCodeScanningDefaultSetup() sent a request")
-			})
-			_, _ = c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), tc.values)
-		})
-	}
-}
-
-// TestUpdateRequestsMatchUpdateEndpoints は、設定を変える更新要求の宛先を変えて setting.UpdateEndpointOf の対応を直し忘れると
-// 失敗するよう、二つの設定が同じパスへ送ることと、同じ更新エンドポイントに対応することの一致を、リポジトリ設定のすべての組で確かめる。
-// メソッドは同じ更新エンドポイントでも有効にする PUT と無効にする DELETE で違い得るため、パスで比べる。
-//
-//trace:checks INV-001 FR-012
-func TestUpdateRequestsMatchUpdateEndpoints(t *testing.T) {
-	values := map[setting.Key]setting.Value{
-		setting.DeleteBranchOnMerge: setting.BoolValue(true),
-		setting.AllowAutoMerge:      setting.BoolValue(true),
-		setting.AllowSquashMerge:    setting.BoolValue(true),
-		setting.AllowMergeCommit:    setting.BoolValue(true),
-		setting.AllowRebaseMerge:    setting.BoolValue(true),
-		setting.AllowUpdateBranch:   setting.BoolValue(true),
-		setting.SquashMergeCommit: setting.SquashMergeCommitDefaultValue(setting.SquashMergeCommitDefault{
-			Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages,
-		}),
-		setting.MergeCommit:                  setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle}),
-		setting.HasIssues:                    setting.BoolValue(false),
-		setting.HasProjects:                  setting.BoolValue(true),
-		setting.HasWiki:                      setting.BoolValue(false),
-		setting.WebCommitSignoffRequired:     setting.BoolValue(true),
-		setting.Description:                  setting.FreeFormValue("description"),
-		setting.Homepage:                     setting.FreeFormValue("https://example.com/"),
-		setting.Topics:                       setting.TopicsValue([]string{"go", "cli"}),
-		setting.IsTemplate:                   setting.BoolValue(true),
-		setting.HasPullRequests:              setting.BoolValue(false),
-		setting.PullRequestCreation:          setting.PullRequestCreationPolicyValue(setting.PullRequestCreationPolicyCollaboratorsOnly),
-		setting.DefaultBranch:                setting.DefaultBranchValue("main"),
-		setting.ActionsEnabled:               setting.BoolValue(false),
-		setting.AllowedActions:               setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
-		setting.SelectedActions:              setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{VerifiedAllowed: true, PatternsAllowed: []string{"a/*"}}),
-		setting.SHAPinningRequired:           setting.BoolValue(true),
-		setting.DefaultWorkflowPermissions:   setting.PermissionLevelValue(setting.PermissionRead),
-		setting.CanApprovePullRequestReviews: setting.BoolValue(false),
-		setting.ActionsAccessLevel:           setting.AccessLevelValue(setting.AccessUser),
-		setting.ForkPullRequestApproval:      setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
-		setting.PrivateForkPullRequestWorkflows: setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{
-			RunWorkflowsFromForkPullRequests: true,
-		}),
-		setting.RetentionDays:                        setting.RetentionDaysValue(30),
-		setting.OIDCSubject:                          setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}),
-		setting.DependabotAlerts:                     setting.BoolValue(true),
-		setting.DependabotSecurityUpdates:            setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled),
-		setting.SecretScanningEnabled:                setting.BoolValue(true),
-		setting.RepositoryPushProtection:             setting.BoolValue(true),
-		setting.PrivateVulnerabilityReportingEnabled: setting.BoolValue(true),
-		setting.DefaultSetupState:                    setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured),
-		setting.DefaultSetupLanguages:                setting.CodeScanningLanguagesValue([]string{"go"}),
-		setting.DefaultSetupQuerySuite:               setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
-		setting.DefaultSetupThreatModel:              setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal),
-	}
-	defaultSetup := []setting.Key{setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel}
-
-	keys := setting.RepositorySettingUnits()
-	paths := make(map[setting.Key]string, len(keys))
-	for _, key := range keys {
-		value, ok := values[key]
-		if !ok {
-			t.Fatalf("no value for %s, want one to send its update request", key)
-		}
-		// 応答は成否を問わず、送った要求の宛先だけを見る
-		s := githubtest.NewServer(t, githubtest.Response{Status: http.StatusNoContent})
-		c := New(testToken, WithBaseURL(s.URL()))
-		switch {
-		case slices.Contains(mergeMethods(t), key):
-			_, _ = c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]bool{key: value.Bool()})
-		case slices.Contains(defaultSetup, key):
-			_, _ = c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]setting.Value{key: value})
-		default:
-			_, _ = c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, value)
-		}
-		requests := s.Requests()
-		if len(requests) != 1 {
-			t.Fatalf("%s sent %d requests, want 1", key, len(requests))
-		}
-		paths[key] = requests[0].Path
-	}
-
-	for _, a := range keys {
-		for _, b := range keys {
-			samePath := paths[a] == paths[b]
-			sameEndpoint := setting.UpdateEndpointOf(a).Same(setting.UpdateEndpointOf(b))
-			if samePath != sameEndpoint {
-				t.Errorf("%s (%s) and %s (%s): same path = %t, same update endpoint = %t, want them equal", a, paths[a], b, paths[b], samePath, sameEndpoint)
+	t.Run("a setting outside the default setup panics before sending a request", func(t *testing.T) {
+		values := []settingdef.SentValue{sendSetting(setting.DefaultSetupState, configured), sendSetting(setting.SecretScanningEnabled, setting.BoolValue(true))}
+		defer func() {
+			if recover() == nil {
+				t.Errorf("Update(%v) did not panic", values)
 			}
-		}
-	}
+		}()
+		c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+			t.Error("Update() sent a request")
+		})
+		_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultSetupState), values, UpdateDestination{})
+	})
 }
 
-// TestClientUpdateSettingSecretScanningIgnoresSecurityAndAnalysisInResponse は、Secret scanning の更新の 200 の本文が
+// TestUpdate_RepositorySecretScanningIgnoresSecurityAndAnalysisInResponse は、Secret scanning の更新の 200 の本文が
 // security_and_analysis を含まなくても成功とし、本文でこの項目を確かめないことを確かめる (GitHub API 通信の設計の更新の契約)。
 //
 //trace:checks FR-011
-func TestClientUpdateSettingSecretScanningIgnoresSecurityAndAnalysisInResponse(t *testing.T) {
+func TestUpdate_RepositorySecretScanningIgnoresSecurityAndAnalysisInResponse(t *testing.T) {
 	const withoutSecurityAndAnalysis = `{"id": 1296269, "name": "repo", "owner": {"login": "owner"}, "private": false, "allow_auto_merge": true, "delete_branch_on_merge": false, "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_update_branch": false, "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES", "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE", "has_issues": true, "has_projects": true, "has_wiki": true, "web_commit_signoff_required": false, "description": null, "homepage": null, "default_branch": "main", "archived": false}`
 	for _, key := range []setting.Key{setting.SecretScanningEnabled, setting.RepositoryPushProtection} {
 		t.Run(string(key), func(t *testing.T) {
 			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(withoutSecurityAndAnalysis))
 			})
-			if outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), key, setting.BoolValue(true)); err != nil || outcome != UpdateSucceeded {
-				t.Errorf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+			values := []settingdef.SentValue{sendSetting(key, setting.BoolValue(true))}
+			if outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(key), values, UpdateDestination{}); err != nil || outcome != UpdateSucceeded {
+				t.Errorf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 		})
 	}
@@ -596,10 +433,10 @@ func TestEnablementMethod(t *testing.T) {
 	}
 }
 
-// TestClientUpdateSettingEnablement は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、期待値でメソッドを変え、本文を送らないことを確かめる。
+// TestUpdate_EnablementEndpoints は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、期待値でメソッドを変え、本文を送らないことを確かめる。
 //
 //trace:checks INV-001 FR-011
-func TestClientUpdateSettingEnablement(t *testing.T) {
+func TestUpdate_EnablementEndpoints(t *testing.T) {
 	cases := []struct {
 		name       string
 		key        setting.Key
@@ -644,9 +481,10 @@ func TestClientUpdateSettingEnablement(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), tc.key, tc.value)
+			values := []settingdef.SentValue{sendSetting(tc.key, tc.value)}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(tc.key), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("UpdateSetting() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if n := received.Load(); n != 1 {
@@ -668,11 +506,11 @@ func TestClientUpdateSettingEnablement(t *testing.T) {
 	}
 }
 
-// TestClientUpdateSettingEnablementOutcome は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、正常応答の 204 だけを成功とし、
+// TestUpdate_EnablementEndpointsOutcome は、有効・無効をメソッドで受ける更新エンドポイントの設定の更新が、正常応答の 204 だけを成功とし、
 // ほかの 2xx を成否不明、4xx を拒否とすることを確かめる。どの設定も同じ判定を通る。
 //
 //trace:checks FR-013 INV-005
-func TestClientUpdateSettingEnablementOutcome(t *testing.T) {
+func TestUpdate_EnablementEndpointsOutcome(t *testing.T) {
 	keys := []struct {
 		key       setting.Key
 		value     setting.Value
@@ -701,16 +539,17 @@ func TestClientUpdateSettingEnablementOutcome(t *testing.T) {
 					w.WriteHeader(tc.status)
 				})
 
-				outcome, err := c.UpdateSetting(t.Context(), mustReference(t, "owner/repo"), k.key, k.value)
+				values := []settingdef.SentValue{sendSetting(k.key, k.value)}
+				outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(k.key), values, UpdateDestination{})
 				if outcome != tc.wantOutcome {
-					t.Fatalf("UpdateSetting() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+					t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
 				}
 				if n := received.Load(); n != 1 {
 					t.Errorf("server received %d requests, want 1", n)
 				}
 				if tc.wantOutcome == UpdateSucceeded {
 					if err != nil {
-						t.Errorf("UpdateSetting() error = %v, want none", err)
+						t.Errorf("Update() error = %v, want none", err)
 					}
 					return
 				}
@@ -725,12 +564,12 @@ func TestClientUpdateSettingEnablementOutcome(t *testing.T) {
 	}
 }
 
-// TestUpdateCodeScanningDefaultSetupOutcome は、Default setup の更新が、200 と 202 のどちらも本文によらず成功とし、
+// TestUpdate_CodeScanningDefaultSetupOutcome は、Default setup の更新が、200 と 202 のどちらも本文によらず成功とし、
 // ほかの 2xx を成功とせず、409 を失敗にして送り直さないことを確かめる (Security の設計の更新方式)。
 // ほかの 4xx、5xx、応答なしの分類は、どの更新にも共通の規則のため、ここでは確かめない。
 //
 //trace:checks FR-012 FR-013 INV-005
-func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
+func TestUpdate_CodeScanningDefaultSetupOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      int
@@ -760,17 +599,17 @@ func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			})
 
-			values := map[setting.Key]setting.Value{setting.DefaultSetupState: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)}
-			outcome, err := c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), values)
+			values := []settingdef.SentValue{sendSetting(setting.DefaultSetupState, setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultSetupState), values, UpdateDestination{})
 			if outcome != tc.wantOutcome {
-				t.Fatalf("UpdateCodeScanningDefaultSetup() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+				t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
 			}
 			if n := received.Load(); n != 1 {
 				t.Errorf("server received %d requests, want 1", n)
 			}
 			if tc.wantOutcome == UpdateSucceeded {
 				if err != nil {
-					t.Errorf("UpdateCodeScanningDefaultSetup() error = %v, want none", err)
+					t.Errorf("Update() error = %v, want none", err)
 				}
 				return
 			}
@@ -784,10 +623,10 @@ func TestUpdateCodeScanningDefaultSetupOutcome(t *testing.T) {
 	}
 }
 
-// TestUpdateTopicsOutcome は、Topics の更新要求の応答から更新操作の結果を決める規則を確かめる。
+// TestUpdate_TopicsOutcome は、Topics の更新要求の応答から更新操作の結果を決める規則を確かめる。
 //
 //trace:checks FR-012 FR-013
-func TestUpdateTopicsOutcome(t *testing.T) {
+func TestUpdate_TopicsOutcome(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      int
@@ -817,16 +656,17 @@ func TestUpdateTopicsOutcome(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			})
 
-			outcome, err := c.updateTopics(t.Context(), mustReference(t, "owner/repo"), []string{"go"})
+			values := []settingdef.SentValue{sendSetting(setting.Topics, setting.TopicsValue([]string{"go"}))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.Topics), values, UpdateDestination{})
 			if outcome != tc.wantOutcome {
-				t.Fatalf("updateTopics() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
+				t.Fatalf("Update() outcome = %v, want %v (error %v)", outcome, tc.wantOutcome, err)
 			}
 			if n := received.Load(); n != 1 {
 				t.Errorf("server received %d requests, want 1", n)
 			}
 			if tc.wantOutcome == UpdateSucceeded {
 				if err != nil {
-					t.Errorf("updateTopics() error = %v, want none", err)
+					t.Errorf("Update() error = %v, want none", err)
 				}
 				return
 			}
@@ -860,19 +700,19 @@ func TestDecodeTopicsUpdateResponse(t *testing.T) {
 	}
 }
 
-// TestUpdateRepositoryBool は、送信する要求と本文が、指定したフィールドの項目だけであることを確かめる。
-// 設定ごとのフィールド名の選び方は TestClientUpdateSetting が確かめる。
+// TestUpdate_RepositoryBool は、送信する要求と本文が、指定したフィールドの項目だけであることを確かめる。
+// 設定ごとのフィールド名の選び方は TestUpdate_RepositorySettingEndpoints が確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdateRepositoryBool(t *testing.T) {
+func TestUpdate_RepositoryBool(t *testing.T) {
 	cases := []struct {
 		name  string
-		field string
+		key   setting.Key
 		value bool
 		want  map[string]any
 	}{
-		// フィールドの選び方と値の真偽は TestClientUpdateSetting が設定ごとに確かめる。ここでは要求の形とヘッダーを確かめる
-		{name: "field is sent alone as a JSON body with its length", field: "allow_auto_merge", value: true, want: map[string]any{"allow_auto_merge": true}},
+		// フィールドの選び方と値の真偽は TestUpdate_RepositorySettingEndpoints が設定ごとに確かめる。ここでは要求の形とヘッダーを確かめる
+		{name: "field is sent alone as a JSON body with its length", key: setting.AllowAutoMerge, value: true, want: map[string]any{"allow_auto_merge": true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -885,9 +725,10 @@ func TestUpdateRepositoryBool(t *testing.T) {
 				_, _ = w.Write([]byte(repositoryBody))
 			})
 
-			outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), tc.field, tc.value)
+			values := []settingdef.SentValue{sendSetting(tc.key, setting.BoolValue(tc.value))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(tc.key), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateRepositoryBool() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if gotMethod != http.MethodPatch || gotPath != "/repos/owner/repo" {
@@ -910,20 +751,21 @@ func TestUpdateRepositoryBool(t *testing.T) {
 	}
 }
 
-// TestUpdateRepositoryBoolRejected は、GitHub が拒否した更新を成否不明と取り違えず、再送しないことを確かめる。
+// TestUpdate_RepositoryBoolRejected は、GitHub が拒否した更新を成否不明と取り違えず、再送しないことを確かめる。
 // ステータスごとの種類は TestClassifyFailure が、拒否と成否不明の境界は TestUpdateOutcomeOf が確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateRepositoryBoolRejected(t *testing.T) {
+func TestUpdate_RepositoryBoolRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), "allow_auto_merge", true)
+	values := []settingdef.SentValue{sendSetting(setting.AllowAutoMerge, setting.BoolValue(true))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.AllowAutoMerge), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
-		t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if n := received.Load(); n != 1 {
 		t.Errorf("server received %d requests, want 1", n)
@@ -933,10 +775,10 @@ func TestUpdateRepositoryBoolRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateRepositoryBoolOutcomeUnknown は、成否を確認できない応答を成否不明として返し、再送しないことを確かめる。
+// TestUpdate_RepositoryBoolOutcomeUnknown は、成否を確認できない応答を成否不明として返し、再送しないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
+func TestUpdate_RepositoryBoolOutcomeUnknown(t *testing.T) {
 	var redirected atomic.Int32
 	redirectTarget := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		redirected.Add(1)
@@ -997,9 +839,10 @@ func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.updateRepositoryBool(t.Context(), mustReference(t, "owner/repo"), "allow_auto_merge", true)
+			values := []settingdef.SentValue{sendSetting(setting.AllowAutoMerge, setting.BoolValue(true))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.AllowAutoMerge), values, UpdateDestination{})
 			if outcome != UpdateUnknown || !errors.Is(err, tc.want) {
-				t.Fatalf("updateRepositoryBool() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
+				t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
 			}
 			// 成否不明は利用者に示す事実のため、error の文言に含める
 			if !strings.Contains(err.Error(), "update outcome unknown") {
@@ -1015,10 +858,10 @@ func TestUpdateRepositoryBoolOutcomeUnknown(t *testing.T) {
 	}
 }
 
-// TestUpdateDefaultWorkflowPermissions は、送信する要求と本文が変更対象の項目だけであり、本文のない 204 を成功とすることを確かめる。
+// TestUpdate_WorkflowPermissionsDefault は、送信する要求と本文が変更対象の項目だけであり、本文のない 204 を成功とすることを確かめる。
 //
 //trace:checks FR-011 FR-013 INV-001
-func TestUpdateDefaultWorkflowPermissions(t *testing.T) {
+func TestUpdate_WorkflowPermissionsDefault(t *testing.T) {
 	cases := []struct {
 		name  string
 		level setting.PermissionLevel
@@ -1037,9 +880,10 @@ func TestUpdateDefaultWorkflowPermissions(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.updateDefaultWorkflowPermissions(t.Context(), mustReference(t, "owner/repo"), tc.level)
+			values := []settingdef.SentValue{sendSetting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(tc.level))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultWorkflowPermissions), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateDefaultWorkflowPermissions() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if gotMethod != http.MethodPut || gotPath != workflowPermissionsPath {
@@ -1062,11 +906,11 @@ func TestUpdateDefaultWorkflowPermissions(t *testing.T) {
 	}
 }
 
-// TestUpdateCanApprovePullRequestReviews は、本文が変更対象の項目だけであることを確かめる。
+// TestUpdate_WorkflowPermissionsCanApprovePullRequestReviews は、本文が変更対象の項目だけであることを確かめる。
 // 要求の形と結果の判定は updateDefaultWorkflowPermissions と共有するため、本文だけを確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdateCanApprovePullRequestReviews(t *testing.T) {
+func TestUpdate_WorkflowPermissionsCanApprovePullRequestReviews(t *testing.T) {
 	cases := []struct {
 		name       string
 		canApprove bool
@@ -1082,9 +926,10 @@ func TestUpdateCanApprovePullRequestReviews(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.updateCanApprovePullRequestReviews(t.Context(), mustReference(t, "owner/repo"), tc.canApprove)
+			values := []settingdef.SentValue{sendSetting(setting.CanApprovePullRequestReviews, setting.BoolValue(tc.canApprove))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.CanApprovePullRequestReviews), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateCanApprovePullRequestReviews() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			var got map[string]any
@@ -1098,10 +943,10 @@ func TestUpdateCanApprovePullRequestReviews(t *testing.T) {
 	}
 }
 
-// TestUpdateWorkflowPermissionsRejected は、GitHub が拒否した PUT を失敗として返し、再送しないことを確かめる。
+// TestUpdate_WorkflowPermissionsRejected は、GitHub が拒否した PUT を失敗として返し、再送しないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateWorkflowPermissionsRejected(t *testing.T) {
+func TestUpdate_WorkflowPermissionsRejected(t *testing.T) {
 	cases := []struct {
 		name   string
 		status int
@@ -1120,9 +965,10 @@ func TestUpdateWorkflowPermissionsRejected(t *testing.T) {
 				w.WriteHeader(tc.status)
 			})
 
-			outcome, err := c.updateDefaultWorkflowPermissions(t.Context(), mustReference(t, "owner/repo"), setting.PermissionRead)
+			values := []settingdef.SentValue{sendSetting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionRead))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultWorkflowPermissions), values, UpdateDestination{})
 			if outcome != UpdateRejected || !errors.Is(err, tc.want) {
-				t.Fatalf("updateDefaultWorkflowPermissions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, tc.want)
+				t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, tc.want)
 			}
 			if !strings.Contains(err.Error(), "update workflow permissions owner/repo") {
 				t.Errorf("error = %q, want it to name the operation and owner/repo", err)
@@ -1134,11 +980,11 @@ func TestUpdateWorkflowPermissionsRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateWorkflowPermissionsOutcomeUnknown は、正常応答の 204 以外で成否を確認できない応答を成否不明として返し、再送せず、
+// TestUpdate_WorkflowPermissionsOutcomeUnknown は、正常応答の 204 以外で成否を確認できない応答を成否不明として返し、再送せず、
 // リダイレクトに追従せず、トークンや応答の内容をエラー文言に含めないことを確かめる。
 //
 //trace:checks FR-013 INV-005 QR-001
-func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
+func TestUpdate_WorkflowPermissionsOutcomeUnknown(t *testing.T) {
 	var redirected atomic.Int32
 	redirectTarget := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		redirected.Add(1)
@@ -1205,9 +1051,10 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 				tc.handler(w, r)
 			})
 
-			outcome, err := c.updateDefaultWorkflowPermissions(t.Context(), mustReference(t, "owner/repo"), setting.PermissionRead)
+			values := []settingdef.SentValue{sendSetting(setting.DefaultWorkflowPermissions, setting.PermissionLevelValue(setting.PermissionRead))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DefaultWorkflowPermissions), values, UpdateDestination{})
 			if outcome != UpdateUnknown || !errors.Is(err, tc.want) {
-				t.Fatalf("updateDefaultWorkflowPermissions() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
+				t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateUnknown, tc.want)
 			}
 			for _, secret := range []string{testToken, bodyMarker, location} {
 				if strings.Contains(err.Error(), secret) {
@@ -1224,11 +1071,11 @@ func TestUpdateWorkflowPermissionsOutcomeUnknown(t *testing.T) {
 	}
 }
 
-// TestUpdateActionsEnabled は、本文が enabled だけで、allowed_actions と sha_pinning_required を送らないことを確かめる。
-// 要求の見出しと送り先は、同じ更新エンドポイントの TestUpdateAllowedActions と TestClientUpdateSetting が確かめる。
+// TestUpdate_ActionsPermissionsEnabled は、本文が enabled だけで、allowed_actions と sha_pinning_required を送らないことを確かめる。
+// 要求の見出しと送り先は、同じ更新エンドポイントの TestUpdate_ActionsPermissionsAllowedActions と TestUpdate_RepositorySettingEndpoints が確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdateActionsEnabled(t *testing.T) {
+func TestUpdate_ActionsPermissionsEnabled(t *testing.T) {
 	cases := []struct {
 		name    string
 		enabled bool
@@ -1244,9 +1091,10 @@ func TestUpdateActionsEnabled(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.updateActionsEnabled(t.Context(), mustReference(t, "owner/repo"), tc.enabled)
+			values := []settingdef.SentValue{sendSetting(setting.ActionsEnabled, setting.BoolValue(tc.enabled))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.ActionsEnabled), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateActionsEnabled() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			var got map[string]any
@@ -1260,20 +1108,21 @@ func TestUpdateActionsEnabled(t *testing.T) {
 	}
 }
 
-// TestUpdateSHAPinningRequired は、false を送るときも enabled が true のままであることを確かめる。
-// true を送る形は TestClientUpdateSetting が確かめる。
+// TestUpdate_ActionsPermissionsSHAPinningRequired は、false を送るときも、併送する必須の項目の enabled が true のままであることを確かめる。
+// true を送る形は TestUpdate_RepositorySettingEndpoints が確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdateSHAPinningRequired(t *testing.T) {
+func TestUpdate_ActionsPermissionsSHAPinningRequired(t *testing.T) {
 	var gotBody []byte
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotBody, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	outcome, err := c.updateSHAPinningRequired(t.Context(), mustReference(t, "owner/repo"), false)
+	values := []settingdef.SentValue{sendSetting(setting.SHAPinningRequired, setting.BoolValue(false)), sendSetting(setting.ActionsEnabled, setting.BoolValue(true))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.SHAPinningRequired), values, UpdateDestination{})
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("updateSHAPinningRequired() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	var got map[string]any
@@ -1285,10 +1134,10 @@ func TestUpdateSHAPinningRequired(t *testing.T) {
 	}
 }
 
-// TestUpdateAllowedActions は、要求の形と、本文が enabled: true と allowed_actions だけであることを確かめる。
+// TestUpdate_ActionsPermissionsAllowedActions は、要求の形と、本文が enabled: true と allowed_actions だけであることを確かめる。
 //
 //trace:checks FR-011 FR-013 INV-001
-func TestUpdateAllowedActions(t *testing.T) {
+func TestUpdate_ActionsPermissionsAllowedActions(t *testing.T) {
 	cases := []struct {
 		name   string
 		policy setting.AllowedActionsPolicy
@@ -1309,9 +1158,10 @@ func TestUpdateAllowedActions(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.updateAllowedActions(t.Context(), mustReference(t, "owner/repo"), tc.policy)
+			values := []settingdef.SentValue{sendSetting(setting.AllowedActions, setting.AllowedActionsPolicyValue(tc.policy)), sendSetting(setting.ActionsEnabled, setting.BoolValue(true))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.AllowedActions), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updateAllowedActions() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if gotMethod != http.MethodPut || gotPath != actionsPermissionsPath {
@@ -1341,21 +1191,22 @@ func TestUpdateAllowedActions(t *testing.T) {
 	}
 }
 
-// TestUpdateAllowedActionsRejected は、GitHub が拒否した更新を失敗として返し、error がこの更新操作と対象を示し、再送しないことを確かめる。
+// TestUpdate_ActionsPermissionsRejected は、GitHub が拒否した更新を失敗として返し、error がこの更新操作と対象を示し、再送しないことを確かめる。
 // ステータスごとの種類は TestClassifyFailure が、失敗と成否不明の境界は TestUpdateOutcomeOf が、
-// リダイレクトと応答の喪失の扱いは TestUpdateWorkflowPermissionsOutcomeUnknown が確かめる。
+// リダイレクトと応答の喪失の扱いは TestUpdate_WorkflowPermissionsOutcomeUnknown が確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateAllowedActionsRejected(t *testing.T) {
+func TestUpdate_ActionsPermissionsRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusForbidden)
 	})
 
-	outcome, err := c.updateAllowedActions(t.Context(), mustReference(t, "owner/repo"), setting.AllowedActionsAll)
+	values := []settingdef.SentValue{sendSetting(setting.AllowedActions, setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), sendSetting(setting.ActionsEnabled, setting.BoolValue(true))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.AllowedActions), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrForbidden) {
-		t.Fatalf("updateAllowedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrForbidden)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrForbidden)
 	}
 	if !strings.HasPrefix(err.Error(), "update actions permissions owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1365,19 +1216,20 @@ func TestUpdateAllowedActionsRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateAccessLevelRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
+// TestUpdate_ActionsAccessRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateAccessLevelRejected(t *testing.T) {
+func TestUpdate_ActionsAccessRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	outcome, err := c.updateAccessLevel(t.Context(), mustReference(t, "owner/repo"), setting.AccessNone)
+	values := []settingdef.SentValue{sendSetting(setting.ActionsAccessLevel, setting.AccessLevelValue(setting.AccessNone))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.ActionsAccessLevel), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
-		t.Fatalf("updateAccessLevel() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update actions access owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1387,19 +1239,20 @@ func TestUpdateAccessLevelRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateForkPullRequestApprovalPolicyRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
+// TestUpdate_ForkPullRequestApprovalRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
 //
 //trace:checks FR-013
-func TestUpdateForkPullRequestApprovalPolicyRejected(t *testing.T) {
+func TestUpdate_ForkPullRequestApprovalRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	outcome, err := c.updateForkPullRequestApprovalPolicy(t.Context(), mustReference(t, "owner/repo"), setting.ForkPullRequestApprovalFirstTimeContributors)
+	values := []settingdef.SentValue{sendSetting(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.ForkPullRequestApproval), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
-		t.Fatalf("updateForkPullRequestApprovalPolicy() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update fork pull request approval owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1409,19 +1262,20 @@ func TestUpdateForkPullRequestApprovalPolicyRejected(t *testing.T) {
 	}
 }
 
-// TestUpdateRetentionDaysRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
+// TestUpdate_RetentionRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateRetentionDaysRejected(t *testing.T) {
+func TestUpdate_RetentionRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusConflict)
 	})
 
-	outcome, err := c.updateRetentionDays(t.Context(), mustReference(t, "owner/repo"), 120)
+	values := []settingdef.SentValue{sendSetting(setting.RetentionDays, setting.RetentionDaysValue(120))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.RetentionDays), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrConflict) {
-		t.Fatalf("updateRetentionDays() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
 	}
 	if !strings.HasPrefix(err.Error(), "update retention owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1431,10 +1285,10 @@ func TestUpdateRetentionDaysRejected(t *testing.T) {
 	}
 }
 
-// TestUpdatePrivateForkPullRequestWorkflowConditions は、実行条件の4項目をそれぞれのフィールドに入れ、false の項目も省略せずに一つの要求で送ることを確かめる。
+// TestUpdate_PrivateForkPullRequestWorkflows は、実行条件の4項目をそれぞれのフィールドに入れ、false の項目も省略せずに一つの要求で送ることを確かめる。
 //
 //trace:checks FR-011 INV-001
-func TestUpdatePrivateForkPullRequestWorkflowConditions(t *testing.T) {
+func TestUpdate_PrivateForkPullRequestWorkflows(t *testing.T) {
 	// 各項目が true と false の両方を取り、どの2項目の組も値の並びが異なるようにし、フィールドの入れ違いと定数化を検出する。
 	// クライアントは項目の組み合わせを検証しないため、入力検証が拒否する組み合わせも入力にする
 	cases := []struct {
@@ -1478,9 +1332,10 @@ func TestUpdatePrivateForkPullRequestWorkflowConditions(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 
-			outcome, err := c.updatePrivateForkPullRequestWorkflowConditions(t.Context(), mustReference(t, "owner/repo"), tc.conditions)
+			values := []settingdef.SentValue{sendSetting(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(tc.conditions))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.PrivateForkPullRequestWorkflows), values, UpdateDestination{})
 			if err != nil || outcome != UpdateSucceeded {
-				t.Fatalf("updatePrivateForkPullRequestWorkflowConditions() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+				t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 			}
 
 			if want := []string{"PUT " + privateForkPullRequestWorkflowsPath}; !slices.Equal(requests, want) {
@@ -1497,19 +1352,21 @@ func TestUpdatePrivateForkPullRequestWorkflowConditions(t *testing.T) {
 	}
 }
 
-// TestUpdatePrivateForkPullRequestWorkflowConditionsRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
+// TestUpdate_PrivateForkPullRequestWorkflowsRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
 //
 //trace:checks FR-013
-func TestUpdatePrivateForkPullRequestWorkflowConditionsRejected(t *testing.T) {
+func TestUpdate_PrivateForkPullRequestWorkflowsRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	})
 
-	outcome, err := c.updatePrivateForkPullRequestWorkflowConditions(t.Context(), mustReference(t, "owner/repo"), setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true})
+	conditions := setting.PrivateForkPullRequestWorkflowConditions{RunWorkflowsFromForkPullRequests: true}
+	values := []settingdef.SentValue{sendSetting(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(conditions))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.PrivateForkPullRequestWorkflows), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrUnprocessable) {
-		t.Fatalf("updatePrivateForkPullRequestWorkflowConditions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrUnprocessable)
 	}
 	if !strings.HasPrefix(err.Error(), "update private fork pull request workflows owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1564,10 +1421,10 @@ func TestEncodeSelectedActions(t *testing.T) {
 	}
 }
 
-// TestUpdateSelectedActions は、要求の形と、本文に encodeSelectedActions の結果を送ることを確かめる。本文の規則は TestEncodeSelectedActions が確かめる。
+// TestUpdate_SelectedActions は、要求の形と、本文に encodeSelectedActions の結果を送ることを確かめる。本文の規則は TestEncodeSelectedActions が確かめる。
 //
 //trace:checks FR-011 FR-013
-func TestUpdateSelectedActions(t *testing.T) {
+func TestUpdate_SelectedActions(t *testing.T) {
 	var gotMethod, gotPath string
 	var gotHeader http.Header
 	var gotBody []byte
@@ -1579,9 +1436,10 @@ func TestUpdateSelectedActions(t *testing.T) {
 	})
 
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"z/*", "a/*"}}
-	outcome, err := c.updateSelectedActions(t.Context(), mustReference(t, "owner/repo"), criteria)
+	values := []settingdef.SentValue{sendSetting(setting.SelectedActions, setting.SelectedActionsCriteriaValue(criteria))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.SelectedActions), values, UpdateDestination{})
 	if err != nil || outcome != UpdateSucceeded {
-		t.Fatalf("updateSelectedActions() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
+		t.Fatalf("Update() = %v, %v, want %v without error", outcome, err, UpdateSucceeded)
 	}
 
 	if gotMethod != http.MethodPut || gotPath != selectedActionsPath {
@@ -1610,19 +1468,20 @@ func TestUpdateSelectedActions(t *testing.T) {
 	}
 }
 
-// TestUpdateSelectedActionsRejected は、GitHub が競合として拒否した更新を失敗として返し、error がこの更新操作と対象を示し、再送しないことを確かめる。
+// TestUpdate_SelectedActionsRejected は、GitHub が競合として拒否した更新を失敗として返し、error がこの更新操作と対象を示し、再送しないことを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateSelectedActionsRejected(t *testing.T) {
+func TestUpdate_SelectedActionsRejected(t *testing.T) {
 	var received atomic.Int32
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		received.Add(1)
 		w.WriteHeader(http.StatusConflict)
 	})
 
-	outcome, err := c.updateSelectedActions(t.Context(), mustReference(t, "owner/repo"), setting.SelectedActionsCriteria{GitHubOwnedAllowed: true})
+	values := []settingdef.SentValue{sendSetting(setting.SelectedActions, setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true}))}
+	outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.SelectedActions), values, UpdateDestination{})
 	if outcome != UpdateRejected || !errors.Is(err, observation.ErrConflict) {
-		t.Fatalf("updateSelectedActions() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
+		t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, UpdateRejected, observation.ErrConflict)
 	}
 	if !strings.HasPrefix(err.Error(), "update selected actions owner/repo: ") {
 		t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
@@ -1701,10 +1560,10 @@ func TestEncodeOIDCSubjectCustomization(t *testing.T) {
 	}
 }
 
-// TestUpdateOIDCSubjectCustomization は、応答の判定が正常応答 201 だけを成功とし、そのほかの 2xx を成否不明とすることを確かめる。
+// TestUpdate_OIDCSubjectOutcome は、応答の判定が正常応答 201 だけを成功とし、そのほかの 2xx を成否不明とすることを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateOIDCSubjectCustomization(t *testing.T) {
+func TestUpdate_OIDCSubjectOutcome(t *testing.T) {
 	cases := []struct {
 		name    string
 		status  int
@@ -1725,9 +1584,10 @@ func TestUpdateOIDCSubjectCustomization(t *testing.T) {
 				w.WriteHeader(tc.status)
 				_, _ = w.Write([]byte(tc.body))
 			})
-			outcome, err := c.updateOIDCSubjectCustomization(t.Context(), mustReference(t, "owner/repo"), setting.OIDCSubjectCustomization{UseDefault: true})
+			values := []settingdef.SentValue{sendSetting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.OIDCSubject), values, UpdateDestination{})
 			if outcome != tc.want || !errors.Is(err, tc.wantErr) {
-				t.Fatalf("updateOIDCSubjectCustomization() = %v, %v, want %v with %v", outcome, err, tc.want, tc.wantErr)
+				t.Fatalf("Update() = %v, %v, want %v with %v", outcome, err, tc.want, tc.wantErr)
 			}
 			if want := []string{"PUT /repos/owner/repo/actions/oidc/customization/sub"}; !slices.Equal(requests, want) {
 				t.Errorf("requests = %v, want %v", requests, want)
@@ -1736,22 +1596,48 @@ func TestUpdateOIDCSubjectCustomization(t *testing.T) {
 	}
 }
 
-// TestUpdateOIDCSubjectCustomizationRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
+// TestUpdate_OIDCSubjectRejected は、GitHub が拒否した更新要求を拒否と判定し、操作と対象を error に添えることを確かめる。
 //
 //trace:checks FR-013 INV-005
-func TestUpdateOIDCSubjectCustomizationRejected(t *testing.T) {
+func TestUpdate_OIDCSubjectRejected(t *testing.T) {
 	for _, status := range []int{http.StatusBadRequest, http.StatusUnprocessableEntity} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(status)
 			})
-			outcome, err := c.updateOIDCSubjectCustomization(t.Context(), mustReference(t, "owner/repo"), setting.OIDCSubjectCustomization{UseDefault: true})
+			values := []settingdef.SentValue{sendSetting(setting.OIDCSubject, setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}))}
+			outcome, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.OIDCSubject), values, UpdateDestination{})
 			if outcome != UpdateRejected || err == nil {
-				t.Fatalf("updateOIDCSubjectCustomization() = %v, %v, want %v with an error", outcome, err, UpdateRejected)
+				t.Fatalf("Update() = %v, %v, want %v with an error", outcome, err, UpdateRejected)
 			}
 			if !strings.HasPrefix(err.Error(), "update oidc subject owner/repo: ") {
 				t.Errorf("error = %q, want it to start with the operation and owner/repo", err)
 			}
+		})
+	}
+}
+
+// TestSettingUpdateRequests_StopOnSettingsTheyDoNotSend は、送る値ごとのフィールドを本文に写す要求が、写し方を持たない設定を受け取ると、
+// 黙って落とさずに止まることを確かめる。受け付ける設定をどれも写せることは TestUpdate_CoversUpdateEndpointContracts が確かめ、
+// ここでは更新エンドポイントの契約と写し方が食い違ったときに、その設定を送らない要求を作らないことを確かめる。
+//
+//trace:checks INV-001
+func TestSettingUpdateRequests_StopOnSettingsTheyDoNotSend(t *testing.T) {
+	c := New(testToken)
+	reference := mustReference(t, "owner/repo")
+	unwritten := []settingdef.SentValue{sendSetting(setting.Topics, setting.TopicsValue([]string{"go"}))}
+	cases := []struct {
+		name  string
+		build func() updateRequest
+	}{
+		{name: "repository", build: func() updateRequest { return c.repositoryUpdate(reference, unwritten) }},
+		{name: "actions permissions", build: func() updateRequest { return c.actionsPermissionsUpdate(reference, unwritten) }},
+		{name: "workflow permissions", build: func() updateRequest { return c.workflowPermissionsUpdate(reference, unwritten) }},
+		{name: "code scanning default setup", build: func() updateRequest { return c.codeScanningDefaultSetupUpdate(reference, unwritten) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" stops on topics", func(t *testing.T) {
+			assertPanics(t, func() { _ = tc.build() })
 		})
 	}
 }

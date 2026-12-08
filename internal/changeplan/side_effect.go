@@ -148,3 +148,28 @@ func mayLeaveState(s reconciledSetting, required settingdef.RequiredState) bool 
 	}
 	return invariant.Violated[bool]("changeplan: %s is unavailable for an unexpected reason %v", s.Unit.String(), s.Observed.UnavailableReason())
 }
+
+// sideEffectBases は、変更予定 s の副作用として提示した設定のうち reco が観測するものと、副作用を示さなかった設定を、計画時の観測結果を予定した値にした基準で返す。
+func sideEffectBases(s SettingPlan) []PreconditionBasis {
+	var bases []PreconditionBasis
+	for _, effect := range s.SideEffects {
+		if unit, ok := s.SideEffectSetting(effect); ok {
+			bases = append(bases, PreconditionBasis{Unit: unit, AnticipatedValue: AnticipateUnchanged(effect.Observed)})
+		}
+	}
+	for _, unaffected := range s.SettingsExpectedUnaffected {
+		bases = append(bases, PreconditionBasis{Unit: relatedUnit(s.Unit, unaffected.Key), AnticipatedValue: AnticipateUnchanged(unaffected.Observed)})
+	}
+	return bases
+}
+
+// sideEffectSettingsOf は、変更予定 s の副作用として提示した設定のうち reco が観測するものを返す。
+func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
+	var units []setting.Unit
+	for _, effect := range s.SideEffects {
+		if unit, ok := s.SideEffectSetting(effect); ok {
+			units = append(units, unit)
+		}
+	}
+	return units
+}

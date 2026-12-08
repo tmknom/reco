@@ -160,7 +160,7 @@ func (c *Client) observe(ctx context.Context, reference repository.Reference, sc
 
 // observeRepository はリポジトリを読み取り、Repository ID と General の値と、観測結果に写さない値を返す。
 func (c *Client) observeRepository(ctx context.Context, reference repository.Reference) (decodedRepository, repositoryAttributes, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.repositoryURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.repositoryURL(reference), http.StatusOK)
 	if err != nil {
 		return decodedRepository{}, repositoryAttributes{}, err
 	}

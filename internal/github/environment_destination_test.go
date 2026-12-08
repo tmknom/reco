@@ -21,8 +21,8 @@ func TestEnvironmentDestinationOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := EnvironmentDestinationOf(observation.Environments{Existing: tc.existing}, mustEnvironmentName(t, tc.declared)).name; got != tc.want {
-				t.Errorf("EnvironmentDestinationOf() = %q, want %q", got, tc.want)
+			if got := environmentDestinationOf(observation.Environments{Existing: tc.existing}, mustEnvironmentName(t, tc.declared)).name; got != tc.want {
+				t.Errorf("environmentDestinationOf() = %q, want %q", got, tc.want)
 			}
 		})
 	}

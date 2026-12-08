@@ -25,7 +25,7 @@ func (r retention) recordSettings(b *observation.ResultBuilder) {
 
 // observeRetention は保持日数とその上限を、公開範囲によらず読み取る。
 func (c *Client) observeRetention(ctx context.Context, reference repository.Reference) (retention, error) {
-	_, body, err := c.send(ctx, http.MethodGet, c.retentionURL(reference), nil, http.StatusOK)
+	body, err := c.get(ctx, c.retentionURL(reference), http.StatusOK)
 	if err != nil {
 		return retention{}, err
 	}

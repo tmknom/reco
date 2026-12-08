@@ -77,7 +77,7 @@ func (c preconditionCheck) held() bool {
 // 基準のない更新操作を成立にすると何も確かめずに更新するため止まる。
 func checkPrecondition(approvedID repository.ID, operation changeplan.UpdateOperation, observed observation.Result, created createdEnvironmentBases) preconditionCheck {
 	if len(operation.PreconditionBases) == 0 {
-		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit.String())
+		return invariant.Violated[preconditionCheck]("apply: %s has no precondition basis to check before the update", operation.Unit().String())
 	}
 	if observed.RepositoryID() != approvedID {
 		return identityMismatchedPrecondition()
@@ -255,7 +255,7 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []observation.
 		for _, operation := range change.Operations {
 			for _, basis := range operation.PreconditionBases {
 				if basis.EnvironmentIdentityBasis.IsCreatedByPrecedingOperation() {
-					return invariant.Violated[observation.EnvironmentObservation]("apply: %s expects an environment created by a preceding update in a change without a creation", operation.Unit.String())
+					return invariant.Violated[observation.EnvironmentObservation]("apply: %s expects an environment created by a preceding update in a change without a creation", operation.Unit().String())
 				}
 			}
 		}
@@ -264,9 +264,9 @@ func environmentCreatedIn(change changeplan.LogicalChange, before []observation.
 	if len(before) < 2 {
 		return observation.EnvironmentObservation{}
 	}
-	created := before[1].Environments().Lookup(creation.Unit.Environment())
+	created := before[1].Environments().Lookup(creation.Unit().Environment())
 	if _, ok := created.Existing(); !ok {
-		return invariant.Violated[observation.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit.String())
+		return invariant.Violated[observation.EnvironmentObservation]("apply: %s does not exist in the read before the first update after its creation", creation.Unit().String())
 	}
 	return created
 }

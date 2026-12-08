@@ -14,5 +14,13 @@ func rulesets() Definitions {
 		// GitHub Free の非公開リポジトリでは Ruleset の一覧と作成が 403 を返す。利用できる非公開リポジトリを確かめるまで、reco は非公開を一律に観測しない。
 		// Rulesets の設計の取得条件による観測不能、適用可能性と副作用。GitHub Rules API 仕様で、実際の動作で確かめた
 		VisibilityRetrievals: []RetrievalInVisibility{{Setting: setting.RulesetResource, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco}},
+		// 作成 (POST)、値の変更 (PUT)、削除 (DELETE) のどれでも、reco が観測するのは宛先の Ruleset だけで、削除はほかの Ruleset を変えない。
+		// 削除の DELETE は、ID の Ruleset を削除する。
+		// Rulesets の設計の更新方式。GitHub Rules API 仕様で、実際の動作で確かめた
+		UpdateEndpointContracts: []UpdateEndpointContract{
+			resourceContract(EndpointRulesetCreation, setting.RulesetResource),
+			resourceContract(EndpointRulesetValueUpdate, setting.RulesetResource),
+			resourceDeletionContract(EndpointRulesetDeletion, setting.RulesetResource),
+		},
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestUnexpectedOutsideChanges は、二つの更新操作からなる論理的な設定変更で、変更対象外の設定を
@@ -243,7 +244,7 @@ func TestOmittedItemChanges(t *testing.T) {
 	observed := oidcSubjectObservation
 	omitting := oidcSubjectChange().Operations[0]
 	declaring := omitting
-	declaring.Value = setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)})
+	declaring.SentValues = []settingdef.SentValue{settingdef.SendValue(setting.RepositorySettingUnit(setting.OIDCSubject), setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: new(true)}))}
 	notReturned := observationtest.ResultOf(observationtest.Unavailable(setting.OIDCSubject, observation.UnverifiableNotReturned))
 	cases := []struct {
 		name      string
@@ -345,14 +346,14 @@ func TestOutsideChangesAt(t *testing.T) {
 	cases := []struct {
 		name          string
 		change        changeplan.LogicalChange
-		endpoint      setting.UpdateEndpoint
+		endpoint      settingdef.UpdateEndpoint
 		before, after observation.Result
 		want          []unexpectedOutsideChange
 	}{
 		{
 			name:     "same settings have no change",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false)),
 			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false)),
 			want:     nil,
@@ -360,7 +361,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "has_pull_requests change does not report its own setting but reports a different pull_request_creation_policy",
 			change:   singleUpdate(setting.HasPullRequests, setting.BoolValue(false), basesOf(setting.HasPullRequests, setting.BoolValue(true))),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(),
 			after: publicGeneral(
 				boolSetting(setting.HasPullRequests, false),
@@ -375,7 +376,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "is_template change does not report its own setting",
 			change:   singleUpdate(setting.IsTemplate, setting.BoolValue(true), basesOf(setting.IsTemplate, setting.BoolValue(false))),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(),
 			after:    publicGeneral(boolSetting(setting.IsTemplate, true)),
 			want:     nil,
@@ -383,7 +384,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "description change does not report its own setting but reports a different homepage",
 			change:   singleUpdate(setting.Description, setting.FreeFormValue("b"), basesOf(setting.Description, setting.FreeFormValue("a"))),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(observationtest.Setting(setting.Description, setting.FreeFormValue("a")), observationtest.Setting(setting.Homepage, setting.FreeFormValue(""))),
 			after:    publicGeneral(observationtest.Setting(setting.Description, setting.FreeFormValue("b")), observationtest.Setting(setting.Homepage, setting.FreeFormValue("x"))),
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.Homepage), observedOutside(setting.FreeFormValue("")), observedOutside(setting.FreeFormValue("x")))},
@@ -391,7 +392,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change reports a different default_branch",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main"))),
 			after:    publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("release/v1"))),
 			want:     []unexpectedOutsideChange{outsideChange(setting.RepositorySettingUnit(setting.DefaultBranch), observedOutside(setting.DefaultBranchValue("main")), observedOutside(setting.DefaultBranchValue("release/v1")))},
@@ -399,7 +400,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "default_branch change does not report its own setting",
 			change:   defaultBranchChange("main", "develop"),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main"))),
 			after:    publicGeneral(observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("develop"))),
 			want:     nil,
@@ -407,7 +408,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "workflow permissions change does not compare default_branch",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   observationtest.ResultOf(append(workflowPermissions(setting.PermissionWrite, false), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("main")))...),
 			after:    observationtest.ResultOf(append(workflowPermissions(setting.PermissionRead, false), observationtest.Setting(setting.DefaultBranch, setting.DefaultBranchValue("release/v1")))...),
 			want:     nil,
@@ -415,7 +416,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allow_auto_merge change reports different delete_branch_on_merge with both values",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.DeleteBranchOnMerge, false)),
 			after:    publicGeneral(boolSetting(setting.DeleteBranchOnMerge, true)),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)},
@@ -423,7 +424,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allow_auto_merge change does not report its own setting",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
 			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, true)),
 			want:     nil,
@@ -431,7 +432,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "delete_branch_on_merge change reports different allow_auto_merge with both values",
 			change:   deleteBranchOnMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
 			after:    publicGeneral(boolSetting(setting.AllowAutoMerge, true)),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.AllowAutoMerge, false, true)},
@@ -439,7 +440,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "delete_branch_on_merge change does not report its own setting",
 			change:   deleteBranchOnMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.DeleteBranchOnMerge, false)),
 			after:    publicGeneral(boolSetting(setting.DeleteBranchOnMerge, true)),
 			want:     nil,
@@ -447,7 +448,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "default_workflow_permissions change reports different can_approve_pull_request_reviews with both values",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   observationtest.ResultOf(workflowPermissions(setting.PermissionWrite, false)...),
 			after:    observationtest.ResultOf(workflowPermissions(setting.PermissionRead, true)...),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.CanApprovePullRequestReviews, false, true)},
@@ -455,7 +456,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "can_approve_pull_request_reviews change reports different default_workflow_permissions with both values",
 			change:   canApprovePullRequestReviewsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   observationtest.ResultOf(workflowPermissions(setting.PermissionRead, true)...),
 			after:    observationtest.ResultOf(workflowPermissions(setting.PermissionWrite, false)...),
 			want: []unexpectedOutsideChange{outsideChange(
@@ -467,7 +468,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change reports different secret scanning settings at the same endpoint",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(),
 			after:    observationtest.ResultOf(publicSecretScanning(false, false)...),
 			want: []unexpectedOutsideChange{
@@ -478,7 +479,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "secret scanning change reports different general settings and the other secret scanning setting",
 			change:   singleUpdate(setting.RepositoryPushProtection, setting.BoolValue(false), basesOf(setting.RepositoryPushProtection, setting.BoolValue(true))),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(boolSetting(setting.AllowAutoMerge, false)),
 			after:    observationtest.ResultOf(append(publicSecretScanning(false, false), boolSetting(setting.AllowAutoMerge, true))...),
 			want: []unexpectedOutsideChange{
@@ -489,7 +490,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "workflow permissions change does not compare general settings",
 			change:   defaultWorkflowPermissionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.DefaultWorkflowPermissions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultWorkflowPermissions),
 			before:   observationtest.ResultOf(append(workflowPermissions(setting.PermissionWrite, false), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false))...),
 			after:    observationtest.ResultOf(append(workflowPermissions(setting.PermissionRead, false), boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.DeleteBranchOnMerge, true))...),
 			want:     nil,
@@ -497,7 +498,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "general change does not compare workflow permissions settings",
 			change:   allowAutoMergeChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowAutoMerge),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowAutoMerge),
 			before:   publicGeneral(append(workflowPermissions(setting.PermissionWrite, false), boolSetting(setting.AllowAutoMerge, false), boolSetting(setting.DeleteBranchOnMerge, false))...),
 			after:    publicGeneral(append(workflowPermissions(setting.PermissionRead, true), boolSetting(setting.AllowAutoMerge, true), boolSetting(setting.DeleteBranchOnMerge, false))...),
 			want:     nil,
@@ -505,7 +506,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "allowed_actions change reports different sha_pinning_required with both values",
 			change:   allowedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   allowing(setting.AllowedActionsAll, false),
 			after:    allowing(setting.AllowedActionsLocalOnly, true),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
@@ -514,7 +515,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 比べられない値を変化なしと推測しない。完了にしないことは、期待状態の確認が観測不能になることで保たれる
 			name:     "sha_pinning_required unavailable after the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   allowing(setting.AllowedActionsAll, false),
 			after:    actionsDisabled,
 			want:     nil,
@@ -522,7 +523,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "sha_pinning_required unavailable before the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   actionsDisabled,
 			after:    allowing(setting.AllowedActionsLocalOnly, true),
 			want:     nil,
@@ -530,7 +531,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "sha_pinning_required unavailable both before and after the update is not reported",
 			change:   allowedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   actionsDisabled,
 			after:    actionsDisabled,
 			want:     nil,
@@ -539,7 +540,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 観測不能を含む組の比べ方は TestObservationChange が確かめ、ここでは設定の観測結果がその判定を通ることだけを確かめる
 			name:     "allowed_actions of an unknown value before the update and observed after it is reported as unknown value",
 			change:   shaPinningRequiredChange(),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before: observationtest.ResultOf(observationtest.ActionsAllowing(
 				observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue), observation.Observed(false))),
 			after: allowing(setting.AllowedActionsAll, true),
@@ -548,7 +549,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "selected_actions change does not compare allowed_actions or sha_pinning_required",
 			change:   selectedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.SelectedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.SelectedActions),
 			before:   selecting(setting.SelectedActionsCriteria{}),
 			after:    allowing(setting.AllowedActionsAll, true),
 			want:     nil,
@@ -557,7 +558,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 値の保全は、GitHub が省略した値を保持するという確認結果を根拠にする
 			name:     "disabling actions does not report allowed_actions or sha_pinning_required unavailable after the update",
 			change:   enabledStateChange(false),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   allowing(setting.AllowedActionsAll, true),
 			after:    actionsDisabled,
 			want:     nil,
@@ -565,7 +566,7 @@ func TestOutsideChangesAt(t *testing.T) {
 		{
 			name:     "disabling actions not reflected reports different sha_pinning_required with both values",
 			change:   enabledStateChange(false),
-			endpoint: setting.UpdateEndpointOf(setting.AllowedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.AllowedActions),
 			before:   allowing(setting.AllowedActionsAll, false),
 			after:    allowing(setting.AllowedActionsAll, true),
 			want:     []unexpectedOutsideChange{boolOutsideChange(setting.SHAPinningRequired, false, true)},
@@ -575,7 +576,7 @@ func TestOutsideChangesAt(t *testing.T) {
 			// 比較が値の判定を通ることだけを、一覧に依らない入力で確かめる
 			name:     "outside criteria differing only in the order of patterns are not reported",
 			change:   allowedActionsChange(),
-			endpoint: setting.UpdateEndpointOf(setting.SelectedActions),
+			endpoint: settingdef.All().UpdateEndpointOf(setting.SelectedActions),
 			before:   selecting(setting.SelectedActionsCriteria{PatternsAllowed: []string{"a/*", "b/*"}}),
 			after:    selecting(setting.SelectedActionsCriteria{PatternsAllowed: []string{"b/*", "a/*"}}),
 			want:     nil,
@@ -583,7 +584,7 @@ func TestOutsideChangesAt(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := outsideChangesAt(tc.endpoint, tc.change.ExcludedFromOutsideSettings(), tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
+			if got := outsideChangesAt(settingdef.All().ObservedSettingsAt(tc.endpoint), tc.change.ExcludedFromOutsideSettings(), tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("outsideChangesAt() = %v, want %v", got, tc.want)
 			}
 		})
@@ -642,7 +643,7 @@ func TestOutsideChangesAt_EnvironmentEndpoint(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := outsideChangesAt(setting.EnvironmentEndpoint(staging), nil, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
+			if got := outsideChangesAt(settingdef.All().ObservedSettingsAt(settingdef.EnvironmentEndpoint(staging)), nil, tc.before, tc.after); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("outsideChangesAt() = %v, want %v", got, tc.want)
 			}
 		})
@@ -698,7 +699,7 @@ func TestOutsideChangesAt_EnvironmentProtection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before := stagingObservedWith(setting.DeploymentBranchPolicyAll, tc.before)
 			after := stagingObservedWith(setting.DeploymentBranchPolicyAll, tc.after)
-			if got := outsideChangesAt(setting.EnvironmentEndpoint(staging), tc.excluded, before, after); !reflect.DeepEqual(got, tc.want) {
+			if got := outsideChangesAt(settingdef.All().ObservedSettingsAt(settingdef.EnvironmentEndpoint(staging)), tc.excluded, before, after); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("outsideChangesAt() = %v, want %v", got, tc.want)
 			}
 		})
@@ -719,7 +720,7 @@ func TestObservedSettingChange_PanicsOnUndefinedPart(t *testing.T) {
 			t.Error("observedSettingChange() did not panic")
 		}
 	}()
-	observedSettingChange(setting.EndpointObservedSetting{}, observation.Result{}, observation.Result{})
+	observedSettingChange(settingdef.ObservedSettingAtEndpoint{}, observation.Result{}, observation.Result{})
 }
 
 // TestObservationChange は、変更対象外の設定の更新の前後の観測結果が予期しない変化かを判定する規則を確かめる。

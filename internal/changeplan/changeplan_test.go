@@ -467,14 +467,18 @@ func TestGenerate_Rulesets(t *testing.T) {
 			t.Fatalf("plans = %+v, want %+v", got, want)
 		}
 		changes := got.Repositories[0].logicalChanges(settingdef.All())
-		var kinds []UpdateOperationKind
+		var endpoints []settingdef.UpdateEndpoint
 		for _, c := range changes {
 			for _, o := range c.Operations {
-				kinds = append(kinds, o.Kind)
+				endpoints = append(endpoints, o.Endpoint)
 			}
 		}
-		if want := []UpdateOperationKind{EnvironmentCreation, EnvironmentCreation, RulesetCreation}; !slices.Equal(kinds, want) {
-			t.Errorf("operation kinds = %v, want %v", kinds, want)
+		wantEndpoints := []settingdef.UpdateEndpoint{
+			settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "staging")), settingdef.EnvironmentEndpoint(mustEnvironmentName(t, "production")),
+			settingdef.RulesetCreationEndpoint(mustRulesetName(t, "protect")),
+		}
+		if !slices.EqualFunc(endpoints, wantEndpoints, settingdef.UpdateEndpoint.Same) {
+			t.Errorf("operation endpoints = %v, want %v", endpoints, wantEndpoints)
 		}
 	})
 
@@ -891,7 +895,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	wantChanges := []LogicalChange{{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{
-			Kind: SettingUpdate, Unit: unit, Value: desired,
+			Endpoint: settingdef.All().UpdateEndpointOf(setting.OIDCSubject), SentValues: []settingdef.SentValue{settingdef.SendValue(unit, desired)},
 			PreconditionBases: []PreconditionBasis{{Unit: unit, AnticipatedValue: AnticipateUnchanged(observed)}},
 		}},
 	}}

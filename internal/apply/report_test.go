@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks QR-002
@@ -239,7 +239,11 @@ func TestPossibleCause(t *testing.T) {
 		for _, key := range keys {
 			desired = append(desired, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)})
 		}
-		return changeplan.LogicalChange{ManagedSettings: desired, Operations: []changeplan.UpdateOperation{{Kind: changeplan.DefaultSetupUpdate, Unit: desired[0].Unit, Settings: desired}}}
+		var sent []settingdef.SentValue
+		for _, s := range desired {
+			sent = append(sent, settingdef.SendValue(s.Unit, s.Desired))
+		}
+		return changeplan.LogicalChange{ManagedSettings: desired, Operations: []changeplan.UpdateOperation{{Endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultSetupState), SentValues: sent}}}
 	}
 	enableWiki := singleUpdate(setting.HasWiki, setting.BoolValue(true), basesOf(setting.HasWiki, setting.BoolValue(false)))
 	deletion := environmentDeletionChange(t, "production", deletableEnvironment(7, "production"))
@@ -1323,7 +1327,7 @@ func TestUpdateRequestLabel_EnvironmentVariables(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, want := updateRequestLabel(tc.operation, nil), "environments.production.variables.REGION"; got != want {
+			if got, want := updateRequestLabel(tc.operation, settingdef.SentWholeValue, nil), "environments.production.variables.REGION"; got != want {
 				t.Errorf("updateRequestLabel() = %q, want %q", got, want)
 			}
 		})
@@ -1358,7 +1362,7 @@ func TestUpdateRequestLabel_ProtectionSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := updateRequestLabel(tc.operation, nil); got != tc.want {
+			if got := updateRequestLabel(tc.operation, settingdef.SentWholeValue, nil); got != tc.want {
 				t.Errorf("updateRequestLabel() = %q, want %q", got, tc.want)
 			}
 		})
@@ -1371,7 +1375,7 @@ func TestUpdateRequestLabel_ProtectionSettings(t *testing.T) {
 //trace:checks FR-013
 func TestUpdateRequestLabel_EnvironmentDeletion(t *testing.T) {
 	operation := environmentDeletionChange(t, "production", deletableEnvironment(7, "Production")).Operations[0]
-	if got, want := updateRequestLabel(operation, nil), "environments.production"; got != want {
+	if got, want := updateRequestLabel(operation, settingdef.SentWholeValue, nil), "environments.production"; got != want {
 		t.Errorf("updateRequestLabel() = %q, want %q", got, want)
 	}
 }
@@ -1390,41 +1394,18 @@ func TestUpdateRequestLabel_Rulesets(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, want := updateRequestLabel(tc.operation, nil), "rulesets.protect"; got != want {
+			if got, want := updateRequestLabel(tc.operation, settingdef.SentWholeValue, nil), "rulesets.protect"; got != want {
 				t.Errorf("updateRequestLabel() = %q, want %q", got, want)
 			}
 		})
 	}
 }
 
-func TestUpdateRequestLabel_UndefinedKindPanics(t *testing.T) {
+func TestUpdateRequestLabel_UndefinedSentPartPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
 			t.Error("updateRequestLabel() did not panic")
 		}
 	}()
-	updateRequestLabel(changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate + 1}, nil)
-}
-
-// TestChangesDeploymentPattern は、すべての種類について、個別パターンを加えるか取り除く二つの種類だけが、Update request の行をまとめる対象に当たることを確かめる。
-func TestChangesDeploymentPattern(t *testing.T) {
-	patternChanges := []changeplan.UpdateOperationKind{changeplan.DeploymentPatternAddition, changeplan.DeploymentPatternRemoval}
-	for kind := changeplan.SettingUpdate; kind <= changeplan.DefaultSetupUpdate; kind++ {
-		want := slices.Contains(patternChanges, kind)
-		t.Run(fmt.Sprintf("kind %d changes a pattern: %t", kind, want), func(t *testing.T) {
-			if got := changesDeploymentPattern(changeplan.UpdateOperation{Kind: kind}); got != want {
-				t.Errorf("changesDeploymentPattern() = %t, want %t", got, want)
-			}
-		})
-	}
-
-	// 最後の種類の次の値で止まることは、上のループの上限が最後の種類であることも確かめる
-	t.Run("undefined kind panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("changesDeploymentPattern() did not panic")
-			}
-		}()
-		changesDeploymentPattern(changeplan.UpdateOperation{Kind: changeplan.DefaultSetupUpdate + 1})
-	})
+	updateRequestLabel(changeplan.UpdateOperation{}, settingdef.SentPart(0), nil)
 }
