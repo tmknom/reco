@@ -6,6 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // SideEffect は、変更予定に添える変更に伴う副作用で、GitHub が変える未管理設定か、Environment の削除で一緒に消える観測した変数と Secret と、
@@ -110,14 +111,14 @@ func (s SettingPlan) SideEffectSetting(effect SideEffect) (setting.Unit, bool) {
 	if !ok {
 		return setting.Unit{}, false
 	}
-	return relatedUnit(s, key), true
+	return relatedUnit(s.Unit, key), true
 }
 
 // sideEffects は、s の変更予定に伴う副作用と、副作用を示さなかった設定を、設定ごとの設計の遷移表と設定の依存関係に従って返す。
 // settings は s と同じリポジトリの照合した管理設定で、宣言した設定の変化は管理設定の変更として扱い、どちらにも数えない。
 // 比較不能な変更予定は、前提の設定では適用不能 (非公開リポジトリか、知らない値か返らなかった値の Secret scanning) に限られ、更新しないため副作用を添えない。
 // Environment の削除は、計画時に読んだ削除で失われるもの (reconciledSetting.EnvironmentDeletionLoss) から副作用を決める。
-func sideEffects(s reconciledSetting, observed observation.Result, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
+func sideEffects(s reconciledSetting, observed observation.Result, settings []reconciledSetting, definitions settingdef.Definitions) ([]SideEffect, []SettingExpectedUnaffected) {
 	if s.Unit.Key() == setting.AllowedActions {
 		return selectedActionsSideEffects(s, observed), nil
 	}
@@ -140,7 +141,7 @@ func sideEffects(s reconciledSetting, observed observation.Result, settings []re
 	if s.Unit.Key() == setting.DependabotAlerts {
 		effects = append(effects, dependencyGraphSideEffect(s))
 	}
-	dependentEffects, unaffected := dependentSideEffects(s, observed, settings)
+	dependentEffects, unaffected := dependentSideEffects(s, observed, settings, definitions)
 	return append(effects, dependentEffects...), unaffected
 }
 
@@ -257,8 +258,8 @@ func dependencyGraphSideEffect(s reconciledSetting) SideEffect {
 // 承認のあとに外部主体が有効にした依存する設定を、示さないまま無効にしないため。
 // 依存する設定が知らない値か値が返らずに観測不能なら、無効になる可能性を、観測不能の観測結果つきの副作用として示す。値を観測できないことは、副作用がないことを意味しないため。
 // 前提の設定を観測できて依存する設定をほかの理由で観測できない形は、同じ領域の取得から生じないため止まる。
-func dependentSideEffects(s reconciledSetting, observed observation.Result, settings []reconciledSetting) ([]SideEffect, []SettingExpectedUnaffected) {
-	d, ok := dependencyOnPrerequisite(s.Unit.Key())
+func dependentSideEffects(s reconciledSetting, observed observation.Result, settings []reconciledSetting, definitions settingdef.Definitions) ([]SideEffect, []SettingExpectedUnaffected) {
+	d, ok := definitions.DependencyOn(s.Unit.Key())
 	if !ok || s.Desired.Bool() || declares(settings, d.Dependent) {
 		return nil, nil
 	}
@@ -275,16 +276,6 @@ func dependentSideEffects(s reconciledSetting, observed observation.Result, sett
 		return nil, []SettingExpectedUnaffected{{Key: d.Dependent, Observed: dependent}}
 	}
 	return []SideEffect{{Kind: dependentDisabledSideEffect(d.Dependent), Observed: dependent}}, nil
-}
-
-// dependencyOnPrerequisite は、key を前提の設定とする設定の依存関係を返す。前提の設定でなければ偽を返す。
-func dependencyOnPrerequisite(key setting.Key) (setting.Dependency, bool) {
-	for _, d := range setting.Dependencies() {
-		if d.Prerequisite == key {
-			return d, true
-		}
-	}
-	return setting.Dependency{}, false
 }
 
 // dependentDisabledSideEffect は、前提の設定を無効にする更新操作が依存する設定 dependent を無効にする副作用の種類を返す。

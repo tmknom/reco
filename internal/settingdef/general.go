@@ -1,0 +1,32 @@
+package settingdef
+
+import "github.com/tmknom/reco/internal/setting"
+
+// MergeMethodsConstraint は、マージ方式の組み合わせの制約を返す。メンバーは YAML 設定仕様の表の並びの3つのマージ方式である。
+// GitHub は、3つのマージ方式をすべて無効にする更新を 422 で拒否し、どのマージ方式の値も変えない。
+// General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた。
+// 宣言の入力検証が、マージ方式を名指す文言でこの制約を確かめるため、名指して引けるようにする。
+// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しい値を返す。
+func MergeMethodsConstraint() CombinationConstraint {
+	return CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
+}
+
+// general は、General の設定の事実を返す。
+func general() Definitions {
+	enabled := setting.BoolValue(true)
+	return Definitions{
+		// GitHub は、対応するマージ方式が無効のあいだ、マージメッセージの更新を 422 で拒否して値を変えない。
+		// General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+		UpdatePrerequisites: []UpdatePrerequisite{
+			RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, RequiresValue(enabled)),
+			RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, RequiresValue(enabled)),
+		},
+		CombinationConstraints: []CombinationConstraint{MergeMethodsConstraint()},
+		// GitHub は、存在しないブランチの名前を送る更新を 422 で拒否して値を変えない。reco はブランチを作らない。
+		// General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+		References: []Reference{ReferenceToBranch(setting.DefaultBranch, setting.Value.DefaultBranch)},
+		// 変更予定ごとに送ると、先に送る無効化が全無効の要求になって拒否されるが、一つの要求なら両方が反映される。
+		// General の設計の論理的な設定変更と更新操作。GitHub リポジトリ API 仕様で、実際の動作で確かめた
+		ChangeGroupings: []ChangeGrouping{{Grouping: MergeMethodsGrouping, Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},
+	}
+}

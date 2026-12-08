@@ -109,36 +109,6 @@ func TestConfiguresDefaultSetup(t *testing.T) {
 	}
 }
 
-// TestMergeMethods は、マージ方式の列挙が YAML 設定仕様の表の並びで、allow_update_branch を含まないことを確かめる。
-// 並びは適用不能の理由に示すマージ方式の並びになる。
-func TestMergeMethods(t *testing.T) {
-	want := []Key{AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge}
-	if got := MergeMethods(); !slices.Equal(got, want) {
-		t.Errorf("MergeMethods() = %v, want %v", got, want)
-	}
-}
-
-// TestKey_CorrespondingMergeMethod は、マージメッセージだけが対応するマージ方式を持ち、squash merge と merge commit を取り違えないことを確かめる。
-func TestKey_CorrespondingMergeMethod(t *testing.T) {
-	tests := []struct {
-		key        Key
-		wantMethod Key
-		wantOK     bool
-	}{
-		{key: SquashMergeCommit, wantMethod: AllowSquashMerge, wantOK: true},
-		{key: MergeCommit, wantMethod: AllowMergeCommit, wantOK: true},
-		{key: AllowSquashMerge},
-	}
-	for _, tt := range tests {
-		t.Run(string(tt.key), func(t *testing.T) {
-			method, ok := tt.key.CorrespondingMergeMethod()
-			if method != tt.wantMethod || ok != tt.wantOK {
-				t.Errorf("CorrespondingMergeMethod() = (%q, %t), want (%q, %t)", method, ok, tt.wantMethod, tt.wantOK)
-			}
-		})
-	}
-}
-
 func TestKeyArea(t *testing.T) {
 	tests := []struct {
 		key  Key

@@ -199,13 +199,48 @@ func protectionItemOf(key setting.Key) (protectionItem, bool) {
 	return protectionItem{}, false
 }
 
-// createdValueOf は、作られたばかりの Environment の、保護設定の項目 key の値 (作成直後の値) を返す。
-func createdValueOf(key setting.Key) setting.Value {
-	p, ok := protectionItemOf(key)
-	if !ok {
-		return invariant.Violated[setting.Value]("changeplan: %s has no value of a created environment", key)
+// sendsNoUpdate は、Environment の中の設定の変更予定 s が、自分の更新操作を送らずに期待値になるかを返す。更新操作を持たない変更予定には更新の前提を当てない。
+// 当たるのは、同じ変更計画が作成する Environment の保護設定の項目で、期待値が作成直後の値で充足されるもの (作成に吸収される。creationOf) と、
+// 同じ変更計画のほかの変更が決める値 (valueDecidedByOtherChange) が期待値を充足するもの (protectionItemChangeOf) である。
+func sendsNoUpdate(s reconciledSetting, settings []reconciledSetting) bool {
+	if p, ok := protectionItemOf(s.Unit.Key()); ok && createsEnvironment(settings, s.Unit.Environment()) && s.Desired.SatisfiedBy(p.created) {
+		return true
 	}
-	return p.created
+	v, _, decided := valueDecidedByOtherChange(s, settings)
+	return decided && s.Desired.SatisfiedBy(v)
+}
+
+// valueDecidedByOtherChange は、Environment の中の設定の変更予定 s の値を、同じ変更計画のほかの変更が最後に決めるとき、その値と、値を決める変更の設定と、真を返す。
+// 決めなければ偽を返す。
+// 担当者の集合を一人もいないと宣言した Environment の自己承認の禁止が当たり、値は偽、決める変更の設定は担当者の集合である。
+// 担当者をすべて外す更新か作成が、GitHub に自己承認の禁止を偽にさせるため (Environments の設計の適用可能性と副作用)。
+// 期待値がこの値と違えば、自分の更新を先に送っても、あとの担当者を外す変更が値を偽にして期待値にならず、後に送れば担当者がいない前提の崩れた状態で送ることになる。
+func valueDecidedByOtherChange(s reconciledSetting, settings []reconciledSetting) (value setting.Value, by setting.Key, decided bool) {
+	if s.Unit.Key() != setting.EnvironmentPreventSelfReview {
+		return setting.Value{}, "", false
+	}
+	reviewers, declared := reconciledSettingOf(settings, setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, s.Unit.Environment()))
+	if declared && reviewers.Desired.ReviewerSet().HasNoReviewers() {
+		return setting.BoolValue(false), setting.EnvironmentReviewerSet, true
+	}
+	return setting.Value{}, "", false
+}
+
+// observedAtUpdate は、管理の単位 unit の設定の、更新の時点の観測結果を返す。
+// 同じ変更計画が作成する Environment の保護設定の項目は、計画時には属する先がなく観測不能のため、作成直後の値の観測値に読み替える。ほかは計画時の観測結果である。
+// 作成直後の値は、本文のない作成も方式だけの作成も同じ値の Environment を作ると確かめたことから決まる (protectionItems)。
+func observedAtUpdate(unit setting.Unit, settings []reconciledSetting, observed observation.Result) observation.SettingObservation[setting.Value] {
+	if p, ok := protectionItemOf(unit.Key()); ok && createsEnvironment(settings, unit.Environment()) {
+		return observation.Observed(p.created)
+	}
+	return observed.Setting(unit)
+}
+
+// createsEnvironment は、照合した管理設定 settings が、name の Environment の作成を含むかを返す。
+func createsEnvironment(settings []reconciledSetting, name setting.EnvironmentName) bool {
+	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
+		return isEnvironmentCreation(s.Unit, s.Result, s.Observed) && s.Unit.Environment().EqualFold(name)
+	})
 }
 
 // environmentVariableOperationOf は、Environment Variable の変更予定 s の更新操作を、同じ名前の Environment の存在の計画と組んで返す。

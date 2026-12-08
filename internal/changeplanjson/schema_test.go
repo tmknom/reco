@@ -10,6 +10,9 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
+	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestSchema_EnumerationsMatchGo は、変更計画の列挙のすべての値の JSON の語が、スキーマの既知の値と一致することを確かめる。
@@ -24,7 +27,7 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 		open bool
 		want []string
 	}{
-		{definition: "not_applicable_reason", open: true, want: wordsOf(changeplan.NotApplicableReasons(), notApplicableReasonWord)},
+		{definition: "not_applicable_reason", open: true, want: knownNotApplicableReasonWords()},
 		{definition: "known_side_effect_kind", want: wordsOf(changeplan.SideEffectKinds(), sideEffectKindWord)},
 		{definition: "note_kind", open: true, want: wordsOf(changeplan.PlannedChangeNotes(), plannedChangeNoteWord)},
 	}
@@ -86,6 +89,37 @@ func acceptsKind(branch *jsonschema.Schema, word string) bool {
 		return fmt.Sprint(*kind.Const) == word
 	}
 	return slices.ContainsFunc(kind.Enum, func(v any) bool { return fmt.Sprint(v) == word })
+}
+
+// knownNotApplicableReasonWords は、適用不能の理由の語のすべてを返す。理由だけで決まる語に、設定の定義の事実から導く語を足したもの。
+// 事実から導く語は、異なる事実が同じ語になり得る (二つのマージ方式の前提) ため重ねずに一つにする。
+// 前提の設定が取得条件の上位の設定でもある更新の前提は、成り立たなければ取得条件の理由になるため、前提の理由の語を持たない。
+func knownNotApplicableReasonWords() []string {
+	var words []string
+	for _, reason := range changeplan.NotApplicableReasons() {
+		if word, ok := reasonWord(reason); ok {
+			words = append(words, word)
+		}
+	}
+	definitions := settingdef.All()
+	var derived []string
+	for _, p := range definitions.UpdatePrerequisites {
+		if slices.Contains([]setting.Key{setting.ActionsEnabled, setting.AllowedActions, setting.DefaultSetupState}, p.Prerequisite()) {
+			continue
+		}
+		derived = append(derived, unsatisfiedPrerequisiteWord(p))
+		if p.Response() != settingdef.ResponseRejected {
+			derived = append(derived, unverifiablePrerequisiteWord(p, observation.UnverifiableUnknownValue), unverifiablePrerequisiteWord(p, observation.UnverifiableNotReturned))
+		}
+	}
+	for _, c := range definitions.CombinationConstraints {
+		derived = append(derived, combinationNotAcceptedWord(c))
+	}
+	for _, r := range definitions.References {
+		derived = append(derived, referenceAbsentWord(r.Target()))
+	}
+	slices.Sort(derived)
+	return append(words, slices.Compact(derived)...)
 }
 
 func wordsOf[T any](values []T, word func(T) string) []string {

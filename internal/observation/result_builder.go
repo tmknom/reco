@@ -7,6 +7,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // ResultBuilder は、一回の観測で読み取ったものを受け取り、観測結果を組み立てる。
@@ -80,12 +81,19 @@ func (b *ResultBuilder) SetNamedBranch(name string, exists bool) {
 }
 
 // Build は、受け取ったものから観測結果を返す。範囲にある領域の設定と、範囲が読む一覧のどれかを受け取っていなければ止まる。
+// 設定できる値の範囲を持つ設定 (設定の定義の値の範囲) の領域を読んだ観測結果は、その上限を受け取っていなければ止まる。
+// 計画が上限を引いたときではなく、観測結果を組むときに渡し忘れを示すため。
 // 返した観測結果は、このあとに ResultBuilder へ渡した値で変わらない。
 func (b *ResultBuilder) Build() Result {
 	scope := b.result.scope
 	for _, key := range setting.RepositorySettingUnits() {
 		if _, ok := b.result.settings[key]; scope.IncludesArea(key.Area()) && !ok {
 			return invariant.Violated[Result]("observation: %s is in the scope but not set", key)
+		}
+	}
+	for _, r := range settingdef.All().ValueRanges {
+		if _, ok := b.result.maximumAllowed[r.Setting]; scope.IncludesArea(r.Setting.Area()) && !ok {
+			return invariant.Violated[Result]("observation: maximum allowed of %s is in the scope but not set", r.Setting)
 		}
 	}
 	if scope.IncludesArea(setting.AreaRepositoryVariables) && !b.result.repositoryVariables.read {
@@ -98,7 +106,7 @@ func (b *ResultBuilder) Build() Result {
 		return invariant.Violated[Result]("observation: rulesets are in the scope but not set")
 	}
 	// settings は、Build のあとに受け取れる Key が残らない（範囲の内はすべて受け取り済みで、範囲の外と二度目は止まる）ため複製しない。
-	// 上限は Build が揃うことを求めず、範囲の内の未指定の Key をあとから受け取れるため、複製して返した観測結果と切り離す
+	// 上限は値の範囲を持たない設定の Key もあとから受け取れるため、複製して返した観測結果と切り離す
 	result := b.result
 	result.maximumAllowed = maps.Clone(b.result.maximumAllowed)
 	return result

@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // Targets は、設定宣言全体を検証してから選んだ対象リポジトリの宣言。LoadTargets だけが作る。
@@ -61,7 +62,7 @@ func (t Target) Reference() repository.Reference {
 
 // PlanScope は、この対象リポジトリの計画時の観測の範囲を返す。範囲は観測結果を使う計画が決める。
 func (t Target) PlanScope() observation.Scope {
-	return planScope(t.declaration.DesiredState)
+	return planScope(t.declaration.DesiredState, settingdef.All())
 }
 
 // WithObservation は、この対象リポジトリを PlanScope の範囲で観測した計画時の観測結果 observed と組にする。

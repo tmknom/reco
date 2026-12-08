@@ -197,6 +197,7 @@ linters:
             - "${base-path}/internal/observation/**"
           allow:
             - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/settingdef
             - github.com/tmknom/reco/internal/repository
             - github.com/tmknom/reco/internal/invariant
           deny:
@@ -214,6 +215,16 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal
               desc: shared terms of every context must not depend on any context
+        setting-definitions-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/settingdef/**"
+          allow:
+            - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/invariant
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: the setting definitions hold facts on shared terms and do not depend on any context
         invariant-standalone:
           list-mode: lax
           files:

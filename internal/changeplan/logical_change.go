@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // LogicalChange は、承認の対象になる論理的な設定変更。
@@ -209,9 +210,10 @@ func (p Plan) ChangesToApprove() ([]RepositoryChanges, error) {
 	if err := p.notApplicableError(); err != nil {
 		return nil, err
 	}
+	definitions := settingdef.All()
 	repositories := make([]RepositoryChanges, len(p.Repositories))
 	for i, r := range p.Repositories {
-		repositories[i] = RepositoryChanges{Plan: r, Changes: r.logicalChanges()}
+		repositories[i] = RepositoryChanges{Plan: r, Changes: r.logicalChanges(definitions)}
 	}
 	return repositories, nil
 }
@@ -241,42 +243,42 @@ func (p Plan) notApplicableError() error {
 // logicalChanges は、変更予定から論理的な設定変更を、executionOrder の実行順で導く。
 // すべての変更予定が適用可能であることは、呼び出し側が確かめる。
 // 副作用を伴う変更予定の更新操作は、副作用として提示した設定のうち reco が観測するものを必ず基準に載せる (sideEffectBases)。載せずに受け付けると承認の前に示していない値を失わせ得るため。
-// 遷移先が selected のポリシーの変更予定と、選択方式の Actions 許可条件の比較不能な変更予定は、ポリシーの位置で一つの論理的な設定変更にまとめ、
-// ポリシー、許可条件の順に二つの更新操作で実現する。
-// マージ方式の変更予定は、最初のマージ方式の位置で一つの論理的な設定変更にまとめる (mergeMethodsChange)。CodeQL Default setup の変更予定も同じく、最初の位置でまとめる (defaultSetupChange)。
+// 一つの要求で送るまとめ方 (settingdef.ChangeGrouping) に属する変更予定は、最初のメンバーの位置で一つの論理的な設定変更にまとめる (groupedChange)。
+// 順に要求を送るまとめ方では、先頭のメンバーの変更予定と、それに続けて送る後続のメンバーの比較不能な変更予定を、先頭の位置で一つの論理的な設定変更にまとめ、
+// 先頭、後続の順に二つの更新操作で実現する (followerOf)。
 // 対にならない形は、設定宣言の組み合わせの規則と観測の取得条件のどちらかが破れたときにしか生じないため止まる。
 // Actions の有効状態と Actions 許可ポリシーの計画が、照合結果によらず同じリポジトリの計画に並ぶ形も、
 // 設定宣言の組み合わせの規則が破れたときにしか生じないため止まる。
 // 有効状態の変更予定とポリシーの組を実行すると、有効状態の更新操作が無効にする前のポリシーで Actions を有効にし、宣言していない状態を残し得るため。
-func (r RepositoryPlan) logicalChanges() []LogicalChange {
+func (r RepositoryPlan) logicalChanges(definitions settingdef.Definitions) []LogicalChange {
 	_, hasEnabled := r.settingPlanOf(setting.RepositorySettingUnit(setting.ActionsEnabled))
 	if _, hasPolicy := r.settingPlanOf(setting.RepositorySettingUnit(setting.AllowedActions)); hasEnabled && hasPolicy {
 		return invariant.Violated[[]LogicalChange]("changeplan: plans of %s and %s are in the same repository plan", setting.ActionsEnabled, setting.AllowedActions)
 	}
-	criteria, paired := r.criteriaFollowingPolicy()
 	var changes []LogicalChange
-	mergeMethodsBundled, defaultSetupBundled := false, false
-	for _, s := range r.executionOrder() {
+	grouped := map[settingdef.Grouping]bool{}
+	for _, s := range moveDefaultSetupBeforeDisablingActions(executionOrder(r.Settings, definitions)) {
+		if !s.IsPlannedChange() {
+			continue
+		}
+		if g, ok := definitions.GroupingOf(s.Unit.Key()); ok {
+			switch g.Requests {
+			case settingdef.GroupedInOneRequest:
+				if !grouped[g.Grouping] {
+					changes = append(changes, groupedChange(g, r.Settings))
+					grouped[g.Grouping] = true
+				}
+				continue
+			case settingdef.GroupedInSequentialRequests:
+				if s.Unit.Key() != g.Members[0] && s.Judgment.Result() == NotComparable {
+					if !r.followsLeader(s, g, definitions) {
+						return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a preceding change of %s", s.Unit.Key(), g.Members[0])
+					}
+					continue
+				}
+			}
+		}
 		switch {
-		case !s.IsPlannedChange():
-			continue
-		case slices.Contains(setting.MergeMethods(), s.Unit.Key()):
-			if !mergeMethodsBundled {
-				changes = append(changes, mergeMethodsChange(r.Settings))
-				mergeMethodsBundled = true
-			}
-			continue
-		case s.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup:
-			if !defaultSetupBundled {
-				changes = append(changes, defaultSetupChange(r.Settings))
-				defaultSetupBundled = true
-			}
-			continue
-		case s.Unit.Key() == setting.SelectedActions && s.Judgment.Result() == NotComparable:
-			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s is not comparable without a policy change to selected", s.Unit.Key())
-			}
-			continue
 		case s.Unit.Key().Area() == setting.AreaEnvironments:
 			if change, ok := r.environmentChangeOf(s); ok {
 				changes = append(changes, change)
@@ -292,37 +294,27 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 			changes = append(changes, rulesetChangeOf(s))
 			continue
 		}
-		operation := operationOf(s)
-		switch {
-		case s.Unit.Key() == setting.SHAPinningRequired:
-			operation = shaPinningRequiredOperationOf(s)
-		case s.Unit.Key() == setting.RepositoryVariable:
+		operation := operationOf(s, definitions)
+		if s.Unit.Key() == setting.RepositoryVariable {
 			operation = variableOperationOf(s, AnticipateUnchanged(s.Observed))
-		case s.Unit.Key() == setting.RepositoryPushProtection && s.Desired.Bool():
-			// GitHub は Secret scanning が無効のあいだ、有効にする更新に成功を応答して値を変えないため、更新直前に有効と確かめる。
-			// 計画時に無効だった場合は、先行する Secret scanning の変更が有効にすることが予定どおりの変化である
-			operation.PreconditionBases = append(operation.PreconditionBases, PreconditionBasis{
-				Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled), AnticipatedValue: AnticipateValue(setting.BoolValue(true)),
-			})
 		}
 		change := LogicalChange{
 			ManagedSettings: []configuration.ManagedSetting{{Unit: s.Unit, Desired: s.Desired}}, Operations: []UpdateOperation{operation}, SideEffectSettings: sideEffectSettingsOf(s),
 		}
-		if targetsSelectedPolicy(s) {
-			if !paired {
-				return invariant.Violated[[]LogicalChange]("changeplan: %s to selected has no not-comparable %s to follow", s.Unit.Key(), setting.SelectedActions)
-			}
-			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: criteria.Unit, Desired: criteria.Desired})
-			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映したポリシーである
+		if follower, ok := followerOf(s, r.Settings, definitions); ok {
+			change.ManagedSettings = append(change.ManagedSettings, configuration.ManagedSetting{Unit: follower.Unit, Desired: follower.Desired})
+			// 2つ目の承認時に予定した値は、1つ目による予定どおりの変化を反映した先頭のメンバーである
 			change.Operations = append(change.Operations, UpdateOperation{
-				Kind: SettingUpdate, Unit: criteria.Unit, Value: criteria.Desired,
+				Kind: SettingUpdate, Unit: follower.Unit, Value: follower.Desired,
 				PreconditionBases: []PreconditionBasis{{Unit: s.Unit, AnticipatedValue: AnticipateValue(s.Desired)}},
 			})
+		} else if requiresFollower(s, definitions) {
+			return invariant.Violated[[]LogicalChange]("changeplan: %s has no not-comparable follower to update after it", s.Unit.Key())
 		}
 		changes = append(changes, change)
 	}
 	for _, change := range changes {
-		checkBeforeApproval(change)
+		checkBeforeApproval(change, definitions)
 	}
 	return changes
 }
@@ -330,7 +322,7 @@ func (r RepositoryPlan) logicalChanges() []LogicalChange {
 // checkBeforeApproval は、change を承認の前に、承認のあと先行する変更を送ってから止まらずに実行できる形かを確かめ、できなければ止まる。
 // 期待状態のない論理的な設定変更は更新後に何も確かめずに完了になり、変更前提の基準のない更新操作は何も確かめずに送られるため、
 // apply はどちらも書き込みのあとで止まる。
-func checkBeforeApproval(change LogicalChange) {
+func checkBeforeApproval(change LogicalChange, definitions settingdef.Definitions) {
 	if len(change.ManagedSettings) == 0 {
 		invariant.Violated[struct{}]("changeplan: logical change has no desired state to confirm")
 	}
@@ -338,105 +330,64 @@ func checkBeforeApproval(change LogicalChange) {
 		if len(operation.PreconditionBases) == 0 {
 			invariant.Violated[struct{}]("changeplan: %s has no precondition basis to check before the update", operation.Unit.String())
 		}
-		checkUpdateEndpoint(operation)
+		checkUpdateEndpoint(operation, definitions)
 	}
 }
 
-// executionOrder は、管理設定の計画を論理的な設定変更の実行順に並べて返す。基本は計画の並び (変更予定の表示順) である。
-// 設定の依存関係ごとに、前提の設定の期待値が無効のときだけ、前提の設定より後ろにある依存する設定の計画をその直前に移す。
-// 先に前提の設定を無効にすると、GitHub が依存する設定も無効にし、その変更前提が成り立たなくなるため。
-// 前提の設定がすでに無効で一致しているなら、依存する設定の変更予定は、有効にする向きが適用不能でこの並びまで届かず、
-// 無効にする向きはすでに無効のため変更予定にならない。
-func (r RepositoryPlan) executionOrder() []SettingPlan {
-	ordered := r.Settings
-	for _, d := range setting.Dependencies() {
-		prerequisite := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == d.Prerequisite })
-		dependent := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == d.Dependent })
-		if prerequisite < 0 || dependent < prerequisite || ordered[prerequisite].Desired.Bool() {
-			continue
-		}
-		moved := ordered[dependent]
-		ordered = slices.Insert(slices.Delete(slices.Clone(ordered), dependent, dependent+1), prerequisite, moved)
+// followsLeader は、順に要求を送るまとめ方 g の後続のメンバーの比較不能な変更予定 s が、同じ計画の先頭のメンバーの変更予定に続けて送る対 (followerOf) かを返す。
+func (r RepositoryPlan) followsLeader(s SettingPlan, g settingdef.ChangeGrouping, definitions settingdef.Definitions) bool {
+	leader, ok := r.settingPlanOf(relatedUnit(s.Unit, g.Members[0]))
+	if !ok {
+		return false
 	}
-	return moveDefaultSetupBeforeDisablingActions(moveMergeMessagesBeforeDisabling(ordered))
-}
-
-// moveDefaultSetupBeforeDisablingActions は、Actions を無効と宣言した計画 ordered で、Default setup の計画を Actions の有効状態の計画の直前に、表の並びのまま移す。
-// Actions を先に無効にすると、Default setup の取得が未構成を返し、未構成にする変更の変更前提が成り立たなくなるため (Security の設計の論理的な設定変更と更新操作)。
-// Actions を無効と宣言して一致したときも移すが、Actions の変更予定がないため実行順は変わらない。
-func moveDefaultSetupBeforeDisablingActions(ordered []SettingPlan) []SettingPlan {
-	actions := slices.IndexFunc(ordered, func(s SettingPlan) bool { return s.Unit.Key() == setting.ActionsEnabled })
-	if actions < 0 || ordered[actions].Desired.Bool() {
-		return ordered
-	}
-	// 計画の並びは設定の領域の並びで、Default setup の計画は Actions の有効状態の計画より後ろにある
-	var defaultSetup, rest []SettingPlan
-	for _, s := range ordered[actions:] {
-		if s.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup {
-			defaultSetup = append(defaultSetup, s)
-		} else {
-			rest = append(rest, s)
-		}
-	}
-	return slices.Concat(ordered[:actions], defaultSetup, rest)
-}
-
-// moveMergeMessagesBeforeDisabling は、対応するマージ方式を無効と宣言したマージメッセージの計画を、最初のマージ方式の計画の直前に、表の並びのまま移す。
-// 移す理由と移す先は General の設計の「論理的な設定変更と更新操作」が定める。
-// 無効と宣言して一致したマージ方式のマージメッセージも移すが、不一致なら適用不能で論理的な設定変更にならず、一致なら変更予定がないため、実行順は変わらない。
-func moveMergeMessagesBeforeDisabling(ordered []SettingPlan) []SettingPlan {
-	var moved, rest []SettingPlan
-	for _, s := range ordered {
-		if method, ok := s.Unit.Key().CorrespondingMergeMethod(); ok && declaresDisabled(ordered, method) {
-			moved = append(moved, s)
-			continue
-		}
-		rest = append(rest, s)
-	}
-	firstMergeMethod := slices.IndexFunc(rest, func(s SettingPlan) bool { return slices.Contains(setting.MergeMethods(), s.Unit.Key()) })
-	if firstMergeMethod < 0 {
-		return ordered
-	}
-	return slices.Insert(rest, firstMergeMethod, moved...)
-}
-
-// declaresDisabled は、計画 ordered が、マージ方式 method を無効と宣言しているかを返す。
-func declaresDisabled(ordered []SettingPlan, method setting.Key) bool {
-	return slices.ContainsFunc(ordered, func(s SettingPlan) bool {
-		return s.Unit.Key() == method && !s.Desired.Bool()
-	})
-}
-
-// criteriaFollowingPolicy は、遷移先が selected のポリシーの変更予定に続けて更新する、選択方式の Actions 許可条件の比較不能な変更予定を返す。
-// 二つが対で計画にあるときだけ真を返す。
-func (r RepositoryPlan) criteriaFollowingPolicy() (SettingPlan, bool) {
-	policy, hasPolicy := r.settingPlanOf(setting.RepositorySettingUnit(setting.AllowedActions))
-	criteria, hasCriteria := r.settingPlanOf(setting.RepositorySettingUnit(setting.SelectedActions))
-	if !hasPolicy || !hasCriteria || !policy.IsPlannedChange() || !targetsSelectedPolicy(policy) || criteria.Judgment.Result() != NotComparable {
-		return SettingPlan{}, false
-	}
-	return criteria, true
+	follower, paired := followerOf(leader, r.Settings, definitions)
+	return paired && follower.Unit.Same(s.Unit)
 }
 
 // settingPlanOf は、管理の単位 unit の計画を返す。管理範囲になければ偽を返す。
 func (r RepositoryPlan) settingPlanOf(unit setting.Unit) (SettingPlan, bool) {
-	for _, s := range r.Settings {
-		if s.Unit.Same(unit) {
-			return s, true
-		}
-	}
-	return SettingPlan{}, false
+	return settingPlanIn(r.Settings, unit)
 }
 
 // operationOf は、変更予定 s の設定の値を送る更新操作を返す。
-// 基準は、s の計画時の観測結果と、sideEffectBases の基準である。デフォルトブランチの基準は、宣言したブランチの存在も予定する。
-func operationOf(s SettingPlan) UpdateOperation {
-	basis := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}
-	if s.Unit.Key() == setting.DefaultBranch {
-		basis.AnticipatedExistingBranch = s.Desired.DefaultBranch()
+// 基準は、s の計画時の観測結果 (自身の基準)、sideEffectBases の基準、prerequisiteBases の基準の順である。
+// 自身の基準は、参照先がブランチなら、期待値が名指すブランチの存在も予定する。承認のあとに消えたブランチへの更新を送らず未実行として示すため。
+// 参照先が Environment なら存在を変更前提で確かめず、承認のあとに消えていれば GitHub が拒否して更新操作の失敗になる。
+func operationOf(s SettingPlan, definitions settingdef.Definitions) UpdateOperation {
+	var bases []PreconditionBasis
+	if anticipatesOwnValue(s) {
+		basis := PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)}
+		for _, r := range definitions.ReferencesOf(s.Unit.Key()) {
+			if r.Target() == settingdef.ReferenceBranch {
+				basis.AnticipatedExistingBranch = r.Names(s.Desired)[0]
+			}
+		}
+		bases = append(bases, basis)
 	}
-	bases := append([]PreconditionBasis{basis}, sideEffectBases(s)...)
+	bases = append(bases, sideEffectBases(s)...)
+	bases = append(bases, prerequisiteBases(s, definitions.PrerequisitesOf(s.Unit.Key()))...)
 	return UpdateOperation{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}
+}
+
+// anticipatesOwnValue は、変更予定 s の更新操作が、s の計画時の観測結果を自身の基準に載せるかを返す。
+// sha_pinning_required は、計画時に Actions が無効で比較不能だった値を基準に載せない (ドメインモデルの承認と変更前提)。
+// 取得条件の事実を設定の定義に移すまで、設定を名指して判断する。
+func anticipatesOwnValue(s SettingPlan) bool {
+	return s.Unit.Key() != setting.SHAPinningRequired || s.Judgment.Result() == Mismatch
+}
+
+// prerequisiteBases は、変更予定 s の期待値への変更が要する更新の前提 prerequisites のうち、満たさないときの応答が拒否でないものについて、
+// 前提の設定が更新直前に取っていると見込む値を予定した基準を、事実の並びで返す。
+// 成功を応答して反映しないか前提の設定を変える更新を、成り立たない前提のまま送らないため。拒否なら GitHub が値を変えないため載せない (ドメインモデルの承認と変更前提)。
+// 計画時に前提が成り立たなかった場合は、先行する前提の設定の変更が成り立たせることが予定どおりの変化である。
+func prerequisiteBases(s SettingPlan, prerequisites []settingdef.UpdatePrerequisite) []PreconditionBasis {
+	var bases []PreconditionBasis
+	for _, p := range prerequisites {
+		if v, ok := p.AnticipatedPrerequisite(); ok && p.AppliesTo(s.Desired) {
+			bases = append(bases, PreconditionBasis{Unit: relatedUnit(s.Unit, p.Prerequisite()), AnticipatedValue: AnticipateValue(v)})
+		}
+	}
+	return bases
 }
 
 // sideEffectBases は、変更予定 s の副作用として提示した設定のうち reco が観測するものと、副作用を示さなかった設定を、計画時の観測結果を予定した値にした基準で返す。
@@ -448,21 +399,9 @@ func sideEffectBases(s SettingPlan) []PreconditionBasis {
 		}
 	}
 	for _, unaffected := range s.SettingsExpectedUnaffected {
-		bases = append(bases, PreconditionBasis{Unit: relatedUnit(s, unaffected.Key), AnticipatedValue: AnticipateUnchanged(unaffected.Observed)})
+		bases = append(bases, PreconditionBasis{Unit: relatedUnit(s.Unit, unaffected.Key), AnticipatedValue: AnticipateUnchanged(unaffected.Observed)})
 	}
 	return bases
-}
-
-// shaPinningRequiredOperationOf は、sha_pinning_required の変更予定 s の更新操作を返す。
-// 更新要求は必須の enabled に true を送るため、Actions が有効であることを基準に載せ、無効のリポジトリへ送って Actions を有効にしないようにする。
-// 計画時に Actions が無効で観測不能だった値は基準に載せない（ドメインモデルの承認と変更前提）。
-func shaPinningRequiredOperationOf(s SettingPlan) UpdateOperation {
-	var bases []PreconditionBasis
-	if s.Judgment.Result() == Mismatch {
-		bases = append(bases, PreconditionBasis{Unit: s.Unit, AnticipatedValue: AnticipateUnchanged(s.Observed)})
-	}
-	bases = append(bases, PreconditionBasis{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), AnticipatedValue: AnticipateValue(setting.BoolValue(true))})
-	return UpdateOperation{Kind: SettingUpdate, Unit: s.Unit, Value: s.Desired, PreconditionBases: bases}
 }
 
 // sideEffectSettingsOf は、変更予定 s の副作用として提示した設定のうち reco が観測するものを返す。
@@ -476,44 +415,39 @@ func sideEffectSettingsOf(s SettingPlan) []setting.Unit {
 	return units
 }
 
-// relatedUnit は、変更予定 s が影響する設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。Environment の名前を含む形は、s と同じ Environment の中の設定を指す。
-func relatedUnit(s SettingPlan, key setting.Key) setting.Unit {
+// relatedUnit は、管理の単位 unit の設定が関わる設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。
+// Environment の名前を含む形は、unit と同じ Environment の中の設定を指す。
+func relatedUnit(unit setting.Unit, key setting.Key) setting.Unit {
 	if key.HasEnvironmentName() {
-		return setting.EnvironmentSettingUnit(key, s.Unit.Environment())
+		return setting.EnvironmentSettingUnit(key, unit.Environment())
 	}
 	return setting.RepositorySettingUnit(key)
 }
 
-func targetsSelectedPolicy(s SettingPlan) bool {
-	return s.Unit.Key() == setting.AllowedActions && s.Desired.AllowedActionsPolicy() == setting.AllowedActionsSelected
+// settingPlanIn は、管理設定の計画 settings から、管理の単位 unit の計画を返す。なければ偽を返す。
+func settingPlanIn(settings []SettingPlan, unit setting.Unit) (SettingPlan, bool) {
+	for _, s := range settings {
+		if s.Unit.Same(unit) {
+			return s, true
+		}
+	}
+	return SettingPlan{}, false
 }
 
 // checkUpdateEndpoint は、operation の更新要求の宛先を承認の前に決められるかを確かめ、決められなければ止まる。どれも、承認のあと先行する変更を送ってから止まらないようにするため。
-// マージ方式と Default setup の設定は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、一つの設定の更新操作なら止まる。
+// 一つの要求で送るまとめ方 (definitions の変更予定のまとめ方) に属する設定は一つずつ送る更新要求を持たず、まとめた更新操作でだけ送るため、
+// 一つの設定の更新操作か、まとめ方のメンバーでない設定を送るまとめた更新操作なら止まる。
 // Ruleset の値の変更と削除は宛先が計画時に観測した ID で決まるため、AnticipatedRulesetID を引けることを確かめる。
 // Environment の削除は、作り直された Environment と承認の前に示していない値を持つ Environment を消さないよう、checkEnvironmentDeletionBasis で基準を確かめる。
-// Endpoint の戻り値を使わないのは、引けることの検査だけを目的とするため。最後に引くのは、マージ方式の破れを宛先の破れより具体的な理由で示すため。
-func checkUpdateEndpoint(operation UpdateOperation) {
+// Endpoint の戻り値を使わないのは、引けることの検査だけを目的とするため。最後に引くのは、まとめ方の破れを宛先の破れより具体的な理由で示すため。
+func checkUpdateEndpoint(operation UpdateOperation, definitions settingdef.Definitions) {
 	switch operation.Kind {
 	case SettingUpdate:
-		if slices.Contains(setting.MergeMethods(), operation.Unit.Key()) {
-			invariant.Violated[struct{}]("changeplan: %s is a merge method updated on its own", operation.Unit.String())
+		if g, ok := definitions.GroupingOf(operation.Unit.Key()); ok && g.Requests == settingdef.GroupedInOneRequest {
+			invariant.Violated[struct{}]("changeplan: %s is grouped in one request but updated on its own", operation.Unit.String())
 		}
-		if operation.Unit.Key().Area() == setting.AreaCodeScanningDefaultSetup {
-			invariant.Violated[struct{}]("changeplan: %s is a default setup setting updated on its own", operation.Unit.String())
-		}
-	case MergeMethodsUpdate:
-		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-			return !slices.Contains(setting.MergeMethods(), s.Unit.Key())
-		}) {
-			invariant.Violated[struct{}]("changeplan: merge methods update of %s does not send only merge methods", operation.Unit.String())
-		}
-	case DefaultSetupUpdate:
-		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
-			return s.Unit.Key().Area() != setting.AreaCodeScanningDefaultSetup
-		}) {
-			invariant.Violated[struct{}]("changeplan: default setup update of %s does not send only default setup settings", operation.Unit.String())
-		}
+	case MergeMethodsUpdate, DefaultSetupUpdate:
+		checkGroupedSettings(operation, definitions)
 	case RulesetValueUpdate, RulesetDeletion:
 		operation.AnticipatedRulesetID()
 	case EnvironmentDeletion:
@@ -526,6 +460,22 @@ func checkUpdateEndpoint(operation UpdateOperation) {
 		// 種類のほかに、承認の前に確かめる条件がない
 	}
 	operation.Endpoint()
+}
+
+// checkGroupedSettings は、まとめた更新操作 operation が、その種類のまとめ方のメンバーだけを一つ以上送るかを確かめ、送らなければ止まる。
+func checkGroupedSettings(operation UpdateOperation, definitions settingdef.Definitions) {
+	for _, g := range definitions.ChangeGroupings {
+		if kind, ok := groupedUpdateKind(g.Grouping); !ok || kind != operation.Kind {
+			continue
+		}
+		if len(operation.Settings) == 0 || slices.ContainsFunc(operation.Settings, func(s configuration.ManagedSetting) bool {
+			return !slices.Contains(g.Members, s.Unit.Key())
+		}) {
+			invariant.Violated[struct{}]("changeplan: grouped update of %s does not send only the members of its grouping", operation.Unit.String())
+		}
+		return
+	}
+	invariant.Violated[struct{}]("changeplan: grouped update of %s has no grouping", operation.Unit.String())
 }
 
 // checkEnvironmentDeletionBasis は、Environment の削除の更新操作 operation が、自分の管理の単位の基準に、計画時に観測した ID と削除で失われるものを持つかを確かめる。

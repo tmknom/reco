@@ -5,8 +5,10 @@ import (
 	"slices"
 
 	"github.com/tmknom/reco/internal/configuration"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // ReconciliationResult は、期待値と観測結果の照合結果。
@@ -97,37 +99,46 @@ func planOrderArea(key setting.Key) setting.Area {
 // planScope は、計画時の観測の範囲を返す。管理範囲内の管理設定の単位から作る範囲に、計画の判断に要るものを加える。
 // reconcile と同じ管理設定の列挙から作るため、照合で引く設定とリポジトリリソースは必ずこの範囲に含まれる。
 // 照合はこの範囲で観測した観測結果を前提にし、範囲の外を引くと止まる。
-// 存在を宣言した Ruleset のどれかが required_deployments に Environment の名前を持つときは、Environments の領域を加える。
-// その名前の Environment が存在するかを適用可能性で判断するためで、environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
+// 存在を宣言した管理設定の期待値が参照するもの (references) の存在を適用可能性で判断するため、参照先がブランチなら名指して存在を読み、
+// Environment なら名前を一つ以上持つときに Environments の領域を加える。Environment は environments を宣言していないリポジトリでも読む (Rulesets の設計の観測)。
 // Actions の有効状態か Actions 許可ポリシーを宣言したときは、CodeQL Default setup の領域を加える。
 // Actions を無効にする変更予定の副作用と、有効にする変更予定の再開する設定を判断するためで、code_scanning_default_setup を宣言していなくても読む (Actions の設計の観測)。
-// 存在しないことを宣言した Environment は削除で失われるものまで読み、宣言したデフォルトブランチは存在を読む。
-func planScope(desired configuration.DesiredState) observation.Scope {
+// 存在しないことを宣言した Environment は削除で失われるものまで読む。
+func planScope(desired configuration.DesiredState, definitions settingdef.Definitions) observation.Scope {
 	var units []setting.Unit
 	for _, managed := range desired.ManagedSettings() {
 		units = append(units, managed.Unit)
 	}
 	scope := observation.ScopeOf(units)
-	if slices.ContainsFunc(desired.Rulesets, requiresDeploymentEnvironments) {
-		scope = scope.WithAreas(setting.AreaEnvironments)
+	for _, managed := range desired.ManagedSettings() {
+		if managed.Desired.Equal(setting.Absent()) {
+			continue
+		}
+		for _, r := range definitions.ReferencesOf(managed.Unit.Key()) {
+			scope = withReference(scope, r, r.Names(managed.Desired))
+		}
 	}
 	if desired.ActionsPermissions.Enabled != nil || desired.ActionsPermissions.AllowedActions != nil {
 		scope = scope.WithAreas(setting.AreaCodeScanningDefaultSetup)
 	}
-	return scope.WithEnvironmentDeletionLosses(environmentsDeclaredAbsent(desired)...).WithBranch(declaredDefaultBranch(desired))
+	return scope.WithEnvironmentDeletionLosses(environmentsDeclaredAbsent(desired)...)
 }
 
-// requiresDeploymentEnvironments は、Ruleset の宣言 r が、存在することを宣言し、required_deployments に Environment の名前を持つかを返す。
-func requiresDeploymentEnvironments(r configuration.RulesetDeclaration) bool {
-	return !r.Desired.Equal(setting.Absent()) && len(r.Desired.Ruleset().RequiredDeploymentEnvironments()) > 0
-}
-
-// declaredDefaultBranch は、宣言したデフォルトブランチの名前を返す。宣言していなければ、どのブランチも名指さない空文字列を返す。
-func declaredDefaultBranch(desired configuration.DesiredState) string {
-	if name := desired.General.DefaultBranch; name != nil {
-		return *name
+// withReference は、観測の範囲 scope に、参照 r が名指すもの names の存在を読むものを加えて返す。
+func withReference(scope observation.Scope, r settingdef.Reference, names []string) observation.Scope {
+	switch r.Target() {
+	case settingdef.ReferenceBranch:
+		for _, name := range names {
+			scope = scope.WithBranch(name)
+		}
+		return scope
+	case settingdef.ReferenceEnvironment:
+		if len(names) > 0 {
+			scope = scope.WithAreas(setting.AreaEnvironments)
+		}
+		return scope
 	}
-	return ""
+	return invariant.UnhandledCase[observation.Scope](r.Target())
 }
 
 // environmentsDeclaredAbsent は、管理範囲内の管理設定のうち、存在しないことを期待値にした Environment の名前を、管理設定の列挙の並びで返す。

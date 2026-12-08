@@ -11,6 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 const unreadWhileDisabled = "reco cannot read them while GitHub Actions is disabled"
@@ -148,12 +149,12 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
 		}
 		return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
-	case changeplan.NotApplicableDependabotAlertsDisabled:
-		// 宣言を消す直し方は、無効にする変更予定にだけ示す (Security の設計)
-		if s.Desired.DependabotSecurityUpdates() == setting.DependabotSecurityUpdatesDisabled {
-			return "Dependabot alerts is disabled; declare " + setting.DependabotAlerts.DeclaredKeyName() + ": true to enable it, or remove " + removalKeyName(key)
-		}
-		return "Dependabot alerts is disabled; declare " + setting.DependabotAlerts.DeclaredKeyName() + ": true to enable it"
+	case changeplan.NotApplicablePrerequisiteUnsatisfied:
+		p, _ := a.Prerequisite()
+		return unsatisfiedPrerequisiteText(s, p)
+	case changeplan.NotApplicablePrerequisiteUnverifiable:
+		p, _ := a.Prerequisite()
+		return unverifiablePrerequisiteText(p, a.PrerequisiteUnverifiableReason())
 	case changeplan.NotApplicablePrivateRepository:
 		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す
 		if key == setting.ForkPullRequestApproval {
@@ -164,32 +165,16 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 			return "the repository is private; remove " + setting.DefaultSetupMappingKey + ", which reco manages only on public repositories"
 		}
 		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
-	case changeplan.NotApplicableSecretScanningDisabled:
-		return "Secret scanning is disabled; declare " + setting.SecretScanningEnabled.DeclaredKeyName() + ": true to enable it"
-	case changeplan.NotApplicableSecretScanningUnknown:
-		return "GitHub returned a value of " + setting.SecretScanningEnabled.DeclaredKeyName() + " that reco does not know; remove " + setting.RepositoryPushProtection.DeclaredKeyName() + " from the configuration"
-	case changeplan.NotApplicableSecretScanningNotReturned:
-		return "GitHub did not return the value of " + setting.SecretScanningEnabled.DeclaredKeyName() + "; remove " + setting.RepositoryPushProtection.DeclaredKeyName() + " from the configuration"
-	case changeplan.NotApplicableNoMergeMethodEnabled:
-		return noMergeMethodEnabledText(a.UnmanagedSettings())
+	case changeplan.NotApplicableCombinationNotAccepted:
+		c, _ := a.Combination()
+		return combinationNotAcceptedText(s, c, a.UnmanagedSettings())
 	case changeplan.NotApplicableUninterpretedParts:
 		if key == setting.EnvironmentResource {
 			return "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
 		}
 		return "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
-	case changeplan.NotApplicableAboveMaximumAllowed:
-		maximum := a.MaximumAllowed()
-		return fmt.Sprintf("%d days exceeds the maximum of %d days that GitHub allows for this repository; declare %s: %d or less", s.Desired.RetentionDays(), maximum, key.DeclaredKeyName(), maximum)
-	case changeplan.NotApplicableNoReviewers:
-		preventSelfReview := setting.EnvironmentPreventSelfReview.DeclaredKeyName()
-		return "the environment would have no required reviewers, which GitHub requires to set " + preventSelfReview + "; declare " + setting.EnvironmentReviewerSet.DeclaredKeyName() + " with at least one reviewer or remove " + preventSelfReview
-	case changeplan.NotApplicableMergeMethodDisabled:
-		method, ok := key.CorrespondingMergeMethod()
-		if !ok {
-			return invariant.Violated[string]("changeplandisplay: %s has no merge method for its not-applicable reason", s.Unit.String())
-		}
-		methodName, name := method.DeclaredKeyName(), key.DeclaredKeyName()
-		return methodName + " is disabled, and GitHub does not accept changes to " + name + " while it is disabled; declare " + methodName + ": true or remove " + name
+	case changeplan.NotApplicableOutOfRange:
+		return outOfRangeText(s, a.MaximumAllowed())
 	case changeplan.NotApplicableUnknownValue:
 		if key == setting.EnvironmentResource {
 			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
@@ -207,11 +192,8 @@ func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
 	case changeplan.NotApplicableDefaultSetupNotConfigured:
 		return "the default setup is not configured; declare " + setting.DefaultSetupState.DeclaredKeyName() + ": configured to configure it, or remove " + removalKeyName(key)
-	case changeplan.NotApplicableDeploymentEnvironmentsAbsent:
-		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(a.AbsentEnvironments()) +
-			"; declare them in " + setting.EnvironmentResource.DeclaredKeyName() + " without state: absent, or remove them from required_deployment_environments"
-	case changeplan.NotApplicableDeclaredBranchAbsent:
-		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), key.DeclaredKeyName())
+	case changeplan.NotApplicableReferenceAbsent:
+		return referenceAbsentText(s, a.ReferenceTarget(), a.AbsentNames())
 	case changeplan.NotApplicableDefaultSetupResumable:
 		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm " + setting.DefaultSetupState.DeclaredKeyName() + ": not-configured; remove " +
 			removalKeyName(setting.DefaultSetupState) + " to enable GitHub Actions in this run, then declare it again and run again"
@@ -236,6 +218,74 @@ func removalKeyName(key setting.Key) string {
 	default:
 		return key.DeclaredKeyName()
 	}
+}
+
+// unsatisfiedPrerequisiteText は、変更予定 s の更新の前提 p が成り立たない理由を、前提の設定ごとの文で返す。
+// 前提の設定を名指す文は、前提の設定ごとに成り立たせる宣言が違うため、前提の設定から選ぶ。setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。
+// 文を持たない前提の設定は、適用不能の理由に当たらない (取得条件の上位の設定として別の理由になる) ため止まる。
+func unsatisfiedPrerequisiteText(s changeplan.SettingPlan, p settingdef.UpdatePrerequisite) string {
+	prerequisite, name := p.Prerequisite(), s.Unit.Key().DeclaredKeyName()
+	if prerequisite == setting.DependabotAlerts {
+		// 宣言を消す直し方は、依存する設定を無効にする変更予定にだけ示す (Security の設計)
+		if d, ok := settingdef.All().DependencyOn(prerequisite); ok && s.Desired.Equal(d.DisabledDependent) {
+			return "Dependabot alerts is disabled; declare " + prerequisite.DeclaredKeyName() + ": true to enable it, or remove " + removalKeyName(s.Unit.Key())
+		}
+		return "Dependabot alerts is disabled; declare " + prerequisite.DeclaredKeyName() + ": true to enable it"
+	}
+	if prerequisite == setting.SecretScanningEnabled {
+		return "Secret scanning is disabled; declare " + prerequisite.DeclaredKeyName() + ": true to enable it"
+	}
+	if prerequisite == setting.AllowSquashMerge || prerequisite == setting.AllowMergeCommit {
+		methodName := prerequisite.DeclaredKeyName()
+		return methodName + " is disabled, and GitHub does not accept changes to " + name + " while it is disabled; declare " + methodName + ": true or remove " + name
+	}
+	if prerequisite == setting.EnvironmentReviewerSet {
+		return "the environment would have no required reviewers, which GitHub requires to set " + name + "; declare " + prerequisite.DeclaredKeyName() + " with at least one reviewer or remove " + name
+	}
+	return invariant.Violated[string]("changeplandisplay: %s has no text for its unsatisfied prerequisite %s", s.Unit.String(), prerequisite)
+}
+
+// unverifiablePrerequisiteText は、更新の前提 p の前提の設定を、値を確かめられない理由 reason で確かめられない理由を、前提の設定と依存する設定を名指す文で返す。
+// 直し方は依存する設定の宣言を消すことで、前提の設定を成り立たせる宣言は示さない。宣言しても変更計画を承認の対象にしないため (Security の設計の適用可能性と副作用)。
+// 知らない値と返らなかった値のほかの理由は、前提を確かめられない理由にならないため止まる。
+func unverifiablePrerequisiteText(p settingdef.UpdatePrerequisite, reason observation.UnverifiableReason) string {
+	prerequisite, dependent := p.Prerequisite().DeclaredKeyName(), p.Dependent().DeclaredKeyName()
+	switch reason {
+	case observation.UnverifiableUnknownValue:
+		return "GitHub returned a value of " + prerequisite + " that reco does not know; remove " + dependent + " from the configuration"
+	case observation.UnverifiableNotReturned:
+		return "GitHub did not return the value of " + prerequisite + "; remove " + dependent + " from the configuration"
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableExistenceUnknown:
+	}
+	return invariant.Violated[string]("changeplandisplay: prerequisite %s is unverifiable for an unexpected reason %v", p.Prerequisite(), reason)
+}
+
+// combinationNotAcceptedText は、変更予定 s の組み合わせの制約 c を満たさない理由を、制約ごとの文で返す。文を持たない制約は止まる。
+func combinationNotAcceptedText(s changeplan.SettingPlan, c settingdef.CombinationConstraint, unmanaged []setting.Key) string {
+	if slices.Equal(c.Members, settingdef.MergeMethodsConstraint().Members) {
+		return noMergeMethodEnabledText(unmanaged)
+	}
+	return invariant.Violated[string]("changeplandisplay: %s has no text for its combination constraint %v", s.Unit.String(), c.Members)
+}
+
+// outOfRangeText は、変更予定 s の期待値が上限 maximum を超える理由を、範囲を持つ設定ごとの文で返す。文を持たない設定は止まる。
+func outOfRangeText(s changeplan.SettingPlan, maximum int) string {
+	if key := s.Unit.Key(); key == setting.RetentionDays {
+		return fmt.Sprintf("%d days exceeds the maximum of %d days that GitHub allows for this repository; declare %s: %d or less", s.Desired.RetentionDays(), maximum, key.DeclaredKeyName(), maximum)
+	}
+	return invariant.Violated[string]("changeplandisplay: %s has no text for its value range", s.Unit.String())
+}
+
+// referenceAbsentText は、変更予定 s の期待値が参照する種類 target のもののうち、名前 absent のものが存在しない見込みである理由を、参照先の種類ごとの文で返す。
+func referenceAbsentText(s changeplan.SettingPlan, target settingdef.ReferenceTarget, absent []string) string {
+	switch target {
+	case settingdef.ReferenceBranch:
+		return fmt.Sprintf("the branch %s does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare %s with an existing branch", s.Desired.String(), s.Unit.Key().DeclaredKeyName())
+	case settingdef.ReferenceEnvironment:
+		return "required_deployment_environments has environments that would not exist on GitHub at the update: " + quotedStringsText(absent) +
+			"; declare them in " + setting.EnvironmentResource.DeclaredKeyName() + " without state: absent, or remove them from required_deployment_environments"
+	}
+	return invariant.UnhandledCase[string](target)
 }
 
 // noMergeMethodEnabledText は、更新後に有効なマージ方式が残らない理由を、無効のまま残るマージ方式と、そのどれかを有効にする宣言で返す。

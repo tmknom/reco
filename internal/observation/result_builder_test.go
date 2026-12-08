@@ -40,6 +40,12 @@ func TestResultBuilder_Build(t *testing.T) {
 		setSettingsOf(b, setting.AreaDependabot)
 		assertPanics(t, func() { b.Build() })
 	})
+	// 設定できる値の範囲を持つ設定の領域を読んだ観測結果は、上限を持つ
+	t.Run("a missing maximum of a setting with a value range in the scope stops", func(t *testing.T) {
+		b := NewResultBuilder(1, ScopeOf(nil).WithAreas(setting.AreaRetention))
+		setSettingsOf(b, setting.AreaGeneral, setting.AreaRetention)
+		assertPanics(t, func() { b.Build() })
+	})
 }
 
 // TestResultBuilder_SetSetting は、範囲の外の領域の設定、同じ設定の二度目、リポジトリ設定でない Key、use_immutable_subject を持たない OIDC の subject の観測値を受け取らずに止まり、
@@ -171,9 +177,10 @@ func TestResultBuilder_SetMaximumAllowed(t *testing.T) {
 //
 //trace:checks FR-004
 func TestResultBuilder_BuildDoesNotShareWithTheBuilder(t *testing.T) {
-	b := NewResultBuilder(1, ScopeOf(nil).WithAreas(setting.AreaRetention))
-	setSettingsOf(b, setting.AreaGeneral, setting.AreaRetention)
+	b := NewResultBuilder(1, ScopeOf(nil))
+	setSettingsOf(b, setting.AreaGeneral)
 	observed := b.Build()
-	b.SetMaximumAllowed(setting.RetentionDays, 400)
-	assertPanics(t, func() { _ = observed.MaximumAllowed(setting.RepositorySettingUnit(setting.RetentionDays)) })
+	// 値の範囲を持たない設定の上限は、Build のあとにも受け取れる
+	b.SetMaximumAllowed(setting.HasWiki, 400)
+	assertPanics(t, func() { _ = observed.MaximumAllowed(setting.RepositorySettingUnit(setting.HasWiki)) })
 }

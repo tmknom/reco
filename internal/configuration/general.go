@@ -8,6 +8,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // boolField は、general の真偽値の設定と、読んだ値を書き込む先の組。
@@ -102,9 +103,10 @@ func (d document) general(n *yaml.Node, path string) (General, error) {
 		}
 		general.DefaultBranch = &v
 	}
-	if disablesEveryMergeMethod(general) {
-		return General{}, invalid(n, path, "%s, %s, and %s cannot all be false; GitHub requires at least one merge method",
-			setting.AllowSquashMerge.DeclaredKeyName(), setting.AllowMergeCommit.DeclaredKeyName(), setting.AllowRebaseMerge.DeclaredKeyName())
+	// 文言はマージ方式の制約のものなので、制約を名指して引く
+	mergeMethods := settingdef.MergeMethodsConstraint()
+	if disablesEveryMember(general, mergeMethods) {
+		return General{}, invalid(n, path, "%s cannot all be false; GitHub requires at least one merge method", joinAll(declaredKeyNames(mergeMethods.Members...)))
 	}
 	return general, nil
 }
@@ -176,14 +178,21 @@ func joinAlternatives(items []string) string {
 	return strings.Join(items[:last], ", ") + ", or " + items[last]
 }
 
-// disablesEveryMergeMethod は、3 つのマージ方式をすべて宣言し、すべて false としているかを返す。
-// GitHub はこの状態を受け付けないため (YAML 設定仕様の General)、観測によらず拒否する。
-func disablesEveryMergeMethod(general General) bool {
+// disablesEveryMember は、組み合わせの制約 c のメンバーをすべて宣言し、すべて false としているかを返す。
+// GitHub はこの組み合わせを受け付けず、期待値だけで決まるため (YAML 設定仕様の General)、観測によらず拒否する。
+// 宣言していないメンバーは観測によって有効でありうるため、ここでは拒否せず適用可能性が判断する。
+func disablesEveryMember(general General, c settingdef.CombinationConstraint) bool {
 	desired := DesiredState{General: general}
-	for _, key := range setting.MergeMethods() {
+	for _, key := range c.Members {
 		if v, ok := desired.value(key); !ok || v.Bool() {
 			return false
 		}
 	}
 	return true
+}
+
+// joinAll は、3 つ以上の項目を「A, B, and C」の形に連ねる。
+func joinAll(items []string) string {
+	last := len(items) - 1
+	return strings.Join(items[:last], ", ") + ", and " + items[last]
 }

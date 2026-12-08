@@ -9,6 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks FR-001 FR-005
@@ -326,11 +327,21 @@ func TestPlanScope(t *testing.T) {
 			if tc.want != nil {
 				want = tc.want(want)
 			}
-			if got := planScope(tc.desired); !reflect.DeepEqual(got, want) {
+			if got := planScope(tc.desired, settingdef.All()); !reflect.DeepEqual(got, want) {
 				t.Errorf("planScope() = %+v, want %+v", got, want)
 			}
 		})
 	}
+
+	// 参照先の種類を足して範囲に足し忘れると、参照するものの存在を読まずに判断するため止まる
+	t.Run("reference to an undefined target panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("withReference() did not panic")
+			}
+		}()
+		withReference(observation.Scope{}, settingdef.Reference{}, []string{"main"})
+	})
 }
 
 // TestEnvironmentsDeclaredAbsent は、削除で失われるものまで読む範囲が、存在しないことを宣言した Environment だけに限られることを確かめる。

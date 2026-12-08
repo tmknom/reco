@@ -11,6 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 const twoRepositoriesSource = `repositories:
@@ -172,7 +173,7 @@ func TestGenerate_DefaultBranch(t *testing.T) {
 
 	want := []SettingPlan{{
 		Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: observation.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"),
-		Judgment: MismatchJudgment(NotApplicable(NotApplicableDeclaredBranchAbsent)),
+		Judgment: MismatchJudgment(NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"})),
 	}}
 	if len(got.Repositories) != 1 {
 		t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -201,7 +202,9 @@ func TestGenerate_MergeMethods(t *testing.T) {
 	disabled := func(key setting.Key) SettingPlan {
 		return SettingPlan{
 			Unit: setting.RepositorySettingUnit(key), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
-			Judgment: MismatchJudgment(NotApplicable(NotApplicableNoMergeMethodEnabled, setting.AllowRebaseMerge)),
+			Judgment: MismatchJudgment(NotApplicableCombination(
+				settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}, []setting.Key{setting.AllowRebaseMerge},
+			)),
 		}
 	}
 	want := []SettingPlan{disabled(setting.AllowSquashMerge), disabled(setting.AllowMergeCommit)}
@@ -419,7 +422,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 			observedRulesets(),
 		}))
 
-		want := []planned{{"rulesets.protect", MismatchJudgment(NotApplicableEnvironmentsAbsent([]string{"production"}))}}
+		want := []planned{{"rulesets.protect", MismatchJudgment(NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -440,7 +443,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Fatalf("plans = %+v, want %+v", got, want)
 		}
-		changes := got.Repositories[0].logicalChanges()
+		changes := got.Repositories[0].logicalChanges(settingdef.All())
 		var kinds []UpdateOperationKind
 		for _, c := range changes {
 			for _, o := range c.Operations {
@@ -857,7 +860,7 @@ func TestGenerate_OIDCSubject(t *testing.T) {
 	if !reflect.DeepEqual(got.Repositories[0].Settings, wantSettings) {
 		t.Errorf("Settings = %+v, want %+v", got.Repositories[0].Settings, wantSettings)
 	}
-	changes := got.Repositories[0].logicalChanges()
+	changes := got.Repositories[0].logicalChanges(settingdef.All())
 	wantChanges := []LogicalChange{{
 		ManagedSettings: []configuration.ManagedSetting{{Unit: unit, Desired: desired}},
 		Operations: []UpdateOperation{{

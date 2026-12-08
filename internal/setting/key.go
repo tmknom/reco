@@ -115,12 +115,6 @@ func EnvironmentSettingUnits() []Key {
 	return []Key{EnvironmentDeploymentBranchPolicy, EnvironmentReviewerSet, EnvironmentPreventSelfReview, EnvironmentWaitTimer, EnvironmentAdminBypass}
 }
 
-// MergeMethods は、GitHub がすべてを無効にすることを受け付けないマージ方式の管理の単位を、YAML 設定仕様の表の並びで返す。
-// 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しいスライスを返す。
-func MergeMethods() []Key {
-	return []Key{AllowSquashMerge, AllowMergeCommit, AllowRebaseMerge}
-}
-
 // DefaultSetupSettingsUnderState は、CodeQL Default setup の状態を上位の設定とする、解析する言語、Query suite、Threat model を返す。
 // 未構成の Default setup はこの3設定を保存せず、GitHub は構成の検証の実行が終わるまでこれらの変更を取得に反映しない (Security の設計)。
 func DefaultSetupSettingsUnderState() []Key {
@@ -135,19 +129,6 @@ func ConfiguresDefaultSetup(key Key, desired Value) bool {
 // IsUnderDefaultSetupState は、k が CodeQL Default setup の状態の下位の設定 (DefaultSetupSettingsUnderState) かを返す。
 func (k Key) IsUnderDefaultSetupState() bool {
 	return slices.Contains(DefaultSetupSettingsUnderState(), k)
-}
-
-// CorrespondingMergeMethod は、k がマージメッセージのとき、対応するマージ方式と真を返す。
-// GitHub は、対応するマージ方式が無効のあいだのマージメッセージの更新を拒否する (General の設計)。
-func (k Key) CorrespondingMergeMethod() (Key, bool) {
-	switch k {
-	case SquashMergeCommit:
-		return AllowSquashMerge, true
-	case MergeCommit:
-		return AllowMergeCommit, true
-	default:
-		return "", false
-	}
 }
 
 // DeclaredKeyName は、k の設定を宣言する、設定ファイルの最も内側のキーを返す。

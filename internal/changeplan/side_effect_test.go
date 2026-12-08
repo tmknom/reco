@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 //trace:checks FR-007 INV-001
@@ -91,7 +92,7 @@ func TestSideEffects(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled})
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled}, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -169,7 +170,7 @@ func TestSideEffects_DependabotAlerts(t *testing.T) {
 			if tc.declaresUpdates {
 				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), tc.observed.Setting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
 			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -253,7 +254,7 @@ func TestSideEffects_SecretScanning(t *testing.T) {
 			if tc.declaresPushProtection {
 				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.RepositoryPushProtection), tc.observed.Setting(setting.RepositorySettingUnit(setting.RepositoryPushProtection)), setting.BoolValue(false)))
 			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -327,7 +328,7 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 			if tc.others != nil {
 				settings = append(settings, tc.others(t)...)
 			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings)
+			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -344,7 +345,7 @@ func TestSideEffects_ReviewerSet(t *testing.T) {
 				t.Error("sideEffects() did not panic")
 			}
 		}()
-		_, _ = sideEffects(reconciled, observed, []reconciledSetting{reconciled})
+		_, _ = sideEffects(reconciled, observed, []reconciledSetting{reconciled}, settingdef.All())
 	})
 }
 
@@ -377,7 +378,7 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 	))
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, observed, []reconciledSetting{tc.reconciled})
+			got, unaffected := sideEffects(tc.reconciled, observed, []reconciledSetting{tc.reconciled}, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -396,7 +397,7 @@ func TestSideEffects_DependentWithoutObservationPanics(t *testing.T) {
 			t.Error("sideEffects() did not panic for the unobserved dependent setting")
 		}
 	}()
-	sideEffects(reconciled, observed, []reconciledSetting{reconciled})
+	sideEffects(reconciled, observed, []reconciledSetting{reconciled}, settingdef.All())
 }
 
 // TestSideEffects_PolicyUnavailableForAnotherReasonPanics は、Actions 許可ポリシーの観測が作らない理由の観測不能を、副作用の有無のどちらにも倒さずに止めることを確かめる。
@@ -407,7 +408,7 @@ func TestSideEffects_PolicyUnavailableForAnotherReasonPanics(t *testing.T) {
 			t.Error("sideEffects() did not panic for the policy unavailable because the repository is public")
 		}
 	}()
-	sideEffects(reconciled, observation.Result{}, []reconciledSetting{reconciled})
+	sideEffects(reconciled, observation.Result{}, []reconciledSetting{reconciled}, settingdef.All())
 }
 
 // TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
@@ -468,7 +469,7 @@ func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled})
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled}, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
@@ -526,7 +527,7 @@ func TestSideEffects_ActionsEnabled(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, tc.observed, append([]reconciledSetting{tc.reconciled}, tc.declared...))
+			got, unaffected := sideEffects(tc.reconciled, tc.observed, append([]reconciledSetting{tc.reconciled}, tc.declared...), settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
@@ -573,7 +574,7 @@ func TestSideEffectKind_ObservedSettingOfUnknownKindPanics(t *testing.T) {
 // TestDependentDisabledSideEffect は、どの設定の依存関係の依存する設定にも、その設定が無効になる副作用の種類があり、依存する設定でない設定を不変条件の破れとすることを確かめる。
 // 設定の依存関係を足して副作用の種類を足し忘れたことを、計画を作る前に検出するため、設定の依存関係の一覧を走査する。
 func TestDependentDisabledSideEffect(t *testing.T) {
-	for _, d := range setting.Dependencies() {
+	for _, d := range settingdef.All().Dependencies {
 		t.Run(string(d.Dependent), func(t *testing.T) {
 			if key, ok := dependentDisabledSideEffect(d.Dependent).ObservedSetting(); !ok || key != d.Dependent {
 				t.Errorf("dependentDisabledSideEffect(%s).ObservedSetting() = %s, %t, want %s, true", d.Dependent, key, ok, d.Dependent)

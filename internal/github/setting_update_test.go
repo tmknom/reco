@@ -15,7 +15,18 @@ import (
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
+
+// mergeMethods は、設定の定義のうち、マージ方式をまとめる変更予定のまとめ方のメンバー (UpdateMergeMethods が一つの要求で送る設定) を返す。
+func mergeMethods(t *testing.T) []setting.Key {
+	t.Helper()
+	g, ok := settingdef.All().GroupingOf(setting.AllowSquashMerge)
+	if !ok || g.Grouping != settingdef.MergeMethodsGrouping {
+		t.Fatalf("GroupingOf(%s) = %+v, %t, want the merge methods grouping", setting.AllowSquashMerge, g, ok)
+	}
+	return g.Members
+}
 
 // TestClientUpdateSetting は、更新操作が変える設定から、その更新要求の送り先と本文を選ぶ規則を確かめる。
 //
@@ -280,7 +291,7 @@ func TestClientUpdateSetting(t *testing.T) {
 	}
 
 	// マージ方式は UpdateMergeMethods がまとめて送るため、一つだけを送る経路を持たない。
-	for _, key := range setting.MergeMethods() {
+	for _, key := range mergeMethods(t) {
 		t.Run(string(key)+" panics before sending a request", func(t *testing.T) {
 			// nil の送り方を呼んだ runtime error ではなく、設定を名指す不変条件の破れで止まることを確かめる
 			defer func() {
@@ -521,7 +532,7 @@ func TestUpdateRequestsMatchUpdateEndpoints(t *testing.T) {
 		s := githubtest.NewServer(t, githubtest.Response{Status: http.StatusNoContent})
 		c := New(testToken, WithBaseURL(s.URL()))
 		switch {
-		case slices.Contains(setting.MergeMethods(), key):
+		case slices.Contains(mergeMethods(t), key):
 			_, _ = c.UpdateMergeMethods(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]bool{key: value.Bool()})
 		case slices.Contains(defaultSetup, key):
 			_, _ = c.UpdateCodeScanningDefaultSetup(t.Context(), mustReference(t, "owner/repo"), map[setting.Key]setting.Value{key: value})
