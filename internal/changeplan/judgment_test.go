@@ -6,7 +6,7 @@ import (
 )
 
 func TestJudgment(t *testing.T) {
-	notApplicable := NotApplicable(NotApplicablePublicRepository)
+	notApplicable := NotApplicableAboveMaximum(90)
 	cases := []struct {
 		name              string
 		in                Judgment

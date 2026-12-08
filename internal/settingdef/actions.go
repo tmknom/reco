@@ -1,10 +1,55 @@
 package settingdef
 
-import "github.com/tmknom/reco/internal/setting"
+import (
+	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
+)
 
 // actions は、Actions の設定の事実を返す。
 func actions() Definitions {
+	enabled := RequiresValue(setting.BoolValue(true))
+	selected := RequiresValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))
 	return Definitions{
+		// GitHub は、Actions が無効のあいだポリシーと sha_pinning_required を返さず、ポリシーが selected でないあいだ許可条件を返さない。
+		// Actions を無効にしてもポリシーと sha_pinning_required は保ち、ポリシーを selected 以外にすると許可条件を捨てる。
+		// Actions の設計の適用可能性と副作用。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
+		UpperStateRetrievals: []RetrievalUnderUpperState{
+			KeptOutside(setting.AllowedActions, setting.ActionsEnabled, enabled),
+			DiscardedOutside(setting.SelectedActions, setting.AllowedActions, selected, SideEffectSelectedActionsDiscarded),
+			KeptOutside(setting.SHAPinningRequired, setting.ActionsEnabled, enabled),
+		},
+		// GitHub は、access_level を非公開リポジトリに、承認ポリシーを公開リポジトリに、実行条件を非公開リポジトリにだけ適用する。
+		// 事実が持つのは、適用しない側の公開範囲 (観測できない公開範囲) である。
+		// Actions の設計の設定と管理の単位、適用可能性と副作用。GitHub Actions 権限 API 仕様
+		VisibilityRetrievals: []RetrievalInVisibility{
+			{Setting: setting.ActionsAccessLevel, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
+			{Setting: setting.ForkPullRequestApproval, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotAppliedByGitHub},
+			{Setting: setting.PrivateForkPullRequestWorkflows, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
+		},
+		// ポリシーの更新要求は必須の enabled に true を送るため、ポリシーの期待値は Actions の有効を含む。
+		// Actions の設計の論理的な設定変更と更新操作。GitHub Actions 権限 API 仕様で、公式資料が enabled を必須と記載している
+		ImpliedStates: []ImpliedState{{Setting: setting.AllowedActions, Implied: setting.ActionsEnabled, Value: setting.BoolValue(true)}},
+		// GitHub は、Actions が無効のあいだ構成済みの Default setup を未構成として扱い、構成を保って、Actions を有効に戻すと構成済みに戻す。
+		// Actions の設計の適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
+		ValueSideEffects: []ValueSideEffect{
+			ValueChangedOutside(SideEffectDefaultSetupTreatedAsNotConfigured, setting.ActionsEnabled, enabled, setting.DefaultSetupState,
+				setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)).RestoredOnReturn(),
+		},
+		// 実行条件は、変更前に送っていなかったもの (実行の許可を伴わない送信は送っていないとみなす) を送る変更に、送るものごとの注記を添える。
+		// 期待値は送る項目だけで比べる。入力検証が、送る宣言が実行の許可を伴うことを保証するため。
+		// subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、向きによらず注記を添える。
+		// Actions の設計の適用可能性と副作用
+		PlannedChangeNotes: []PlannedChangeNote{
+			NoteWhen(setting.PrivateForkPullRequestWorkflows, NoteWriteTokensSentToForkWorkflows, func(observed, desired setting.Value) bool {
+				before := observed.PrivateForkPullRequestWorkflowConditions()
+				return !(before.RunWorkflowsFromForkPullRequests && before.SendWriteTokensToWorkflows) && desired.PrivateForkPullRequestWorkflowConditions().SendWriteTokensToWorkflows
+			}),
+			NoteWhen(setting.PrivateForkPullRequestWorkflows, NoteSecretsAndVariablesSentToForkWorkflows, func(observed, desired setting.Value) bool {
+				before := observed.PrivateForkPullRequestWorkflowConditions()
+				return !(before.RunWorkflowsFromForkPullRequests && before.SendSecretsAndVariables) && desired.PrivateForkPullRequestWorkflowConditions().SendSecretsAndVariables
+			}),
+			NoteOnEveryChange(setting.OIDCSubject, NoteOIDCSubjectChanged),
+		},
 		UpdatePrerequisites: []UpdatePrerequisite{
 			// sha_pinning_required の更新要求は必須の enabled に true を送るため、Actions が無効のリポジトリでは Actions を有効にしてしまう。
 			// Actions の設計の論理的な設定変更と更新操作と更新方式。GitHub Actions 権限 API 仕様で、公式資料が enabled を必須と記載している

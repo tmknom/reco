@@ -10,6 +10,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // Declaration は設定宣言。
@@ -238,12 +239,15 @@ func (d DesiredState) ManagedSettings() []ManagedSetting {
 
 // configuresDefaultSetup は、CodeQL Default setup を構成済みにする宣言 (state: configured) をしているかを返す。
 func (d DesiredState) configuresDefaultSetup() bool {
-	return slices.ContainsFunc(d.ManagedSettings(), func(m ManagedSetting) bool { return setting.ConfiguresDefaultSetup(m.Unit.Key(), m.Desired) })
+	state := d.CodeScanningDefaultSetup.State
+	return state != nil && *state == setting.CodeScanningDefaultSetupConfigured
 }
 
 // presumesConfiguredDefaultSetup は、CodeQL Default setup が構成済みであることを前提とする宣言 (状態の下位の設定のどれか) をしているかを返す。
+// 下位の設定は設定の定義から引く。
 func (d DesiredState) presumesConfiguredDefaultSetup() bool {
-	return slices.ContainsFunc(d.ManagedSettings(), func(m ManagedSetting) bool { return m.Unit.Key().IsUnderDefaultSetupState() })
+	lowers := settingdef.All().LowerSettingsOf(setting.DefaultSetupState)
+	return slices.ContainsFunc(d.ManagedSettings(), func(m ManagedSetting) bool { return slices.Contains(lowers, m.Unit.Key()) })
 }
 
 // value は、key の設定の期待値を返す。期待値が省略されていれば ok は偽になる。

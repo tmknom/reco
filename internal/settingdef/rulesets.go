@@ -1,6 +1,9 @@
 package settingdef
 
-import "github.com/tmknom/reco/internal/setting"
+import (
+	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
+)
 
 // rulesets は、Rulesets の設定の事実を返す。
 func rulesets() Definitions {
@@ -8,5 +11,8 @@ func rulesets() Definitions {
 		// GitHub は、存在しない Environment へのデプロイを求める Ruleset の作成と更新を拒否する。reco は宣言されていない Environment を作らない。
 		// Rulesets の設計の適用可能性と副作用。GitHub Rules API 仕様で、実際の動作で確かめた
 		References: []Reference{ReferenceToEnvironments(setting.RulesetResource, func(v setting.Value) []string { return v.Ruleset().RequiredDeploymentEnvironments() })},
+		// GitHub Free の非公開リポジトリでは Ruleset の一覧と作成が 403 を返す。利用できる非公開リポジトリを確かめるまで、reco は非公開を一律に観測しない。
+		// Rulesets の設計の取得条件による観測不能、適用可能性と副作用。GitHub Rules API 仕様で、実際の動作で確かめた
+		VisibilityRetrievals: []RetrievalInVisibility{{Setting: setting.RulesetResource, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco}},
 	}
 }

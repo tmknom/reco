@@ -6,6 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 func environmentDeletionPlan(t *testing.T, loss *changeplan.EnvironmentDeletionLoss, applicability changeplan.Applicability) changeplan.SettingPlan {
@@ -78,8 +79,8 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	const valueLines = "    deployment_branch_policy: all\n    reviewers: []\n    prevent_self_review: false\n    wait_timer: 5 minutes\n    can_admins_bypass: false\n"
 	variables := []observation.Variable{{Name: "REGION", Value: "ap-northeast-1"}, {Name: "NOTE", Value: "a\nb"}}
 	secrets := []observation.EnvironmentSecret{{Name: "DEPLOY_KEY"}, {Name: "TO\nKEN"}}
-	variablesEffect := changeplan.SideEffect{Kind: changeplan.SideEffectEnvironmentVariablesDeleted}
-	secretsEffect := changeplan.SideEffect{Kind: changeplan.SideEffectEnvironmentSecretsDeleted}
+	variablesEffect := changeplan.SideEffect{Kind: settingdef.SideEffectEnvironmentVariablesDeleted}
+	secretsEffect := changeplan.SideEffect{Kind: settingdef.SideEffectEnvironmentSecretsDeleted}
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedProtectionRuleType, Name: "custom"}, {Kind: observation.UninterpretedProtectionRuleType, Name: "a\"b"}}
 
 	t.Run("deletion shows the lost values then the side effects in order", func(t *testing.T) {
@@ -109,7 +110,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("not applicable deletion shows no value lines, the reason, then the uninterpreted parts", func(t *testing.T) {
-		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUninterpreted(parts))
+		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, parts))
 		want := "  environments.legacy: present -> absent\n" +
 			"    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)\n" +
 			"      protection rule type: \"custom\"\n      protection rule type: \"a\\\"b\"\n"
@@ -118,7 +119,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("not applicable deletion for an unknown value shows the reason without parts", func(t *testing.T) {
-		s := environmentDeletionPlan(t, nil, changeplan.NotApplicable(changeplan.NotApplicableUnknownValue))
+		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUnknownValue, nil))
 		want := "  environments.legacy: present -> absent\n" +
 			"    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)\n"
 		if got := PlannedChangeText(s); got != want {
@@ -126,7 +127,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		}
 	})
 	t.Run("not applicable deletion for a value not returned shows the reason to remove the environment", func(t *testing.T) {
-		s := environmentDeletionPlan(t, nil, changeplan.NotApplicable(changeplan.NotApplicableNotReturned))
+		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil))
 		want := "  environments.legacy: present -> absent\n" +
 			"    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)\n"
 		if got := PlannedChangeText(s); got != want {
@@ -137,7 +138,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 		s := changeplan.SettingPlan{
 			Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "legacy")),
 			Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Absent(),
-			Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
+			Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 		}
 		want := "  environments.legacy: (existence unknown) -> absent\n" +
 			"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n"

@@ -59,7 +59,7 @@ func TestCurrentOf(t *testing.T) {
 			name: "an environment to delete whose lost settings reco cannot show is present without settings",
 			s: changeplan.SettingPlan{
 				Unit: environment, Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
-				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicable(changeplan.NotApplicableUnknownValue)),
+				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUnknownValue, nil)),
 			},
 			want: `{"existence": "present"}`,
 		},
@@ -67,7 +67,7 @@ func TestCurrentOf(t *testing.T) {
 			name: "a ruleset with uninterpreted parts is present with the reason",
 			s: changeplan.SettingPlan{
 				Unit: rulesetUnit(t, "main"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), Desired: setting.Absent(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: `{"existence": "present", "unavailable_reason": "uninterpreted_parts"}`,
 		},

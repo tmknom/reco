@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -91,7 +92,7 @@ func TestObserveRulesets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		want := observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](observation.RepositoryVisibility(repository.VisibilityPrivate))}
 		if got := observed.Rulesets(); !reflect.DeepEqual(got, want) {
 			t.Errorf("Observe().Rulesets() = %+v, want %+v", got, want)
 		}

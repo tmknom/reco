@@ -23,7 +23,7 @@ func (a actionsAccess) recordSettings(b *observation.ResultBuilder) {
 // observeActionsAccess は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ access_level を読み取る。
 // 非公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
 func (c *Client) observeActionsAccess(ctx context.Context, reference repository.Reference, private bool) (actionsAccess, error) {
-	if reason, unavailable := observation.UnavailableInPublicRepository(private); unavailable {
+	if reason, unavailable := observation.UnavailableForVisibility(setting.ActionsAccessLevel, private); unavailable {
 		return actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.actionsAccessURL(reference), nil, http.StatusOK)

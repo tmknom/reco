@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -32,7 +33,7 @@ func writeCodeScanningDefaultSetup(b *strings.Builder, observed observation.Resu
 // 観測が作らない理由は、別の文言で黙って示さないよう止まる。
 func writeUnavailableDefaultSetupState(b *strings.Builder, reason observation.UnavailableReason) {
 	b.WriteString(mappingLine("      # ", setting.DefaultSetupMappingKey))
-	if reason == observation.RepositoryVisibility(observation.VisibilityPrivate) {
+	if reason == observation.RepositoryVisibility(repository.VisibilityPrivate) {
 		b.WriteString(keyLine("      #   ", setting.DefaultSetupState, privateRepositoryText))
 		return
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -15,7 +16,7 @@ func writeRulesets(b *strings.Builder, observed observation.Result) {
 	r := observed.Rulesets()
 	rulesets, ok := r.Existing.Value()
 	if !ok {
-		if reason := r.Existing.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPrivate) {
+		if reason := r.Existing.UnavailableReason(); reason != observation.RepositoryVisibility(repository.VisibilityPrivate) {
 			invariant.Violated[struct{}]("show: undefined unavailable reason %v for %s", reason, setting.RulesetResource)
 		}
 		b.WriteString(commentedKeyLine("    ", setting.RulesetResource, privateRepositoryText))

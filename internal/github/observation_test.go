@@ -13,6 +13,7 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -230,7 +231,7 @@ func TestObserveAreas(t *testing.T) {
 			name:      "public repository does not send the actions access GET and is unavailable",
 			areas:     []setting.Area{setting.AreaActionsAccess},
 			wantPaths: []string{repositoryPath},
-			wantAA:    actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(observation.VisibilityPublic))},
+			wantAA:    actionsAccess{AccessLevel: observation.Unavailable[setting.AccessLevel](observation.RepositoryVisibility(repository.VisibilityPublic))},
 		},
 		{
 			name:           "private repository without the actions access area does not send its GET",

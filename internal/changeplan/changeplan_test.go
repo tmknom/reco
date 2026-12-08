@@ -63,24 +63,47 @@ func TestSettingPlan_IsPlannedChange(t *testing.T) {
 	})
 }
 
-// TestSettingPlan_EnablesActionsByPolicy は、変更予定の判断の結果と観測結果が、判定の規則に渡ることを確かめる。
-func TestSettingPlan_EnablesActionsByPolicy(t *testing.T) {
-	unit := setting.RepositorySettingUnit(setting.AllowedActions)
-	unavailable := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
+// TestImpliedChangesOf は、期待値が含む状態のうち変更予定が変えるものの一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+// テスト用の事実は、Wiki の期待値が、Actions の有効と Default setup の構成済みを含む。
+func TestImpliedChangesOf(t *testing.T) {
+	enabled := setting.BoolValue(true)
+	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
+	definitions := settingdef.Definitions{ImpliedStates: []settingdef.ImpliedState{
+		{Setting: setting.HasWiki, Implied: setting.ActionsEnabled, Value: enabled},
+		{Setting: setting.HasWiki, Implied: setting.DefaultSetupState, Value: configured},
+	}}
+	unit := setting.RepositorySettingUnit(setting.HasWiki)
+	actionsDisabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
 	cases := []struct {
 		name string
 		plan SettingPlan
-		want bool
+		want []ImpliedChange
 	}{
-		{name: "not comparable policy on disabled actions enables actions", plan: SettingPlan{Unit: unit, Observed: unavailable, Judgment: NotComparableJudgment(Applicable())}, want: true},
-		{name: "matched policy does not enable actions", plan: SettingPlan{Unit: unit, Observed: unavailable, Judgment: MatchJudgment()}, want: false},
+		{
+			name: "not comparable because of an implied upper setting changes the upper setting", plan: SettingPlan{Unit: unit, Observed: actionsDisabled, Judgment: NotComparableJudgment(Applicable())},
+			want: []ImpliedChange{{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Value: enabled}},
+		},
+		{name: "mismatch changes no implied setting because it is already in the implied state", plan: SettingPlan{Unit: unit, Observed: observation.Observed(enabled), Judgment: MismatchJudgment(Applicable())}},
+		{name: "match changes nothing", plan: SettingPlan{Unit: unit, Observed: actionsDisabled, Judgment: MatchJudgment()}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.plan.EnablesActionsByPolicy(); got != tc.want {
-				t.Errorf("EnablesActionsByPolicy() = %t, want %t", got, tc.want)
+			if got := impliedChangesOf(tc.plan, definitions); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("impliedChangesOf() = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestSettingPlan_ImpliedChanges は、設定の定義の事実が、期待値が含む状態の判定に渡ることを確かめる。
+func TestSettingPlan_ImpliedChanges(t *testing.T) {
+	plan := SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)),
+		Judgment: NotComparableJudgment(Applicable()),
+	}
+	want := []ImpliedChange{{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Value: setting.BoolValue(true)}}
+	if got := plan.ImpliedChanges(); !reflect.DeepEqual(got, want) {
+		t.Errorf("ImpliedChanges() = %+v, want %+v", got, want)
 	}
 }
 
@@ -108,7 +131,7 @@ func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 func TestRepositoryPlan_NotApplicableChanges(t *testing.T) {
 	notApplicable := SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
+		Judgment: NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 	}
 	applicable := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Judgment: MismatchJudgment(Applicable())}
 	match := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DeleteBranchOnMerge), Judgment: MatchJudgment()}
@@ -326,7 +349,7 @@ func TestGenerate_ObservedAreas(t *testing.T) {
 		if !reflect.DeepEqual(settings[0].EnvironmentDeletionLoss, wantLoss) {
 			t.Errorf("EnvironmentDeletionLoss = %+v, want %+v", settings[0].EnvironmentDeletionLoss, wantLoss)
 		}
-		wantEffects := []SideEffect{{Kind: SideEffectEnvironmentVariablesDeleted}, {Kind: SideEffectEnvironmentSecretsDeleted}}
+		wantEffects := []SideEffect{{Kind: settingdef.SideEffectEnvironmentVariablesDeleted}, {Kind: settingdef.SideEffectEnvironmentSecretsDeleted}}
 		if !reflect.DeepEqual(settings[0].SideEffects, wantEffects) {
 			t.Errorf("SideEffects = %+v, want %+v", settings[0].SideEffects, wantEffects)
 		}
@@ -496,7 +519,7 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}))
 
 		wantParts := []observation.UninterpretedPart{{Kind: observation.UninterpretedEnforcement, Name: "enforced"}}
-		want := []planned{{"rulesets.legacy", NotComparableJudgment(NotApplicableUninterpreted(wantParts))}}
+		want := []planned{{"rulesets.legacy", NotComparableJudgment(NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, wantParts))}}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
 		}
@@ -529,12 +552,12 @@ func TestGenerate_Rulesets(t *testing.T) {
 
 	t.Run("private repository makes the ruleset not applicable and plans the other settings", func(t *testing.T) {
 		got := Generate(observedTargets(t, rulesetsSource, []observationtest.Option{
-			observationtest.RepositoryID(7), observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.RepositoryID(7), observationtest.RulesetsUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		}))
 
 		want := []planned{
 			{"general.allow_auto_merge", MismatchJudgment(Applicable())},
-			{"rulesets.protect", NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository))},
+			{"rulesets.protect", NotComparableJudgment(unchangeableConditionOf(setting.RulesetResource))},
 		}
 		if got := plansOf(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("plans = %+v, want %+v", got, want)
@@ -567,7 +590,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)),
 			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: MismatchJudgment(Applicable()),
-			SideEffects: []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			SideEffects: []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -588,7 +611,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false), Judgment: MismatchJudgment(Applicable()),
-			SideEffects: []SideEffect{{Kind: SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
+			SideEffects: []SideEffect{{Kind: settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -618,7 +641,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-			Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
+			Judgment: NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -636,7 +659,11 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 		want := []SettingPlan{
 			{
 				Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable()),
-				ResumedSettings: []setting.Key{setting.AllowedActions, setting.SelectedActions}, ResumesDefaultSetup: true,
+				ResumedSettings: []ResumedSetting{
+					{Setting: setting.AllowedActions, By: setting.ActionsEnabled, Certainty: ResumesWithKeptValue},
+					{Setting: setting.SelectedActions, By: setting.ActionsEnabled, Certainty: ResumesWithKeptValue},
+					{Setting: setting.DefaultSetupState, By: setting.ActionsEnabled, Certainty: ResumesIfKept},
+				},
 			},
 			{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true), Judgment: NotComparableJudgment(Applicable())},
 		}
@@ -671,7 +698,7 @@ func TestGenerate_ActionsPermissions(t *testing.T) {
 
 		want := []SettingPlan{{
 			Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue),
-			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: NotComparableJudgment(NotApplicable(NotApplicableUnknownValue)),
+			Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll), Judgment: NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -741,14 +768,14 @@ func TestGenerate_ForkPullRequestApproval(t *testing.T) {
 	t.Run("private repository is not applicable", func(t *testing.T) {
 		got := Generate(observedTargets(t, forkPullRequestApprovalSource, []observationtest.Option{
 			observationtest.RepositoryID(7),
-			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		}))
 
 		want := []SettingPlan{{
 			Unit:     setting.RepositorySettingUnit(setting.ForkPullRequestApproval),
-			Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			Desired:  setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalAllExternalContributors),
-			Judgment: NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository)),
+			Judgment: NotComparableJudgment(unchangeableConditionOf(setting.ForkPullRequestApproval)),
 		}}
 		if len(got.Repositories) != 1 {
 			t.Fatalf("Repositories = %+v, want one repository plan", got.Repositories)
@@ -784,14 +811,14 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 	t.Run("private repository reconciles the conditions as an applicable mismatch", func(t *testing.T) {
 		got := Generate(observedTargets(t, forkPullRequestsSource, []observationtest.Option{
 			observationtest.RepositoryID(7),
-			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Unavailable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			observationtest.Setting(setting.PrivateForkPullRequestWorkflows, setting.PrivateForkPullRequestWorkflowConditionsValue(setting.PrivateForkPullRequestWorkflowConditions{})),
 		}))
 
 		want := []SettingPlan{
 			{
-				Unit: setting.RepositorySettingUnit(setting.ForkPullRequestApproval), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-				Desired: approval, Judgment: NotComparableJudgment(NotApplicable(NotApplicablePrivateRepository)),
+				Unit: setting.RepositorySettingUnit(setting.ForkPullRequestApproval), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
+				Desired: approval, Judgment: NotComparableJudgment(unchangeableConditionOf(setting.ForkPullRequestApproval)),
 			},
 			{
 				Unit:     setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows),
@@ -811,14 +838,14 @@ func TestGenerate_PrivateForkPullRequestWorkflows(t *testing.T) {
 		got := Generate(observedTargets(t, forkPullRequestsSource, []observationtest.Option{
 			observationtest.RepositoryID(7),
 			observationtest.Setting(setting.ForkPullRequestApproval, approval),
-			observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(observation.VisibilityPublic)),
+			observationtest.Unavailable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic)),
 		}))
 
 		want := []SettingPlan{
 			{Unit: setting.RepositorySettingUnit(setting.ForkPullRequestApproval), Observed: observation.Observed(approval), Desired: approval, Judgment: MatchJudgment()},
 			{
-				Unit: setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
-				Desired: conditions, Judgment: NotComparableJudgment(NotApplicable(NotApplicablePublicRepository)),
+				Unit: setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPublic)),
+				Desired: conditions, Judgment: NotComparableJudgment(unchangeableConditionOf(setting.PrivateForkPullRequestWorkflows)),
 			},
 		}
 		if len(got.Repositories) != 1 {

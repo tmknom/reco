@@ -159,6 +159,7 @@ linters:
             - "${base-path}/internal/jsonoutput/**"
           allow:
             - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/repository
             - github.com/tmknom/reco/internal/observation
             - github.com/tmknom/reco/internal/invariant
             - github.com/tmknom/reco/internal/jsonoutputtest
@@ -221,6 +222,7 @@ linters:
             - "${base-path}/internal/settingdef/**"
           allow:
             - github.com/tmknom/reco/internal/setting
+            - github.com/tmknom/reco/internal/repository
             - github.com/tmknom/reco/internal/invariant
           deny:
             - pkg: github.com/tmknom/reco/internal

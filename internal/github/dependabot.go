@@ -11,10 +11,6 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// UnknownSecurityUpdatesCombination は、Dependabot security updates の取得で reco が知らない値として読む、ただ一つの組である。
-// 表示が汎用の文言の代わりに返った組を示すために使う。組を変えたらこの値も変え、組を増やすなら、観測結果がどの組かを持つ形に変える。
-const UnknownSecurityUpdatesCombination = "enabled: false with paused: true"
-
 // dependabot は Dependabot の領域のうち、reco が観測する設定である。どちらも取得条件を持たない。
 // SecurityUpdates は、GitHub が reco の意味を知らない組を返したときだけ観測不能になる。
 type dependabot struct {
@@ -91,7 +87,7 @@ func decodeAutomatedSecurityFixes(data []byte) (observation.SettingObservation[s
 	case *p.Enabled:
 		return observation.Observed(setting.DependabotSecurityUpdatesEnabled), nil
 	case *p.Paused:
-		// UnknownSecurityUpdatesCombination の組である
+		// 設定の定義の知らない値になる応答の表記 (settingdef.UnknownValueNotation) が示す組である。
 		return observation.Unavailable[setting.DependabotSecurityUpdatesState](observation.UnverifiableUnknownValue), nil
 	default:
 		return observation.Observed(setting.DependabotSecurityUpdatesDisabled), nil

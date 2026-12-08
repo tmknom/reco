@@ -5,17 +5,22 @@ import (
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // Applicability は、変更予定 (不一致または比較不能と照合した設定) を安全に変更できるかの判断で、適用可能か適用不能のどちらか。
 // 一致した設定が判断を持たないことは Judgment が表す。ゼロ値は適用可能とは読まれず、理由のない適用不能として読まれる。
-// フィールドを公開しないのは、適用不能だけが理由を伴い、理由に添える前提、組み合わせ、上限、参照先、解釈しなかったものは伴う理由のときだけ持つ状態を、
-// Applicable、NotApplicable と、伴うものを持つ理由ごとのコンストラクタを通してしか作れなくするため。
+// フィールドを公開しないのは、適用不能だけが理由を伴い、理由に添える事実、値を確かめられない理由、組み合わせ、上限、参照先、解釈しなかったものは
+// 伴う理由のときだけ持つ状態を、Applicable と、理由ごとのコンストラクタを通してしか作れなくするため。
 type Applicability struct {
 	applicable                     bool
 	reason                         NotApplicableReason
+	retrievalCondition             settingdef.RetrievalUnderUpperState
+	visibilityRetrieval            settingdef.RetrievalInVisibility
+	unverifiableReason             observation.UnverifiableReason
+	resumedBy                      settingdef.ValueSideEffect
 	prerequisite                   settingdef.UpdatePrerequisite
 	prerequisiteUnverifiableReason observation.UnverifiableReason
 	combination                    settingdef.CombinationConstraint
@@ -26,31 +31,23 @@ type Applicability struct {
 	uninterpretedParts             []observation.UninterpretedPart
 }
 
-// NotApplicableReason は、変更予定が適用不能である理由。文言は表示が決める。
+// NotApplicableReason は、変更予定が適用不能である理由。文言は表示が決める。どの理由も、理由を説明する事実か値を伴う。
 // ゼロ値は適用不能でないことを表し、定義済みの理由と取り違えないよう定数は 1 から始める。
 type NotApplicableReason int
 
 const (
-	// NotApplicableActionsDisabled は、Actions が無効で、同じリポジトリの期待状態が Actions の有効を含まないこと。
-	NotApplicableActionsDisabled NotApplicableReason = iota + 1
-	// NotApplicablePublicRepository は、リポジトリが公開で、その設定が公開リポジトリに適用されないこと。
-	NotApplicablePublicRepository
-	// NotApplicableExistenceUnknown は、宣言の名前と同じかどうかを判定できない名前のリポジトリリソースがあり、宣言の名前のリポジトリリソースが存在するかを確かめられないこと。
-	NotApplicableExistenceUnknown
-	// NotApplicablePrivateRepository は、リポジトリが非公開で、その設定を非公開リポジトリでは変えられないこと。
-	// 設定が非公開リポジトリに適用されないのか、reco が非公開リポジトリでは扱わないのかは、表示が設定から決める。
-	NotApplicablePrivateRepository
-	// NotApplicableUninterpretedParts は、存在するリポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含むこと。
-	NotApplicableUninterpretedParts
-	// NotApplicableUnknownValue は、現在の値が reco の知らない値であること。
-	NotApplicableUnknownValue
-	// NotApplicableNotReturned は、GitHub が現在の値を返さなかったこと。
-	NotApplicableNotReturned
-	// NotApplicableDefaultSetupNotConfigured は、CodeQL Default setup が未構成で、同じリポジトリの期待状態が構成済みを含まないこと。
-	NotApplicableDefaultSetupNotConfigured
-	// NotApplicableDefaultSetupResumable は、Actions を有効にする変更予定で、同じ公開リポジトリの期待状態が CodeQL Default setup の未構成を含み、
-	// Actions を有効にすると GitHub が残していた構成が戻り得るため、宣言した未構成を確かめられないこと。
-	NotApplicableDefaultSetupResumable
+	// NotApplicableRetrievalConditionUnresolved は、上位の設定の状態の取得条件が成り立たず、同じリポジトリの期待状態も成り立たせないこと。取得条件を伴う。
+	NotApplicableRetrievalConditionUnresolved NotApplicableReason = iota + 1
+	// NotApplicableUnchangeableCondition は、リポジトリの公開範囲のために設定を観測できず、reco は公開範囲を変えないこと。公開範囲の取得条件を伴う。
+	NotApplicableUnchangeableCondition
+	// NotApplicableUnverifiable は、現在の値を確かめられないこと。値を確かめられない理由と、理由が解釈しない部分なら解釈しなかったものを伴う。
+	NotApplicableUnverifiable
+	// NotApplicableDeletedValueUnshowable は、削除で失われる値の全体を承認の前に示せないこと。値を確かめられない理由と、理由が解釈しない部分なら解釈しなかったものを伴う。
+	// 伴うものは NotApplicableUnverifiable と同じだが、判断の由来 (不一致の削除) が違うため分ける。
+	NotApplicableDeletedValueUnshowable
+	// NotApplicableResumedValueMayDiffer は、変更予定が起こす設定を保たれる状態に戻し、GitHub が残していた受ける設定の効力が戻り得るため、
+	// 副作用のあとの値と同じ受ける設定の期待値を確かめられないこと。戻る副作用の事実を伴う。
+	NotApplicableResumedValueMayDiffer
 	// NotApplicablePrerequisiteUnsatisfied は、更新の前提が、更新の時点に成り立たない見込みであること。成り立たない前提を伴う。
 	NotApplicablePrerequisiteUnsatisfied
 	// NotApplicablePrerequisiteUnverifiable は、満たさないときの応答が拒否でない更新の前提の、前提の設定を値を確かめられない理由で観測できず、
@@ -68,9 +65,8 @@ const (
 // NotApplicableReasons は、すべての適用不能の理由を宣言の並びで返す。
 func NotApplicableReasons() []NotApplicableReason {
 	return []NotApplicableReason{
-		NotApplicableActionsDisabled, NotApplicablePublicRepository, NotApplicableExistenceUnknown, NotApplicablePrivateRepository,
-		NotApplicableUninterpretedParts, NotApplicableUnknownValue, NotApplicableNotReturned, NotApplicableDefaultSetupNotConfigured,
-		NotApplicableDefaultSetupResumable, NotApplicablePrerequisiteUnsatisfied, NotApplicablePrerequisiteUnverifiable,
+		NotApplicableRetrievalConditionUnresolved, NotApplicableUnchangeableCondition, NotApplicableUnverifiable, NotApplicableDeletedValueUnshowable,
+		NotApplicableResumedValueMayDiffer, NotApplicablePrerequisiteUnsatisfied, NotApplicablePrerequisiteUnverifiable,
 		NotApplicableCombinationNotAccepted, NotApplicableOutOfRange, NotApplicableReferenceAbsent,
 	}
 }
@@ -80,17 +76,31 @@ func Applicable() Applicability {
 	return Applicability{applicable: true}
 }
 
-// NotApplicable は、伴うものを持たない理由 reason による適用不能の判断を返す。
-// 理由がないか、伴うものを持つ理由は、表示が対処を示せないため止まる。伴うものを持つ理由は、理由ごとのコンストラクタで作る。
-func NotApplicable(reason NotApplicableReason) Applicability {
-	switch reason {
-	case NotApplicableActionsDisabled, NotApplicablePublicRepository, NotApplicableExistenceUnknown, NotApplicablePrivateRepository,
-		NotApplicableUnknownValue, NotApplicableNotReturned, NotApplicableDefaultSetupNotConfigured, NotApplicableDefaultSetupResumable:
-		return Applicability{reason: reason}
-	case NotApplicableUninterpretedParts, NotApplicablePrerequisiteUnsatisfied, NotApplicablePrerequisiteUnverifiable,
-		NotApplicableCombinationNotAccepted, NotApplicableOutOfRange, NotApplicableReferenceAbsent:
-	}
-	return invariant.Violated[Applicability]("changeplan: not-applicable reason %d needs what it accompanies", int(reason))
+// NotApplicableUnresolvedCondition は、上位の設定の状態の取得条件 c が成り立たず、同じリポジトリの期待状態も成り立たせないことによる適用不能の判断を返す。
+func NotApplicableUnresolvedCondition(c settingdef.RetrievalUnderUpperState) Applicability {
+	return Applicability{reason: NotApplicableRetrievalConditionUnresolved, retrievalCondition: c}
+}
+
+// NotApplicableUnchangeable は、公開範囲の取得条件 c のために設定を観測できないことによる適用不能の判断を返す。
+func NotApplicableUnchangeable(c settingdef.RetrievalInVisibility) Applicability {
+	return Applicability{reason: NotApplicableUnchangeableCondition, visibilityRetrieval: c}
+}
+
+// NotApplicableUnverifiableValue は、現在の値を、値を確かめられない理由 reason で確かめられないことによる適用不能の判断を返す。
+// parts は、理由が解釈しない部分のときの解釈しなかったもの (notApplicableForUnverifiable)。
+func NotApplicableUnverifiableValue(reason observation.UnverifiableReason, parts []observation.UninterpretedPart) Applicability {
+	return notApplicableForUnverifiable(NotApplicableUnverifiable, reason, parts)
+}
+
+// NotApplicableUnshowableDeletedValue は、削除で失われる値の全体を、値を確かめられない理由 reason で示せないことによる適用不能の判断を返す。
+// parts は、理由が解釈しない部分のときの解釈しなかったもの (notApplicableForUnverifiable)。
+func NotApplicableUnshowableDeletedValue(reason observation.UnverifiableReason, parts []observation.UninterpretedPart) Applicability {
+	return notApplicableForUnverifiable(NotApplicableDeletedValueUnshowable, reason, parts)
+}
+
+// NotApplicableResumedValue は、戻る副作用 e の受ける設定の効力が戻り得て、宣言した値を確かめられないことによる適用不能の判断を返す。
+func NotApplicableResumedValue(e settingdef.ValueSideEffect) Applicability {
+	return Applicability{reason: NotApplicableResumedValueMayDiffer, resumedBy: e}
 }
 
 // NotApplicableUnsatisfiedPrerequisite は、更新の前提 p が更新の時点に成り立たない見込みであることによる適用不能の判断を返す。
@@ -130,13 +140,14 @@ func NotApplicableAbsentReference(target settingdef.ReferenceTarget, names []str
 	return Applicability{reason: NotApplicableReferenceAbsent, referenceTarget: target, absentNames: slices.Clone(names)}
 }
 
-// NotApplicableUninterpreted は、値か削除で失われる中の設定が、解釈しなかったもの parts を含むことによる適用不能の判断を返す。
-// 解釈しなかったもののない判断は、何を示せないのかを表示が示せないため止まる。
-func NotApplicableUninterpreted(parts []observation.UninterpretedPart) Applicability {
-	if len(parts) == 0 {
-		return invariant.Violated[Applicability]("changeplan: uninterpreted parts without any part")
+// notApplicableForUnverifiable は、値を確かめられない理由 reason を伴う理由 notApplicable の適用不能の判断を返す。
+// 解釈しなかったもの parts は、理由が解釈しない部分のときだけ、一つ以上を持つ。解釈しなかったもののない解釈しない部分は、何を示せないのかを表示が示せず、
+// ほかの理由の解釈しなかったものは、理由と食い違うため止まる。
+func notApplicableForUnverifiable(notApplicable NotApplicableReason, reason observation.UnverifiableReason, parts []observation.UninterpretedPart) Applicability {
+	if (reason == observation.UnverifiableUninterpretedParts) != (len(parts) > 0) {
+		return invariant.Violated[Applicability]("changeplan: unverifiable reason %v with %d uninterpreted parts", reason, len(parts))
 	}
-	return Applicability{reason: NotApplicableUninterpretedParts, uninterpretedParts: slices.Clone(parts)}
+	return Applicability{reason: notApplicable, unverifiableReason: reason, uninterpretedParts: slices.Clone(parts)}
 }
 
 // IsApplicable は、適用可能と判断したかを返す。
@@ -147,6 +158,26 @@ func (a Applicability) IsApplicable() bool {
 // Reason は、適用不能の理由を返す。適用不能でなければゼロ値を返す。
 func (a Applicability) Reason() NotApplicableReason {
 	return a.reason
+}
+
+// RetrievalCondition は、適用不能の理由に添える、成り立たない上位の設定の状態の取得条件と真を返す。取得条件を伴う理由でなければ偽を返す。
+func (a Applicability) RetrievalCondition() (settingdef.RetrievalUnderUpperState, bool) {
+	return a.retrievalCondition, a.reason == NotApplicableRetrievalConditionUnresolved
+}
+
+// VisibilityRetrieval は、適用不能の理由に添える、公開範囲の取得条件と真を返す。公開範囲の取得条件を伴う理由でなければ偽を返す。
+func (a Applicability) VisibilityRetrieval() (settingdef.RetrievalInVisibility, bool) {
+	return a.visibilityRetrieval, a.reason == NotApplicableUnchangeableCondition
+}
+
+// UnverifiableReason は、適用不能の理由に添える、値を確かめられない理由と真を返す。値を確かめられない理由を伴う理由でなければ偽を返す。
+func (a Applicability) UnverifiableReason() (observation.UnverifiableReason, bool) {
+	return a.unverifiableReason, a.reason == NotApplicableUnverifiable || a.reason == NotApplicableDeletedValueUnshowable
+}
+
+// ResumedBy は、適用不能の理由に添える、受ける設定の効力を戻し得る副作用と真を返す。副作用を伴う理由でなければ偽を返す。
+func (a Applicability) ResumedBy() (settingdef.ValueSideEffect, bool) {
+	return a.resumedBy, a.reason == NotApplicableResumedValueMayDiffer
 }
 
 // Prerequisite は、適用不能の理由に添える更新の前提と真を返す。前提を伴う理由でなければ偽を返す。
@@ -232,125 +263,95 @@ func mismatchApplicability(s reconciledSetting, settings []reconciledSetting, ob
 	if a, ok := referenceApplicability(s, settings, observed, definitions.ReferencesOf(key)); ok {
 		return a
 	}
-	if resumesDefaultSetupAgainstNotConfigured(s, settings, observed) {
-		return NotApplicable(NotApplicableDefaultSetupResumable)
+	if a, ok := resumedValueApplicability(s, settings, definitions); ok {
+		return a
 	}
 	return Applicable()
 }
 
-// notComparableApplicability は、比較不能の変更予定 s の適用可能性を、観測不能の理由ごとに判断する。
-// 知らない値と値が返らなかったことは設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、ほかの理由は設定ごとの設計の遷移表に挙がる設定に限って判断する。
-// 遷移表にない組を適用可能として黙って通さないよう止まる。
+// notComparableApplicability は、比較不能の変更予定 s の適用可能性を、観測不能の理由ごとに一般規則で判断する。
+// 値を確かめられない理由は設定によらず適用不能とし (ドメインモデルの照合結果と適用可能性)、取得条件の理由は、設定の定義にその取得条件の事実がある設定に限って判断する。
+// 事実のない組を適用可能として黙って通さないよう止まる。
 func notComparableApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, definitions settingdef.Definitions) Applicability {
 	reason := s.Observed.UnavailableReason()
 	switch reason := reason.(type) {
 	case observation.UnverifiableReason:
-		if a, ok := unverifiableApplicability(s, reason); ok {
-			return a
-		}
+		return unverifiableApplicability(s, reason)
 	case observation.UpperSettingStateCondition:
-		if a, ok := upperSettingStateApplicability(s, settings, observed, reason.Upper()); ok {
+		if a, ok := retrievalConditionApplicability(s, settings, definitions, reason.Upper()); ok {
 			return a
 		}
 	case observation.VisibilityCondition:
-		if a, ok := visibilityApplicability(s, reason.Visibility()); ok {
+		if a, ok := visibilityApplicability(s, definitions, reason.Visibility()); ok {
 			return a
 		}
 	case observation.ParentExistenceCondition:
-		if a, ok := parentExistenceApplicability(s, settings, observed, definitions, reason.Parent()); ok {
+		if a, ok := absentParentApplicability(s, settings, observed, definitions, reason.Parent()); ok {
 			return a
 		}
 	}
 	return invariant.Violated[Applicability]("changeplan: %s is not comparable for an unexpected reason %v", s.Unit.String(), reason)
 }
 
-// unverifiableApplicability は、値を確かめられない理由 reason で比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
-func unverifiableApplicability(s reconciledSetting, reason observation.UnverifiableReason) (Applicability, bool) {
-	key := s.Unit.Key()
-	switch reason {
-	case observation.UnverifiableExistenceUnknown:
-		if key.HasEnvironmentName() || key == setting.RulesetResource {
-			// 作成すれば、GitHub が同じとみなす既存のリポジトリリソースを変え得る。存在しないことの宣言は、存在するかを確かめられず、存在するなら消える値を承認の前に示せない。同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicableExistenceUnknown), true
-		}
-	case observation.UnverifiableUninterpretedParts:
-		if key == setting.RulesetResource {
-			// 期待値に変える更新は解釈しない部分も置き換え、削除は解釈しない部分も消し、reco が承認の前に示せない値を変えるか失わせる。同じリポジトリのほかの宣言では解消しない
-			return NotApplicableUninterpreted(s.UninterpretedParts), true
-		}
-	case observation.UnverifiableUnknownValue:
-		// 置き換えで失われる値の意味を、reco が承認の前に示せない。設定によらず、同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableUnknownValue), true
-	case observation.UnverifiableNotReturned:
-		// 更新のあとの観測でも値が返らなければ、期待状態に一致したかを確かめられない。設定によらず、同じリポジトリのほかの宣言では解消しない
-		return NotApplicable(NotApplicableNotReturned), true
-	}
-	return Applicability{}, false
+// unverifiableApplicability は、値を確かめられない理由 reason で比較不能な変更予定 s を、理由を伴う適用不能と判断する。
+// 現在の値を確かめられなければ、変更で失われる値も、変更が期待状態に届いたかも承認の前に確かめられない。同じリポジトリのほかの宣言では解消しない。
+// 理由が解釈しない部分なら、s の解釈しなかったものを伴う。
+func unverifiableApplicability(s reconciledSetting, reason observation.UnverifiableReason) Applicability {
+	return NotApplicableUnverifiableValue(reason, s.UninterpretedParts)
 }
 
-// upperSettingStateApplicability は、上位の設定 upper がその設定の値を返す状態にないために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
-// 上位の設定は、setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。
-func upperSettingStateApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, upper setting.Key) (Applicability, bool) {
-	key := s.Unit.Key()
-	if upper == setting.ActionsEnabled {
-		if key == setting.AllowedActions || key == setting.SelectedActions {
-			if resumesDefaultSetupAgainstNotConfigured(s, settings, observed) {
-				return NotApplicable(NotApplicableDefaultSetupResumable), true
+// retrievalConditionApplicability は、上位の設定 upper が上位の設定の状態の取得条件の求める状態にないために比較不能な変更予定 s の適用可能性と真を返す。
+// 成り立たない取得条件は、s の設定から上位の連なりをたどり、上位が upper のものである。連なりに upper がなければ偽を返す。
+// 同じリポジトリの期待状態が取得条件を成り立たせれば (resolvesRetrievalCondition)、再開する値の規則を当てて判断する。成り立たせなければ、取得条件を伴う適用不能とする。
+// reco は宣言なしに上位の設定を変えないため。
+func retrievalConditionApplicability(s reconciledSetting, settings []reconciledSetting, definitions settingdef.Definitions, upper setting.Key) (Applicability, bool) {
+	c, ok := definitions.UpperStateRetrievalExplaining(s.Unit.Key(), upper)
+	if !ok {
+		return Applicability{}, false
+	}
+	if !resolvesRetrievalCondition(c, s.Unit, settings, definitions) {
+		return NotApplicableUnresolvedCondition(c), true
+	}
+	if a, ok := resumedValueApplicability(s, settings, definitions); ok {
+		return a, true
+	}
+	return Applicable(), true
+}
+
+// resolvesRetrievalCondition は、管理の単位 unit と同じリポジトリの照合した管理設定 settings の期待状態が、取得条件 c を成り立たせるかを返す。
+// 上位の設定の期待値が求める状態を満たすか、宣言したどれかの設定 (unit を含む) の期待値が含む状態が満たせば成り立たせる。
+func resolvesRetrievalCondition(c settingdef.RetrievalUnderUpperState, unit setting.Unit, settings []reconciledSetting, definitions settingdef.Definitions) bool {
+	if upper, ok := reconciledSettingOf(settings, relatedUnit(unit, c.Upper())); ok && c.Required().SatisfiedBy(upper.Desired) {
+		return true
+	}
+	return slices.ContainsFunc(settings, func(declared reconciledSetting) bool {
+		return impliesRetrievalCondition(declared.Unit.Key(), c, definitions)
+	})
+}
+
+// visibilityApplicability は、リポジトリが公開範囲 visibility であるために比較不能な変更予定 s を、公開範囲の取得条件を伴う適用不能と判断し、真を返す。
+// 取得条件は s の設定か上位の連なりが持つもので、その公開範囲で観測できないとする事実がなければ偽を返す。
+// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない。
+func visibilityApplicability(s reconciledSetting, definitions settingdef.Definitions, visibility repository.Visibility) (Applicability, bool) {
+	c, ok := definitions.VisibilityRetrievalOf(s.Unit.Key())
+	if !ok || c.UnavailableIn != visibility {
+		return Applicability{}, false
+	}
+	return NotApplicableUnchangeable(c), true
+}
+
+// resumedValueApplicability は、変更予定 s が入れる状態 (stateEntries) が、起こす設定を戻すと戻る副作用の保たれる状態に起こす設定を戻し、
+// 宣言した受ける設定の期待値が副作用のあとの値と同じとき、その副作用を伴う適用不能の判断と真を返す。当たらなければ偽を返す。
+// GitHub が残していた受ける設定の効力が戻り得て、宣言した値になったかを承認の前に確かめられないため。
+// 受ける設定を公開範囲の取得条件で観測しないリポジトリでは、受ける設定の宣言が公開範囲で適用不能になるため当てない。
+func resumedValueApplicability(s reconciledSetting, settings []reconciledSetting, definitions settingdef.Definitions) (Applicability, bool) {
+	for _, entry := range stateEntries(s.Unit, s.Result, s.Observed, s.Desired, definitions) {
+		for _, e := range restoredSideEffectsOf(entry, definitions) {
+			affected, declared := reconciledSettingOf(settings, relatedUnit(s.Unit, e.Affected()))
+			if declared && affected.Desired.Equal(e.After()) && !isUnavailableForVisibility(affected.Observed) {
+				return NotApplicableResumedValue(e), true
 			}
-			return Applicable(), true
 		}
-		if key == setting.SHAPinningRequired {
-			if expectsActionsEnabled(settings) {
-				return Applicable(), true
-			}
-			return NotApplicable(NotApplicableActionsDisabled), true
-		}
-	}
-	if upper == setting.AllowedActions && key == setting.SelectedActions {
-		return Applicable(), true
-	}
-	if upper == setting.DefaultSetupState && key.IsUnderDefaultSetupState() {
-		// reco は宣言なしに Default setup を構成しない。GitHub も未構成のリポジトリへの3設定だけの更新を拒否する
-		if configuresDefaultSetup(settings) {
-			return Applicable(), true
-		}
-		return NotApplicable(NotApplicableDefaultSetupNotConfigured), true
-	}
-	return Applicability{}, false
-}
-
-// visibilityApplicability は、リポジトリが公開範囲 visibility であるために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
-func visibilityApplicability(s reconciledSetting, visibility observation.Visibility) (Applicability, bool) {
-	key := s.Unit.Key()
-	switch visibility {
-	case observation.VisibilityPublic:
-		if key == setting.ActionsAccessLevel || key == setting.PrivateForkPullRequestWorkflows {
-			// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicablePublicRepository), true
-		}
-	case observation.VisibilityPrivate:
-		if key.Area() == setting.AreaSecretScanning || key == setting.PrivateVulnerabilityReportingEnabled || key == setting.RulesetResource ||
-			key == setting.ForkPullRequestApproval || key.Area() == setting.AreaCodeScanningDefaultSetup {
-			// 公開範囲は reco が変える設定ではないため、同じリポジトリのほかの宣言では解消しない
-			return NotApplicable(NotApplicablePrivateRepository), true
-		}
-	}
-	return Applicability{}, false
-}
-
-// parentExistenceApplicability は、属する先のリポジトリリソース (種類 parent) が存在しないために比較不能な変更予定 s の適用可能性と真を返す。遷移表にない組では偽を返す。
-// 作成する Environment の中の設定の更新の前提は、作成直後の値を前提の設定の観測値として判断する (observedAtUpdate)。
-func parentExistenceApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, definitions settingdef.Definitions, parent setting.Key) (Applicability, bool) {
-	key := s.Unit.Key()
-	if parent == setting.EnvironmentResource && key.HasEnvironmentName() && key != setting.EnvironmentResource {
-		// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
-		if !createsEnvironment(settings, s.Unit.Environment()) {
-			return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String()), true
-		}
-		if a, ok := prerequisiteApplicability(s, settings, observed, definitions.PrerequisitesOf(key)); ok {
-			return a, true
-		}
-		return Applicable(), true
 	}
 	return Applicability{}, false
 }
@@ -365,12 +366,8 @@ func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
 		return Applicability{}, false
 	}
 	switch reason := s.DeletedValueUnavailableReason; reason {
-	case observation.UnverifiableUninterpretedParts:
-		return NotApplicableUninterpreted(s.UninterpretedParts), true
-	case observation.UnverifiableUnknownValue:
-		return NotApplicable(NotApplicableUnknownValue), true
-	case observation.UnverifiableNotReturned:
-		return NotApplicable(NotApplicableNotReturned), true
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
+		return NotApplicableUnshowableDeletedValue(reason.(observation.UnverifiableReason), s.UninterpretedParts), true
 	default:
 		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %v", s.Unit.String(), reason), true
 	}
@@ -510,34 +507,6 @@ func absentReferences(s reconciledSetting, settings []reconciledSetting, observe
 		return absent
 	}
 	return invariant.UnhandledCase[[]string](r.Target())
-}
-
-// expectsActionsEnabled は、照合した管理設定 settings の期待状態が、Actions が有効であることを含むかを返す。
-// Actions 許可ポリシーの期待値は、照合結果によらず Actions が有効であることを含む。
-func expectsActionsEnabled(settings []reconciledSetting) bool {
-	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key() == setting.AllowedActions || (s.Unit.Key() == setting.ActionsEnabled && s.Desired.Bool())
-	})
-}
-
-// configuresDefaultSetup は、照合した管理設定 settings が、CodeQL Default setup を構成済みにする宣言を含むかを返す。
-func configuresDefaultSetup(settings []reconciledSetting) bool {
-	return slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return setting.ConfiguresDefaultSetup(s.Unit.Key(), s.Desired)
-	})
-}
-
-// resumesDefaultSetupAgainstNotConfigured は、s が Actions を有効にする変更予定で、照合した管理設定 settings の期待状態が CodeQL Default setup の未構成を含み、
-// 計画時の観測結果 observed からそのリポジトリの Default setup を観測する (公開リポジトリである) かを返す (Actions の設計の適用可能性と副作用)。
-// 非公開リポジトリでは、状態の宣言そのものが公開範囲で適用不能になるため、偽を返す。
-func resumesDefaultSetupAgainstNotConfigured(s reconciledSetting, settings []reconciledSetting, observed observation.Result) bool {
-	if !enablesActions(s) {
-		return false
-	}
-	declaresNotConfigured := slices.ContainsFunc(settings, func(s reconciledSetting) bool {
-		return s.Unit.Key() == setting.DefaultSetupState && s.Desired.CodeScanningDefaultSetupState() == setting.CodeScanningDefaultSetupNotConfigured
-	})
-	return declaresNotConfigured && observesDefaultSetup(observed.Setting(setting.RepositorySettingUnit(setting.DefaultSetupState)))
 }
 
 // environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。

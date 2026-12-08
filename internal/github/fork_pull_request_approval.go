@@ -23,7 +23,7 @@ func (a forkPullRequestApproval) recordSettings(b *observation.ResultBuilder) {
 // observeForkPullRequestApproval は、公開範囲が取得条件に当たれば要求を送らずに観測不能とし、当たらなければ承認ポリシーを読み取る。
 // 公開と観測したあとの失敗は、二つの要求のあいだに公開範囲が変わった可能性があっても、422 を含めて観測不能にせず error として返す。
 func (c *Client) observeForkPullRequestApproval(ctx context.Context, reference repository.Reference, private bool) (forkPullRequestApproval, error) {
-	if reason, unavailable := observation.UnavailableInPrivateRepository(private); unavailable {
+	if reason, unavailable := observation.UnavailableForVisibility(setting.ForkPullRequestApproval, private); unavailable {
 		return forkPullRequestApproval{ApprovalPolicy: observation.Unavailable[setting.ForkPullRequestApprovalPolicy](reason)}, nil
 	}
 	_, body, err := c.send(ctx, http.MethodGet, c.forkPullRequestApprovalURL(reference), nil, http.StatusOK)

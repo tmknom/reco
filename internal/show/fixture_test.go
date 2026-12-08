@@ -6,6 +6,7 @@ import (
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -37,7 +38,7 @@ const (
 // 公開リポジトリでだけ観測できる設定は、非公開のための観測不能にする。
 // options はこの関数が先に並べる指定のあとに当てるため、同じ設定やリポジトリリソースの一覧を指定すると、後の指定になる。
 func privateObservationOfAllAreas(options ...observationtest.Option) observation.Result {
-	private := observation.RepositoryVisibility(observation.VisibilityPrivate)
+	private := observation.RepositoryVisibility(repository.VisibilityPrivate)
 	base := []observationtest.Option{
 		observationtest.RepositoryID(1),
 		// General の値ごとの表示は writeGeneral のテストが確かめる。ここでは、GitHub が返し得る一つの値にする
@@ -92,7 +93,7 @@ func privateObservationOfAllAreas(options ...observationtest.Option) observation
 // 非公開リポジトリでだけ観測できる設定は、公開のための観測不能にする。
 // options は privateObservationOfAllAreas と同じく、この関数が先に並べる指定のあとに当てる。
 func publicObservationOfAllAreas(options ...observationtest.Option) observation.Result {
-	public := observation.RepositoryVisibility(observation.VisibilityPublic)
+	public := observation.RepositoryVisibility(repository.VisibilityPublic)
 	visibility := []observationtest.Option{
 		observationtest.Unavailable(setting.ActionsAccessLevel, public),
 		observationtest.Setting(setting.ForkPullRequestApproval, setting.ForkPullRequestApprovalPolicyValue(setting.ForkPullRequestApprovalFirstTimeContributors)),

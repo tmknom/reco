@@ -168,6 +168,35 @@ func TestLogicalChange_SettingsToChange(t *testing.T) {
 	}
 }
 
+// TestSettingsToChange は、論理的な設定変更が変える設定の一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+// テスト用の事実は、Wiki と Projects の期待値が Issues の有効を含む。
+func TestSettingsToChange(t *testing.T) {
+	definitions := settingdef.Definitions{ImpliedStates: []settingdef.ImpliedState{
+		{Setting: setting.HasWiki, Implied: setting.HasIssues, Value: setting.BoolValue(true)},
+		{Setting: setting.HasProjects, Implied: setting.HasIssues, Value: setting.BoolValue(true)},
+	}}
+	unit := setting.RepositorySettingUnit
+	cases := []struct {
+		name  string
+		units []setting.Unit
+		want  []setting.Unit
+	}{
+		{
+			name: "implied settings follow the units once each", units: []setting.Unit{unit(setting.HasWiki), unit(setting.AllowAutoMerge), unit(setting.HasProjects)},
+			want: []setting.Unit{unit(setting.HasWiki), unit(setting.AllowAutoMerge), unit(setting.HasProjects), unit(setting.HasIssues)},
+		},
+		{name: "implied setting among the units is not added again", units: []setting.Unit{unit(setting.HasIssues), unit(setting.HasWiki)}, want: []setting.Unit{unit(setting.HasIssues), unit(setting.HasWiki)}},
+		{name: "units without implied states change only themselves", units: []setting.Unit{unit(setting.AllowAutoMerge)}, want: []setting.Unit{unit(setting.AllowAutoMerge)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := settingsToChange(tc.units, definitions); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("settingsToChange() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks INV-001 INV-002 INV-004 FR-008 FR-011
 func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	match := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true), Judgment: MatchJudgment()}
@@ -257,7 +286,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	})
 
 	t.Run("mismatch with a side effect is also relevant to the lost value shown before approval", func(t *testing.T) {
-		lost := SideEffect{Kind: SideEffectSelectedActionsDiscarded, Observed: observation.Observed(criteria)}
+		lost := SideEffect{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Observed(criteria)}
 		got := newRepositoryPlan(policyChange(setting.AllowedActionsSelected, setting.AllowedActionsAll, lost)).logicalChanges(settingdef.All())
 		want := []LogicalChange{settingChange(
 			setting.AllowedActions, policy(setting.AllowedActionsAll),
@@ -273,7 +302,7 @@ func TestRepositoryPlan_LogicalChanges(t *testing.T) {
 	t.Run("policy not comparable because actions is disabled is relevant to the unavailable values", func(t *testing.T) {
 		enable := SettingPlan{
 			Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: disabled, Desired: policy(setting.AllowedActionsLocalOnly), Judgment: NotComparableJudgment(Applicable()),
-			SideEffects: []SideEffect{{Kind: SideEffectSelectedActionsDiscarded, Observed: disabled}},
+			SideEffects: []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: disabled}},
 		}
 		got := newRepositoryPlan(enable).logicalChanges(settingdef.All())
 		want := []LogicalChange{settingChange(setting.AllowedActions, policy(setting.AllowedActionsLocalOnly), basis(setting.AllowedActions, AnticipateUnchanged(disabled)), basis(setting.SelectedActions, AnticipateUnchanged(disabled)))}
@@ -656,7 +685,7 @@ func TestRepositoryPlan_LogicalChangesOfReviewerSet(t *testing.T) {
 				stagingExistence,
 				{
 					Unit: stagingReviewers, Observed: observation.Observed(user1), Desired: noReviewers, Judgment: MismatchJudgment(Applicable()),
-					SideEffects: []SideEffect{{Kind: SideEffectPreventSelfReviewDiscarded, Observed: observation.Observed(setting.BoolValue(true))}},
+					SideEffects: []SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: observation.Observed(setting.BoolValue(true))}},
 				},
 			},
 			want: []LogicalChange{{
@@ -1477,7 +1506,7 @@ func TestRepositoryPlan_LogicalChangesOfSecretScanning(t *testing.T) {
 	t.Run("disabling secret scanning anticipates push protection of an unknown value to stay unavailable for the same reason", func(t *testing.T) {
 		unknown := observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)
 		plan := mismatch(setting.SecretScanningEnabled, true, false)
-		plan.SideEffects = []SideEffect{{Kind: SideEffectPushProtectionDisabled, Observed: unknown}}
+		plan.SideEffects = []SideEffect{{Kind: settingdef.SideEffectPushProtectionDisabled, Observed: unknown}}
 		got := newRepositoryPlan(plan).logicalChanges(settingdef.All())
 		pushProtection := setting.RepositorySettingUnit(setting.RepositoryPushProtection)
 		want := []LogicalChange{{
@@ -1686,11 +1715,11 @@ func TestRepositoryPlan_LogicalChangesOfDependabot(t *testing.T) {
 	t.Run("disabling alerts is relevant to the security updates shown as a side effect and to the ones not shown", func(t *testing.T) {
 		paused := observation.Observed(updatesValue(setting.DependabotSecurityUpdatesPaused))
 		withSideEffect := alerts(true, false)
-		withSideEffect.SideEffects = []SideEffect{{Kind: SideEffectDependencyGraphDisabled}, {Kind: SideEffectDependabotSecurityUpdatesDisabled, Observed: paused}}
+		withSideEffect.SideEffects = []SideEffect{{Kind: settingdef.SideEffectDependencyGraphDisabled}, {Kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, Observed: paused}}
 		disabled := observation.Observed(updatesValue(setting.DependabotSecurityUpdatesDisabled))
 		disabledUpdates := PreconditionBasis{Unit: setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), AnticipatedValue: AnticipateUnchanged(disabled)}
 		expectedUnaffected := alerts(true, false, SettingExpectedUnaffected{Key: setting.DependabotSecurityUpdates, Observed: disabled})
-		expectedUnaffected.SideEffects = []SideEffect{{Kind: SideEffectDependencyGraphDisabled}}
+		expectedUnaffected.SideEffects = []SideEffect{{Kind: settingdef.SideEffectDependencyGraphDisabled}}
 		for _, tc := range []struct {
 			plan SettingPlan
 			want LogicalChange
@@ -1833,7 +1862,7 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 	mismatch := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	notApplicable := SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
+		Judgment: NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 	}
 
 	t.Run("each repository plan has its logical changes at the same position, empty without planned changes", func(t *testing.T) {
@@ -1875,7 +1904,7 @@ func TestPlan_ChangesToApprove(t *testing.T) {
 			name: "not-applicable environment is named with its environment name",
 			repositories: []RepositoryPlan{{Target: zeta, Settings: []SettingPlan{{
 				Unit:     setting.EnvironmentUnit(mustEnvironmentName(t, "cafe")),
-				Judgment: NotComparableJudgment(NotApplicable(NotApplicableExistenceUnknown)),
+				Judgment: NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 			}}}},
 			want: "plan cannot be applied: owner/zeta: environments.cafe is not applicable",
 		},
@@ -1915,7 +1944,7 @@ func TestPlan_HasNotApplicableChanges(t *testing.T) {
 	mismatch := SettingPlan{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Judgment: MismatchJudgment(Applicable())}
 	notApplicable := SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: NotComparableJudgment(NotApplicable(NotApplicableActionsDisabled)),
+		Judgment: NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 	}
 	cases := []struct {
 		name string
@@ -2134,26 +2163,77 @@ func TestOperationOf(t *testing.T) {
 	})
 }
 
-// TestAnticipatesOwnValue は、比較不能な sha_pinning_required だけが、計画時の観測結果を自身の基準に載せないことを確かめる。
+// TestAnticipatesOwnValue は、自身の基準を載せるかの一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+// テスト用の事実は、Wiki と Projects は Actions が有効のあいだだけ観測でき、Projects の期待値は Actions の有効を含む。
+// 観測不能の理由は観測が作れる上位の設定 (Actions の有効状態と Default setup の状態) で作る。
 func TestAnticipatesOwnValue(t *testing.T) {
+	enabled := settingdef.RequiresValue(setting.BoolValue(true))
+	definitions := settingdef.Definitions{
+		UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{
+			settingdef.KeptOutside(setting.HasWiki, setting.ActionsEnabled, enabled),
+			settingdef.KeptOutside(setting.HasProjects, setting.ActionsEnabled, enabled),
+		},
+		ImpliedStates: []settingdef.ImpliedState{{Setting: setting.HasProjects, Implied: setting.ActionsEnabled, Value: setting.BoolValue(true)}},
+	}
+	plan := func(key setting.Key, observed observation.SettingObservation[setting.Value]) SettingPlan {
+		result := Mismatch
+		if _, ok := observed.Value(); !ok {
+			result = NotComparable
+		}
+		return SettingPlan{Unit: setting.RepositorySettingUnit(key), Observed: observed, Judgment: judgmentOf(result)}
+	}
+	unavailable := observation.Unavailable[setting.Value]
 	cases := []struct {
-		name   string
-		key    setting.Key
-		result ReconciliationResult
-		want   bool
+		name string
+		in   SettingPlan
+		want bool
 	}{
-		{name: "sha_pinning_required mismatch anticipates its own value", key: setting.SHAPinningRequired, result: Mismatch, want: true},
-		{name: "sha_pinning_required not comparable does not anticipate its own value", key: setting.SHAPinningRequired, result: NotComparable, want: false},
-		{name: "other not comparable setting anticipates its own value", key: setting.AllowedActions, result: NotComparable, want: true},
+		{name: "mismatch anticipates its own value", in: plan(setting.HasWiki, observation.Observed(setting.BoolValue(false))), want: true},
+		{
+			name: "not comparable because of a retrieval condition resolved by a preceding change does not anticipate its own value",
+			in:   plan(setting.HasWiki, unavailable(observation.UpperSettingState(setting.ActionsEnabled))), want: false,
+		},
+		{
+			name: "not comparable because of a retrieval condition resolved by its own desired value anticipates its own value",
+			in:   plan(setting.HasProjects, unavailable(observation.UpperSettingState(setting.ActionsEnabled))), want: true,
+		},
+		{name: "not comparable for an unverifiable reason anticipates its own value", in: plan(setting.HasWiki, unavailable(observation.UnverifiableNotReturned)), want: true},
+		{name: "not comparable because of an upper setting outside its chain anticipates its own value", in: plan(setting.HasWiki, unavailable(observation.UpperSettingState(setting.DefaultSetupState))), want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := SettingPlan{Unit: setting.RepositorySettingUnit(tc.key), Judgment: judgmentOf(tc.result)}
-			if got := anticipatesOwnValue(s); got != tc.want {
+			if got := anticipatesOwnValue(tc.in, definitions); got != tc.want {
 				t.Errorf("anticipatesOwnValue() = %t, want %t", got, tc.want)
 			}
 		})
 	}
+}
+
+// TestRepositoryPlan_CheckImpliedStates は、期待値が含む状態の含む側と含まれる側の計画が同じリポジトリの計画に並ぶ形を止めることを、
+// 現行の設定の関係に依存しないテスト用の事実で確かめる。テスト用の事実は、Wiki の期待値が Issues の有効を含む。
+func TestRepositoryPlan_CheckImpliedStates(t *testing.T) {
+	definitions := settingdef.Definitions{ImpliedStates: []settingdef.ImpliedState{{Setting: setting.HasWiki, Implied: setting.HasIssues, Value: setting.BoolValue(true)}}}
+	plan := func(keys ...setting.Key) RepositoryPlan {
+		var settings []SettingPlan
+		for _, key := range keys {
+			settings = append(settings, SettingPlan{Unit: setting.RepositorySettingUnit(key), Desired: setting.BoolValue(true), Judgment: MatchJudgment()})
+		}
+		return RepositoryPlan{Settings: settings}
+	}
+	t.Run("implying setting alone passes", func(t *testing.T) {
+		plan(setting.HasWiki, setting.HasProjects).checkImpliedStates(definitions)
+	})
+	t.Run("implied setting alone passes", func(t *testing.T) {
+		plan(setting.HasIssues, setting.HasProjects).checkImpliedStates(definitions)
+	})
+	t.Run("implying and implied settings in the same repository plan panic", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("checkImpliedStates() did not panic")
+			}
+		}()
+		plan(setting.HasIssues, setting.HasWiki).checkImpliedStates(definitions)
+	})
 }
 
 // TestCheckBeforeApproval は、承認の前に、書き込みのあとで止まらずに実行できる形の論理的な設定変更だけを通すことを確かめる。

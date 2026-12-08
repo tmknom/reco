@@ -3,6 +3,7 @@ package changeplanjson
 import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/invariant"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // note は、変更予定の注記の JSON 表現。default の表示の Note: の文は持たず、種類だけを持つ。
@@ -18,15 +19,15 @@ func notesOf(s changeplan.SettingPlan) []note {
 	return notes
 }
 
-func plannedChangeNoteWord(n changeplan.PlannedChangeNote) string {
+func plannedChangeNoteWord(n settingdef.PlannedChangeNoteKind) string {
 	switch n {
-	case changeplan.NoteWriteTokensSentToForkWorkflows:
+	case settingdef.NoteWriteTokensSentToForkWorkflows:
 		return "write_tokens_sent_to_fork_workflows"
-	case changeplan.NoteSecretsAndVariablesSentToForkWorkflows:
+	case settingdef.NoteSecretsAndVariablesSentToForkWorkflows:
 		return "secrets_and_variables_sent_to_fork_workflows"
-	case changeplan.NoteOIDCSubjectChanged:
+	case settingdef.NoteOIDCSubjectChanged:
 		return "oidc_subject_changed"
-	case changeplan.NoteDefaultBranchChanged:
+	case settingdef.NoteDefaultBranchChanged:
 		return "default_branch_changed"
 	}
 	return invariant.UnhandledCase[string](n)

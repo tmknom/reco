@@ -222,7 +222,7 @@ func TestText_Repositories(t *testing.T) {
 	}
 	notApplicable := changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-		Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableActionsDisabled)),
+		Judgment: changeplan.NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 	}
 	workflowMismatch := changeplan.SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.DefaultWorkflowPermissions), Observed: observation.Observed(setting.PermissionLevelValue(setting.PermissionWrite)),

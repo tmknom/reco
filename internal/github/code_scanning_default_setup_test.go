@@ -9,13 +9,14 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 FR-005
 func TestCodeScanningDefaultSetup_RecordSettings(t *testing.T) {
 	byState := observation.UpperSettingState(setting.DefaultSetupState)
-	private := observation.RepositoryVisibility(observation.VisibilityPrivate)
+	private := observation.RepositoryVisibility(repository.VisibilityPrivate)
 	configured := codeScanningDefaultSetup{
 		State:       observation.Observed(setting.CodeScanningDefaultSetupConfigured),
 		Languages:   observation.Observed([]string{"go", "actions"}),
@@ -316,10 +317,10 @@ func TestObserveCodeScanningDefaultSetup(t *testing.T) {
 			t.Fatalf("Observe() error = %v", err)
 		}
 		want := codeScanningDefaultSetup{
-			State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			Languages:   observation.Unavailable[[]string](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			State:       observation.Unavailable[setting.CodeScanningDefaultSetupState](observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			Languages:   observation.Unavailable[[]string](observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			QuerySuite:  observation.Unavailable[setting.CodeScanningQuerySuite](observation.RepositoryVisibility(repository.VisibilityPrivate)),
+			ThreatModel: observation.Unavailable[setting.CodeScanningThreatModel](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		}
 		if got, want := settingsOfArea(observed, setting.AreaCodeScanningDefaultSetup), recordedSettings(setting.AreaCodeScanningDefaultSetup, want); !reflect.DeepEqual(got, want) {
 			t.Errorf("Observe() code scanning default setup = %+v, want %+v", got, want)

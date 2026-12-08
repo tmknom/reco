@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -171,11 +172,11 @@ func TestWriteGeneral(t *testing.T) {
 	t.Run("merge message unavailable for a reason other than an unknown value panics", func(t *testing.T) {
 		defer func() {
 			if recover() == nil {
-				t.Error("writeGeneral() did not panic for a merge message unavailable because the repository is private")
+				t.Error("writeGeneral() did not panic for a merge message not returned")
 			}
 		}()
 		writeGeneral(&strings.Builder{}, generalOf(
-			observationtest.Unavailable(setting.SquashMergeCommit, observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observationtest.Unavailable(setting.SquashMergeCommit, observation.UnverifiableNotReturned),
 			mergeCommit(setting.MergeCommitTitleMergeMessage, setting.MergeCommitMessagePRTitle),
 			boolSetting(setting.WebCommitSignoffRequired, false),
 		))
@@ -339,7 +340,7 @@ func TestWritePullRequestCreationPolicy(t *testing.T) {
 				t.Error("writePullRequestCreationPolicy() did not panic")
 			}
 		}()
-		writePullRequestCreationPolicy(&strings.Builder{}, observation.Unavailable[setting.PullRequestCreationPolicy](observation.RepositoryVisibility(observation.VisibilityPrivate)))
+		writePullRequestCreationPolicy(&strings.Builder{}, observation.Unavailable[setting.PullRequestCreationPolicy](observation.RepositoryVisibility(repository.VisibilityPrivate)))
 	})
 }
 

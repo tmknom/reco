@@ -13,3 +13,14 @@ func assertPanics(t *testing.T, f func()) {
 	}()
 	f()
 }
+
+// assertNoPanic は、f が止まらないことを確かめる。止まっても、ほかのケースを続けて確かめられるよう、テストの失敗にする。
+func assertNoPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("stopped: %v", r)
+		}
+	}()
+	f()
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestNotesOf は、注記の種類を、default の表示が Note: を添える変更予定に限り、同じ並びで持つことを確かめる。
@@ -57,13 +58,13 @@ func TestNotesOf(t *testing.T) {
 //trace:checks FR-007 FR-014 QR-002
 func TestPlannedChangeNoteWord(t *testing.T) {
 	cases := []struct {
-		note changeplan.PlannedChangeNote
+		note settingdef.PlannedChangeNoteKind
 		want string
 	}{
-		{note: changeplan.NoteWriteTokensSentToForkWorkflows, want: "write_tokens_sent_to_fork_workflows"},
-		{note: changeplan.NoteSecretsAndVariablesSentToForkWorkflows, want: "secrets_and_variables_sent_to_fork_workflows"},
-		{note: changeplan.NoteOIDCSubjectChanged, want: "oidc_subject_changed"},
-		{note: changeplan.NoteDefaultBranchChanged, want: "default_branch_changed"},
+		{note: settingdef.NoteWriteTokensSentToForkWorkflows, want: "write_tokens_sent_to_fork_workflows"},
+		{note: settingdef.NoteSecretsAndVariablesSentToForkWorkflows, want: "secrets_and_variables_sent_to_fork_workflows"},
+		{note: settingdef.NoteOIDCSubjectChanged, want: "oidc_subject_changed"},
+		{note: settingdef.NoteDefaultBranchChanged, want: "default_branch_changed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {
@@ -80,5 +81,5 @@ func TestPlannedChangeNoteWord_UndefinedNotePanics(t *testing.T) {
 			t.Error("plannedChangeNoteWord() did not panic")
 		}
 	}()
-	plannedChangeNoteWord(changeplan.PlannedChangeNote(0))
+	plannedChangeNoteWord(settingdef.PlannedChangeNoteKind(0))
 }

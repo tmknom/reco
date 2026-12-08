@@ -8,6 +8,7 @@ import (
 	"github.com/tmknom/reco/internal/configuration"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/observationtest"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
@@ -228,7 +229,7 @@ func TestReconcileSetting(t *testing.T) {
 		{
 			name:     "an unavailable observation is not comparable",
 			desired:  setting.BoolValue(true),
-			observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			want:     NotComparable,
 		},
 		{
@@ -333,6 +334,37 @@ func TestPlanScope(t *testing.T) {
 		})
 	}
 
+	// 値を変える副作用の受ける設定の領域を加える一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
+	// テスト用の事実は、Issues を無効にすると Dependabot alerts が無効になり、Wiki の期待値は Issues の有効を含む。
+	t.Run("cause of a side effect or a setting implying the cause adds the area of the affected setting", func(t *testing.T) {
+		definitions := settingdef.Definitions{
+			ValueSideEffects: []settingdef.ValueSideEffect{
+				settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.HasIssues, settingdef.RequiresValue(setting.BoolValue(true)), setting.DependabotAlerts, setting.BoolValue(false)),
+			},
+			ImpliedStates: []settingdef.ImpliedState{{Setting: setting.HasWiki, Implied: setting.HasIssues, Value: setting.BoolValue(true)}},
+		}
+		cases := []struct {
+			name     string
+			desired  configuration.DesiredState
+			wantArea bool
+		}{
+			{name: "cause declared", desired: configuration.DesiredState{General: configuration.General{HasIssues: new(false)}}, wantArea: true},
+			{name: "setting implying the cause declared", desired: configuration.DesiredState{General: configuration.General{HasWiki: new(true)}}, wantArea: true},
+			{name: "other setting declared", desired: configuration.DesiredState{General: configuration.General{HasProjects: new(true)}}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				want := scopeOfManaged(tc.desired)
+				if tc.wantArea {
+					want = want.WithAreas(setting.AreaDependabot)
+				}
+				if got := planScope(tc.desired, definitions); !reflect.DeepEqual(got, want) {
+					t.Errorf("planScope() = %+v, want %+v", got, want)
+				}
+			})
+		}
+	})
+
 	// 参照先の種類を足して範囲に足し忘れると、参照するものの存在を読まずに判断するため止まる
 	t.Run("reference to an undefined target panics", func(t *testing.T) {
 		defer func() {
@@ -432,9 +464,9 @@ func TestReconcile_Rulesets(t *testing.T) {
 		},
 		{
 			name:     "private repository is not comparable without uninterpreted parts",
-			rulesets: observationtest.RulesetsUnavailable(observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			rulesets: observationtest.RulesetsUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)),
 			desired:  desired,
-			want:     reconciledSetting{Unit: unit, Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)), Desired: desired, Result: NotComparable},
+			want:     reconciledSetting{Unit: unit, Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)), Desired: desired, Result: NotComparable},
 		},
 		{
 			name:     "declared absence of a ruleset under a name differing only in letter case is a mismatch with the whole observed value and ID",

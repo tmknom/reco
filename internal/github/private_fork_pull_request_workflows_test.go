@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -27,8 +28,8 @@ func TestPrivateForkPullRequestWorkflows_RecordSettings(t *testing.T) {
 		},
 		{
 			name:     "conditions keep the unavailable reason",
-			observed: privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))},
-			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPublic)),
+			observed: privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(repository.VisibilityPublic))},
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPublic)),
 		},
 	}
 	for _, tc := range cases {
@@ -153,7 +154,7 @@ func TestObservePrivateForkPullRequestWorkflows(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(observation.VisibilityPublic))}
+		want := privateForkPullRequestWorkflows{Conditions: observation.Unavailable[setting.PrivateForkPullRequestWorkflowConditions](observation.RepositoryVisibility(repository.VisibilityPublic))}
 		if got, want := settingsOfArea(observed, setting.AreaPrivateForkPullRequestWorkflows), recordedSettings(setting.AreaPrivateForkPullRequestWorkflows, want); !reflect.DeepEqual(got, want) {
 			t.Errorf("Observe() private fork pull request workflows = %+v, want %+v", got, want)
 		}

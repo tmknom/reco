@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
@@ -493,7 +494,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Conditions: refName([]string{"~DEFAULT_BRANCH"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{deletion},
 				}),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{
 					{Kind: observation.UninterpretedRuleParameter, Rule: setting.RulesetRulePullRequest, Name: "required_reviewers"},
 					{Kind: observation.UninterpretedRuleType, Name: "workflows"},
 				})),
@@ -517,7 +518,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementDisabled,
 					Conditions: refName([]string{"~ALL"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{},
 				}),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
+				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 			},
 			want: "  rulesets.legacy: (existence unknown) -> present\n" +
 				"    target: branch\n" +
@@ -531,12 +532,12 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 		{
 			name: "ruleset of a private repository shows the state, the whole declared value, and the rulesets key to remove",
 			s: changeplan.SettingPlan{
-				Unit: rulesetUnit(t, "protect-default-branch"), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+				Unit: rulesetUnit(t, "protect-default-branch"), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 				Desired: setting.RulesetValue(setting.Ruleset{
 					Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
 					Conditions: refName([]string{"~DEFAULT_BRANCH"}, []string{}), BypassActors: []setting.BypassActor{}, Rules: []setting.RulesetRule{deletion},
 				}),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicablePrivateRepository)),
+				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.RulesetResource)),
 			},
 			want: "  rulesets.protect-default-branch: (private repository) -> present\n" +
 				"    target: branch\n" +
@@ -569,7 +570,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: rulesetUnit(t, "legacy"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts),
 				Desired:  setting.Absent(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUninterpreted([]observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: "  rulesets.legacy: (uninterpreted parts) -> absent\n" +
 				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
@@ -629,7 +630,7 @@ func TestPlannedChangeText_RulesetInvariantsPanic(t *testing.T) {
 			name: "not comparable with a declared value without ref_name panics",
 			s: changeplan.SettingPlan{
 				Unit: protect, Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.RulesetValue(withoutRefName),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
+				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 			},
 		},
 		{

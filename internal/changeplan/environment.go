@@ -7,6 +7,7 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // protectionItem は、保護設定の項目 (Environments の設計の設定と管理の単位) の一つで、その設定だけを送る更新操作の種類と、作成直後の値を持つ。
@@ -197,6 +198,38 @@ func protectionItemOf(key setting.Key) (protectionItem, bool) {
 		}
 	}
 	return protectionItem{}, false
+}
+
+// absentParentApplicability は、属する先のリポジトリリソース (種類 parent) が存在しないために比較不能な変更予定 s の適用可能性と真を返す。
+// 属する先が Environment の、Environment の中の設定と変数だけを判断し、ほかの組では偽を返す。
+// 作成する Environment の中の設定の更新の前提は、作成直後の値を前提の設定の観測値として判断する (observedAtUpdate)。
+func absentParentApplicability(s reconciledSetting, settings []reconciledSetting, observed observation.Result, definitions settingdef.Definitions, parent setting.Key) (Applicability, bool) {
+	key := s.Unit.Key()
+	if parent == setting.EnvironmentResource && key.HasEnvironmentName() && key != setting.EnvironmentResource {
+		// Environment の宣言は、方式や変数だけを書いても存在の宣言を兼ねるため、同じ変更計画が先にその Environment を作成する
+		if !createsEnvironment(settings, s.Unit.Environment()) {
+			return invariant.Violated[Applicability]("changeplan: %s is not comparable without the creation of its environment", s.Unit.String()), true
+		}
+		if a, ok := prerequisiteApplicability(s, settings, observed, definitions.PrerequisitesOf(key)); ok {
+			return a, true
+		}
+		return Applicable(), true
+	}
+	return Applicability{}, false
+}
+
+// environmentDeletionLossSideEffects は、Environment の削除が失わせるもの loss のうち、一緒に消える変数と Secret を、計画時に一つ以上を観測した種類だけ、変数、Secret の順に副作用として返す。
+// 副作用は一覧を持たず、示す一覧と変更前提で比べる一覧は loss だけが持つ。示す内容と比べる内容を二か所で持たないため。
+// 適用不能な削除は loss を持たず、更新しないため副作用を添えない (呼び出し元が loss のある計画に限る)。
+func environmentDeletionLossSideEffects(loss EnvironmentDeletionLoss) []SideEffect {
+	var effects []SideEffect
+	if len(loss.Variables) > 0 {
+		effects = append(effects, SideEffect{Kind: settingdef.SideEffectEnvironmentVariablesDeleted})
+	}
+	if len(loss.Secrets) > 0 {
+		effects = append(effects, SideEffect{Kind: settingdef.SideEffectEnvironmentSecretsDeleted})
+	}
+	return effects
 }
 
 // sendsNoUpdate は、Environment の中の設定の変更予定 s が、自分の更新操作を送らずに期待値になるかを返す。更新操作を持たない変更予定には更新の前提を当てない。

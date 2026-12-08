@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/tmknom/reco/internal/changeplan"
-	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
@@ -40,9 +40,7 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	if s.Unit.Key() == setting.EnvironmentReviewerSet {
 		desired = desiredReviewersWithLogins(s).String()
 	}
-	if s.EnablesActionsByPolicy() {
-		desired += " (enables GitHub Actions)"
-	}
+	desired += impliedChangesText(s.ImpliedChanges())
 	if showsValuesOnSeparateLines(s) {
 		fmt.Fprintf(&b, "  %s:\n    %s\n    -> %s\n", s.Unit.String(), current, desired)
 	} else {
@@ -56,16 +54,63 @@ func PlannedChangeText(s changeplan.SettingPlan) string {
 	for _, note := range s.Notes() {
 		fmt.Fprintf(&b, "    Note: %s\n", plannedChangeNoteText(note))
 	}
-	if len(s.ResumedSettings) > 0 {
-		fmt.Fprintf(&b, "    Resumed settings: %s\n", resumedSettingsText(s.ResumedSettings))
-	}
-	if s.ResumesDefaultSetup {
-		b.WriteString("    Resumed settings: The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)\n")
-	}
+	b.WriteString(resumedSettingsLines(s.ResumedSettings))
 	for _, effect := range s.SideEffects {
 		fmt.Fprintf(&b, "    Side effect: %s\n", sideEffectText(s, effect))
 	}
 	return b.String()
+}
+
+// impliedChangesText は、変更予定が期待値が含む状態で変える設定 changes を、期待値の後ろに添える文で返す。なければ空文字列を返す。
+// 文を持たない設定と値は、ほかの文で黙って示さないよう止まる。setting.Key の switch にすると exhaustive が全キーを求めるため if で比べる。
+func impliedChangesText(changes []changeplan.ImpliedChange) string {
+	var b strings.Builder
+	for _, c := range changes {
+		if c.Unit.Key() == setting.ActionsEnabled && c.Value.Equal(setting.BoolValue(true)) {
+			b.WriteString(" (enables GitHub Actions)")
+			continue
+		}
+		return invariant.Violated[string]("changeplandisplay: implied change of %s to %s has no text", c.Unit.String(), c.Value.String())
+	}
+	return b.String()
+}
+
+// resumedSettingsLines は、再開する設定 resumed の Resumed settings: の行を、必ず残るものをまとめた一行、残っていれば戻るものを一つずつの行の順に返す。
+// 再開する設定がなければ空文字列を返す。
+func resumedSettingsLines(resumed []changeplan.ResumedSetting) string {
+	var kept []setting.Key
+	var ifKept []string
+	for _, r := range resumed {
+		switch r.Certainty {
+		case changeplan.ResumesWithKeptValue:
+			if r.By != setting.ActionsEnabled {
+				return invariant.Violated[string]("changeplandisplay: %s resumed by %s has no text", r.Setting, r.By)
+			}
+			kept = append(kept, r.Setting)
+			continue
+		case changeplan.ResumesIfKept:
+			ifKept = append(ifKept, resumedIfKeptText(r))
+			continue
+		}
+		return invariant.UnhandledCase[string](r.Certainty)
+	}
+	var b strings.Builder
+	if len(kept) > 0 {
+		fmt.Fprintf(&b, "    Resumed settings: %s\n", resumedSettingsText(kept))
+	}
+	for _, text := range ifKept {
+		fmt.Fprintf(&b, "    Resumed settings: %s\n", text)
+	}
+	return b.String()
+}
+
+// resumedIfKeptText は、残っていれば効力が戻る再開する設定 r の文を返す。値を観測できないため、戻ることを可能性として示す。
+// 文を持たない組は止まる。setting.Key の switch にすると exhaustive が全キーを求めるため if で比べる。
+func resumedIfKeptText(r changeplan.ResumedSetting) string {
+	if r.By == setting.ActionsEnabled && r.Setting == setting.DefaultSetupState {
+		return "The default setup resumes with the configuration kept from before GitHub Actions was disabled, if it was configured then (reco cannot read it while GitHub Actions is disabled)"
+	}
+	return invariant.Violated[string]("changeplandisplay: %s resumed by %s if kept has no text", r.Setting, r.By)
 }
 
 // applicabilityLines は、適用不能な変更予定の Applicability: の行と、理由に伴う解釈しなかったものを1行に一つずつ、その行の下の字下げで返す。
@@ -92,9 +137,9 @@ func repositoryStateText(reason observation.UnavailableReason) string {
 		return upperSettingStateText(reason)
 	case observation.VisibilityCondition:
 		switch reason.Visibility() {
-		case observation.VisibilityPublic:
+		case repository.VisibilityPublic:
 			return "(public repository)"
-		case observation.VisibilityPrivate:
+		case repository.VisibilityPrivate:
 			return "(private repository)"
 		}
 	case observation.ParentExistenceCondition:
@@ -136,75 +181,136 @@ func upperSettingStateText(condition observation.UpperSettingStateCondition) str
 }
 
 // NotApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。
-// 公開範囲の理由は複数の設定が持つため、直し方に挙げるキーを s の管理の単位から決める。
+// 理由は伴う事実か値を持ち、文は理由と事実と s の管理の単位から決める。
 func NotApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicability) string {
-	key := s.Unit.Key()
 	switch a.Reason() {
-	case changeplan.NotApplicableActionsDisabled:
-		return "GitHub Actions is disabled; declare " + setting.ActionsEnabled.DeclaredKeyName() + ": true or " + setting.AllowedActions.DeclaredKeyName() + " to enable it"
-	case changeplan.NotApplicablePublicRepository:
-		return "the repository is public; remove " + removalKeyName(key) + ", which applies only to private repositories"
-	case changeplan.NotApplicableExistenceUnknown:
-		if key == setting.RulesetResource {
-			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
-		}
-		return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+	case changeplan.NotApplicableRetrievalConditionUnresolved:
+		c, _ := a.RetrievalCondition()
+		return unresolvedConditionText(s, c)
+	case changeplan.NotApplicableUnchangeableCondition:
+		c, _ := a.VisibilityRetrieval()
+		return unchangeableConditionText(c)
+	case changeplan.NotApplicableUnverifiable, changeplan.NotApplicableDeletedValueUnshowable:
+		reason, _ := a.UnverifiableReason()
+		return unverifiableValueText(s.Unit.Key(), reason)
+	case changeplan.NotApplicableResumedValueMayDiffer:
+		e, _ := a.ResumedBy()
+		return resumedValueText(e)
 	case changeplan.NotApplicablePrerequisiteUnsatisfied:
 		p, _ := a.Prerequisite()
 		return unsatisfiedPrerequisiteText(s, p)
 	case changeplan.NotApplicablePrerequisiteUnverifiable:
 		p, _ := a.Prerequisite()
 		return unverifiablePrerequisiteText(p, a.PrerequisiteUnverifiableReason())
-	case changeplan.NotApplicablePrivateRepository:
-		// GitHub が非公開リポジトリに適用しない設定は、reco が管理しないのではなく、適用されないことを示す
-		if key == setting.ForkPullRequestApproval {
-			return "the repository is private; remove " + removalKeyName(key) + ", which applies only to public repositories"
-		}
-		// 非公開リポジトリでは Default setup のどの設定も管理しないため、どの設定でもマッピングごと消させる
-		if key.Area() == setting.AreaCodeScanningDefaultSetup {
-			return "the repository is private; remove " + setting.DefaultSetupMappingKey + ", which reco manages only on public repositories"
-		}
-		return "the repository is private; remove " + removalKeyName(key) + ", which reco manages only on public repositories"
 	case changeplan.NotApplicableCombinationNotAccepted:
 		c, _ := a.Combination()
 		return combinationNotAcceptedText(s, c, a.UnmanagedSettings())
-	case changeplan.NotApplicableUninterpretedParts:
-		if key == setting.EnvironmentResource {
-			return "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
-		}
-		return "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
 	case changeplan.NotApplicableOutOfRange:
 		return outOfRangeText(s, a.MaximumAllowed())
-	case changeplan.NotApplicableUnknownValue:
-		if key == setting.EnvironmentResource {
-			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
-		}
-		// Dependabot security updates の知らない値は一つの組に限られるため、汎用の文言の代わりに組と設定画面での確かめ方を示す (Security の設計)
-		if key == setting.DependabotSecurityUpdates {
-			name := key.DeclaredKeyName()
-			return "GitHub returned " + github.UnknownSecurityUpdatesCombination + " for " + name + ", which reco does not know; check it in the repository settings on GitHub, or remove " + name + " from the configuration"
-		}
-		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
-	case changeplan.NotApplicableNotReturned:
-		if key == setting.EnvironmentResource {
-			return "GitHub did not return a value of the environment; remove this environment from the configuration"
-		}
-		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
-	case changeplan.NotApplicableDefaultSetupNotConfigured:
-		return "the default setup is not configured; declare " + setting.DefaultSetupState.DeclaredKeyName() + ": configured to configure it, or remove " + removalKeyName(key)
 	case changeplan.NotApplicableReferenceAbsent:
 		return referenceAbsentText(s, a.ReferenceTarget(), a.AbsentNames())
-	case changeplan.NotApplicableDefaultSetupResumable:
-		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm " + setting.DefaultSetupState.DeclaredKeyName() + ": not-configured; remove " +
-			removalKeyName(setting.DefaultSetupState) + " to enable GitHub Actions in this run, then declare it again and run again"
 	}
 	return invariant.UnhandledCase[string](a.Reason())
 }
 
+// unresolvedConditionText は、変更予定 s の上位の設定の状態の取得条件 c が成り立たない理由を、上位の設定ごとの文で返す。
+// 上位の設定ごとに成り立たせる宣言が違うため、上位の設定から選ぶ。setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。
+// 文を持たない上位の設定 (Actions 許可ポリシー) は、宣言の入力検証が下位の宣言にポリシーの宣言を求めるため適用不能の理由に当たらず、止まる。
+func unresolvedConditionText(s changeplan.SettingPlan, c settingdef.RetrievalUnderUpperState) string {
+	upper := c.Upper()
+	if upper == setting.ActionsEnabled {
+		return "GitHub Actions is disabled; declare " + setting.ActionsEnabled.DeclaredKeyName() + ": true or " + setting.AllowedActions.DeclaredKeyName() + " to enable it"
+	}
+	if upper == setting.DefaultSetupState {
+		return "the default setup is not configured; declare " + setting.DefaultSetupState.DeclaredKeyName() + ": configured to configure it, or remove " + removalKeyName(s.Unit.Key())
+	}
+	return invariant.Violated[string]("changeplandisplay: %s has no text for its unresolved retrieval condition under %s", s.Unit.String(), upper)
+}
+
+// unchangeableConditionText は、公開範囲の取得条件 c のために設定を変えられない理由を、取得条件の意味の文で返す。
+// GitHub がその公開範囲に適用しない設定は、reco が扱わないのではなく適用されないことを示す。消させるキーは取得条件を持つ設定のもので、
+// 上位の設定から取得条件を引き継いだ下位の設定でも、上位の設定のキーになる。
+func unchangeableConditionText(c settingdef.RetrievalInVisibility) string {
+	text := "the repository is " + visibilityText(c.UnavailableIn) + "; remove " + removalKeyName(c.Setting)
+	switch c.Meaning {
+	case settingdef.VisibilityNotAppliedByGitHub:
+		return text + ", which applies only to " + visibilityText(otherVisibility(c.UnavailableIn)) + " repositories"
+	case settingdef.VisibilityNotManagedByReco:
+		return text + ", which reco manages only on " + visibilityText(otherVisibility(c.UnavailableIn)) + " repositories"
+	}
+	return invariant.UnhandledCase[string](c.Meaning)
+}
+
+// visibilityText は、公開範囲 v の語を返す。
+func visibilityText(v repository.Visibility) string {
+	switch v {
+	case repository.VisibilityPublic:
+		return "public"
+	case repository.VisibilityPrivate:
+		return "private"
+	}
+	return invariant.UnhandledCase[string](v)
+}
+
+// otherVisibility は、公開範囲 v でないほうの公開範囲を返す。公開範囲は公開と非公開の二つである。
+func otherVisibility(v repository.Visibility) repository.Visibility {
+	if v == repository.VisibilityPublic {
+		return repository.VisibilityPrivate
+	}
+	return repository.VisibilityPublic
+}
+
+// unverifiableValueText は、管理の単位の形 key の現在の値か、削除で失われる値を、値を確かめられない理由 reason で確かめられない理由を返す。
+// Environment と Ruleset そのものは、名前の同一性と解釈しない部分を理由にでき、宣言の名前ごと外させる。文を持たない組は止まる。
+func unverifiableValueText(key setting.Key, reason observation.UnverifiableReason) string {
+	switch reason {
+	case observation.UnverifiableExistenceUnknown:
+		if key == setting.RulesetResource {
+			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
+		}
+		if key.HasEnvironmentName() {
+			return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
+		}
+	case observation.UnverifiableUninterpretedParts:
+		if key == setting.EnvironmentResource {
+			return "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
+		}
+		if key == setting.RulesetResource {
+			return "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
+		}
+	case observation.UnverifiableUnknownValue:
+		if key == setting.EnvironmentResource {
+			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
+		}
+		// 知らない値になる応答が一つに限られる設定は、汎用の文言の代わりに GitHub が返したものと設定画面での確かめ方を示す (Security の設計)
+		if n, ok := settingdef.All().UnknownValueNotationOf(key); ok {
+			name := key.DeclaredKeyName()
+			return "GitHub returned " + n.Notation + " for " + name + ", which reco does not know; check it in the repository settings on GitHub, or remove " + name + " from the configuration"
+		}
+		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
+	case observation.UnverifiableNotReturned:
+		if key == setting.EnvironmentResource {
+			return "GitHub did not return a value of the environment; remove this environment from the configuration"
+		}
+		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
+	}
+	return invariant.Violated[string]("changeplandisplay: %s has no text for the unverifiable reason %v", key, reason)
+}
+
+// resumedValueText は、戻る副作用 e の受ける設定の効力が戻り得て、宣言した値を確かめられない理由を、起こす設定と受ける設定の組ごとの文で返す。
+// 文を持たない組は止まる。setting.Key の switch にすると exhaustive が全キーを求めるため if で比べる。
+func resumedValueText(e settingdef.ValueSideEffect) string {
+	if e.Cause() == setting.ActionsEnabled && e.Affected() == setting.DefaultSetupState {
+		return "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm " + setting.DefaultSetupState.DeclaredKeyName() + ": not-configured; remove " +
+			removalKeyName(setting.DefaultSetupState) + " to enable GitHub Actions in this run, then declare it again and run again"
+	}
+	return invariant.Violated[string]("changeplandisplay: %s resumed by %s has no text", e.Affected(), e.Cause())
+}
+
 // removalKeyName は、key の宣言を消すときに消すキーの名前を返す。
 // 唯一のキーだけを消すと値のないマッピングが残る設定では、そのマッピングのキーを返す。
-// Default setup の状態は、観測できなければ下位の設定も同じ理由で観測できず、マッピングの全体を管理できないため、マッピングのキーを返す。
-// 下位の設定は、ほかのキーと一緒に書けるため自分のキーを返し、ほかのキーが残らないときに値のないマッピングを残さないよう、マッピングごと消すことを添える。
+// Default setup の状態は、観測できなければマッピングのほかのキーの設定も同じ理由で観測できず、マッピングの全体を管理できないため、マッピングのキーを返す。
+// マッピングのほかのキーの設定は、ほかのキーと一緒に書けるため自分のキーを返し、ほかのキーが残らないときに値のないマッピングを残さないよう、マッピングごと消すことを添える。
 func removalKeyName(key setting.Key) string {
 	switch {
 	case key == setting.ActionsAccessLevel:
@@ -213,7 +319,7 @@ func removalKeyName(key setting.Key) string {
 		return setting.ForkPullRequestApprovalMappingKey
 	case key == setting.DefaultSetupState:
 		return setting.DefaultSetupMappingKey
-	case key.IsUnderDefaultSetupState():
+	case key.Area() == setting.AreaCodeScanningDefaultSetup:
 		return key.DeclaredKeyName() + " (or " + setting.DefaultSetupMappingKey + " if no other key remains)"
 	default:
 		return key.DeclaredKeyName()
@@ -330,7 +436,7 @@ func resumedSettingsText(keys []setting.Key) string {
 // 変数と Secret の副作用は、一覧を持たない副作用の種類のため、s の失われるものから読む。
 func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) string {
 	switch effect.Kind {
-	case changeplan.SideEffectSelectedActionsDiscarded:
+	case settingdef.SideEffectSelectedActionsDiscarded:
 		selectedActions := setting.SelectedActions.DeclaredKeyName()
 		if lost, ok := effect.Observed.Value(); ok {
 			return "GitHub discards the current " + selectedActions + " (" + lost.String() + ")"
@@ -344,7 +450,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		default:
 			return invariant.Violated[string]("changeplandisplay: selected actions side effect is unavailable for an unexpected reason %v", reason)
 		}
-	case changeplan.SideEffectPreventSelfReviewDiscarded:
+	case settingdef.SideEffectPreventSelfReviewDiscarded:
 		preventSelfReview := setting.EnvironmentPreventSelfReview.DeclaredKeyName()
 		// 観測値は計画時に真と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
@@ -352,11 +458,11 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		}
 		requireUnavailableReason("prevent self review side effect", effect.Observed.UnavailableReason(), observation.UnverifiableNotReturned)
 		return "GitHub may also discard " + preventSelfReview + " (GitHub did not return its current value)"
-	case changeplan.SideEffectDependencyGraphEnabled:
+	case settingdef.SideEffectDependencyGraphEnabled:
 		return "GitHub also enables the dependency graph"
-	case changeplan.SideEffectDependencyGraphDisabled:
+	case settingdef.SideEffectDependencyGraphDisabled:
 		return "GitHub also disables the dependency graph"
-	case changeplan.SideEffectDependabotSecurityUpdatesDisabled:
+	case settingdef.SideEffectDependabotSecurityUpdatesDisabled:
 		securityUpdates := setting.DependabotSecurityUpdates.DeclaredKeyName()
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
@@ -365,7 +471,7 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		// 観測は Dependabot security updates を知らない値でだけ観測不能にする
 		requireUnavailableReason("security updates side effect", effect.Observed.UnavailableReason(), observation.UnverifiableUnknownValue)
 		return "GitHub may also disable " + securityUpdates + " (reco does not know its current value)"
-	case changeplan.SideEffectPushProtectionDisabled:
+	case settingdef.SideEffectPushProtectionDisabled:
 		pushProtection := setting.RepositoryPushProtection.DeclaredKeyName()
 		// 観測値は計画時に有効と観測した値である
 		if current, ok := effect.Observed.Value(); ok {
@@ -373,22 +479,22 @@ func sideEffectText(s changeplan.SettingPlan, effect changeplan.SideEffect) stri
 		}
 		return "GitHub may also disable " + pushProtection + " (" +
 			unknownOrNotReturnedText("push protection side effect", effect.Observed.UnavailableReason(), "reco does not know its current value", "GitHub did not return its current value") + ")"
-	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
+	case settingdef.SideEffectDefaultSetupLanguagesDiscarded:
 		return defaultSetupDiscardedText(setting.DefaultSetupLanguages.DeclaredKeyName(), effect.Observed)
-	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
+	case settingdef.SideEffectDefaultSetupQuerySuiteDiscarded:
 		return defaultSetupDiscardedText(setting.DefaultSetupQuerySuite.DeclaredKeyName(), effect.Observed)
-	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
+	case settingdef.SideEffectDefaultSetupThreatModelDiscarded:
 		return defaultSetupDiscardedText(setting.DefaultSetupThreatModel.DeclaredKeyName(), effect.Observed)
-	case changeplan.SideEffectDefaultSetupTreatedAsNotConfigured:
+	case settingdef.SideEffectDefaultSetupTreatedAsNotConfigured:
 		// 観測値は計画時に構成済みと観測した状態である
 		if current, ok := effect.Observed.Value(); ok {
 			return "GitHub treats the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (currently " + current.String() + ")"
 		}
 		return "GitHub may treat the default setup as not configured until GitHub Actions is enabled again, keeping its configuration (" +
 			unknownOrNotReturnedText("default setup side effect", effect.Observed.UnavailableReason(), "reco does not know its current state", "GitHub did not return its current state") + ")"
-	case changeplan.SideEffectEnvironmentVariablesDeleted:
+	case settingdef.SideEffectEnvironmentVariablesDeleted:
 		return "GitHub also deletes the environment variables " + environmentVariablesText(s.SideEffectEnvironmentDeletionLoss().Variables)
-	case changeplan.SideEffectEnvironmentSecretsDeleted:
+	case settingdef.SideEffectEnvironmentSecretsDeleted:
 		return "GitHub also deletes the environment secrets " + environmentSecretsText(s.SideEffectEnvironmentDeletionLoss().Secrets) + " (reco cannot read their values)"
 	}
 	return invariant.UnhandledCase[string](effect.Kind)
@@ -426,15 +532,15 @@ func requireUnavailableReason(subject string, reason, want observation.Unavailab
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。
-func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
+func plannedChangeNoteText(note settingdef.PlannedChangeNoteKind) string {
 	switch note {
-	case changeplan.NoteWriteTokensSentToForkWorkflows:
+	case settingdef.NoteWriteTokensSentToForkWorkflows:
 		return "Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions"
-	case changeplan.NoteSecretsAndVariablesSentToForkWorkflows:
+	case settingdef.NoteSecretsAndVariablesSentToForkWorkflows:
 		return "Workflows triggered by pull requests from forks can use secrets and variables"
-	case changeplan.NoteOIDCSubjectChanged:
+	case settingdef.NoteOIDCSubjectChanged:
 		return "This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching"
-	case changeplan.NoteDefaultBranchChanged:
+	case settingdef.NoteDefaultBranchChanged:
 		// 移ると確かめたものと公式資料が記載するものだけを挙げる。開いている Pull Request の宛先は移らないため挙げない (General の設計の適用可能性と副作用)
 		return "New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it"
 	}

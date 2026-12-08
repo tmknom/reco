@@ -150,9 +150,9 @@ func TestGroupedChange_DefaultSetup(t *testing.T) {
 	unconfigure := SettingPlan{
 		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(configured), Desired: notConfigured, Judgment: MismatchJudgment(Applicable()),
 		SideEffects: []SideEffect{
-			{Kind: SideEffectDefaultSetupLanguagesDiscarded, Observed: languages},
-			{Kind: SideEffectDefaultSetupQuerySuiteDiscarded, Observed: querySuite},
-			{Kind: SideEffectDefaultSetupThreatModelDiscarded, Observed: threatModel},
+			{Kind: settingdef.SideEffectDefaultSetupLanguagesDiscarded, Observed: languages},
+			{Kind: settingdef.SideEffectDefaultSetupQuerySuiteDiscarded, Observed: querySuite},
+			{Kind: settingdef.SideEffectDefaultSetupThreatModelDiscarded, Observed: threatModel},
 		},
 	}
 	languagesNotComparable := SettingPlan{Unit: setting.RepositorySettingUnit(setting.DefaultSetupLanguages), Observed: unconfiguredSetting, Desired: setting.CodeScanningLanguagesValue([]string{"go"}), Judgment: NotComparableJudgment(Applicable())}

@@ -3,6 +3,7 @@ package jsonoutput
 import (
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -15,9 +16,9 @@ func UnavailableReason(reason observation.UnavailableReason) string {
 		return upperSettingStateWord(reason)
 	case observation.VisibilityCondition:
 		switch reason.Visibility() {
-		case observation.VisibilityPublic:
+		case repository.VisibilityPublic:
 			return "public_repository"
-		case observation.VisibilityPrivate:
+		case repository.VisibilityPrivate:
 			return "private_repository"
 		}
 	case observation.ParentExistenceCondition:

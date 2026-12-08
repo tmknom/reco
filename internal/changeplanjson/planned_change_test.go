@@ -90,7 +90,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "declaring an environment whose existence is unknown is a value change that is not applicable",
 			s: changeplan.SettingPlan{
 				Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Present(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableExistenceUnknown, nil)),
 			},
 			want: "value change",
 		},
@@ -98,7 +98,7 @@ func TestPlannedChangeOf_KindDerivedByReceiver(t *testing.T) {
 			name: "declaring the absence of an environment whose existence is unknown is a deletion that is not applicable",
 			s: changeplan.SettingPlan{
 				Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Absent(),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicable(changeplan.NotApplicableExistenceUnknown)),
+				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableExistenceUnknown, nil)),
 			},
 			want: "deletion",
 		},

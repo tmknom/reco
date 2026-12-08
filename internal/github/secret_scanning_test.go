@@ -9,12 +9,13 @@ import (
 
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
 //trace:checks FR-004 FR-005
 func TestSecretScanning_RecordSettings(t *testing.T) {
-	private := observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))
+	private := observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))
 	cases := []struct {
 		name     string
 		observed secretScanning
@@ -37,13 +38,13 @@ func TestSecretScanning_RecordSettings(t *testing.T) {
 			name:     "secret_scanning on a private repository keeps the unavailable reason",
 			observed: secretScanning{Enabled: private, PushProtection: private},
 			key:      setting.SecretScanningEnabled,
-			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		},
 		{
 			name:     "push protection on a private repository keeps the unavailable reason",
 			observed: secretScanning{Enabled: private, PushProtection: private},
 			key:      setting.RepositoryPushProtection,
-			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			want:     observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
 		},
 	}
 	for _, tc := range cases {
@@ -76,13 +77,13 @@ func TestDecodeSecretScanning(t *testing.T) {
 		{
 			name:    "private without security_and_analysis is unavailable for the private repository",
 			private: true,
-			want:    secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:    secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		},
 		{
 			name:                "private with values is unavailable without reading them",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}`),
-			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		},
 		{
 			// 二つは別々に判定し、片方が知らない値でも、もう片方は観測値を持つ
@@ -125,13 +126,13 @@ func TestDecodeSecretScanning(t *testing.T) {
 			name:                "private with unknown statuses is unavailable for the private repository",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`{"secret_scanning": {"status": "on"}, "secret_scanning_push_protection": {"status": "on"}}`),
-			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		},
 		{
 			name:                "private with a non-object security_and_analysis is unavailable without interpreting it",
 			private:             true,
 			securityAndAnalysis: json.RawMessage(`"text"`),
-			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))},
+			want:                secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		},
 	}
 	for _, tc := range successes {
@@ -238,7 +239,7 @@ func TestObserveSecretScanning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Observe() error = %v", err)
 		}
-		want := secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate))}
+		want := secretScanning{Enabled: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate)), PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(repository.VisibilityPrivate))}
 		if got, want := settingsOfArea(observed, setting.AreaSecretScanning), recordedSettings(setting.AreaSecretScanning, want); !reflect.DeepEqual(got, want) {
 			t.Errorf("Observe() secret scanning = %+v, want %+v", got, want)
 		}

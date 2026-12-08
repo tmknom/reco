@@ -7,13 +7,14 @@ import (
 
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
+	"github.com/tmknom/reco/internal/setting"
 )
 
 // observeRulesets は、公開範囲が取得条件に当たれば Ruleset の要求を一つも送らずに一覧を観測不能とし、当たらなければ一覧を読む。
 // 詳細は scope にある Ruleset にだけ一覧の並びで読み、ほかの Ruleset は値を読まないまま一覧の並びに残す。
 // 公開と観測したあとの失敗の扱いは、Rulesets の設計の読み取り要求に従う。
 func (c *Client) observeRulesets(ctx context.Context, reference repository.Reference, private bool, scope observation.Scope) (observation.Rulesets, error) {
-	if reason, unavailable := observation.UnavailableInPrivateRepository(private); unavailable {
+	if reason, unavailable := observation.UnavailableForVisibility(setting.RulesetResource, private); unavailable {
 		return observation.Rulesets{Existing: observation.Unavailable[[]observation.Ruleset](reason)}, nil
 	}
 	items, err := c.listSinglePage(ctx, c.rulesetsExcludingParentsURL(reference))

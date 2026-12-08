@@ -1,7 +1,6 @@
 package observation
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/tmknom/reco/internal/invariant"
@@ -12,7 +11,7 @@ import (
 
 // ResultBuilder は、一回の観測で読み取ったものを受け取り、観測結果を組み立てる。
 // 観測結果の内容をその観測の範囲と一致させる（範囲にある領域の設定はすべてあり、範囲にない領域の設定はない）ため、範囲の外のものを受け取らずに止まり、
-// Build は範囲の内のものが揃わなければ止まる。上位の設定の状態と下位の設定の組が矛盾しないかは確かめない。
+// Build は範囲の内のものが揃わなければ止まる。上位の設定の状態と下位の設定の組が矛盾しないかも、Build が設定の定義の取得条件の事実で確かめる。
 type ResultBuilder struct {
 	result Result
 }
@@ -44,8 +43,12 @@ func (b *ResultBuilder) SetSetting(key setting.Key, o SettingObservation[setting
 
 // SetMaximumAllowed は、リポジトリ設定 key に GitHub が返した上限 maximum を受け取る。
 // SetSetting と同じく、リポジトリ設定でない Key、範囲の外の領域の設定、同じ設定の二度目では止まる。
+// 上限は設定できる値の範囲を持つ設定 (設定の定義の値の範囲) だけが持つため、範囲を持たない設定でも止まる。
 func (b *ResultBuilder) SetMaximumAllowed(key setting.Key, maximum int) {
 	b.requireRepositorySetting(key)
+	if _, ok := settingdef.All().ValueRangeOf(key); !ok {
+		invariant.Violated[struct{}]("observation: %s has no value range", key)
+	}
 	if _, ok := b.result.maximumAllowed[key]; ok {
 		invariant.Violated[struct{}]("observation: maximum allowed of %s is set twice", key)
 	}
@@ -83,6 +86,7 @@ func (b *ResultBuilder) SetNamedBranch(name string, exists bool) {
 // Build は、受け取ったものから観測結果を返す。範囲にある領域の設定と、範囲が読む一覧のどれかを受け取っていなければ止まる。
 // 設定できる値の範囲を持つ設定 (設定の定義の値の範囲) の領域を読んだ観測結果は、その上限を受け取っていなければ止まる。
 // 計画が上限を引いたときではなく、観測結果を組むときに渡し忘れを示すため。
+// 取得条件を理由とする観測不能が設定の定義の取得条件の事実と食い違う観測結果も、組まずに止まる (checkRetrievalConditions)。
 // 返した観測結果は、このあとに ResultBuilder へ渡した値で変わらない。
 func (b *ResultBuilder) Build() Result {
 	scope := b.result.scope
@@ -91,7 +95,8 @@ func (b *ResultBuilder) Build() Result {
 			return invariant.Violated[Result]("observation: %s is in the scope but not set", key)
 		}
 	}
-	for _, r := range settingdef.All().ValueRanges {
+	definitions := settingdef.All()
+	for _, r := range definitions.ValueRanges {
 		if _, ok := b.result.maximumAllowed[r.Setting]; scope.IncludesArea(r.Setting.Area()) && !ok {
 			return invariant.Violated[Result]("observation: maximum allowed of %s is in the scope but not set", r.Setting)
 		}
@@ -105,11 +110,61 @@ func (b *ResultBuilder) Build() Result {
 	if scope.IncludesArea(setting.AreaRulesets) && !b.result.rulesets.read {
 		return invariant.Violated[Result]("observation: rulesets are in the scope but not set")
 	}
-	// settings は、Build のあとに受け取れる Key が残らない（範囲の内はすべて受け取り済みで、範囲の外と二度目は止まる）ため複製しない。
-	// 上限は値の範囲を持たない設定の Key もあとから受け取れるため、複製して返した観測結果と切り離す
-	result := b.result
-	result.maximumAllowed = maps.Clone(b.result.maximumAllowed)
-	return result
+	b.checkRetrievalConditions(definitions)
+	return b.result
+}
+
+// checkRetrievalConditions は、範囲にある設定の観測結果が、設定の定義 d の取得条件の事実と食い違えば止まる。
+// 上位の設定の状態の取得条件ごとに、下位の観測結果が上位の観測結果と矛盾しないか (lowerAgreesWithUpper) を確かめ、
+// 取得条件を理由とする観測不能ごとに、その設定が理由の取得条件の事実を持つか (retrievalReasonHeld) を確かめる。
+// Ruleset の一覧の観測不能は、Ruleset の事実で確かめる。
+func (b *ResultBuilder) checkRetrievalConditions(d settingdef.Definitions) {
+	for _, c := range d.UpperStateRetrievals {
+		lower, lowerRead := b.result.settings[c.Lower()]
+		upper, upperRead := b.result.settings[c.Upper()]
+		if lowerRead && upperRead && !lowerAgreesWithUpper(c, upper, lower) {
+			invariant.Violated[struct{}]("observation: %s contradicts the observation of its upper setting %s", c.Lower(), c.Upper())
+		}
+	}
+	for key, o := range b.result.settings {
+		if !o.observed && !retrievalReasonHeld(d, key, o.reason) {
+			invariant.Violated[struct{}]("observation: %s is unavailable for a retrieval condition it does not have: %#v", key, o.reason)
+		}
+	}
+	if rulesets := b.result.rulesets; rulesets.read && !rulesets.value.Existing.observed && !retrievalReasonHeld(d, setting.RulesetResource, rulesets.value.Existing.reason) {
+		invariant.Violated[struct{}]("observation: rulesets are unavailable for a retrieval condition they do not have: %#v", rulesets.value.Existing.reason)
+	}
+}
+
+// lowerAgreesWithUpper は、取得条件 c の下位の観測結果 lower が、上位の観測結果 upper と矛盾しないかを返す。
+// 上位が観測不能なら、下位は同じ理由の観測不能である。上位が求める状態を満たさない観測値なら、下位は上位を理由とする観測不能で、
+// 満たす観測値なら、下位は上位を理由とする観測不能でない。観測値は理由を持たないため、理由を比べれば観測値でないことも確かめられる。
+func lowerAgreesWithUpper(c settingdef.RetrievalUnderUpperState, upper, lower SettingObservation[setting.Value]) bool {
+	v, observed := upper.Value()
+	if !observed {
+		return lower.reason == upper.reason
+	}
+	byUpper := lower.reason == UnavailableReason(UpperSettingStateCondition{upper: c.Upper()})
+	return c.Required().SatisfiedBy(v) != byUpper
+}
+
+// retrievalReasonHeld は、設定 key の観測不能の理由 reason が取得条件なら、key がその取得条件の事実を設定の定義 d に持つかを返す。値を確かめられない理由は、どの設定にも付くため真を返す。
+// 上位の設定の状態は、上位の連なりにその上位があれば持つ。公開範囲は、key か上位の連なりがその公開範囲で観測できない事実を持てば持つ。
+func retrievalReasonHeld(d settingdef.Definitions, key setting.Key, reason UnavailableReason) bool {
+	switch r := reason.(type) {
+	case UnverifiableReason:
+		return true
+	case UpperSettingStateCondition:
+		_, ok := d.UpperStateRetrievalExplaining(key, r.upper)
+		return ok
+	case VisibilityCondition:
+		// 公開範囲の取得条件を持たない設定はゼロ値の条件になり、その公開範囲はどの理由の公開範囲とも一致しない
+		c, _ := d.VisibilityRetrievalOf(key)
+		return c.UnavailableIn == r.visibility
+	case ParentExistenceCondition:
+		return slices.Contains(d.ParentRetrievals, settingdef.RetrievalUnderParent{Setting: key, Parent: r.parent})
+	}
+	return invariant.UnhandledCase[bool](reason)
 }
 
 // requireRepositorySetting は、key がリポジトリ設定でないか、その領域が範囲の外なら止まる。

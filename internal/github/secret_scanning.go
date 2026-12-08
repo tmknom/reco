@@ -33,11 +33,14 @@ type securityStatusPayload struct {
 
 // decodeSecretScanning は、リポジトリの応答の security_and_analysis を Secret scanning の観測結果に変換する。
 // 二つの status は別々に判定し、片方が知らない値でも、もう片方は観測値にする。依存する設定と前提の設定は、もう一方の状態によらず観測できるため。
+// 公開範囲の取得条件で観測できないときは、security_and_analysis を読まない。二つの設定は同じ公開範囲で観測できず、
+// push protection の公開範囲の取得条件が有効状態と食い違えば、理由を持たない観測不能になるため止まる。
 func decodeSecretScanning(private bool, securityAndAnalysis json.RawMessage) (secretScanning, error) {
-	if private {
+	if enabledReason, unavailable := observation.UnavailableForVisibility(setting.SecretScanningEnabled, private); unavailable {
+		pushProtectionReason, _ := observation.UnavailableForVisibility(setting.RepositoryPushProtection, private)
 		return secretScanning{
-			Enabled:        observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
-			PushProtection: observation.Unavailable[bool](observation.RepositoryVisibility(observation.VisibilityPrivate)),
+			Enabled:        observation.Unavailable[bool](enabledReason),
+			PushProtection: observation.Unavailable[bool](pushProtectionReason),
 		}, nil
 	}
 	if securityAndAnalysis == nil {

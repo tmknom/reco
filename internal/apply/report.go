@@ -15,6 +15,7 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // writeChangeReport は、選択したすべての対象リポジトリの変更結果を、宣言順に表示仕様の apply の形式で書く。
@@ -288,7 +289,7 @@ func possibleCause(record changeRecord) string {
 	case record.change.Operations[0].Kind == changeplan.EnvironmentDeletion:
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	case slices.ContainsFunc(record.confirmation.mismatched, func(unit setting.Unit) bool {
-		return unit.Key().IsUnderDefaultSetupState()
+		return slices.Contains(settingdef.All().LowerSettingsOf(setting.DefaultSetupState), unit.Key())
 	}):
 		// 状態は構成の途中でも直後に反映されるため、状態だけの不一致には添えない
 		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
@@ -446,9 +447,9 @@ func notInEffectText(u unavailableManagedSetting) string {
 		}
 	case observation.VisibilityCondition:
 		switch reason.Visibility() {
-		case observation.VisibilityPublic:
+		case repository.VisibilityPublic:
 			return "not in effect (the repository is public)"
-		case observation.VisibilityPrivate:
+		case repository.VisibilityPrivate:
 			return "not in effect (the repository is private)"
 		}
 	case observation.ParentExistenceCondition:

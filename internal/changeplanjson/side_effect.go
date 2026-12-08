@@ -4,6 +4,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/jsonoutput"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // sideEffect は、変更に伴う副作用の JSON 表現。種類によって、影響を受ける設定とその計画時の観測結果か、消える変数か Secret の一覧を持つ。
@@ -43,12 +44,12 @@ func sideEffectOf(s changeplan.SettingPlan, effect changeplan.SideEffect) sideEf
 		identifier, current := jsonoutput.IdentifierOf(unit), jsonoutput.ObservationOf(unit.Key(), effect.Observed)
 		e.Setting, e.Current = &identifier, &current
 	}
-	if effect.Kind == changeplan.SideEffectEnvironmentVariablesDeleted {
+	if effect.Kind == settingdef.SideEffectEnvironmentVariablesDeleted {
 		for _, v := range s.SideEffectEnvironmentDeletionLoss().Variables {
 			e.Variables = append(e.Variables, variableItem{Variable: v.Name, ItemObservation: jsonoutput.VariableItemObservation(v)})
 		}
 	}
-	if effect.Kind == changeplan.SideEffectEnvironmentSecretsDeleted {
+	if effect.Kind == settingdef.SideEffectEnvironmentSecretsDeleted {
 		for _, secret := range s.SideEffectEnvironmentDeletionLoss().Secrets {
 			e.Secrets = append(e.Secrets, secretItem{Secret: secret.Name})
 		}
@@ -56,31 +57,31 @@ func sideEffectOf(s changeplan.SettingPlan, effect changeplan.SideEffect) sideEf
 	return e
 }
 
-func sideEffectKindWord(kind changeplan.SideEffectKind) string {
+func sideEffectKindWord(kind settingdef.SideEffectKind) string {
 	switch kind {
-	case changeplan.SideEffectSelectedActionsDiscarded:
+	case settingdef.SideEffectSelectedActionsDiscarded:
 		return "selected_actions_discarded"
-	case changeplan.SideEffectDependencyGraphEnabled:
+	case settingdef.SideEffectDependencyGraphEnabled:
 		return "dependency_graph_enabled"
-	case changeplan.SideEffectDependencyGraphDisabled:
+	case settingdef.SideEffectDependencyGraphDisabled:
 		return "dependency_graph_disabled"
-	case changeplan.SideEffectDependabotSecurityUpdatesDisabled:
+	case settingdef.SideEffectDependabotSecurityUpdatesDisabled:
 		return "dependabot_security_updates_disabled"
-	case changeplan.SideEffectPushProtectionDisabled:
+	case settingdef.SideEffectPushProtectionDisabled:
 		return "push_protection_disabled"
-	case changeplan.SideEffectPreventSelfReviewDiscarded:
+	case settingdef.SideEffectPreventSelfReviewDiscarded:
 		return "prevent_self_review_discarded"
-	case changeplan.SideEffectEnvironmentVariablesDeleted:
+	case settingdef.SideEffectEnvironmentVariablesDeleted:
 		return "environment_variables_deleted"
-	case changeplan.SideEffectEnvironmentSecretsDeleted:
+	case settingdef.SideEffectEnvironmentSecretsDeleted:
 		return "environment_secrets_deleted"
-	case changeplan.SideEffectDefaultSetupLanguagesDiscarded:
+	case settingdef.SideEffectDefaultSetupLanguagesDiscarded:
 		return "default_setup_languages_discarded"
-	case changeplan.SideEffectDefaultSetupQuerySuiteDiscarded:
+	case settingdef.SideEffectDefaultSetupQuerySuiteDiscarded:
 		return "default_setup_query_suite_discarded"
-	case changeplan.SideEffectDefaultSetupThreatModelDiscarded:
+	case settingdef.SideEffectDefaultSetupThreatModelDiscarded:
 		return "default_setup_threat_model_discarded"
-	case changeplan.SideEffectDefaultSetupTreatedAsNotConfigured:
+	case settingdef.SideEffectDefaultSetupTreatedAsNotConfigured:
 		return "default_setup_treated_as_not_configured"
 	}
 	return invariant.UnhandledCase[string](kind)

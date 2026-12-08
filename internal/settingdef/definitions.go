@@ -14,6 +14,15 @@ type Definitions struct {
 	ValueRanges            []ValueRange
 	References             []Reference
 	ChangeGroupings        []ChangeGrouping
+	UpperStateRetrievals   []RetrievalUnderUpperState
+	VisibilityRetrievals   []RetrievalInVisibility
+	ParentRetrievals       []RetrievalUnderParent
+	ImpliedStates          []ImpliedState
+	// ValueSideEffects は、明示した値を変える副作用で、設定の依存関係から導くものを含まない。両方を引くには ValueSideEffectsCausedBy か ValueSideEffectsOn を使う。
+	ValueSideEffects      []ValueSideEffect
+	UnobservedSideEffects []UnobservedSideEffect
+	PlannedChangeNotes    []PlannedChangeNote
+	UnknownValueNotations []UnknownValueNotation
 }
 
 // All は、すべての設定の事実を返す。
@@ -27,6 +36,14 @@ func All() Definitions {
 		d.ValueRanges = append(d.ValueRanges, part.ValueRanges...)
 		d.References = append(d.References, part.References...)
 		d.ChangeGroupings = append(d.ChangeGroupings, part.ChangeGroupings...)
+		d.UpperStateRetrievals = append(d.UpperStateRetrievals, part.UpperStateRetrievals...)
+		d.VisibilityRetrievals = append(d.VisibilityRetrievals, part.VisibilityRetrievals...)
+		d.ParentRetrievals = append(d.ParentRetrievals, part.ParentRetrievals...)
+		d.ImpliedStates = append(d.ImpliedStates, part.ImpliedStates...)
+		d.ValueSideEffects = append(d.ValueSideEffects, part.ValueSideEffects...)
+		d.UnobservedSideEffects = append(d.UnobservedSideEffects, part.UnobservedSideEffects...)
+		d.PlannedChangeNotes = append(d.PlannedChangeNotes, part.PlannedChangeNotes...)
+		d.UnknownValueNotations = append(d.UnknownValueNotations, part.UnknownValueNotations...)
 	}
 	return d
 }
@@ -91,4 +108,143 @@ func (d Definitions) GroupingOf(member setting.Key) (ChangeGrouping, bool) {
 		}
 	}
 	return ChangeGrouping{}, false
+}
+
+// UpperStateRetrievalOf は、lower を下位とする上位の設定の状態の取得条件と真を返す。下位でなければ偽を返す。
+func (d Definitions) UpperStateRetrievalOf(lower setting.Key) (RetrievalUnderUpperState, bool) {
+	for _, c := range d.UpperStateRetrievals {
+		if c.lower == lower {
+			return c, true
+		}
+	}
+	return RetrievalUnderUpperState{}, false
+}
+
+// UpperStateRetrievalExplaining は、lower から上位の連なりをたどり、上位が upper の取得条件と真を返す。連なりに upper がなければ偽を返す。
+// 下位の設定は上位の観測不能の理由を引き継ぐため、理由が名指す上位の設定から、成り立たなかった取得条件を引くのに使う。
+func (d Definitions) UpperStateRetrievalExplaining(lower, upper setting.Key) (RetrievalUnderUpperState, bool) {
+	for c, ok := d.UpperStateRetrievalOf(lower); ok; c, ok = d.UpperStateRetrievalOf(c.upper) {
+		if c.upper == upper {
+			return c, true
+		}
+	}
+	return RetrievalUnderUpperState{}, false
+}
+
+// UpperStateRetrievalsUnder は、upper を上位とする取得条件を、事実の並びで返す。なければ nil を返す。
+func (d Definitions) UpperStateRetrievalsUnder(upper setting.Key) []RetrievalUnderUpperState {
+	var found []RetrievalUnderUpperState
+	for _, c := range d.UpperStateRetrievals {
+		if c.upper == upper {
+			found = append(found, c)
+		}
+	}
+	return found
+}
+
+// LowerSettingsOf は、upper を上位とする取得条件の下位の設定を、事実の並びで返す。なければ nil を返す。下位の下位は含めない。
+func (d Definitions) LowerSettingsOf(upper setting.Key) []setting.Key {
+	var lowers []setting.Key
+	for _, c := range d.UpperStateRetrievalsUnder(upper) {
+		lowers = append(lowers, c.lower)
+	}
+	return lowers
+}
+
+// DescendantsOf は、key の下位の設定と、その下位 (推移的) を返す。なければ nil を返す。並びは定めない。
+func (d Definitions) DescendantsOf(key setting.Key) []setting.Key {
+	var descendants []setting.Key
+	for _, lower := range d.LowerSettingsOf(key) {
+		descendants = append(descendants, lower)
+		descendants = append(descendants, d.DescendantsOf(lower)...)
+	}
+	return descendants
+}
+
+// VisibilityRetrievalOf は、key か、その上位の連なりのどれかが持つ公開範囲の取得条件と真を返す。どれも持たなければ偽を返す。
+// 下位の設定は、上位の観測不能の理由を引き継ぐため、上位の公開範囲の取得条件に従う。
+func (d Definitions) VisibilityRetrievalOf(key setting.Key) (RetrievalInVisibility, bool) {
+	for _, c := range d.VisibilityRetrievals {
+		if c.Setting == key {
+			return c, true
+		}
+	}
+	if c, ok := d.UpperStateRetrievalOf(key); ok {
+		return d.VisibilityRetrievalOf(c.upper)
+	}
+	return RetrievalInVisibility{}, false
+}
+
+// ImpliedStatesOf は、key の期待値が含む状態を、事実の並びで返す。なければ nil を返す。
+func (d Definitions) ImpliedStatesOf(key setting.Key) []ImpliedState {
+	var found []ImpliedState
+	for _, s := range d.ImpliedStates {
+		if s.Setting == key {
+			found = append(found, s)
+		}
+	}
+	return found
+}
+
+// ValueSideEffectsCausedBy は、cause を起こす設定とする値を変える副作用を、設定の依存関係から導いたもの、明示したものの順に返す。なければ nil を返す。
+func (d Definitions) ValueSideEffectsCausedBy(cause setting.Key) []ValueSideEffect {
+	var found []ValueSideEffect
+	for _, e := range d.valueSideEffects() {
+		if e.cause == cause {
+			found = append(found, e)
+		}
+	}
+	return found
+}
+
+// ValueSideEffectsOn は、affected を受ける設定とする値を変える副作用を、設定の依存関係から導いたもの、明示したものの順に返す。なければ nil を返す。
+func (d Definitions) ValueSideEffectsOn(affected setting.Key) []ValueSideEffect {
+	var found []ValueSideEffect
+	for _, e := range d.valueSideEffects() {
+		if e.affected == affected {
+			found = append(found, e)
+		}
+	}
+	return found
+}
+
+// UnobservedSideEffectsOf は、cause を起こす設定とする観測しない設定の副作用を、事実の並びで返す。なければ nil を返す。
+func (d Definitions) UnobservedSideEffectsOf(cause setting.Key) []UnobservedSideEffect {
+	var found []UnobservedSideEffect
+	for _, e := range d.UnobservedSideEffects {
+		if e.Cause == cause {
+			found = append(found, e)
+		}
+	}
+	return found
+}
+
+// PlannedChangeNotesOf は、key の変更予定の注記の事実を、事実の並びで返す。並びは添える注記の並びである。なければ nil を返す。
+func (d Definitions) PlannedChangeNotesOf(key setting.Key) []PlannedChangeNote {
+	var found []PlannedChangeNote
+	for _, n := range d.PlannedChangeNotes {
+		if n.setting == key {
+			found = append(found, n)
+		}
+	}
+	return found
+}
+
+// UnknownValueNotationOf は、key の知らない値になる応答の表記と真を返す。持たなければ偽を返す。
+func (d Definitions) UnknownValueNotationOf(key setting.Key) (UnknownValueNotation, bool) {
+	for _, n := range d.UnknownValueNotations {
+		if n.Setting == key {
+			return n, true
+		}
+	}
+	return UnknownValueNotation{}, false
+}
+
+// valueSideEffects は、設定の依存関係から導いた副作用と明示した副作用を、この順に返す。
+func (d Definitions) valueSideEffects() []ValueSideEffect {
+	effects := make([]ValueSideEffect, 0, len(d.Dependencies)+len(d.ValueSideEffects))
+	for _, dependency := range d.Dependencies {
+		effects = append(effects, dependency.sideEffect())
+	}
+	return append(effects, d.ValueSideEffects...)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestSideEffectsOf は、副作用を計画の並びで、reco が観測する設定に及ぶ種類だけが設定の識別と計画時の観測結果を持つことを確かめる。
@@ -36,7 +37,7 @@ func TestSideEffectsOf(t *testing.T) {
 				Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)), Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{{
-					Kind:     changeplan.SideEffectSelectedActionsDiscarded,
+					Kind:     settingdef.SideEffectSelectedActionsDiscarded,
 					Observed: observation.Observed(setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, PatternsAllowed: []string{"octo/*"}})),
 				}},
 			},
@@ -49,7 +50,7 @@ func TestSideEffectsOf(t *testing.T) {
 				Unit:     setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production),
 				Observed: observation.Observed(setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}}))),
 				Desired:  setting.ReviewerSetValue(setting.ReviewerSetOf(nil)), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
-				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPreventSelfReviewDiscarded, Observed: enabled}},
+				SideEffects: []changeplan.SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: enabled}},
 			},
 			want: `[{"kind": "prevent_self_review_discarded", "setting": {"key": "environments.prevent_self_review", "environment": "prod.eu"}, "current": {"value": true}}]`,
 		},
@@ -59,8 +60,8 @@ func TestSideEffectsOf(t *testing.T) {
 				Unit: setting.RepositorySettingUnit(setting.DependabotAlerts), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 				SideEffects: []changeplan.SideEffect{
-					{Kind: changeplan.SideEffectDependencyGraphDisabled},
-					{Kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled))},
+					{Kind: settingdef.SideEffectDependencyGraphDisabled},
+					{Kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled))},
 				},
 			},
 			want: `[{"kind": "dependency_graph_disabled"}, {"kind": "dependabot_security_updates_disabled", "setting": {"key": "security.dependabot_security_updates"}, "current": {"value": true}}]`,
@@ -70,7 +71,7 @@ func TestSideEffectsOf(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.SecretScanningEnabled), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(false),
 				Judgment:    changeplan.MismatchJudgment(changeplan.Applicable()),
-				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
+				SideEffects: []changeplan.SideEffect{{Kind: settingdef.SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
 			},
 			want: `[{"kind": "push_protection_disabled", "setting": {"key": "security.secret_scanning_push_protection"}, "current": {"unavailable_reason": "unknown_value"}}]`,
 		},
@@ -85,7 +86,7 @@ func TestSideEffectsOf(t *testing.T) {
 					Variables: []observation.Variable{{Name: "ZONE", Value: "a"}, {Name: "REGION", Value: ""}},
 					Secrets:   []observation.EnvironmentSecret{{Name: "TOKEN", UpdatedAt: "2026-01-02T00:00:00Z"}, {Name: "DEPLOY_KEY", UpdatedAt: "2026-01-01T00:00:00Z"}},
 				},
-				SideEffects: []changeplan.SideEffect{{Kind: changeplan.SideEffectEnvironmentVariablesDeleted}, {Kind: changeplan.SideEffectEnvironmentSecretsDeleted}},
+				SideEffects: []changeplan.SideEffect{{Kind: settingdef.SideEffectEnvironmentVariablesDeleted}, {Kind: settingdef.SideEffectEnvironmentSecretsDeleted}},
 			},
 			want: `[
 				{"kind": "environment_variables_deleted", "variables": [{"variable": "ZONE", "value": "a"}, {"variable": "REGION", "value": ""}]},
@@ -110,21 +111,21 @@ func TestSideEffectsOf(t *testing.T) {
 //trace:checks FR-007 FR-014 QR-002
 func TestSideEffectKindWord(t *testing.T) {
 	cases := []struct {
-		kind changeplan.SideEffectKind
+		kind settingdef.SideEffectKind
 		want string
 	}{
-		{kind: changeplan.SideEffectSelectedActionsDiscarded, want: "selected_actions_discarded"},
-		{kind: changeplan.SideEffectDependencyGraphEnabled, want: "dependency_graph_enabled"},
-		{kind: changeplan.SideEffectDependencyGraphDisabled, want: "dependency_graph_disabled"},
-		{kind: changeplan.SideEffectDependabotSecurityUpdatesDisabled, want: "dependabot_security_updates_disabled"},
-		{kind: changeplan.SideEffectPushProtectionDisabled, want: "push_protection_disabled"},
-		{kind: changeplan.SideEffectPreventSelfReviewDiscarded, want: "prevent_self_review_discarded"},
-		{kind: changeplan.SideEffectEnvironmentVariablesDeleted, want: "environment_variables_deleted"},
-		{kind: changeplan.SideEffectEnvironmentSecretsDeleted, want: "environment_secrets_deleted"},
-		{kind: changeplan.SideEffectDefaultSetupLanguagesDiscarded, want: "default_setup_languages_discarded"},
-		{kind: changeplan.SideEffectDefaultSetupQuerySuiteDiscarded, want: "default_setup_query_suite_discarded"},
-		{kind: changeplan.SideEffectDefaultSetupThreatModelDiscarded, want: "default_setup_threat_model_discarded"},
-		{kind: changeplan.SideEffectDefaultSetupTreatedAsNotConfigured, want: "default_setup_treated_as_not_configured"},
+		{kind: settingdef.SideEffectSelectedActionsDiscarded, want: "selected_actions_discarded"},
+		{kind: settingdef.SideEffectDependencyGraphEnabled, want: "dependency_graph_enabled"},
+		{kind: settingdef.SideEffectDependencyGraphDisabled, want: "dependency_graph_disabled"},
+		{kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, want: "dependabot_security_updates_disabled"},
+		{kind: settingdef.SideEffectPushProtectionDisabled, want: "push_protection_disabled"},
+		{kind: settingdef.SideEffectPreventSelfReviewDiscarded, want: "prevent_self_review_discarded"},
+		{kind: settingdef.SideEffectEnvironmentVariablesDeleted, want: "environment_variables_deleted"},
+		{kind: settingdef.SideEffectEnvironmentSecretsDeleted, want: "environment_secrets_deleted"},
+		{kind: settingdef.SideEffectDefaultSetupLanguagesDiscarded, want: "default_setup_languages_discarded"},
+		{kind: settingdef.SideEffectDefaultSetupQuerySuiteDiscarded, want: "default_setup_query_suite_discarded"},
+		{kind: settingdef.SideEffectDefaultSetupThreatModelDiscarded, want: "default_setup_threat_model_discarded"},
+		{kind: settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, want: "default_setup_treated_as_not_configured"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {
@@ -141,5 +142,5 @@ func TestSideEffectKindWord_UndefinedKindPanics(t *testing.T) {
 			t.Error("sideEffectKindWord() did not panic")
 		}
 	}()
-	sideEffectKindWord(changeplan.SideEffectKind(0))
+	sideEffectKindWord(settingdef.SideEffectKind(0))
 }

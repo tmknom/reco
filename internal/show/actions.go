@@ -6,6 +6,7 @@ import (
 
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -114,7 +115,7 @@ func writeActionsAccess(b *strings.Builder, observed observation.Result) {
 		return
 	}
 	switch reason := accessLevel.UnavailableReason(); reason {
-	case observation.RepositoryVisibility(observation.VisibilityPublic):
+	case observation.RepositoryVisibility(repository.VisibilityPublic):
 		b.WriteString(mappingLine("      # ", setting.ActionsAccessMappingKey))
 		b.WriteString(keyLine("      #   ", setting.ActionsAccessLevel, publicRepositoryText))
 	case observation.UnverifiableUnknownValue:
@@ -136,7 +137,7 @@ func writeForkPullRequestApproval(b *strings.Builder, observed observation.Resul
 		return
 	}
 	switch reason := approvalPolicy.UnavailableReason(); reason {
-	case observation.RepositoryVisibility(observation.VisibilityPrivate):
+	case observation.RepositoryVisibility(repository.VisibilityPrivate):
 		b.WriteString(mappingLine("      # ", setting.ForkPullRequestApprovalMappingKey))
 		b.WriteString(keyLine("      #   ", setting.ForkPullRequestApproval, privateRepositoryText))
 	case observation.UnverifiableUnknownValue:
@@ -159,7 +160,7 @@ func writePrivateForkPullRequestWorkflows(b *strings.Builder, observed observati
 			conditions.SendSecretsAndVariables, conditions.RequireApprovalForForkPullRequestWorkflows)
 		return
 	}
-	if reason := workflows.UnavailableReason(); reason != observation.RepositoryVisibility(observation.VisibilityPublic) {
+	if reason := workflows.UnavailableReason(); reason != observation.RepositoryVisibility(repository.VisibilityPublic) {
 		invariant.Violated[struct{}]("show: undefined unavailable reason %v for %s", reason, setting.PrivateForkPullRequestWorkflows)
 	}
 	b.WriteString(commentedKeyLine("      ", setting.PrivateForkPullRequestWorkflows, publicRepositoryText))
