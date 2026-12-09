@@ -41,10 +41,10 @@ func (o EnvironmentObservation) SettingObservation() SettingObservation[setting.
 		return Observed(setting.Present())
 	case resourceAbsent:
 		return Observed(setting.Absent())
-	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
-		return Unavailable[setting.Value](o.UnavailableReason())
+	case resourceUnavailable:
+		return Unavailable[setting.Value](o.reason)
 	}
+	return invariant.UnhandledCase[SettingObservation[setting.Value]](o.state)
 }
 
 // Setting は、その Environment の中の設定 key の観測結果を返す。存在する Environment の中の設定が観測不能なら、同じ理由にする。
@@ -81,8 +81,8 @@ func observeInExisting[T any](o EnvironmentObservation, read func(Environment) S
 		return read(o.existing)
 	case resourceAbsent:
 		return Unavailable[T](ParentExistence(setting.EnvironmentResource))
-	default:
-		// 観測不能のときは同じ理由にし、ゼロ値は UnavailableReason で止まる
-		return Unavailable[T](o.UnavailableReason())
+	case resourceUnavailable:
+		return Unavailable[T](o.reason)
 	}
+	return invariant.UnhandledCase[SettingObservation[T]](o.state)
 }

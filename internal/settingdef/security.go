@@ -44,7 +44,7 @@ func security() Definitions {
 		UpperStateRetrievals: retrievals,
 		// reco は、非公開リポジトリでは Secret scanning の2設定、Private vulnerability reporting、Default setup の状態を観測しない。
 		// GitHub が設定を持ち得る非公開リポジトリもあるが、reco は公開範囲を取得条件にする。Default setup の下位の3設定は状態の条件を引き継ぐ。
-		// Security の設計の観測、適用可能性と副作用。GitHub リポジトリ API 仕様、GitHub Code scanning API 仕様
+		// Security の設計の観測、適用可能性と副作用。GitHub リポジトリ API 仕様、GitHub Code scanning API 仕様で、GitHub Free の非公開リポジトリで値が返らないことを実際の動作で確かめた
 		VisibilityRetrievals: []RetrievalInVisibility{
 			{Setting: setting.SecretScanningEnabled, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},
 			{Setting: setting.RepositoryPushProtection, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotManagedByReco},

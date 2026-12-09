@@ -20,7 +20,7 @@ func actions() Definitions {
 		},
 		// GitHub は、access_level を非公開リポジトリに、承認ポリシーを公開リポジトリに、実行条件を非公開リポジトリにだけ適用する。
 		// 事実が持つのは、適用しない側の公開範囲 (観測できない公開範囲) である。
-		// Actions の設計の設定と管理の単位、適用可能性と副作用。GitHub Actions 権限 API 仕様
+		// Actions の設計の設定と管理の単位、適用可能性と副作用。GitHub Actions 権限 API 仕様で、公式資料に記載があり、適用しない公開範囲への要求の 422 は実際の動作で確かめた
 		VisibilityRetrievals: []RetrievalInVisibility{
 			{Setting: setting.ActionsAccessLevel, UnavailableIn: repository.VisibilityPublic, Meaning: VisibilityNotAppliedByGitHub},
 			{Setting: setting.ForkPullRequestApproval, UnavailableIn: repository.VisibilityPrivate, Meaning: VisibilityNotAppliedByGitHub},

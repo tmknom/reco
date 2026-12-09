@@ -14,7 +14,7 @@ type orderingRelation struct {
 	state settingdef.RequiredState
 }
 
-// executionOrder は、管理設定の計画 settings を論理的な設定変更の実行順に並べて返す。基本は計画の並び (変更予定の表示順) である。
+// executionOrder は、管理設定の計画 settings を論理的な設定変更の実行順に並べて返す。基本は計画の並び (RepositoryPlan.Settings の並び) である。
 // 計画の並びの管理の単位を順に取り、その設定の順序の関係 (orderingRelationsOf) ごとに、同じ計画に関係の other の計画 (同じ Environment の単位) があり、
 // その期待値が state を満たさないとき、移す先がその設定の計画より前にあれば、その設定の計画を移す先の直前に移す。
 // 移す先は、other が属する変更予定のまとめ方のメンバーの最初の計画で、まとめなければ other の計画である。まとめた変更は最初のメンバーの位置で実行するため。

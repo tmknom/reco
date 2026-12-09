@@ -356,23 +356,6 @@ func resumedValueApplicability(s reconciledSetting, settings []reconciledSetting
 	return Applicability{}, false
 }
 
-// unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、
-// 適用不能の判断と真を返す。削除の変更予定でない計画と、失われる値を示せる削除では偽を返す。
-// 示せるかと理由は reconcile が入れた削除で失われるもの (s.EnvironmentDeletionLoss) と示せない理由 (s.DeletedValueUnavailableReason) で決め、観測を引き直さない。
-// 同じ観測から二度導いて判断を食い違わせないため。
-// 理由が解釈しない部分なら解釈しなかったもの (s.UninterpretedParts) を伴う。失われる値の観測が作らない理由は、別の理由の文言で示さないよう止まる。
-func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
-	if !isEnvironmentDeletion(s.Unit, s.Result, s.Desired) || s.EnvironmentDeletionLoss != nil {
-		return Applicability{}, false
-	}
-	switch reason := s.DeletedValueUnavailableReason; reason {
-	case observation.UnverifiableUninterpretedParts, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
-		return NotApplicableUnshowableDeletedValue(reason.(observation.UnverifiableReason), s.UninterpretedParts), true
-	default:
-		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %v", s.Unit.String(), reason), true
-	}
-}
-
 // prerequisiteApplicability は、変更予定 s の設定を依存する設定とする更新の前提 prerequisites のうち、s の期待値への変更が要するものを順に判断し、
 // 最初に成り立たないか確かめられない前提による適用不能の判断と真を返す。どの前提も成り立つと見込めるか、要する前提がなければ偽を返す。
 // s が自分の更新操作を送らずに期待値になる (sendsNoUpdate) なら、前提を当てない。
@@ -507,27 +490,4 @@ func absentReferences(s reconciledSetting, settings []reconciledSetting, observe
 		return absent
 	}
 	return invariant.UnhandledCase[[]string](r.Target())
-}
-
-// environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。
-// 名前の数は reco が制御しない観測値のため、引くたびに走査しないよう集合で返す。
-func environmentNamesAtUpdate(settings []reconciledSetting, observed observation.Result) map[string]struct{} {
-	existing := observed.Environments().Existing
-	names := make(map[string]struct{}, len(existing))
-	for _, e := range existing {
-		names[e.Name] = struct{}{}
-	}
-	for _, s := range settings {
-		switch {
-		case isEnvironmentCreation(s.Unit, s.Result, s.Observed):
-			names[s.Unit.Environment().String()] = struct{}{}
-		case isEnvironmentDeletion(s.Unit, s.Result, s.Desired):
-			for name := range names {
-				if s.Unit.Environment().Compare(name) == setting.NameSame {
-					delete(names, name)
-				}
-			}
-		}
-	}
-	return names
 }

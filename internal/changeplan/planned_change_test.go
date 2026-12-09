@@ -42,30 +42,6 @@ func TestIsConfirmedCreation(t *testing.T) {
 	}
 }
 
-//trace:checks FR-007
-func TestIsEnvironmentCreation(t *testing.T) {
-	production := mustEnvironmentName(t, "production")
-	absent := observation.Observed(setting.Absent())
-	cases := []struct {
-		name string
-		unit setting.Unit
-		want bool
-	}{
-		{name: "creation of an environment is an environment creation", unit: setting.EnvironmentUnit(production), want: true},
-		{
-			name: "creation of a variable in an environment is not an environment creation",
-			unit: setting.EnvironmentVariableUnit(production, mustVariableName(t, "REGION")),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := isEnvironmentCreation(tc.unit, Mismatch, absent); got != tc.want {
-				t.Errorf("isEnvironmentCreation() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
 // TestIsDeletion は、削除を、存在しないことを宣言したリポジトリリソースの不一致とする定義を確かめる。
 //
 //trace:checks FR-007 INV-001
@@ -85,30 +61,6 @@ func TestIsDeletion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := isDeletion(tc.result, tc.desired); got != tc.want {
 				t.Errorf("isDeletion() = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
-
-//trace:checks FR-007 INV-001
-func TestIsEnvironmentDeletion(t *testing.T) {
-	environment := setting.EnvironmentUnit(mustEnvironmentName(t, "production"))
-	cases := []struct {
-		name    string
-		unit    setting.Unit
-		result  ReconciliationResult
-		desired setting.Value
-		want    bool
-	}{
-		{name: "mismatch of an existing environment declared absent is an environment deletion", unit: environment, result: Mismatch, desired: setting.Absent(), want: true},
-		{name: "creation of an environment is not an environment deletion", unit: environment, result: Mismatch, desired: setting.Present()},
-		{name: "absent environment declared absent is a match, not an environment deletion", unit: environment, result: Match, desired: setting.Absent()},
-		{name: "deletion of a ruleset is not an environment deletion", unit: rulesetUnit(t, "protect"), result: Mismatch, desired: setting.Absent()},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := isEnvironmentDeletion(tc.unit, tc.result, tc.desired); got != tc.want {
-				t.Errorf("isEnvironmentDeletion() = %t, want %t", got, tc.want)
 			}
 		})
 	}

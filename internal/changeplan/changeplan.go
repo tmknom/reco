@@ -24,7 +24,7 @@ type RepositoryPlan struct {
 	// RepositoryID は計画時の観測で得た、Target が指す実体の ID。承認されると、変更前提の同一性の基準になる。
 	RepositoryID repository.ID
 	// Settings は一致した設定も含む。変更予定とは IsPlannedChange で区別する。
-	// 並びは表示仕様が定める変更予定の表示順。
+	// 並び (reconcile) は実行の順序の基本になる計画の事実で、表示仕様の変更予定の表示順もこの並びに従う。
 	Settings []SettingPlan
 }
 
@@ -172,12 +172,6 @@ func planSetting(s reconciledSetting, settings []reconciledSetting, observed obs
 		ResumedSettings:         resumedSettings(s, settings, effects, observed, definitions),
 		EnvironmentDeletionLoss: s.EnvironmentDeletionLoss,
 	}
-}
-
-// declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。
-// 判定を呼び出し元ごとに組み立てて食い違わせないため、判定をここだけに置く。
-func declaresEnvironmentAbsent(unit setting.Unit, desired setting.Value) bool {
-	return unit.Key() == setting.EnvironmentResource && desired.Equal(setting.Absent())
 }
 
 // relatedUnit は、管理の単位 unit の設定が関わる設定の形 key を、設定の識別 (setting.Unit) にして返す。その変更計画で宣言されていない設定も指す。

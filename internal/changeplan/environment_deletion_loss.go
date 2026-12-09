@@ -40,3 +40,20 @@ func environmentDeletionLossOf(environment observation.Environment) (*Environmen
 	}
 	return &EnvironmentDeletionLoss{DeletedValue: deletedValue, Variables: variables.Existing, Secrets: secrets.Existing}, nil, nil
 }
+
+// unshowableDeletedValue は、変更予定 s が Environment の削除で、計画時に観測した Environment の削除で失われる値の全体を示せないとき、
+// 適用不能の判断と真を返す。削除の変更予定でない計画と、失われる値を示せる削除では偽を返す。
+// 示せるかと理由は reconcile が入れた削除で失われるもの (s.EnvironmentDeletionLoss) と示せない理由 (s.DeletedValueUnavailableReason) で決め、観測を引き直さない。
+// 同じ観測から二度導いて判断を食い違わせないため。
+// 理由が解釈しない部分なら解釈しなかったもの (s.UninterpretedParts) を伴う。失われる値の観測が作らない理由は、別の理由の文言で示さないよう止まる。
+func unshowableDeletedValue(s reconciledSetting) (Applicability, bool) {
+	if !isEnvironmentDeletion(s.Unit, s.Result, s.Desired) || s.EnvironmentDeletionLoss != nil {
+		return Applicability{}, false
+	}
+	switch reason := s.DeletedValueUnavailableReason; reason {
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned:
+		return NotApplicableUnshowableDeletedValue(reason.(observation.UnverifiableReason), s.UninterpretedParts), true
+	default:
+		return invariant.Violated[Applicability]("changeplan: %s cannot show its deleted value for an unexpected reason %v", s.Unit.String(), reason), true
+	}
+}
