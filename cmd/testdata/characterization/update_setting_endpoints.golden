@@ -19,8 +19,11 @@ Repository: owner/repo
 Repository: owner/second
   actions.access.access_level: none -> user
 
-Plan: 2 repositories to update, 7 changes
-Repositories checked: 2
+Repository: owner/third
+  security.private_vulnerability_reporting: false -> true
+
+Plan: 3 repositories to update, 8 changes
+Repositories checked: 3
 --- stderr ---
 --- requests ---
 GET /repos/owner/repo
@@ -31,6 +34,8 @@ GET /repos/owner/repo/automated-security-fixes
 GET /repos/owner/repo/private-vulnerability-reporting
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
 === reco plan --format json ===
 exit code: 0
 --- stdout ---
@@ -148,6 +153,25 @@ exit code: 0
           "notes": []
         }
       ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "security.private_vulnerability_reporting",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
     }
   ]
 }
@@ -161,6 +185,8 @@ GET /repos/owner/repo/automated-security-fixes
 GET /repos/owner/repo/private-vulnerability-reporting
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
 === reco apply --auto-approve ===
 exit code: 0
 --- stdout ---
@@ -182,15 +208,19 @@ Repository: owner/repo
 Repository: owner/second
   actions.access.access_level: none -> user
 
-Plan: 2 repositories to update, 7 changes
-Repositories checked: 2
+Repository: owner/third
+  security.private_vulnerability_reporting: false -> true
+
+Plan: 3 repositories to update, 8 changes
+Repositories checked: 3
 
 Applying changes...
   owner/repo: completed
   owner/second: completed
+  owner/third: completed
 
 Apply complete.
-Repositories completed: 2
+Repositories completed: 3
 --- stderr ---
 Changes automatically approved (--auto-approve).
 --- requests ---
@@ -202,6 +232,8 @@ GET /repos/owner/repo/automated-security-fixes
 GET /repos/owner/repo/private-vulnerability-reporting
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
 GET /repos/owner/repo
 PATCH /repos/owner/repo {"description":"Declare GitHub repository settings in YAML"}
 GET /repos/owner/repo
@@ -235,6 +267,11 @@ GET /repos/owner/second/actions/permissions/access
 PUT /repos/owner/second/actions/permissions/access {"access_level":"user"}
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
+PUT /repos/owner/third/private-vulnerability-reporting
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
 === reco apply --auto-approve --format json ===
 exit code: 0
 --- stdout ---
@@ -418,6 +455,36 @@ exit code: 0
           "result": "completed"
         }
       ]
+    },
+    {
+      "name": "owner/third",
+      "changes": [
+        {
+          "key": "security.private_vulnerability_reporting",
+          "current": {
+            "value": false
+          },
+          "desired": {
+            "value": true
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.private_vulnerability_reporting"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
     }
   ]
 }
@@ -440,8 +507,11 @@ Repository: owner/repo
 Repository: owner/second
   actions.access.access_level: none -> user
 
-Plan: 2 repositories to update, 7 changes
-Repositories checked: 2
+Repository: owner/third
+  security.private_vulnerability_reporting: false -> true
+
+Plan: 3 repositories to update, 8 changes
+Repositories checked: 3
 
 Changes automatically approved (--auto-approve).
 --- requests ---
@@ -453,6 +523,8 @@ GET /repos/owner/repo/automated-security-fixes
 GET /repos/owner/repo/private-vulnerability-reporting
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
 GET /repos/owner/repo
 PATCH /repos/owner/repo {"description":"Declare GitHub repository settings in YAML"}
 GET /repos/owner/repo
@@ -486,3 +558,8 @@ GET /repos/owner/second/actions/permissions/access
 PUT /repos/owner/second/actions/permissions/access {"access_level":"user"}
 GET /repos/owner/second
 GET /repos/owner/second/actions/permissions/access
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting
+PUT /repos/owner/third/private-vulnerability-reporting
+GET /repos/owner/third
+GET /repos/owner/third/private-vulnerability-reporting

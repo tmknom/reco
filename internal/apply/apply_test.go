@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/tmknom/reco/internal/approval"
 	"github.com/tmknom/reco/internal/changeplan"
@@ -206,39 +205,6 @@ func TestApplyPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("two changes are shown before approval and both are applied with the interval between update requests", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okRepository(1, false, true), okRepository(1, false, true),
-			okRepository(1, false, true), okRepository(1, true, true), okRepository(1, true, true))
-		var out bytes.Buffer
-		var shown string
-		delays := &delayRecorder{}
-		cfg := Config{Out: &out, PresentationOut: &out, Approve: func(context.Context) error {
-			shown = out.String()
-			return nil
-		}, After: delays.after}
-
-		err := applyPlan(context.Background(), cfg, newClient(baseURL), newPlan(t, deleteBranchOnMergeMismatch(), allowAutoMergeMismatch()))
-
-		if err != nil {
-			t.Fatalf("applyPlan() error = %v", err)
-		}
-		for _, want := range []string{"general.delete_branch_on_merge: false -> true", "general.allow_auto_merge: false -> true"} {
-			if !strings.Contains(shown, want) {
-				t.Errorf("Out at approval = %q, want it to contain %q", shown, want)
-			}
-		}
-		if want := []string{"GET", "PATCH", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
-			t.Errorf("requests = %v, want %v", server.Methods(), want)
-		}
-		if want := []time.Duration{time.Second}; !slices.Equal(delays.delays, want) {
-			t.Errorf("delays = %v, want %v", delays.delays, want)
-		}
-		if !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("got Out %q, want it to contain %q", out.String(), "owner/repo: completed")
-		}
-	})
-
 	t.Run("failed second change returns an error without reporting the repository completed", func(t *testing.T) {
 		baseURL, _ := newSequenceServer(t,
 			okRepository(1, false, false), okRepository(1, false, true), okRepository(1, false, true),
@@ -315,45 +281,6 @@ func TestApplyPlan(t *testing.T) {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("got Out %q, want it to contain %q", out.String(), want)
 			}
-		}
-	})
-
-	t.Run("unknown update outcome fails after a single update request", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false),
-			response{status: http.StatusTemporaryRedirect, location: "https://example.com/"},
-			okRepository(1, true, false))
-		var out bytes.Buffer
-		calls := 0
-
-		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
-
-		if !errors.Is(err, observation.ErrRedirect) {
-			t.Errorf("applyPlan() error = %v, want %v", err, observation.ErrRedirect)
-		}
-		if want := []string{"GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
-			t.Errorf("requests = %v, want %v", server.Methods(), want)
-		}
-		if strings.Contains(out.String(), ": completed") {
-			t.Errorf("got Out %q, want no completed line", out.String())
-		}
-	})
-
-	t.Run("changed repository ID is reported as not attempted without an update request", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t, okRepository(2, false, false))
-		var out bytes.Buffer
-		calls := 0
-
-		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
-
-		if err == nil {
-			t.Error("applyPlan() error = nil, want an error")
-		}
-		if want := []string{"GET"}; !slices.Equal(server.Methods(), want) {
-			t.Errorf("requests = %v, want %v", server.Methods(), want)
-		}
-		if !strings.Contains(out.String(), "not attempted") {
-			t.Errorf("got Out %q, want it to contain %q", out.String(), "not attempted")
 		}
 	})
 
@@ -498,9 +425,9 @@ func TestApplyPlanJSON(t *testing.T) {
 		}
 	})
 
-	t.Run("approved change is shown before the approval, sends the same requests as default, and writes only the result to Out", func(t *testing.T) {
-		responses := []response{okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false)}
-		baseURL, server := newSequenceServer(t, responses...)
+	// 出力形式によって要求が変わらないことは、特性テストの表示と JSON の一致の照合がすべての場面で確かめる
+	t.Run("approved change is shown before the approval and writes only the result to Out", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
 		var out, presentation bytes.Buffer
 		var shown string
 		cfg := Config{Out: &out, PresentationOut: &presentation, After: elapsedAtOnce, Approve: func(context.Context) error {
@@ -516,13 +443,6 @@ func TestApplyPlanJSON(t *testing.T) {
 		}
 		if want := changeplanview.Text("", p) + "\n"; shown != want {
 			t.Errorf("presentation at approval = %q, want %q", shown, want)
-		}
-		defaultURL, defaultServer := newSequenceServer(t, responses...)
-		if err := applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce}, newClient(defaultURL), p); err != nil {
-			t.Fatalf("applyPlan() error = %v", err)
-		}
-		if !slices.Equal(server.RequestLines(), defaultServer.RequestLines()) {
-			t.Errorf("requests = %v, want the same as default %v", server.RequestLines(), defaultServer.RequestLines())
 		}
 		got := decodeResult(t, &out)
 		repositories, _ := got["repositories"].([]any)
@@ -637,7 +557,11 @@ const workflowConfigSource = `repositories:
 
 var errToken = errors.New("no token")
 
-//trace:checks INV-001 INV-002 INV-004 INV-005 FR-008 FR-011
+// TestRun は、計画の生成から承認、実行、結果の出力までのつなぎ目と、承認の前に止まる入力、トークン、観測の失敗を確かめる。
+// 計画が作った論理的な設定変更を実行が受け取って完了することは、形 (単一の更新、一つの要求にまとめた更新、順に送るまとめた更新、
+// 作成と従属する更新、削除) ごとに一件だけ通す。異常の場合と更新要求の間隔は、変更の実行のテストが確かめる。
+//
+//trace:checks INV-001 INV-002 INV-004 INV-005 FR-008 FR-010 FR-011 FR-012
 func TestRun(t *testing.T) {
 	newConfig := func(files fstest.MapFS, out *bytes.Buffer, baseURL *url.URL, calls *int) Config {
 		return Config{
@@ -686,260 +610,13 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	// GitHub は空文字列で未設定にした説明を null で返す。観測はどちらも未設定の空文字列にするため、期待状態と一致する
-	t.Run("description declared empty is applied by sending the empty string and completes when GitHub returns null", func(t *testing.T) {
-		described := okRepositoryBody(githubtest.RepositoryBody{ID: 1, Description: "old", Homepage: "https://example.com/"})
-		unset := okRepositoryBody(githubtest.RepositoryBody{ID: 1, Homepage: "https://example.com/"})
-		baseURL, server := newSequenceServer(t, described, described, unset, unset)
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    general:\n      description: \"\"\n      homepage: https://example.com/\n")}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v\n%s", err, out.String())
-		}
-		if want := []string{"GET /repos/owner/repo", "GET /repos/owner/repo", "PATCH /repos/owner/repo", "GET /repos/owner/repo"}; !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("got Out %q, want the repository completed", out.String())
-		}
-	})
-
-	t.Run("matching workflow permissions leave only the general change to apply", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okWorkflowPermissions("read", false),
-			okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(workflowConfigSource)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		if want := []string{"GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
-			t.Errorf("requests = %v, want %v", server.Methods(), want)
-		}
-		if !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("got Out %q, want the repository completed", out.String())
-		}
-	})
-
-	// 計画時の観測値を関係する現在値とし、更新直前と更新後の観測が Actions access の領域を読むことを確かめる
-	t.Run("access_level of a private repository is applied after a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okPrivateRepository(1), okActionsAccess("none"),
-			okPrivateRepository(1), okActionsAccess("none"), response{status: http.StatusNoContent},
-			okPrivateRepository(1), okActionsAccess("user"))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    actions:\n      access:\n        access_level: user\n")}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/access"}
-		want := slices.Concat(reads, reads, []string{"PUT /repos/owner/repo/actions/permissions/access"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.access.access_level: none -> user") || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the access level change, and the repository completed", calls, out.String())
-		}
-	})
-
-	// 計画時の観測値を関係する現在値とし、更新直前と更新後の観測が Fork Pull Request ワークフローの承認の領域を読むことを確かめる
-	t.Run("approval_policy of a public repository is applied after a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okForkPullRequestApproval("first_time_contributors"),
-			okRepository(1, false, false), okForkPullRequestApproval("first_time_contributors"), response{status: http.StatusNoContent},
-			okRepository(1, false, false), okForkPullRequestApproval("all_external_contributors"))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    actions:\n      fork_pr_contributor_approval:\n        approval_policy: all_external_contributors\n")}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval"}
-		want := slices.Concat(reads, reads, []string{"PUT /repos/owner/repo/actions/permissions/fork-pr-contributor-approval"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_contributor_approval.approval_policy: first_time_contributors -> all_external_contributors") || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the approval policy change, and the repository completed", calls, out.String())
-		}
-	})
-
-	// 変更予定の注記を添える実行条件の変更も、承認を一度求めて実行し、観測が承認ポリシーの領域を読まないことを確かめる
-	t.Run("fork_pr_workflows_private_repos of a private repository is applied after a single approval", func(t *testing.T) {
-		declared := githubtest.PrivateForkPullRequestWorkflowsBody{RunWorkflowsFromForkPullRequests: true, SendSecretsAndVariables: true, RequireApprovalForForkPullRequestWorkflows: true}
-		baseURL, server := newSequenceServer(t,
-			okPrivateRepository(1), okPrivateForkPullRequestWorkflows(githubtest.PrivateForkPullRequestWorkflowsBody{}),
-			okPrivateRepository(1), okPrivateForkPullRequestWorkflows(githubtest.PrivateForkPullRequestWorkflowsBody{}), noContent(),
-			okPrivateRepository(1), okPrivateForkPullRequestWorkflows(declared))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    actions:\n      fork_pr_workflows_private_repos:\n" +
-			"        run_workflows_from_fork_pull_requests: true\n        send_write_tokens_to_workflows: false\n" +
-			"        send_secrets_and_variables: true\n        require_approval_for_fork_pr_workflows: true\n")}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos"}
-		want := slices.Concat(reads, reads, []string{"PUT /repos/owner/repo/actions/permissions/fork-pr-workflows-private-repos"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "actions.fork_pr_workflows_private_repos:") || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the execution conditions change, and the repository completed", calls, out.String())
-		}
-	})
-
 	const (
-		getRepository         = "GET /repos/owner/repo"
-		getActionsPermissions = "GET /repos/owner/repo/actions/permissions"
-		getSelectedActions    = "GET /repos/owner/repo/actions/permissions/selected-actions"
-		putActionsPermissions = "PUT /repos/owner/repo/actions/permissions"
+		getRepository               = "GET /repos/owner/repo"
+		getActionsPermissions       = "GET /repos/owner/repo/actions/permissions"
+		getSelectedActions          = "GET /repos/owner/repo/actions/permissions/selected-actions"
+		putActionsPermissions       = "PUT /repos/owner/repo/actions/permissions"
+		getCodeScanningDefaultSetup = "GET /repos/owner/repo/code-scanning/default-setup"
 	)
-
-	// 計画時の観測から導いた変更前提の基準が、更新直前の同じ観測で成立することを確かめる
-	t.Run("selected to all is applied after showing the side effect and a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false, "a/*"), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false, "a/*"),
-			response{status: http.StatusNoContent},
-			okRepository(1, false, false), okAllowedActions("all", false))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(actionsPermissionsConfigSource("all"))}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{getRepository, getActionsPermissions, getSelectedActions}
-		want := slices.Concat(reads, []string{getCodeScanningDefaultSetup}, reads, []string{putActionsPermissions, getRepository, getActionsPermissions})
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "Side effect:") || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, the side effect, and the repository completed", calls, out.String())
-		}
-	})
-
-	t.Run("policy of disabled actions is not reported as no changes and is applied after a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okActionsDisabled(),
-			response{status: http.StatusNoContent},
-			okRepository(1, false, false), okAllowedActions("local_only", false))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(actionsPermissionsConfigSource("local_only"))}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		want := []string{
-			getRepository, getActionsPermissions, getCodeScanningDefaultSetup, getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions,
-		}
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	// 計画時に未構成だった Default setup は、副作用を示さなかった設定として、更新直前の観測で未構成のままであることを確かめる
-	t.Run("disabling actions is applied in a single update after a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", true), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okAllowedActions("all", true), okDefaultSetup("not-configured"),
-			response{status: http.StatusNoContent},
-			okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"))
-		var out bytes.Buffer
-		calls := 0
-		source := "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: false\n"
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(source)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{getRepository, getActionsPermissions, getCodeScanningDefaultSetup}
-		want := slices.Concat(reads, reads, []string{putActionsPermissions}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	// sha_pinning_required の変更は、先行する論理的な設定変更とは別の更新要求で、更新要求の間隔を置いてから送ることを、計画の生成から確かめる
-	shaPinningCases := []struct {
-		name       string
-		source     string
-		responses  []response
-		wantBodies []map[string]any
-		wantOut    string
-	}{
-		{
-			name:   "disabled actions declaring enabled true and sha_pinning_required true is enabled and then updated",
-			source: "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        enabled: true\n        sha_pinning_required: true\n",
-			responses: []response{
-				okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured"),
-				okRepository(1, false, false), okActionsDisabled(), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("all", false),
-				okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("all", true),
-			},
-			wantBodies: []map[string]any{nil, nil, nil, nil, nil, {"enabled": true}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
-			wantOut:    "Resumed settings: GitHub Actions resumes with allowed_actions and selected_actions kept",
-		},
-		{
-			name:   "policy and sha_pinning_required changes are applied in two update requests",
-			source: "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        allowed_actions: local_only\n        sha_pinning_required: true\n",
-			responses: []response{
-				okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup("not-configured"),
-				okRepository(1, false, false), okAllowedActions("all", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("local_only", false),
-				okRepository(1, false, false), okAllowedActions("local_only", false), {status: http.StatusNoContent}, okRepository(1, false, false), okAllowedActions("local_only", true),
-			},
-			wantBodies: []map[string]any{nil, nil, nil, nil, nil, {"enabled": true, "allowed_actions": "local_only"}, nil, nil, nil, nil, {"enabled": true, "sha_pinning_required": true}, nil, nil},
-			wantOut:    "actions.permissions.sha_pinning_required: false -> true",
-		},
-	}
-	for _, tc := range shaPinningCases {
-		t.Run(tc.name, func(t *testing.T) {
-			baseURL, server := newSequenceServer(t, tc.responses...)
-			var out bytes.Buffer
-			calls := 0
-			var requestsAtWait []int
-			cfg := newConfig(fstest.MapFS{"reco.yaml": {Data: []byte(tc.source)}}, &out, baseURL, &calls)
-			cfg.After = func(d time.Duration) <-chan time.Time {
-				requestsAtWait = append(requestsAtWait, len(server.RequestLines()))
-				return elapsedAtOnce(d)
-			}
-
-			if err := Run(context.Background(), cfg); err != nil {
-				t.Fatalf("Run() error = %v", err)
-			}
-			readAndUpdate := []string{getRepository, getActionsPermissions, putActionsPermissions, getRepository, getActionsPermissions}
-			want := slices.Concat([]string{getRepository, getActionsPermissions, getCodeScanningDefaultSetup}, readAndUpdate, readAndUpdate)
-			if !slices.Equal(server.RequestLines(), want) {
-				t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-			}
-			if !reflect.DeepEqual(server.Bodies(), tc.wantBodies) {
-				t.Errorf("request bodies = %v, want %v", server.Bodies(), tc.wantBodies)
-			}
-			// 間隔は1つ目の更新後の観測のあと、2つ目の更新直前の観測より前に入る
-			if want := []int{8}; !slices.Equal(requestsAtWait, want) {
-				t.Errorf("requests received at each wait = %v, want %v", requestsAtWait, want)
-			}
-			if calls != 1 || !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(out.String(), "owner/repo: completed") {
-				t.Errorf("approve calls = %d, Out = %q, want one approval, %q, and the repository completed", calls, out.String(), tc.wantOut)
-			}
-		})
-	}
 
 	// 計画時の観測から導いた2つの更新操作の基準が、それぞれの直前の観測で成立することを確かめる
 	selectedSource := "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        allowed_actions: selected\n" +
@@ -973,233 +650,22 @@ func TestRun(t *testing.T) {
 		}
 	})
 
-	t.Run("policy of disabled actions to selected is applied in two updates after a single approval", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t, slices.Concat(
-			[]response{okRepository(1, false, false), okActionsDisabled(), okDefaultSetup("not-configured")},
-			[]response{okRepository(1, false, false), okActionsDisabled(), {status: http.StatusNoContent}},
-			afterFirst, []response{{status: http.StatusNoContent}}, afterSecond)...)
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(selectedSource)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		want := slices.Concat(readNotInUse, []string{getCodeScanningDefaultSetup}, readNotInUse, []string{putActionsPermissions}, readSelected, []string{putSelectedActions}, readSelected)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || strings.Count(out.String(), "(GitHub Actions disabled)") != 2 ||
-			!strings.Contains(out.String(), "(enables GitHub Actions)") || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval, both not-comparable settings, and the repository completed", calls, out.String())
-		}
-	})
-
-	t.Run("selected criteria change is applied without an actions permissions update", func(t *testing.T) {
+	// 計画がマージ方式の二つの変更予定を一つの要求にまとめた論理的な設定変更を、実行が一つの PATCH で送って完了する
+	t.Run("merge methods swapped in one request are applied by a single PATCH after a single approval", func(t *testing.T) {
 		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*"), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, false, "a/*"),
-			response{status: http.StatusNoContent},
-			okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, true, "a/*"))
+			mergeMethods(false, true, false),
+			mergeMethods(false, true, false), mergeMethods(true, false, false), mergeMethods(true, false, false))
 		var out bytes.Buffer
 		calls := 0
-		source := "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        allowed_actions: selected\n" +
-			"        selected_actions:\n          github_owned_allowed: false\n          verified_allowed: true\n          patterns_allowed: [\"a/*\"]\n"
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(source)}}
+		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    general:\n      allow_squash_merge: true\n      allow_merge_commit: false\n")}}
 
 		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/permissions", "GET /repos/owner/repo/actions/permissions/selected-actions"}
-		want := slices.Concat(reads, []string{getCodeScanningDefaultSetup}, reads, []string{"PUT /repos/owner/repo/actions/permissions/selected-actions"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
+		if want := []string{getRepository, getRepository, "PATCH /repos/owner/repo", getRepository}; !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	t.Run("general, actions permissions, and workflow permissions changes are applied in the configuration order", func(t *testing.T) {
-		const (
-			getRepository         = "GET /repos/owner/repo"
-			getActionsPermissions = "GET /repos/owner/repo/actions/permissions"
-			getWorkflow           = "GET /repos/owner/repo/actions/permissions/workflow"
-		)
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", false), okWorkflowPermissions("write", false), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false),
-			okRepository(1, true, false), okAllowedActions("all", false), response{status: http.StatusNoContent},
-			okRepository(1, true, false), okAllowedActions("local_only", false),
-			okRepository(1, true, false), okWorkflowPermissions("write", false), response{status: http.StatusNoContent},
-			okRepository(1, true, false), okWorkflowPermissions("read", false))
-		var out bytes.Buffer
-		calls := 0
-		source := configSource + "    actions:\n      permissions:\n        allowed_actions: local_only\n      workflow_permissions:\n        default_workflow_permissions: read\n"
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(source)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		want := []string{
-			getRepository, getActionsPermissions, getWorkflow, getCodeScanningDefaultSetup,
-			getRepository, "PATCH /repos/owner/repo", getRepository,
-			getRepository, getActionsPermissions, "PUT /repos/owner/repo/actions/permissions", getRepository, getActionsPermissions,
-			getRepository, getWorkflow, "PUT /repos/owner/repo/actions/permissions/workflow", getRepository, getWorkflow,
-		}
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("got Out %q, want the repository completed", out.String())
-		}
-	})
-
-	t.Run("matching actions permissions leave only the general change to apply", func(t *testing.T) {
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okAllowedActions("all", false), okDefaultSetup("not-configured"),
-			okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
-		var out bytes.Buffer
-		calls := 0
-		source := configSource + "    actions:\n      permissions:\n        allowed_actions: all\n"
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(source)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		if want := []string{"GET", "GET", "GET", "GET", "PATCH", "GET"}; !slices.Equal(server.Methods(), want) {
-			t.Errorf("requests = %v, want %v", server.Methods(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	// 作成と、別の Environment の方式の変更を、宣言の並びの順に実行し、宣言していない Environment には要求を送らないことを確かめる
-	t.Run("creation and a mode change of another environment are applied in the declared order without a request to an undeclared environment", func(t *testing.T) {
-		production := githubtest.EnvironmentBody{ID: 8, Name: "production", DeploymentBranchPolicy: protectedBranchesBody()}
-		stagingProtected := githubtest.EnvironmentBody{ID: 7, Name: "staging", DeploymentBranchPolicy: protectedBranchesBody()}
-		stagingAll := githubtest.EnvironmentBody{ID: 7, Name: "staging"}
-		qa := githubtest.EnvironmentBody{ID: 9, Name: "qa"}
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okEnvironments(stagingProtected, qa),
-			okRepository(1, false, false), okEnvironments(stagingProtected, qa), okEnvironment(production),
-			okRepository(1, false, false), okEnvironments(production, stagingProtected, qa),
-			okRepository(1, false, false), okEnvironments(production, stagingProtected, qa), okEnvironment(stagingAll),
-			okRepository(1, false, false), okEnvironments(production, stagingAll, qa))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
-  - name: owner/repo
-    environments:
-      - name: production
-        deployment_branch_policy:
-          mode: protected_branches
-      - name: Staging
-        deployment_branch_policy:
-          mode: all
-`)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments"}
-		want := slices.Concat(reads,
-			reads, []string{"PUT /repos/owner/repo/environments/production"}, reads,
-			reads, []string{"PUT /repos/owner/repo/environments/staging"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		var bodies []map[string]any
-		for _, r := range server.Requests() {
-			if r.Method == http.MethodPut {
-				bodies = append(bodies, r.Body)
-			}
-		}
-		wantBodies := []map[string]any{
-			{"deployment_branch_policy": map[string]any{"protected_branches": true, "custom_branch_policies": false}},
-			{"deployment_branch_policy": nil},
-		}
-		if !reflect.DeepEqual(bodies, wantBodies) {
-			t.Errorf("update request bodies = %v, want %v", bodies, wantBodies)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	t.Run("mode change to selected with a pattern is applied by the mode and the pattern after a single approval", func(t *testing.T) {
-		all := githubtest.EnvironmentBody{ID: 7, Name: "production"}
-		selected := githubtest.EnvironmentBody{ID: 7, Name: "production", DeploymentBranchPolicy: selectedBody()}
-		main := githubtest.DeploymentPatternBody{ID: 10, Name: "main", Type: "branch"}
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okEnvironments(all),
-			okRepository(1, false, false), okEnvironments(all), okEnvironment(selected),
-			okRepository(1, false, false), okEnvironments(selected), okDeploymentPatterns(), okDeploymentPattern(main),
-			okRepository(1, false, false), okEnvironments(selected), okDeploymentPatterns(main))
-		var out bytes.Buffer
-		calls := 0
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
-  - name: owner/repo
-    environments:
-      - name: production
-        deployment_branch_policy:
-          mode: selected
-          patterns:
-            - type: branch
-              name: main
-`)}}
-
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/environments"}
-		readPatterns := append(slices.Clone(reads), "GET /repos/owner/repo/environments/production/deployment-branch-policies")
-		want := slices.Concat(reads,
-			reads, []string{"PUT /repos/owner/repo/environments/production"},
-			readPatterns, []string{"POST /repos/owner/repo/environments/production/deployment-branch-policies"}, readPatterns)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
-			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
-		}
-	})
-
-	t.Run("variables are created and updated in the declared order without a request to an undeclared variable", func(t *testing.T) {
-		alphaBefore := githubtest.VariableBody{Name: "ALPHA", Value: "1"}
-		alphaAfter := githubtest.VariableBody{Name: "ALPHA", Value: "2"}
-		zeta := githubtest.VariableBody{Name: "ZETA", Value: "z"}
-		other := githubtest.VariableBody{Name: "OTHER", Value: "o"}
-		baseURL, server := newSequenceServer(t,
-			okRepository(1, false, false), okVariables(alphaBefore, other),
-			okRepository(1, false, false), okVariables(alphaBefore, other), createdVariable(),
-			okRepository(1, false, false), okVariables(alphaBefore, other, zeta),
-			okRepository(1, false, false), okVariables(alphaBefore, other, zeta), noContent(),
-			okRepository(1, false, false), okVariables(alphaAfter, other, zeta))
-		var out bytes.Buffer
-		calls := 0
-		// 宣言の並びを名前順と逆にし、名前順に並べ替える実装を失敗させる
-		files := fstest.MapFS{"reco.yaml": {Data: []byte(`repositories:
-  - name: owner/repo
-    actions:
-      variables:
-        - name: ZETA
-          value: z
-        - name: ALPHA
-          value: "2"
-`)}}
-		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		reads := []string{"GET /repos/owner/repo", "GET /repos/owner/repo/actions/variables"}
-		want := slices.Concat(reads,
-			reads, []string{"POST /repos/owner/repo/actions/variables"}, reads,
-			reads, []string{"PATCH /repos/owner/repo/actions/variables/ALPHA"}, reads)
-		if !slices.Equal(server.RequestLines(), want) {
-			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
-		}
-		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
 			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
@@ -1236,6 +702,35 @@ func TestRun(t *testing.T) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
 		}
 		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") || !strings.Contains(out.String(), "Apply complete.") {
+			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
+		}
+	})
+
+	// 計画が作った Environment の削除の論理的な設定変更を、実行が更新直前に削除で失われるものまで読んで DELETE を一度送り、完了する
+	t.Run("environment declared absent is deleted by a single DELETE after a single approval", func(t *testing.T) {
+		production := githubtest.EnvironmentBody{ID: 7, Name: "production"}
+		staging := githubtest.EnvironmentBody{ID: 8, Name: "staging"}
+		region := githubtest.VariableBody{Name: "REGION", Value: "ap-northeast-1"}
+		const (
+			getEnvironments = "GET /repos/owner/repo/environments"
+			getVariables    = "GET /repos/owner/repo/environments/production/variables"
+			getSecrets      = "GET /repos/owner/repo/environments/production/secrets" //nolint:gosec // G101: 要求のメソッドとパスで、認証情報ではない
+		)
+		read := []response{okRepository(1, false, false), okEnvironments(production, staging), okVariables(region), okNoEnvironmentSecrets()}
+		readRequests := []string{getRepository, getEnvironments, getVariables, getSecrets}
+		baseURL, server := newSequenceServer(t, slices.Concat(read, read, []response{noContent(), okRepository(1, false, false), okEnvironments(staging)})...)
+		var out bytes.Buffer
+		calls := 0
+		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    environments:\n      - name: production\n        state: absent\n      - name: staging\n")}}
+
+		if err := Run(context.Background(), newConfig(files, &out, baseURL, &calls)); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		want := slices.Concat(readRequests, readRequests, []string{"DELETE /repos/owner/repo/environments/production", getRepository, getEnvironments})
+		if !slices.Equal(server.RequestLines(), want) {
+			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
+		}
+		if calls != 1 || !strings.Contains(out.String(), "owner/repo: completed") {
 			t.Errorf("approve calls = %d, Out = %q, want one approval and the repository completed", calls, out.String())
 		}
 	})
@@ -1362,33 +857,6 @@ func TestRun(t *testing.T) {
 	})
 }
 
-// TestRun_ArchivedAfterApproval は、承認のあとに外部主体がアーカイブしたリポジトリへ、更新要求を送らないことを確かめる。
-// 宣言は、アーカイブのあいだも GitHub が受け付ける Topics の変更にする。GitHub の拒否ではなく、更新直前の観測が送らないことを確かめるため。
-//
-//trace:checks FR-010 INV-004
-func TestRun_ArchivedAfterApproval(t *testing.T) {
-	const source = "repositories:\n  - name: owner/repo\n    general:\n      topics: [go]\n"
-	out, _, server, err := runApproved(t, source, &delayRecorder{},
-		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}})},
-		[]response{okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, Topics: []string{"cli"}, Archived: true})})
-	if !errors.Is(err, observation.ErrArchivedRepository) {
-		t.Fatalf("Run() error = %v, want %v", err, observation.ErrArchivedRepository)
-	}
-	if want := []string{getRepository, getRepository}; !slices.Equal(server.RequestLines(), want) {
-		t.Errorf("requests = %v, want %v without the PUT", server.RequestLines(), want)
-	}
-	for _, want := range []string{"owner/repo: not attempted", "Precondition: not confirmed (the repository is archived)"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("Out = %q, want it to contain %q", out.String(), want)
-		}
-	}
-}
-
-// actionsPermissionsConfigSource は、allowed_actions だけを policy で宣言する。
-func actionsPermissionsConfigSource(policy string) string {
-	return "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        allowed_actions: " + policy + "\n"
-}
-
 // jsonValue は、v を JSON にして読み戻した値を返す。JSON での形を、Go の型によらずに比べるために使う。
 func jsonValue(t *testing.T, v any) any {
 	t.Helper()
@@ -1401,4 +869,14 @@ func jsonValue(t *testing.T, v any) any {
 		t.Fatalf("decode %s: %v", data, err)
 	}
 	return decoded
+}
+
+// mergeMethods は、3つのマージ方式の値だけを指定した、ほかの設定が無効のリポジトリの取得と更新の正常応答。
+// githubtest.RepositoryBody のゼロ値は GitHub が取り得ない全無効の組み合わせのため、3方式を必ず指定する。
+func mergeMethods(squash, mergeCommit, rebase bool) response {
+	return okRepositoryBody(githubtest.RepositoryBody{ID: 1, AllowSquashMerge: squash, AllowMergeCommit: mergeCommit, AllowRebaseMerge: rebase})
+}
+
+func staticToken(token string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return token, nil }
 }

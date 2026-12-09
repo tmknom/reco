@@ -1,0 +1,8 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: false
+-- GET /repos/owner/repo --
+200
+@repository

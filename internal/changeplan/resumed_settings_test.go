@@ -11,80 +11,28 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// TestResumedSettings は、設定の定義の事実から、Actions を有効にする変更予定に、必ず残る Actions の設定と、残っていれば戻る Default setup を添えることを確かめる
-// (Actions の設計の適用可能性と副作用)。副作用は計画と同じく先に求めて渡す。
+// TestResumedSettings は、設定の定義の事実が再開する設定の判断に届くことを、Actions を有効にする変更予定に、必ず残る Actions の設定と、
+// 残っていれば戻る Default setup を添えることで確かめる (Actions の設計の適用可能性と副作用)。副作用は計画と同じく先に求めて渡す。
+// 効力の再開の一般規則はテスト用の事実で確かめる。
 //
 //trace:checks FR-007
 func TestResumedSettings(t *testing.T) {
-	enabled := func(observed, desired bool, result ReconciliationResult) reconciledSetting {
-		return reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(observed)), Desired: setting.BoolValue(desired), Result: result}
-	}
-	disabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))
-	shaPinningRequired := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: disabled, Desired: setting.BoolValue(true), Result: NotComparable}
-	localOnly := setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly)
-	enablingPolicy := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: disabled, Desired: localOnly, Result: NotComparable}
-	policyMismatch := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)), Desired: localOnly, Result: Mismatch,
-	}
-	declaredState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)),
-		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Match,
-	}
-	public := observationtest.ResultOf(observationtest.ActionsDisabled(), observationtest.DefaultSetupNotConfigured())
-	private := observationtest.ResultOf(observationtest.ActionsDisabled(), observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
-	kept := func(key setting.Key) ResumedSetting {
-		return ResumedSetting{Setting: key, By: setting.ActionsEnabled, Certainty: ResumesWithKeptValue}
-	}
-	defaultSetup := ResumedSetting{Setting: setting.DefaultSetupState, By: setting.ActionsEnabled, Certainty: ResumesIfKept}
-	cases := []struct {
-		name       string
-		reconciled reconciledSetting
-		declared   []reconciledSetting
-		observed   observation.Result
-		want       []ResumedSetting
-	}{
-		{
-			name: "reenabling actions alone resumes with the policy, the criteria, sha_pinning_required, and the default setup if kept", reconciled: enabled(false, true, Mismatch), observed: public,
-			want: []ResumedSetting{kept(setting.AllowedActions), kept(setting.SelectedActions), kept(setting.SHAPinningRequired), defaultSetup},
-		},
-		{
-			name: "reenabling actions with sha_pinning_required declared does not list it", reconciled: enabled(false, true, Mismatch), declared: []reconciledSetting{shaPinningRequired}, observed: public,
-			want: []ResumedSetting{kept(setting.AllowedActions), kept(setting.SelectedActions), defaultSetup},
-		},
-		{
-			name: "reenabling actions on a private repository does not resume the default setup", reconciled: enabled(false, true, Mismatch), observed: private,
-			want: []ResumedSetting{kept(setting.AllowedActions), kept(setting.SelectedActions), kept(setting.SHAPinningRequired)},
-		},
-		{
-			name: "reenabling actions with the default setup state declared does not resume it", reconciled: enabled(false, true, Mismatch), declared: []reconciledSetting{declaredState}, observed: public,
-			want: []ResumedSetting{kept(setting.AllowedActions), kept(setting.SelectedActions), kept(setting.SHAPinningRequired)},
-		},
-		{
-			name: "policy enabling actions resumes with sha_pinning_required only besides the default setup", reconciled: enablingPolicy, observed: public,
-			want: []ResumedSetting{kept(setting.SHAPinningRequired), defaultSetup},
-		},
-		{
-			name: "policy enabling actions with sha_pinning_required declared resumes only the default setup", reconciled: enablingPolicy, declared: []reconciledSetting{shaPinningRequired}, observed: public,
-			want: []ResumedSetting{defaultSetup},
-		},
-		{name: "policy change on enabled actions has no resumed settings", reconciled: policyMismatch, observed: public},
-		{name: "disabling actions has no resumed settings", reconciled: enabled(true, false, Mismatch), observed: public},
-		{name: "enabled already true has no resumed settings", reconciled: enabled(true, true, Match), observed: public},
-		{
-			name:       "another setting from false to true has no resumed settings",
-			reconciled: reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
-			observed:   public,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			settings := append([]reconciledSetting{tc.reconciled}, tc.declared...)
-			effects, _ := sideEffects(tc.reconciled, tc.observed, settings, settingdef.All())
-			if got := resumedSettings(tc.reconciled, settings, effects, tc.observed, settingdef.All()); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("resumedSettings() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
+	t.Run("reenabling actions alone resumes with the policy, the criteria, sha_pinning_required, and the default setup if kept", func(t *testing.T) {
+		reconciled := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
+		observed := observationtest.ResultOf(observationtest.ActionsDisabled(), observationtest.DefaultSetupNotConfigured())
+		kept := func(key setting.Key) ResumedSetting {
+			return ResumedSetting{Setting: key, By: setting.ActionsEnabled, Certainty: ResumesWithKeptValue}
+		}
+		want := []ResumedSetting{
+			kept(setting.AllowedActions), kept(setting.SelectedActions), kept(setting.SHAPinningRequired),
+			{Setting: setting.DefaultSetupState, By: setting.ActionsEnabled, Certainty: ResumesIfKept},
+		}
+		settings := []reconciledSetting{reconciled}
+		effects, _ := sideEffects(reconciled, observed, settings, settingdef.All())
+		if got := resumedSettings(reconciled, settings, effects, observed, settingdef.All()); !reflect.DeepEqual(got, want) {
+			t.Errorf("resumedSettings() = %+v, want %+v", got, want)
+		}
+	})
 }
 
 // TestResumedSettings_Rules は、効力の再開の一般規則を、現行の設定の関係に依存しないテスト用の事実で確かめる。
@@ -163,6 +111,24 @@ func TestResumedSettings_Rules(t *testing.T) {
 		want := []ResumedSetting{{Setting: setting.HasIssues, By: setting.ActionsEnabled, Certainty: ResumesWithKeptValue}}
 		if got := resumedSettings(wiki, []reconciledSetting{wiki}, nil, observation.Result{}, impliedDefinitions); !reflect.DeepEqual(got, want) {
 			t.Errorf("resumedSettings() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("setting kept by two state entries is resumed once", func(t *testing.T) {
+		// Wiki の状態の入りと、Wiki が暗黙に求める Actions の状態の入りの両方が、ブランチの削除を保つ
+		twoEntryDefinitions := settingdef.Definitions{
+			UpperStateRetrievals: []settingdef.RetrievalUnderUpperState{
+				settingdef.KeptOutside(setting.HasWiki, setting.ActionsEnabled, required),
+				settingdef.KeptOutside(setting.DeleteBranchOnMerge, setting.ActionsEnabled, required),
+				settingdef.KeptOutside(setting.DeleteBranchOnMerge, setting.HasWiki, required),
+			},
+			ImpliedStates: []settingdef.ImpliedState{{Setting: setting.HasWiki, Implied: setting.ActionsEnabled, Value: enabled}},
+		}
+		wiki := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.HasWiki), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: enabled, Result: NotComparable}
+
+		got := resumedSettings(wiki, []reconciledSetting{wiki}, nil, observation.Result{}, twoEntryDefinitions)
+		if len(got) != 1 || got[0].Setting != setting.DeleteBranchOnMerge {
+			t.Errorf("resumedSettings() = %+v, want delete_branch_on_merge resumed once", got)
 		}
 	})
 
