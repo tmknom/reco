@@ -238,9 +238,20 @@ func readCharacterizationScenario(t *testing.T, path string) characterizationSce
 func (s characterizationScenario) handler(t *testing.T, cancel context.CancelFunc, used []bool, record func(string)) http.Handler {
 	var mu sync.Mutex
 	arrived := map[string]int{}
+	// notSucceeded は、成功しなかった更新要求 (2xx 以外の応答か、応答のない中止)。そのあとに届く更新要求は INV-005 に反する。
+	notSucceeded := ""
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		record(requestLine(t, r))
 		line := r.Method + " " + r.URL.Path
+		update := r.Method != http.MethodGet
+		mu.Lock()
+		if update && notSucceeded != "" {
+			t.Errorf("got update request %s after %s did not succeed, want no update request after it", line, notSucceeded)
+		}
+		if update && line == s.interrupt {
+			notSucceeded = line
+		}
+		mu.Unlock()
 		if line == s.interrupt {
 			// 応答を返さずに、クライアントが中止で接続を閉じるのを待つ。応答と中止のどちらが先に届くかで出力が変わらないようにするため
 			cancel()
@@ -252,6 +263,9 @@ func (s characterizationScenario) handler(t *testing.T, cancel context.CancelFun
 		arrived[line]++
 		if ok {
 			used[i] = true
+			if status := s.sections[i].response.Status; update && (status < 200 || status > 299) {
+				notSucceeded = line
+			}
 		}
 		mu.Unlock()
 		if !ok {
