@@ -35,8 +35,8 @@ func reconcileSetting(desired setting.Value, observed observation.SettingObserva
 
 // reconcile は、管理範囲の管理設定 (期待値が明示された管理の単位) だけを観測結果と照合する。
 // 期待値が省略された設定は管理範囲外のため、照合結果を作らず、観測値も読まない。
-// 並びは設定の領域の並び (YAML 設定仕様の章の並び) で、同じ領域の中では管理設定の列挙の並び (configuration.DesiredState.ManagedSettings) である。
-// Environment Variable は、設定の領域の並びではなく、属する Environment の計画の直後に宣言の並びで置く (planOrderArea)。
+// 並びは、管理設定の列挙の並び (configuration.DesiredState.ManagedSettings) を設定の領域の並び (YAML 設定仕様の章の並び) で安定に並べ替えたもので、計画の並びになる。
+// Environment Variable は、自分の設定の領域ではなく、属する Environment の設定の領域で並べる (planOrderArea)。
 // 宣言に名前のない Repository Variable、Environment、Environment Variable、Ruleset は、観測結果にあっても計画に現れない。
 func reconcile(desired configuration.DesiredState, observed observation.Result) []reconciledSetting {
 	var settings []reconciledSetting

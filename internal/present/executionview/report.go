@@ -139,9 +139,10 @@ func resultLabel(r execution.ChangeResult) string {
 		return "completed"
 	case execution.ChangeFailed:
 		return "failed"
-	default:
+	case execution.ChangeNotAttempted:
 		return "not attempted"
 	}
+	return invariant.UnhandledCase[string](r)
 }
 
 // details は、完了以外の変更結果の理由を表示の 1 行ずつで返す。
@@ -346,9 +347,10 @@ func updateOutcomeText(u github.UpdateOutcome) string {
 		return "succeeded"
 	case github.UpdateRejected:
 		return "rejected"
-	default:
+	case github.UpdateUnknown:
 		return "unknown"
 	}
+	return invariant.UnhandledCase[string](u)
 }
 
 // confirmationText は、更新操作の結果に応じた期待状態の確認結果の表示を返す。

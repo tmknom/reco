@@ -76,7 +76,7 @@ func TestWords_ValueOutsideTheListPanics(t *testing.T) {
 		{name: "approval result", word: func() { approvalResultWord(approval.Result(len(approvalResults) + 1)) }},
 		{name: "not approved reason", word: func() { notApprovedReasonWord(approval.NotApprovedReason(len(notApprovedReasons) + 1)) }},
 		{name: "repository result", word: func() {
-			repositoryResultWord(execution.RepositoryResult(len(execution.RepositoryResults())))
+			repositoryResultWord(execution.RepositoryResult(len(execution.RepositoryResults()) + 1))
 		}},
 		{name: "change result", word: func() { changeResultWord(execution.ChangeResult(len(execution.ChangeResults()))) }},
 		{name: "blocking event", word: func() {

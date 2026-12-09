@@ -1298,6 +1298,27 @@ func TestUpdateRequestLabel_Rulesets(t *testing.T) {
 	}
 }
 
+// TestLabels_ValueOutsideTheEnumerationPanics は、列挙に足した値を表示に足し忘れたとき、ほかの値の表示で黙って示さずに止まることを確かめる。
+func TestLabels_ValueOutsideTheEnumerationPanics(t *testing.T) {
+	cases := []struct {
+		name  string
+		label func()
+	}{
+		{name: "change result", label: func() { resultLabel(execution.ChangeResult(len(execution.ChangeResults()))) }},
+		{name: "update outcome", label: func() { updateOutcomeText(github.UpdateRejected + 1) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" panics", func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("did not panic")
+				}
+			}()
+			tc.label()
+		})
+	}
+}
+
 func TestUpdateRequestLabel_UndefinedSentPartPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {

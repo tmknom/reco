@@ -17,6 +17,46 @@ type protectionItem struct {
 	created setting.Value
 }
 
+// isEnvironmentCreation は、管理の単位 unit の変更予定が Environment の作成かを返す。
+// Environment はリポジトリに属するため、その作成は常に確認済みの差分である。
+func isEnvironmentCreation(unit setting.Unit, result ReconciliationResult, observed observation.SettingObservation[setting.Value]) bool {
+	return unit.Key() == setting.EnvironmentResource && isConfirmedCreation(result, observed)
+}
+
+// isEnvironmentDeletion は、管理の単位 unit の変更予定が Environment の削除かを返す。
+func isEnvironmentDeletion(unit setting.Unit, result ReconciliationResult, desired setting.Value) bool {
+	return unit.Key() == setting.EnvironmentResource && isDeletion(result, desired)
+}
+
+// declaresEnvironmentAbsent は、管理の単位 unit と期待値 desired が、存在しないことを宣言した Environment そのものかを返す。
+// 判定を呼び出し元ごとに組み立てて食い違わせないため、判定をここだけに置く。
+func declaresEnvironmentAbsent(unit setting.Unit, desired setting.Value) bool {
+	return unit.Key() == setting.EnvironmentResource && desired.Equal(setting.Absent())
+}
+
+// environmentNamesAtUpdate は、同じ変更計画の Environment の作成と削除を実行したあとに存在する見込みの Environment の名前を、GitHub 上の綴りで返す。
+// 名前の数は reco が制御しない観測値のため、引くたびに走査しないよう集合で返す。
+func environmentNamesAtUpdate(settings []reconciledSetting, observed observation.Result) map[string]struct{} {
+	existing := observed.Environments().Existing
+	names := make(map[string]struct{}, len(existing))
+	for _, e := range existing {
+		names[e.Name] = struct{}{}
+	}
+	for _, s := range settings {
+		switch {
+		case isEnvironmentCreation(s.Unit, s.Result, s.Observed):
+			names[s.Unit.Environment().String()] = struct{}{}
+		case isEnvironmentDeletion(s.Unit, s.Result, s.Desired):
+			for name := range names {
+				if s.Unit.Environment().Compare(name) == setting.NameSame {
+					delete(names, name)
+				}
+			}
+		}
+	}
+	return names
+}
+
 // environmentChangeOf は、Environment の変更予定 s を、それを含む論理的な設定変更にして返す。
 // Environment そのものの変更予定は、削除なら削除の、そうでなければ作成の論理的な設定変更にする。存在しないことを宣言した Environment は中の設定の計画を持たない。
 // 存在しない Environment のデプロイ元制限の変更予定は、同じ名前の作成の論理的な設定変更にまとめ、単独の論理的な設定変更にしないため偽を返す。

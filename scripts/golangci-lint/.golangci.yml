@@ -209,6 +209,16 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal/configuration
               desc: the execution takes the approved change plan and does not read the configuration declaration
+        # Plan と Apply が同じ変更予定を同じ形で示し、実行の記録の形の変更が変更計画の表示に及ばないよう、変更計画を示す package は実行の記録に依存しない (executionview が changeplanview を使う向きだけにする)
+        changeplanview-without-execution:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/present/changeplanview/**"
+          deny:
+            - pkg: github.com/tmknom/reco/internal/execution
+              desc: the change plan is shown the same way by plan and apply, so its presentation does not read execution records
+            - pkg: github.com/tmknom/reco/internal/present/executionview
+              desc: the change plan is shown the same way by plan and apply, so its presentation does not read execution records
         observation-view-without-plan:
           list-mode: lax
           files:
@@ -230,7 +240,8 @@ linters:
           files:
             - "${base-path}/internal/present/jsonresult/**"
           allow:
-            - github.com/tmknom/reco/internal/observation
+            # 前方一致で internal/observationtest まで許さないよう、完全一致にする
+            - github.com/tmknom/reco/internal/observation$
             - github.com/tmknom/reco/internal/jsonoutputtest
           deny:
             - pkg: github.com/tmknom/reco/internal
@@ -248,6 +259,7 @@ linters:
           files:
             - "${base-path}/internal/configuration/**"
           deny:
+            # 前方一致で internal/githubtest と internal/observationtest も禁じ、宣言のテストも GitHub と観測結果なしで書く
             - pkg: github.com/tmknom/reco/internal/github
               desc: the declaration does not know the repository on GitHub or its current values
             - pkg: github.com/tmknom/reco/internal/observation
@@ -261,6 +273,8 @@ linters:
               desc: the observation does not know the management scope
             - pkg: github.com/tmknom/reco/internal/changeplan
               desc: the observation does not know the management scope
+            - pkg: github.com/tmknom/reco/internal/execution
+              desc: GitHub access translates update requests and does not know the execution that sends them
         observation-standalone:
           list-mode: lax
           files:
@@ -330,7 +344,8 @@ linters:
             - "${base-path}/internal/observationtest/**"
           allow:
             - github.com/tmknom/reco/internal/observation
-            - github.com/tmknom/reco/internal/setting
+            # 前方一致で internal/settingdef まで許さないよう、完全一致にする
+            - github.com/tmknom/reco/internal/setting$
             - github.com/tmknom/reco/internal/repository
             - github.com/tmknom/reco/internal/invariant
           deny:

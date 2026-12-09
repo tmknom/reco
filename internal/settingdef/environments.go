@@ -16,10 +16,10 @@ func environments() Definitions {
 			ValueChangedOutside(SideEffectPreventSelfReviewDiscarded, setting.EnvironmentReviewerSet, RequiresReviewers(), setting.EnvironmentPreventSelfReview, setting.BoolValue(false)),
 		},
 		// Environment の中の設定と Environment Variable は、Environment が存在しないと GitHub が値を返さない。
-		// Environments の設計の観測。GitHub デプロイ環境 API 仕様、GitHub Actions 変数 API 仕様
+		// Environments の設計の観測。GitHub デプロイ環境 API 仕様、GitHub Actions 変数 API 仕様で、実際の動作で確かめた
 		ParentRetrievals: parentRetrievals(setting.EnvironmentResource, append(setting.EnvironmentSettingUnits(), setting.EnvironmentVariable)),
 		// GitHub は、存在しない Environment を参照するワークフローが動くと、同じ名前の Environment を作る。削除のあとに残っていれば、その可能性がある。
-		// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様
+		// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、公式資料に記載がある
 		PossibleCauses: []PossibleCause{CauseWhen(setting.EnvironmentResource, CauseEnvironmentCreatedByWorkflow, setting.Absent())},
 		UpdateEndpointContracts: []UpdateEndpointContract{
 			// Environment の PUT は、Environment を作り、送った方式と保護設定の項目だけを変える。個別パターンは別の更新エンドポイントのため、方式だけを観測する。

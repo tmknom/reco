@@ -40,6 +40,10 @@ func TestEnvironmentObservation(t *testing.T) {
 		assertPanics(t, func() { EnvironmentObservation{}.SettingObservation() })
 	})
 
+	t.Run("Setting panics on the zero value", func(t *testing.T) {
+		assertPanics(t, func() { EnvironmentObservation{}.Setting(setting.EnvironmentWaitTimer) })
+	})
+
 	t.Run("existing environment observes its deployment branch policy", func(t *testing.T) {
 		v, ok := existing.Setting(setting.EnvironmentDeploymentBranchPolicy).Value()
 		if !ok {

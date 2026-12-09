@@ -18,20 +18,9 @@ func isConfirmedCreation(result ReconciliationResult, observed observation.Setti
 	return v.Equal(setting.Absent())
 }
 
-// isEnvironmentCreation は、管理の単位 unit の変更予定が Environment の作成かを返す。
-// Environment はリポジトリに属するため、その作成は常に確認済みの差分である。
-func isEnvironmentCreation(unit setting.Unit, result ReconciliationResult, observed observation.SettingObservation[setting.Value]) bool {
-	return unit.Key() == setting.EnvironmentResource && isConfirmedCreation(result, observed)
-}
-
 // isDeletion は、照合結果 result と期待値 desired の変更予定が、削除 (存在しないことを宣言し、存在を観測したリポジトリリソースの不一致) かを返す。
 // 削除かどうかを読む処理ごとに条件を組み立てると、比較不能な変更予定を削除と取り違えるため、判断の前後のどちらもここで判定する。
 // 期待値が存在しないことの不一致は、観測が存在することのときにだけ生じるため、観測値を読まない。
 func isDeletion(result ReconciliationResult, desired setting.Value) bool {
 	return result == Mismatch && desired.Equal(setting.Absent())
-}
-
-// isEnvironmentDeletion は、管理の単位 unit の変更予定が Environment の削除かを返す。
-func isEnvironmentDeletion(unit setting.Unit, result ReconciliationResult, desired setting.Value) bool {
-	return unit.Key() == setting.EnvironmentResource && isDeletion(result, desired)
 }

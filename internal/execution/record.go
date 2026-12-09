@@ -22,7 +22,8 @@ type RepositoryRecord struct {
 type RepositoryResult int
 
 const (
-	RepositoryNoChangeNeeded RepositoryResult = iota
+	// 変更不要は成功に近い区別のため、集約し損ねたゼロ値と取り違えないよう 1 から始める。
+	RepositoryNoChangeNeeded RepositoryResult = iota + 1
 	RepositoryCompleted
 	RepositoryNotCompleted
 	// RepositoryStopped は、先行する対象リポジトリの異常によって、どの論理的な設定変更にも要求を送らなかったこと。
