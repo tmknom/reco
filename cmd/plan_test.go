@@ -1,13 +1,9 @@
 package cmd
 
 import (
-	"encoding/json"
 	"maps"
 	"net/http"
 	"reflect"
-	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -16,12 +12,11 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 )
 
-// planAgreementCase は、plan の表示と JSON を突き合わせる、設定宣言と GitHub の応答の組である。
-type planAgreementCase struct {
-	name     string
-	src      string
-	routes   map[string]githubtest.Response
-	selected int
+// planCase は、plan の出力を確かめる、設定宣言と GitHub の応答の組である。
+type planCase struct {
+	name   string
+	src    string
+	routes map[string]githubtest.Response
 }
 
 //trace:checks FR-002 FR-003 FR-007 QR-001
@@ -260,7 +255,7 @@ func TestPlan_ObservationFailure(t *testing.T) {
 
 //trace:checks FR-014
 func TestPlan_FormatDefaultIsUnchanged(t *testing.T) {
-	for _, tc := range planAgreementCases() {
+	for _, tc := range planCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			workDir := t.TempDir()
 			writeConfig(t, workDir, "reco.yaml", tc.src)
@@ -315,7 +310,7 @@ func TestPlan_JSON_Success(t *testing.T) {
 //
 //trace:checks FR-006 FR-007 FR-014
 func TestPlan_JSON_NotApplicable(t *testing.T) {
-	notApplicable := planAgreementCases()[2]
+	notApplicable := planCases()[2]
 	workDir := t.TempDir()
 	writeConfig(t, workDir, "reco.yaml", notApplicable.src)
 	_, opts := newGitHubServer(t, githubtest.Routes(t, notApplicable.routes))
@@ -336,68 +331,6 @@ func TestPlan_JSON_NotApplicable(t *testing.T) {
 	records, defaultRecords := errorRecords(t, stderr), errorRecords(t, defaultStderr)
 	if len(records) != 1 || len(defaultRecords) != 1 || records[0]["error"] != defaultRecords[0]["error"] {
 		t.Errorf("got ERROR records %v, want the one record of the default format %v", records, defaultRecords)
-	}
-}
-
-// 表示と JSON が同じ変更計画から同じ結論を示すことを、同じ応答で確かめる。変更予定の数え方と適用できるかの規則が二か所にあるため、片方だけを変えたときに検出する。
-//
-//trace:checks FR-007 FR-014
-func TestPlan_JSONAgreesWithDefault(t *testing.T) {
-	summary := regexp.MustCompile(`(?m)^Plan: (\d+) repositor(?:y|ies) to update, (\d+) changes?$`)
-	section := regexp.MustCompile(`(?m)^Repository: (\S+)$`)
-	for _, tc := range planAgreementCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			workDir := t.TempDir()
-			writeConfig(t, workDir, "reco.yaml", tc.src)
-			_, opts := newGitHubServer(t, githubtest.Routes(t, tc.routes))
-			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}
-			shownCode, shown, _ := runExecute(t, env, opts, "plan")
-			writtenCode, written, _ := runExecute(t, env, opts, "plan", "--format", "json")
-
-			var result struct {
-				Status       string `json:"status"`
-				Repositories []struct {
-					Name    string `json:"name"`
-					Changes []any  `json:"changes"`
-				} `json:"repositories"`
-			}
-			if err := json.Unmarshal([]byte(written), &result); err != nil {
-				t.Fatalf("decode %q: %v", written, err)
-			}
-			var changed []string
-			changes := 0
-			for _, r := range result.Repositories {
-				changes += len(r.Changes)
-				if len(r.Changes) > 0 {
-					changed = append(changed, r.Name)
-				}
-			}
-			var sections []string
-			for _, m := range section.FindAllStringSubmatch(shown, -1) {
-				sections = append(sections, m[1])
-			}
-			if !slices.Equal(changed, sections) {
-				t.Errorf("repositories with changes: JSON %v, default %v", changed, sections)
-			}
-			wantChanges := 0
-			if m := summary.FindStringSubmatch(shown); m != nil {
-				wantChanges, _ = strconv.Atoi(m[2])
-			} else if !strings.HasPrefix(shown, "No changes.") {
-				t.Fatalf("the default format %q has neither a Plan: line nor No changes.", shown)
-			}
-			if changes != wantChanges {
-				t.Errorf("number of planned changes: JSON %d, default %d", changes, wantChanges)
-			}
-			if len(result.Repositories) != tc.selected {
-				t.Errorf("got %d repositories, want every selected repository (%d)", len(result.Repositories), tc.selected)
-			}
-			if (result.Status == "not_applicable") != strings.Contains(shown, "Plan cannot be applied.") {
-				t.Errorf("JSON status %q, default %q", result.Status, shown)
-			}
-			if writtenCode != shownCode {
-				t.Errorf("exit code: JSON %d, default %d", writtenCode, shownCode)
-			}
-		})
 	}
 }
 
@@ -531,15 +464,14 @@ func TestPlan_SecondObservationFailure(t *testing.T) {
 	}
 }
 
-// planAgreementCases は、変更不要、変更予定のないリポジトリを含む複数のリポジトリ、適用不能な変更予定のそれぞれの組を返す。
+// planCases は、変更不要、変更予定のないリポジトリを含む複数のリポジトリ、適用不能な変更予定のそれぞれの組を返す。
 // 適用不能な組は三つ目に置く。TestPlan_JSON_NotApplicable が使うため。
-func planAgreementCases() []planAgreementCase {
-	return []planAgreementCase{
+func planCases() []planCase {
+	return []planCase{
 		{
-			name:     "no changes",
-			src:      declaredRepository,
-			routes:   map[string]githubtest.Response{"GET /repos/owner/repo": {Status: http.StatusOK, Body: repositoryBody}},
-			selected: 1,
+			name:   "no changes",
+			src:    declaredRepository,
+			routes: map[string]githubtest.Response{"GET /repos/owner/repo": {Status: http.StatusOK, Body: repositoryBody}},
 		},
 		{
 			name: "two repositories, the first without changes",
@@ -548,7 +480,6 @@ func planAgreementCases() []planAgreementCase {
 				"GET /repos/owner/repo":   {Status: http.StatusOK, Body: repositoryBody},
 				"GET /repos/owner/second": {Status: http.StatusOK, Body: mismatchedRepositoryBody},
 			},
-			selected: 2,
 		},
 		{
 			name: "a change that is not applicable and one that is",
@@ -557,7 +488,6 @@ func planAgreementCases() []planAgreementCase {
 				"GET /repos/owner/repo":                     {Status: http.StatusOK, Body: mismatchedRepositoryBody},
 				"GET /repos/owner/repo/actions/permissions": {Status: http.StatusOK, Body: githubtest.ActionsDisabledBody},
 			},
-			selected: 1,
 		},
 	}
 }

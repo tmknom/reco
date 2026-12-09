@@ -139,6 +139,16 @@ func okVariables(variables ...githubtest.VariableBody) response {
 	return response{status: http.StatusOK, body: githubtest.VariablesBody{TotalCount: len(variables), Variables: variables}.JSON()}
 }
 
+// okNoEnvironmentSecrets は、Secret が一つもない Environment Secret の一覧の取得の正常応答。
+func okNoEnvironmentSecrets() response {
+	return response{status: http.StatusOK, body: `{"total_count": 0, "secrets": []}`}
+}
+
+// okDefaultSetup は、body を返す CodeQL Default setup の取得の正常応答。
+func okDefaultSetup(body githubtest.CodeScanningDefaultSetupBody) response {
+	return response{status: http.StatusOK, body: body.JSON()}
+}
+
 // createdVariable は、Repository Variable と Environment Variable の作成の正常応答。GitHub は 201 で、変数を含まない空のオブジェクトを返す。
 func createdVariable() response {
 	return response{status: http.StatusCreated, body: `{}`}

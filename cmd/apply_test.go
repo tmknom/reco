@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -90,116 +88,9 @@ func TestApply_Approved(t *testing.T) {
 	}
 }
 
-// TestApply_ApprovedWithWorkflowPermissions は、PATCH と PUT が混ざる承認済みの実行の配線を確かめる。
-//
-//trace:checks FR-011
-func TestApply_ApprovedWithWorkflowPermissions(t *testing.T) {
-	workDir := t.TempDir()
-	writeConfig(t, workDir, "reco.yaml", `repositories:
-  - name: owner/repo
-    general:
-      allow_auto_merge: true
-    actions:
-      workflow_permissions:
-        default_workflow_permissions: read
-`)
-	writePermissionsBody := githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "write"}.JSON()
-	server, opts := newGitHubServer(t, githubtest.Sequence(t,
-		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: writePermissionsBody},
-		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: writePermissionsBody},
-		githubtest.Response{Status: http.StatusNoContent, Body: ""},
-		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: workflowPermissionsBody},
-	))
-
-	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
-	code, stdout, stderr := runExecute(t, env, opts, "apply")
-	if code != 0 {
-		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
-	}
-	if !strings.Contains(stdout, "owner/repo: completed") {
-		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
-	}
-	repo, workflow := "/repos/owner/repo", "/repos/owner/repo/actions/permissions/workflow"
-	want := []githubtest.Request{
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: workflow},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodPatch, Path: repo}, {Method: http.MethodGet, Path: repo},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: workflow}, {Method: http.MethodPut, Path: workflow},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: workflow},
-	}
-	got := server.Requests()
-	if len(got) != len(want) {
-		t.Fatalf("got requests %+v, want %d requests", got, len(want))
-	}
-	for i, r := range got {
-		if r.Method != want[i].Method || r.Path != want[i].Path {
-			t.Errorf("got request %d %s %s, want %s %s", i, r.Method, r.Path, want[i].Method, want[i].Path)
-		}
-		if !strings.Contains(r.Authorization, ghEnvValue) {
-			t.Errorf("got request %d %+v, want GH_TOKEN in Authorization", i, r)
-		}
-	}
-}
-
-// TestApply_ApprovedWithActionsPermissions は、Actions permissions の PUT を含む承認済みの実行の配線を確かめる。
-//
-//trace:checks FR-011
-func TestApply_ApprovedWithActionsPermissions(t *testing.T) {
-	workDir := t.TempDir()
-	writeConfig(t, workDir, "reco.yaml", `repositories:
-  - name: owner/repo
-    actions:
-      permissions:
-        allowed_actions: local_only
-`)
-	allBody := githubtest.ActionsPermissionsBody{AllowedActions: "all"}.JSON()
-	localOnlyBody := githubtest.ActionsPermissionsBody{AllowedActions: "local_only"}.JSON()
-	server, opts := newGitHubServer(t, githubtest.Sequence(t,
-		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: allBody},
-		githubtest.Response{Status: http.StatusOK, Body: notConfiguredDefaultSetupBody},
-		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: allBody},
-		githubtest.Response{Status: http.StatusNoContent, Body: ""},
-		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
-		githubtest.Response{Status: http.StatusOK, Body: localOnlyBody},
-	))
-
-	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
-	code, stdout, stderr := runExecute(t, env, opts, "apply")
-	if code != 0 {
-		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
-	}
-	if !strings.Contains(stdout, "owner/repo: completed") {
-		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
-	}
-	repo, permissions := "/repos/owner/repo", "/repos/owner/repo/actions/permissions"
-	want := []githubtest.Request{
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: "/repos/owner/repo/code-scanning/default-setup"},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodPut, Path: permissions},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions},
-	}
-	got := server.Requests()
-	if len(got) != len(want) {
-		t.Fatalf("got requests %+v, want %d requests", got, len(want))
-	}
-	for i, r := range got {
-		if r.Method != want[i].Method || r.Path != want[i].Path {
-			t.Errorf("got request %d %s %s, want %s %s", i, r.Method, r.Path, want[i].Method, want[i].Path)
-		}
-		if !strings.Contains(r.Authorization, ghEnvValue) {
-			t.Errorf("got request %d %+v, want GH_TOKEN in Authorization", i, r)
-		}
-	}
-}
-
-// TestApply_ApprovedWithTwoUpdates は、Actions permissions と Selected actions の二つの PUT を含む承認済みの実行の配線を確かめる。
+// TestApply_ApprovedWithTwoUpdates は、cmd が組み立てた待機の関数と認証情報が、二つの更新要求を送る承認済みの実行まで届くことを確かめる。
 // 応答の数は観測し直しを求めない数だけ渡すため、待機が更新要求の間隔の一回だけであることは、待機が apply に届いていることを示す。
+// 要求の並びは変更の実行の規則で、ここでは確かめない。stub は応答を届いた順に返すため、準備の応答の並びは要求の並びに従う。
 //
 //trace:checks FR-011
 func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
@@ -244,21 +135,7 @@ func TestApply_ApprovedWithTwoUpdates(t *testing.T) {
 	if want := []time.Duration{time.Second}; !slices.Equal(delays, want) {
 		t.Errorf("got delays %v, want %v", delays, want)
 	}
-	repo, permissions, selected := "/repos/owner/repo", "/repos/owner/repo/actions/permissions", "/repos/owner/repo/actions/permissions/selected-actions"
-	want := []githubtest.Request{
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: "/repos/owner/repo/code-scanning/default-setup"},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodPut, Path: permissions},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: selected}, {Method: http.MethodPut, Path: selected},
-		{Method: http.MethodGet, Path: repo}, {Method: http.MethodGet, Path: permissions}, {Method: http.MethodGet, Path: selected},
-	}
-	got := server.Requests()
-	if len(got) != len(want) {
-		t.Fatalf("got requests %+v, want %d requests", got, len(want))
-	}
-	for i, r := range got {
-		if r.Method != want[i].Method || r.Path != want[i].Path {
-			t.Errorf("got request %d %s %s, want %s %s", i, r.Method, r.Path, want[i].Method, want[i].Path)
-		}
+	for i, r := range server.Requests() {
 		if !strings.Contains(r.Authorization, ghEnvValue) {
 			t.Errorf("got request %d %+v, want GH_TOKEN in Authorization", i, r)
 		}
@@ -886,71 +763,6 @@ func TestApply_FormatDefaultIsUnchanged(t *testing.T) {
 	code, stdout, stderr := run("apply", "--format", "default")
 	if code != omittedCode || stdout != omittedStdout || stderr != omittedStderr {
 		t.Errorf("--format default got (%d, %q, %q), want the same as the omitted option (%d, %q, %q)", code, stdout, stderr, omittedCode, omittedStdout, omittedStderr)
-	}
-}
-
-// applyAgreementCase は、default と JSON の apply を同じ応答で突き合わせる場面。
-type applyAgreementCase struct {
-	name string
-	// newServer は、場面の応答を返す GitHub の stub を、実行ごとに新しく立てる。
-	newServer func(t *testing.T) (*githubtest.Server, []github.Option)
-}
-
-// TestApply_JSONAgreesWithDefault は、同じ設定宣言と同じ応答に対し、default と JSON が、同じ更新要求の列と終了コードになり、
-// 対象リポジトリの結果区分が食い違わないことを確かめる。結果区分の規則は同じ記録から導くため、片方だけを変えたときに検出する。
-//
-//trace:checks FR-013 FR-014
-func TestApply_JSONAgreesWithDefault(t *testing.T) {
-	cases := []applyAgreementCase{
-		{name: "completed", newServer: newAllActionsServer},
-		{name: "rejected update", newServer: func(t *testing.T) (*githubtest.Server, []github.Option) {
-			return newGitHubServer(t, githubtest.Routes(t, map[string]githubtest.Response{
-				"GET /repos/owner/repo":                                      githubtest.OK(repositoryBody),
-				"GET /repos/owner/repo/actions/permissions":                  githubtest.OK(actionsPermissionsBody),
-				"GET /repos/owner/repo/actions/permissions/selected-actions": githubtest.OK(selectedActionsBody),
-				"GET /repos/owner/repo/code-scanning/default-setup":          githubtest.OK(notConfiguredDefaultSetupBody),
-				"PUT /repos/owner/repo/actions/permissions":                  {Status: http.StatusForbidden, Body: `{"message": "Forbidden"}`},
-			}))
-		}},
-	}
-	resultLine := regexp.MustCompile(`(?m)^  owner/repo: (completed|failed|not attempted|no change needed)$`)
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			workDir := t.TempDir()
-			writeConfig(t, workDir, "reco.yaml", declaredAllActions)
-			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}}
-
-			shownServer, shownOpts := tc.newServer(t)
-			shownCode, shown, _ := runExecute(t, env, shownOpts, "apply", "--auto-approve")
-			writtenServer, writtenOpts := tc.newServer(t)
-			writtenCode, written, _ := runExecute(t, env, writtenOpts, "apply", "--auto-approve", "--format", "json")
-
-			if writtenCode != shownCode {
-				t.Errorf("exit code: JSON %d, default %d", writtenCode, shownCode)
-			}
-			if !slices.Equal(writtenServer.RequestLines(), shownServer.RequestLines()) || !reflect.DeepEqual(writtenServer.Bodies(), shownServer.Bodies()) {
-				t.Errorf("requests: JSON %v, default %v", writtenServer.RequestLines(), shownServer.RequestLines())
-			}
-			m := resultLine.FindStringSubmatch(shown)
-			if m == nil {
-				t.Fatalf("the default format %q has no result line of owner/repo", shown)
-			}
-			result := decodeSingleJSONObject(t, written)
-			repositories, _ := result["repositories"].([]any)
-			if len(repositories) != 1 {
-				t.Fatalf("got repositories %v, want one", result["repositories"])
-			}
-			changes, _ := repositories[0].(map[string]any)["logical_changes"].([]any)
-			if len(changes) != 1 {
-				t.Fatalf("got logical changes %v, want one", changes)
-			}
-			if got := changes[0].(map[string]any)["result"]; strings.ReplaceAll(fmt.Sprint(got), "_", " ") != m[1] {
-				t.Errorf("result: JSON %v, default %q", got, m[1])
-			}
-			if (result["status"] == "succeeded") != strings.Contains(shown, "Apply complete.") {
-				t.Errorf("JSON status %v, default %q", result["status"], shown)
-			}
-		})
 	}
 }
 

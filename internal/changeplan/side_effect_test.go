@@ -11,23 +11,15 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
+// TestSideEffects は、取得条件の実在の事実が、捨てる副作用と、値を保つ取得条件で副作用を示さないことの判断に届くことを確かめる。
+// 捨てる副作用の一般規則はテスト用の事実で確かめる。
+//
 //trace:checks FR-007 INV-001
 func TestSideEffects(t *testing.T) {
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: false, PatternsAllowed: []string{"example/*"}}
-	policyValue := setting.AllowedActionsPolicyValue
-	notInUse := func(policy setting.AllowedActionsPolicy) observation.Result {
-		return observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(policy), observation.Observed(false)))
-	}
 	selectedActions := observationtest.ActionsSelecting(observation.Observed(criteria), observation.Observed(false))
 	selected := observationtest.ResultOf(selectedActions)
 	selectedOnPrivateRepository := observationtest.ResultOf(selectedActions, observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
-	disabled := observationtest.ResultOf(observationtest.ActionsDisabled())
-	unknownPolicy := observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableUnknownValue), observation.Observed(false)))
-	notReturnedPolicy := observationtest.ResultOf(observationtest.ActionsAllowing(observation.Unavailable[setting.AllowedActionsPolicy](observation.UnverifiableNotReturned), observation.Observed(false)))
-	// policyPlan は、observed を計画時に観測して期待値を desired とした、照合した Actions 許可ポリシーを作る。
-	policyPlan := func(observed observation.Result, desired setting.AllowedActionsPolicy) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed.Setting(setting.RepositorySettingUnit(setting.AllowedActions)), policyValue(desired))
-	}
 	cases := []struct {
 		name       string
 		reconciled reconciledSetting
@@ -35,58 +27,18 @@ func TestSideEffects(t *testing.T) {
 		want       []SideEffect
 	}{
 		{
-			name:       "selected to all discards the observed criteria",
-			reconciled: policyPlan(selected, setting.AllowedActionsAll),
-			observed:   selected,
-			want:       []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
+			name: "selected to all discards the observed criteria",
+			reconciled: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), selected.Setting(setting.RepositorySettingUnit(setting.AllowedActions)),
+				setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
+			observed: selected,
+			want:     []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
 		},
 		{
-			name:       "selected to local_only discards the observed criteria",
-			reconciled: policyPlan(selected, setting.AllowedActionsLocalOnly),
-			observed:   selected,
-			want:       []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Observed(setting.SelectedActionsCriteriaValue(criteria))}},
-		},
-		{
-			name:       "disabled to all may discard the criteria that cannot be observed",
-			reconciled: policyPlan(disabled, setting.AllowedActionsAll),
-			observed:   disabled,
-			want:       []SideEffect{{Kind: settingdef.SideEffectSelectedActionsDiscarded, Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))}},
-		},
-		{
-			name:       "unknown policy to all has no side effect because the change is not applicable",
-			reconciled: policyPlan(unknownPolicy, setting.AllowedActionsAll),
-			observed:   unknownPolicy,
-			want:       nil,
-		},
-		{
-			name:       "policy not returned to all has no side effect because the change is not applicable",
-			reconciled: policyPlan(notReturnedPolicy, setting.AllowedActionsAll),
-			observed:   notReturnedPolicy,
-			want:       nil,
-		},
-		{
-			name:       "all to local_only has no side effect because no criteria exist",
-			reconciled: policyPlan(notInUse(setting.AllowedActionsAll), setting.AllowedActionsLocalOnly),
-			observed:   notInUse(setting.AllowedActionsAll),
-			want:       nil,
-		},
-		{
-			name:       "disabled to selected has no side effect because the declared criteria replace them",
-			reconciled: policyPlan(disabled, setting.AllowedActionsSelected),
-			observed:   disabled,
-			want:       nil,
-		},
-		{
-			// 非公開リポジトリにして、Default setup の副作用 (TestSideEffects_ActionsEnabled) と切り分ける
+			// 値を保つ取得条件はテスト用の事実の一般規則のテストにないため、実在の事実で確かめる。
+			// 非公開リポジトリにして、Default setup の副作用と切り分ける
 			name:       "disabling actions with selected policy has no side effect because GitHub keeps the criteria",
 			reconciled: newReconciledSetting(setting.RepositorySettingUnit(setting.ActionsEnabled), selected.Setting(setting.RepositorySettingUnit(setting.ActionsEnabled)), setting.BoolValue(false)),
 			observed:   selectedOnPrivateRepository,
-			want:       nil,
-		},
-		{
-			name:       "criteria change has no side effect",
-			reconciled: newReconciledSetting(setting.RepositorySettingUnit(setting.SelectedActions), selected.Setting(setting.RepositorySettingUnit(setting.SelectedActions)), setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{})),
-			observed:   selected,
 			want:       nil,
 		},
 	}
@@ -100,241 +52,61 @@ func TestSideEffects(t *testing.T) {
 	}
 }
 
+// TestSideEffects_DependabotAlerts は、観測しない設定の副作用と値を変える副作用の実在の事実が、副作用の判断に届くことを確かめる。
+// どちらの一般規則もテスト用の事実で確かめる。
+//
 //trace:checks FR-007 FR-010 INV-001
 func TestSideEffects_DependabotAlerts(t *testing.T) {
-	observationOf := func(alerts bool, updates setting.DependabotSecurityUpdatesState) observation.Result {
-		return observationtest.ResultOf(
-			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(alerts)),
-			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(updates)),
+	t.Run("disabling alerts disables the dependency graph and the undeclared enabled security updates", func(t *testing.T) {
+		observed := observationtest.ResultOf(
+			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
+			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled)),
 		)
-	}
-	updatesValue := func(state setting.DependabotSecurityUpdatesState) observation.SettingObservation[setting.Value] {
-		return observation.Observed(setting.DependabotSecurityUpdatesValue(state))
-	}
-	unknownUpdates := observationtest.ResultOf(
-		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
-		observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.UnverifiableUnknownValue),
-	)
-	graphDisabled := SideEffect{Kind: settingdef.SideEffectDependencyGraphDisabled}
-	cases := []struct {
-		name     string
-		observed observation.Result
-		desired  bool
-		// declaresUpdates は、同じリポジトリで dependabot_security_updates を false と宣言するか。
-		declaresUpdates bool
-		want            []SideEffect
-		wantUnaffected  []SettingExpectedUnaffected
-	}{
-		{
-			name:     "enabling alerts enables the dependency graph",
-			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
-			desired:  true,
-			want:     []SideEffect{{Kind: settingdef.SideEffectDependencyGraphEnabled}},
-		},
-		{
-			name:     "disabling alerts disables the dependency graph and the undeclared enabled security updates",
-			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
-			want:     []SideEffect{graphDisabled, {Kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, Observed: updatesValue(setting.DependabotSecurityUpdatesEnabled)}},
-		},
-		{
-			name:           "disabling alerts keeps the undeclared disabled security updates as a setting expected unaffected",
-			observed:       observationOf(true, setting.DependabotSecurityUpdatesDisabled),
-			want:           []SideEffect{graphDisabled},
-			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DependabotSecurityUpdates, Observed: updatesValue(setting.DependabotSecurityUpdatesDisabled)}},
-		},
-		{
-			name:     "disabling alerts may disable the undeclared security updates of an unknown value",
-			observed: unknownUpdates,
-			want:     []SideEffect{graphDisabled, {Kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
-		},
-		{
-			name:            "disabling alerts leaves declared security updates to the plan",
-			observed:        observationOf(true, setting.DependabotSecurityUpdatesEnabled),
-			declaresUpdates: true,
-			want:            []SideEffect{graphDisabled},
-		},
-		{
-			name:     "matched enabled alerts have neither",
-			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
-			desired:  true,
-		},
-		{
-			name:     "matched disabled alerts have neither because nothing is updated",
-			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), tc.observed.Setting(setting.RepositorySettingUnit(setting.DependabotAlerts)), setting.BoolValue(tc.desired))
-			settings := []reconciledSetting{reconciled}
-			if tc.declaresUpdates {
-				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), tc.observed.Setting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)))
-			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
-			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
-				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
-			}
-		})
-	}
+		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), observed.Setting(setting.RepositorySettingUnit(setting.DependabotAlerts)), setting.BoolValue(false))
+		want := []SideEffect{
+			{Kind: settingdef.SideEffectDependencyGraphDisabled},
+			{Kind: settingdef.SideEffectDependabotSecurityUpdatesDisabled, Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled))},
+		}
+		if got, unaffected := sideEffects(reconciled, observed, []reconciledSetting{reconciled}, settingdef.All()); !reflect.DeepEqual(got, want) || unaffected != nil {
+			t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, want)
+		}
+	})
 }
 
-//trace:checks FR-007 FR-010 INV-001
-func TestSideEffects_SecretScanning(t *testing.T) {
-	public := func(enabled, pushProtection bool) observation.Result {
-		return observationtest.ResultOf(
-			observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(enabled)),
-			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
-		)
-	}
-	private := observationtest.ResultOf(
-		observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-		observationtest.Unavailable(setting.RepositoryPushProtection, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-	)
-	unknownPushProtection := observationtest.ResultOf(
-		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
-		observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableUnknownValue),
-	)
-	pushProtectionNotReturned := observationtest.ResultOf(
-		observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
-		observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableNotReturned),
-	)
-	cases := []struct {
-		name     string
-		observed observation.Result
-		desired  bool
-		// declaresPushProtection は、同じリポジトリで secret_scanning_push_protection を false と宣言するか。
-		declaresPushProtection bool
-		want                   []SideEffect
-		wantUnaffected         []SettingExpectedUnaffected
-	}{
-		{
-			name:     "disabling secret scanning disables the undeclared enabled push protection",
-			observed: public(true, true),
-			want:     []SideEffect{{Kind: settingdef.SideEffectPushProtectionDisabled, Observed: observation.Observed(setting.BoolValue(true))}},
-		},
-		{
-			name:           "disabling secret scanning keeps the undeclared disabled push protection as a setting expected unaffected",
-			observed:       public(true, false),
-			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.RepositoryPushProtection, Observed: observation.Observed(setting.BoolValue(false))}},
-		},
-		{
-			name:                   "disabling secret scanning leaves declared push protection to the plan",
-			observed:               public(true, true),
-			declaresPushProtection: true,
-		},
-		{
-			name:     "disabling secret scanning may disable the undeclared push protection of an unknown value",
-			observed: unknownPushProtection,
-			want:     []SideEffect{{Kind: settingdef.SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
-		},
-		{
-			name:                   "disabling secret scanning leaves declared push protection of an unknown value to the plan",
-			observed:               unknownPushProtection,
-			declaresPushProtection: true,
-		},
-		{
-			name:     "disabling secret scanning may disable the undeclared push protection not returned",
-			observed: pushProtectionNotReturned,
-			want:     []SideEffect{{Kind: settingdef.SideEffectPushProtectionDisabled, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
-		},
-		{
-			name:     "enabling secret scanning has neither",
-			observed: public(false, false),
-			desired:  true,
-		},
-		{
-			name:     "not comparable secret scanning on a private repository has neither because it is not applicable",
-			observed: private,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), tc.observed.Setting(setting.RepositorySettingUnit(setting.SecretScanningEnabled)), setting.BoolValue(tc.desired))
-			settings := []reconciledSetting{reconciled}
-			if tc.declaresPushProtection {
-				settings = append(settings, newReconciledSetting(setting.RepositorySettingUnit(setting.RepositoryPushProtection), tc.observed.Setting(setting.RepositorySettingUnit(setting.RepositoryPushProtection)), setting.BoolValue(false)))
-			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
-			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
-				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
-			}
-		})
-	}
-}
-
+// TestSideEffects_ReviewerSet は、担当者をすべて外す変更予定の副作用を、同じ Environment で宣言した自己承認の禁止が止め、
+// ほかの Environment の宣言は止めないことを、Environment の名前の大文字と小文字が違う固有の入力を含めて確かめる。
+// 値を変える副作用の一般規則はテスト用の事実で確かめる。
+//
 //trace:checks INV-003
 func TestSideEffects_ReviewerSet(t *testing.T) {
-	production := mustEnvironmentName(t, "production")
-	unit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production)
+	unit := setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, mustEnvironmentName(t, "production"))
 	octocat := setting.Reviewer{Type: setting.ReviewerUser, ID: 583231}
-	protection := func(preventSelfReview bool, reviewers ...setting.Reviewer) observation.EnvironmentProtection {
-		return protectedByRule(setting.RequiredReviewers{Reviewers: reviewers}, preventSelfReview)
-	}
-	observationOf := func(protection observation.EnvironmentProtection) observation.Result {
-		return observationtest.ResultOf(observationtest.Environments(observation.Environment{Name: "production", Protection: protection}))
-	}
-	absent := observationtest.ResultOf(observationtest.Environments())
-	preventSelfReviewNotReturned := observation.EnvironmentProtection{
-		WaitTimer: observation.Observed(0), ReviewerSet: observation.Observed(setting.ReviewerSetOfRule(&setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}})),
-		PreventSelfReview: observation.Unavailable[bool](observation.UnverifiableNotReturned),
-	}
-	none := setting.ReviewerSetValue(setting.ReviewerSetOf(nil))
-	one := setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{octocat}))
-	preventSelfReviewDiscarded := []SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: observation.Observed(setting.BoolValue(true))}}
-	preventSelfReviewUnaffected := []SettingExpectedUnaffected{{Key: setting.EnvironmentPreventSelfReview, Observed: observation.Observed(setting.BoolValue(false))}}
+	observed := observationtest.ResultOf(observationtest.Environments(observation.Environment{
+		Name: "production", Protection: protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{octocat}}, true),
+	}))
 	declaredPreventSelfReview := func(t *testing.T, environment string) reconciledSetting {
 		return reconciledSetting{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, environment)), Desired: setting.BoolValue(false)}
 	}
 	cases := []struct {
-		name           string
-		observed       observation.Result
-		desired        setting.Value
-		others         func(t *testing.T) []reconciledSetting
-		want           []SideEffect
-		wantUnaffected []SettingExpectedUnaffected
+		name        string
+		environment string
+		want        []SideEffect
 	}{
-		{name: "removing every reviewer discards prevent_self_review that is true", observed: observationOf(protection(true, octocat)), desired: none, want: preventSelfReviewDiscarded},
+		{name: "removing every reviewer with prevent_self_review declared in the same environment is a change of a managed setting, not a side effect", environment: "Production"},
 		{
-			name: "removing every reviewer expects prevent_self_review that is false to stay unaffected", observed: observationOf(protection(false, octocat)), desired: none,
-			wantUnaffected: preventSelfReviewUnaffected,
+			name: "prevent_self_review declared in another environment does not stop the side effect", environment: "staging",
+			want: []SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: observation.Observed(setting.BoolValue(true))}},
 		},
-		{
-			name: "removing every reviewer with prevent_self_review declared in the same environment is a change of a managed setting, not a side effect", observed: observationOf(protection(true, octocat)), desired: none,
-			others: func(t *testing.T) []reconciledSetting {
-				return []reconciledSetting{declaredPreventSelfReview(t, "Production")}
-			},
-		},
-		{
-			name: "prevent_self_review declared in another environment does not stop the side effect", observed: observationOf(protection(true, octocat)), desired: none,
-			others: func(t *testing.T) []reconciledSetting {
-				return []reconciledSetting{declaredPreventSelfReview(t, "staging")}
-			},
-			want: preventSelfReviewDiscarded,
-		},
-		{
-			// 値を観測できないことは、失われないことを意味しない
-			name: "removing every reviewer may discard prevent_self_review that was not returned", observed: observationOf(preventSelfReviewNotReturned), desired: none,
-			want: []SideEffect{{Kind: settingdef.SideEffectPreventSelfReviewDiscarded, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
-		},
-		{name: "keeping a reviewer has no side effect when prevent_self_review is true", observed: observationOf(protection(true, octocat)), desired: one},
-		{name: "emptying a protection rule without reviewers discards prevent_self_review that is true", observed: observationOf(protection(true)), desired: none, want: preventSelfReviewDiscarded},
-		{name: "environment without a protection rule matches no reviewers and has no side effect", observed: observationOf(unprotected()), desired: none},
-		{name: "absent environment has no side effect", observed: absent, desired: none},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(unit, tc.observed.Setting(unit), tc.desired)
-			settings := []reconciledSetting{reconciled}
-			if tc.others != nil {
-				settings = append(settings, tc.others(t)...)
-			}
-			got, unaffected := sideEffects(reconciled, tc.observed, settings, settingdef.All())
-			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
-				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
+			reconciled := newReconciledSetting(unit, observed.Setting(unit), setting.ReviewerSetValue(setting.ReviewerSetOf(nil)))
+			settings := []reconciledSetting{reconciled, declaredPreventSelfReview(t, tc.environment)}
+			if got, unaffected := sideEffects(reconciled, observed, settings, settingdef.All()); !reflect.DeepEqual(got, tc.want) || unaffected != nil {
+				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
 			}
 		})
 	}
-
 }
 
 // TestSideEffects_EnvironmentDeletion は、Environment の削除の変更予定に、一緒に消える変数と Secret の副作用を、
@@ -369,130 +141,6 @@ func TestSideEffects_EnvironmentDeletion(t *testing.T) {
 			got, unaffected := sideEffects(tc.reconciled, observed, []reconciledSetting{tc.reconciled}, settingdef.All())
 			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
 				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
-			}
-		})
-	}
-}
-
-// TestSideEffects_CodeScanningDefaultSetup は、構成済みの Default setup を未構成にする変更予定だけが、
-// 解析する言語、Query suite、Threat model の保存値を失わせる副作用を持つことを確かめる (Security の設計の適用可能性と副作用)。
-//
-//trace:checks FR-007 INV-001
-func TestSideEffects_CodeScanningDefaultSetup(t *testing.T) {
-	configured := observationtest.ResultOf(observationtest.DefaultSetupConfigured(
-		observation.Observed([]string{"go", "actions"}), observation.Observed(setting.CodeScanningQuerySuiteExtended), observation.Observed(setting.CodeScanningThreatModelRemoteAndLocal),
-	))
-	unknownQuerySuite := observationtest.ResultOf(observationtest.DefaultSetupConfigured(
-		observation.Observed([]string{"go"}), observation.Unavailable[setting.CodeScanningQuerySuite](observation.UnverifiableUnknownValue), observation.Observed(setting.CodeScanningThreatModelRemote),
-	))
-	notConfigured := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
-	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
-	statePlan := func(observed observation.Result, desired setting.CodeScanningDefaultSetupState) reconciledSetting {
-		unit := setting.RepositorySettingUnit(setting.DefaultSetupState)
-		return newReconciledSetting(unit, observed.Setting(unit), setting.CodeScanningDefaultSetupStateValue(desired))
-	}
-	cases := []struct {
-		name       string
-		reconciled reconciledSetting
-		observed   observation.Result
-		want       []SideEffect
-	}{
-		{
-			name:       "configured to not configured discards the languages, the query suite and the threat model in this order",
-			reconciled: statePlan(configured, setting.CodeScanningDefaultSetupNotConfigured),
-			observed:   configured,
-			want: []SideEffect{
-				{Kind: settingdef.SideEffectDefaultSetupLanguagesDiscarded, Observed: observation.Observed(setting.CodeScanningLanguagesValue([]string{"go", "actions"}))},
-				{Kind: settingdef.SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observation.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended))},
-				{Kind: settingdef.SideEffectDefaultSetupThreatModelDiscarded, Observed: observation.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemoteAndLocal))},
-			},
-		},
-		{
-			name:       "unknown query suite is discarded without its value",
-			reconciled: statePlan(unknownQuerySuite, setting.CodeScanningDefaultSetupNotConfigured),
-			observed:   unknownQuerySuite,
-			want: []SideEffect{
-				{Kind: settingdef.SideEffectDefaultSetupLanguagesDiscarded, Observed: observation.Observed(setting.CodeScanningLanguagesValue([]string{"go"}))},
-				{Kind: settingdef.SideEffectDefaultSetupQuerySuiteDiscarded, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)},
-				{Kind: settingdef.SideEffectDefaultSetupThreatModelDiscarded, Observed: observation.Observed(setting.CodeScanningThreatModelValue(setting.CodeScanningThreatModelRemote))},
-			},
-		},
-		{
-			name:       "not configured to configured has no side effect because nothing is stored",
-			reconciled: statePlan(notConfigured, setting.CodeScanningDefaultSetupConfigured),
-			observed:   notConfigured,
-			want:       nil,
-		},
-		{
-			name:       "state not comparable on a private repository has no side effect because the change is not applicable",
-			reconciled: statePlan(private, setting.CodeScanningDefaultSetupNotConfigured),
-			observed:   private,
-			want:       nil,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, tc.observed, []reconciledSetting{tc.reconciled}, settingdef.All())
-			if !reflect.DeepEqual(got, tc.want) || unaffected != nil {
-				t.Errorf("sideEffects() = %+v, %+v, want %+v, nil", got, unaffected, tc.want)
-			}
-		})
-	}
-}
-
-// TestSideEffects_ActionsEnabled は、Actions を無効にする変更予定が、公開リポジトリで宣言していない Default setup の状態を、
-// 構成済みか知らない値なら未構成として扱われる副作用にし、未構成なら副作用を示さなかった設定にすることを確かめる (Actions の設計の適用可能性と副作用)。
-//
-//trace:checks FR-007
-func TestSideEffects_ActionsEnabled(t *testing.T) {
-	// 状態以外の三つの設定は、ここでは読まない
-	configured := observationtest.ResultOf(observationtest.DefaultSetupConfigured(observation.Observed([]string{"go"}), observation.Observed(setting.CodeScanningQuerySuiteDefault), observation.Observed(setting.CodeScanningThreatModelRemote)))
-	notConfigured := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
-	unknown := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableUnknownValue))
-	notReturned := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableNotReturned))
-	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
-	enabled := func(observed, desired bool) reconciledSetting {
-		unit := setting.RepositorySettingUnit(setting.ActionsEnabled)
-		return newReconciledSetting(unit, observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
-	}
-	declaredState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
-		Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured), Result: Mismatch,
-	}
-	cases := []struct {
-		name           string
-		reconciled     reconciledSetting
-		observed       observation.Result
-		declared       []reconciledSetting
-		want           []SideEffect
-		wantUnaffected []SettingExpectedUnaffected
-	}{
-		{
-			name: "disabling actions treats the configured default setup as not configured", reconciled: enabled(true, false), observed: configured,
-			want: []SideEffect{{Kind: settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured))}},
-		},
-		{
-			name: "disabling actions may treat the default setup of an unknown state as not configured", reconciled: enabled(true, false), observed: unknown,
-			want: []SideEffect{{Kind: settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue)}},
-		},
-		{
-			name: "disabling actions may treat the default setup whose state was not returned as not configured", reconciled: enabled(true, false), observed: notReturned,
-			want: []SideEffect{{Kind: settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned)}},
-		},
-		{
-			name: "disabling actions keeps the not configured default setup as a setting expected unaffected", reconciled: enabled(true, false), observed: notConfigured,
-			wantUnaffected: []SettingExpectedUnaffected{{Key: setting.DefaultSetupState, Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))}},
-		},
-		{name: "disabling actions on a private repository has neither because reco does not observe the default setup", reconciled: enabled(true, false), observed: private},
-		{name: "disabling actions leaves the declared default setup state to the plan", reconciled: enabled(true, false), observed: configured, declared: []reconciledSetting{declaredState}},
-		{name: "enabling actions has neither", reconciled: enabled(false, true), observed: configured},
-		{name: "matched disabled actions have neither because nothing is updated", reconciled: enabled(false, false), observed: configured},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, unaffected := sideEffects(tc.reconciled, tc.observed, append([]reconciledSetting{tc.reconciled}, tc.declared...), settingdef.All())
-			if !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(unaffected, tc.wantUnaffected) {
-				t.Errorf("sideEffects() = %+v, %+v, want %+v, %+v", got, unaffected, tc.want, tc.wantUnaffected)
 			}
 		})
 	}

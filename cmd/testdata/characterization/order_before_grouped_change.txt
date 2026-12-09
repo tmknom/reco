@@ -1,0 +1,21 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_squash_merge: false
+      allow_merge_commit: false
+      merge_commit:
+        title: PR_TITLE
+        message: PR_BODY
+-- GET /repos/owner/repo --
+200
+@repository
+-- PATCH /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo after PATCH /repos/owner/repo --
+200
+@repository {"merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY"}
+-- GET /repos/owner/repo after PATCH /repos/owner/repo #2 --
+200
+@repository {"allow_squash_merge": false, "allow_merge_commit": false, "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY"}

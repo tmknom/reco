@@ -1,0 +1,54 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+No changes.
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": []
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+No changes.
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "not_requested"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": []
+    }
+  ]
+}
+--- stderr ---
+No changes.
+Repositories checked: 1
+--- requests ---
+GET /repos/owner/repo

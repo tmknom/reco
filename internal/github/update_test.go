@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
@@ -103,9 +104,57 @@ func requestOf(c *Client, reference repository.Reference, endpoint settingdef.Up
 	return c.updateRequestOf(reference, endpoint, values, destination), nil
 }
 
-// TestCharacterizationScenariosSendToEveryUpdateEndpoint は、cmd の特性テストの要求の記録が、どの更新エンドポイントの種類への要求も含むことを確かめる。
-// 更新エンドポイントを足して、送る要求を固定する場面を足し忘れることを検出する。
-// 種類ごとの見本の要求の、リポジトリと名前の部分を任意の文字列にしたメソッドとパスの形で照合する。
+// TestUpdate_SendsToObservedEnvironmentSpelling は、Environment に宛てるどの更新エンドポイントの要求も、
+// 宛先の材料の観測の綴りへ送り、宣言の綴りへ送らないことを確かめる。綴りを引く規則は TestEnvironmentDestinationOf が確かめ、
+// ここでは更新エンドポイントの種類ごとに宛先の材料から綴りを引くつなぎ目を確かめる。
+//
+//trace:checks INV-001 INV-004
+func TestUpdate_SendsToObservedEnvironmentSpelling(t *testing.T) {
+	// 宣言の sample-environment と英字の大文字小文字だけが違う綴り
+	const observed = "Sample-Environment"
+	var mu sync.Mutex
+	var gotPath string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotPath = r.URL.EscapedPath()
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	reference := mustReference(t, sampleReference)
+	destination := sampleDestinationSpelled(observed)
+	addressed := 0
+	for _, contract := range settingdef.All().UpdateEndpointContracts {
+		sample := sampleOf(t, contract)
+		for _, key := range contract.Accepts {
+			for _, values := range sampleSentValues(t, contract, key) {
+				// Environment に宛てるかは、宣言の綴りの宛先で作った要求で決める。観測の綴りの宛先で要求を送らなかった種類も見逃さないため
+				if !strings.Contains(c.updateRequestOf(reference, sample, values, sampleDestination()).url.EscapedPath(), "/environments/") {
+					continue
+				}
+				addressed++
+				mu.Lock()
+				gotPath = ""
+				mu.Unlock()
+				// 応答の読み方はこのテストの対象でないため、更新操作の結果は見ない
+				_, _ = c.Update(t.Context(), reference, sample, values, destination)
+				mu.Lock()
+				path := gotPath
+				mu.Unlock()
+				if !strings.Contains(path, "/environments/"+observed) || strings.Contains(path, sampleEnvironment) {
+					t.Errorf("update endpoint %d sent %s to %q, want a request to the observed spelling %q", contract.Endpoint, key, path, observed)
+				}
+			}
+		}
+	}
+	if addressed == 0 {
+		t.Error("no update endpoint sent a request to an environment")
+	}
+}
+
+// TestCharacterizationScenariosSendToEveryUpdateEndpoint は、cmd の特性テストの要求の記録が、どの更新エンドポイントの契約についても、
+// 送り得るメソッドとパスの組をすべて含むことを確かめる。
+// 更新エンドポイントか要求の形を足して、送る要求を固定する場面を足し忘れることを検出する。
+// 見本の要求の、リポジトリと名前の部分を任意の文字列にしたメソッドとパスの形で照合する。
 func TestCharacterizationScenariosSendToEveryUpdateEndpoint(t *testing.T) {
 	recorded := characterizationRequests(t)
 	c := New(testToken)
@@ -113,16 +162,14 @@ func TestCharacterizationScenariosSendToEveryUpdateEndpoint(t *testing.T) {
 	destination := sampleDestination()
 	for _, contract := range settingdef.All().UpdateEndpointContracts {
 		sample := sampleOf(t, contract)
-		found := false
 		for _, key := range contract.Accepts {
 			for _, values := range sampleSentValues(t, contract, key) {
 				request := c.updateRequestOf(reference, sample, values, destination)
-				shape := requestShape(request.method, request.url.EscapedPath())
-				found = found || slices.ContainsFunc(recorded, shape.MatchString)
+				line := request.method + " " + request.url.EscapedPath()
+				if !slices.ContainsFunc(recorded, requestShape(request.method, request.url.EscapedPath()).MatchString) {
+					t.Errorf("no characterization scenario sends %s to update endpoint %d", line, contract.Endpoint)
+				}
 			}
-		}
-		if !found {
-			t.Errorf("no characterization scenario sends a request to update endpoint %d", contract.Endpoint)
 		}
 	}
 }

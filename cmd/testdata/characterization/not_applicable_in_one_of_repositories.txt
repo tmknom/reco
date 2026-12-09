@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    general:
+      allow_auto_merge: true
+  - name: owner/second
+    actions:
+      permissions:
+        sha_pinning_required: true
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/second --
+200
+@repository {"id": 2}
+-- GET /repos/owner/second/actions/permissions --
+200
+@actions_disabled

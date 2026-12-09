@@ -64,14 +64,9 @@ func TestJudgeApplicability(t *testing.T) {
 		return reconciledSetting{Unit: setting.RepositorySettingUnit(key), Observed: observation.Unavailable[setting.Value](reason), Result: NotComparable}
 	}
 	shaPinningDisabled := notComparable(setting.SHAPinningRequired, observation.UpperSettingState(setting.ActionsEnabled))
-	selectingPolicy := func(observed observation.SettingObservation[setting.Value]) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.AllowedActions), observed, setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))
-	}
 	generalMismatch := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	enablesActions := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.ActionsEnabled), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch}
 	accessLevelPublic := notComparable(setting.ActionsAccessLevel, observation.RepositoryVisibility(repository.VisibilityPublic))
-	notConfigured := observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured))
-	configuresDefaultSetup := reconciledSetting{Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: notConfigured, Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured), Result: Mismatch}
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
 	creation := func(name setting.EnvironmentName) reconciledSetting {
 		return reconciledSetting{Unit: setting.EnvironmentUnit(name), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
@@ -88,47 +83,14 @@ func TestJudgeApplicability(t *testing.T) {
 			Desired: setting.VariableValue("eu"), Result: NotComparable,
 		}
 	}
-	existenceUnknownEnvironment := reconciledSetting{
-		Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Present(), Result: NotComparable,
-	}
+	// 観測不能の理由の種類ごとに一件置き、遷移表の判断を確かめる。上位の設定の状態と公開範囲の取得条件の規則は、テスト用の事実で確かめる
 	cases := []struct {
 		name string
 		in   reconciledSetting
 		// settings は、in と同じリポジトリの計画に並ぶ照合した管理設定。in を含む。
 		settings []reconciledSetting
-		// observed は、更新の前提の設定を読む変更予定の計画時の観測結果。読まない変更予定ではゼロ値。
-		observed observation.Result
 		want     Applicability
 	}{
-		{
-			name: "mismatch is applicable",
-			in:   reconciledSetting{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
-			want: Applicable(),
-		},
-		{
-			name: "allowed_actions not comparable because actions is disabled is applicable",
-			in:   notComparable(setting.AllowedActions, observation.UpperSettingState(setting.ActionsEnabled)),
-			want: Applicable(),
-		},
-		{
-			// 入力検証が、selected_actions の宣言に allowed_actions: selected の宣言を求める
-			name:     "selected_actions not comparable because it is not in use under the policy is applicable",
-			in:       notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions)),
-			settings: []reconciledSetting{selectingPolicy(observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll))), notComparable(setting.SelectedActions, observation.UpperSettingState(setting.AllowedActions))},
-			want:     Applicable(),
-		},
-		{
-			name:     "selected_actions not comparable because actions is disabled is applicable",
-			in:       notComparable(setting.SelectedActions, observation.UpperSettingState(setting.ActionsEnabled)),
-			settings: []reconciledSetting{selectingPolicy(observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))), notComparable(setting.SelectedActions, observation.UpperSettingState(setting.ActionsEnabled))},
-			want:     Applicable(),
-		},
-		{
-			name:     "sha_pinning_required mismatch is applicable without a declaration enabling actions",
-			in:       reconciledSetting{Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true), Result: Mismatch},
-			observed: observationtest.ResultOf(observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false))),
-			want:     Applicable(),
-		},
 		{
 			name:     "sha_pinning_required not comparable because actions is disabled is not applicable when actions stays disabled",
 			in:       shaPinningDisabled,
@@ -136,129 +98,15 @@ func TestJudgeApplicability(t *testing.T) {
 			want:     unresolvedConditionOf(setting.SHAPinningRequired),
 		},
 		{
-			name:     "sha_pinning_required not comparable because actions is disabled is applicable when the same plan enables actions",
-			in:       shaPinningDisabled,
-			settings: []reconciledSetting{enablesActions, shaPinningDisabled},
-			want:     Applicable(),
-		},
-		{
 			name: "access_level not comparable because the repository is public is not applicable",
 			in:   accessLevelPublic,
 			want: unchangeableConditionOf(setting.ActionsAccessLevel),
-		},
-		{
-			name:     "access_level not comparable because the repository is public stays not applicable when the same plan enables actions",
-			in:       accessLevelPublic,
-			settings: []reconciledSetting{enablesActions, accessLevelPublic},
-			want:     unchangeableConditionOf(setting.ActionsAccessLevel),
-		},
-		{
-			name: "environment whose existence cannot be determined is not applicable",
-			in:   existenceUnknownEnvironment,
-			want: unverifiableValue(observation.UnverifiableExistenceUnknown),
-		},
-		{
-			name:     "mode of an environment whose existence cannot be determined is not applicable",
-			in:       environmentPolicy(production, observation.UnverifiableExistenceUnknown),
-			settings: []reconciledSetting{existenceUnknownEnvironment, environmentPolicy(production, observation.UnverifiableExistenceUnknown)},
-			want:     unverifiableValue(observation.UnverifiableExistenceUnknown),
-		},
-		{
-			name: "secret_scanning not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			want: unchangeableConditionOf(setting.SecretScanningEnabled),
-		},
-		{
-			name: "push protection not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.RepositoryPushProtection, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			want: unchangeableConditionOf(setting.RepositoryPushProtection),
-		},
-		{
-			name: "private_vulnerability_reporting not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			want: unchangeableConditionOf(setting.PrivateVulnerabilityReportingEnabled),
-		},
-		{
-			name: "default setup state not comparable because the repository is private is not applicable",
-			in:   notComparable(setting.DefaultSetupState, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			want: unchangeableConditionOf(setting.DefaultSetupState),
-		},
-		{
-			name: "default setup query suite not comparable because the repository is private is not applicable with the condition of the state",
-			in:   notComparable(setting.DefaultSetupQuerySuite, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			want: unchangeableConditionOf(setting.DefaultSetupState),
-		},
-		{
-			name: "default setup languages not comparable because default setup is not configured are not applicable without configuring it",
-			in:   notComparable(setting.DefaultSetupLanguages, observation.UpperSettingState(setting.DefaultSetupState)),
-			want: unresolvedConditionOf(setting.DefaultSetupLanguages),
-		},
-		{
-			name:     "default setup query suite not comparable because default setup is not configured is applicable when the plan configures it",
-			in:       notComparable(setting.DefaultSetupQuerySuite, observation.UpperSettingState(setting.DefaultSetupState)),
-			settings: []reconciledSetting{configuresDefaultSetup, notComparable(setting.DefaultSetupQuerySuite, observation.UpperSettingState(setting.DefaultSetupState))},
-			want:     Applicable(),
-		},
-		{
-			name: "default setup query suite mismatch is applicable",
-			in: reconciledSetting{
-				Unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), Result: Mismatch,
-				Observed: observation.Observed(setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteDefault)),
-				Desired:  setting.CodeScanningQuerySuiteValue(setting.CodeScanningQuerySuiteExtended),
-			},
-			observed: observationtest.ResultOf(observationtest.DefaultSetupConfigured(
-				observation.Observed([]string{"go"}), observation.Observed(setting.CodeScanningQuerySuiteDefault), observation.Observed(setting.CodeScanningThreatModelRemote),
-			)),
-			want: Applicable(),
-		},
-		{
-			name: "default setup state mismatch to not configure is applicable",
-			in: reconciledSetting{
-				Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Result: Mismatch,
-				Observed: observation.Observed(setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)),
-				Desired:  setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
-			},
-			want: Applicable(),
-		},
-		{
-			name:     "approval_policy not comparable because the repository is private is not applicable even if the plan enables actions",
-			in:       notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			settings: []reconciledSetting{enablesActions, notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPrivate))},
-			want:     unchangeableConditionOf(setting.ForkPullRequestApproval),
-		},
-		{
-			name:     "private fork pull request workflows not comparable because the repository is public is not applicable even if the plan enables actions",
-			in:       notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic)),
-			settings: []reconciledSetting{enablesActions, notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPublic))},
-			want:     unchangeableConditionOf(setting.PrivateForkPullRequestWorkflows),
 		},
 		{
 			name:     "mode of an absent environment created in the same plan is applicable",
 			in:       environmentPolicy(production, observation.ParentExistence(setting.EnvironmentResource)),
 			settings: []reconciledSetting{creation(production), environmentPolicy(production, observation.ParentExistence(setting.EnvironmentResource))},
 			want:     Applicable(),
-		},
-		{
-			name:     "variable of an absent environment created in the same plan is applicable",
-			in:       environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource)),
-			settings: []reconciledSetting{creation(production), environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource))},
-			want:     Applicable(),
-		},
-		{
-			name:     "variable of an environment whose existence cannot be determined is not applicable",
-			in:       environmentVariable(production, observation.UnverifiableExistenceUnknown),
-			settings: []reconciledSetting{existenceUnknownEnvironment, environmentVariable(production, observation.UnverifiableExistenceUnknown)},
-			want:     unverifiableValue(observation.UnverifiableExistenceUnknown),
-		},
-		{
-			name: "allowed_actions not comparable because of an unknown value is not applicable",
-			in:   notComparable(setting.AllowedActions, observation.UnverifiableUnknownValue),
-			want: unverifiableValue(observation.UnverifiableUnknownValue),
-		},
-		{
-			name: "default setup state not comparable because the value was not returned is not applicable",
-			in:   notComparable(setting.DefaultSetupState, observation.UnverifiableNotReturned),
-			want: unverifiableValue(observation.UnverifiableNotReturned),
 		},
 	}
 	for _, tc := range cases {
@@ -267,7 +115,7 @@ func TestJudgeApplicability(t *testing.T) {
 			if settings == nil {
 				settings = []reconciledSetting{tc.in}
 			}
-			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
+			got, _ := judge(tc.in, settings, observation.Result{}, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -280,22 +128,12 @@ func TestJudgeApplicability(t *testing.T) {
 		in       reconciledSetting
 		settings []reconciledSetting
 	}{
-		{name: "allowed_actions not comparable for a reason other than disabled actions panics", in: notComparable(setting.AllowedActions, observation.UpperSettingState(setting.AllowedActions))},
 		{name: "not comparable setting without a fetch condition panics", in: notComparable(setting.AllowAutoMerge, observation.UpperSettingState(setting.ActionsEnabled))},
-		{name: "sha_pinning_required not comparable for a reason other than disabled actions panics", in: notComparable(setting.SHAPinningRequired, observation.UpperSettingState(setting.AllowedActions))},
-		{name: "access_level not comparable for a reason other than a public repository panics", in: notComparable(setting.ActionsAccessLevel, observation.UpperSettingState(setting.ActionsEnabled))},
 		{name: "setting other than access_level not comparable because the repository is public panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(repository.VisibilityPublic))},
-		{name: "approval_policy not comparable for a reason other than a private repository panics", in: notComparable(setting.ForkPullRequestApproval, observation.RepositoryVisibility(repository.VisibilityPublic))},
-		{name: "private fork pull request workflows not comparable for a reason other than a public repository panics", in: notComparable(setting.PrivateForkPullRequestWorkflows, observation.RepositoryVisibility(repository.VisibilityPrivate))},
 		{
 			name:     "mode of an absent environment without its creation in the plan panics",
 			in:       environmentPolicy(production, observation.ParentExistence(setting.EnvironmentResource)),
 			settings: []reconciledSetting{creation(staging), environmentPolicy(production, observation.ParentExistence(setting.EnvironmentResource))},
-		},
-		{
-			name:     "variable of an absent environment without its creation in the plan panics",
-			in:       environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource)),
-			settings: []reconciledSetting{creation(staging), environmentVariable(production, observation.ParentExistence(setting.EnvironmentResource))},
 		},
 		{name: "repository setting not comparable because an environment is absent panics", in: notComparable(setting.AllowAutoMerge, observation.ParentExistence(setting.EnvironmentResource))},
 		{
@@ -304,10 +142,6 @@ func TestJudgeApplicability(t *testing.T) {
 			in:       reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: observation.Unavailable[setting.Value](observation.ParentExistence(setting.EnvironmentResource)), Desired: setting.Present(), Result: NotComparable},
 			settings: []reconciledSetting{creation(production)},
 		},
-		{name: "setting other than those available only on public repositories not comparable because the repository is private panics", in: notComparable(setting.AllowAutoMerge, observation.RepositoryVisibility(repository.VisibilityPrivate))},
-		{name: "secret scanning not comparable for a reason other than a private repository panics", in: notComparable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPublic))},
-		{name: "private_vulnerability_reporting not comparable for a reason other than a private repository panics", in: notComparable(setting.PrivateVulnerabilityReportingEnabled, observation.RepositoryVisibility(repository.VisibilityPublic))},
-		{name: "default setup state not comparable for a reason other than a private repository panics", in: notComparable(setting.DefaultSetupState, observation.UpperSettingState(setting.DefaultSetupState))},
 	}
 	for _, tc := range panics {
 		t.Run(tc.name, func(t *testing.T) {
@@ -435,6 +269,8 @@ func TestJudgeApplicability_EnvironmentDeletion(t *testing.T) {
 
 // TestJudgeApplicability_PreventSelfReview は、自己承認の禁止の変更予定を、更新時点に担当者がいない状態になる見込みで、
 // prevent_self_review を送らずには期待値にならないときに適用不能とすることを確かめる。
+// 前提の判断の一般規則はテスト用の事実で確かめるため、ここでは存在しない Environment の中の設定からの配線と、
+// ほかの変更が値を決める固有の入力だけを置く。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
@@ -445,23 +281,12 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	observedWith := func(protection observation.EnvironmentProtection) observation.Result {
 		return observationtest.ResultOf(observationtest.Environments(observation.Environment{ID: 7, Name: "production", Protection: protection}))
 	}
-	noRule := observedWith(unprotected())
-	withReviewer := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, true))
 	reviewerWithoutPrevention := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false))
-	ruleWithoutReviewers := observedWith(protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{}}, true))
-	unknownReviewers := observedWith(observation.EnvironmentProtection{
-		WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.UnverifiableUnknownValue), PreventSelfReview: observation.Observed(false),
-	})
-	reviewersNotReturned := observedWith(observation.EnvironmentProtection{
-		WaitTimer: observation.Observed(0), ReviewerSet: observation.Unavailable[setting.ReviewerSet](observation.UnverifiableNotReturned), PreventSelfReview: observation.Observed(false),
-	})
 	absent := observationtest.ResultOf(observationtest.Environments())
 	prevent := func(observed observation.Result, desired bool) reconciledSetting {
 		return newReconciledSetting(preventUnit, observed.Setting(preventUnit), setting.BoolValue(desired))
 	}
-	reviewers := func(observed observation.Result, desired ...setting.Reviewer) reconciledSetting {
-		return newReconciledSetting(reviewersUnit, observed.Setting(reviewersUnit), setting.ReviewerSetValue(setting.ReviewerSetOf(desired)))
-	}
+	noReviewers := newReconciledSetting(reviewersUnit, reviewerWithoutPrevention.Setting(reviewersUnit), setting.ReviewerSetValue(setting.ReviewerSetOf(nil)))
 	creation := reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
 	notApplicable := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()))
 	cases := []struct {
@@ -472,34 +297,14 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 		others []reconciledSetting
 		want   Applicability
 	}{
-		{name: "true without a protection rule and without declared reviewers is not applicable", observed: noRule, in: prevent(noRule, true), want: notApplicable},
-		{name: "false of a rule without reviewers and without declared reviewers is not applicable", observed: ruleWithoutReviewers, in: prevent(ruleWithoutReviewers, false), want: notApplicable},
-		{name: "true without a protection rule is applicable with a declared reviewer", observed: noRule, in: prevent(noRule, true), others: []reconciledSetting{reviewers(noRule, user1)}, want: Applicable()},
-		{name: "false with an observed reviewer and without declared reviewers is applicable", observed: withReviewer, in: prevent(withReviewer, false), want: Applicable()},
 		{
-			name: "false with declared no reviewers is applicable because removing every reviewer makes it false", observed: withReviewer, in: prevent(withReviewer, false),
-			others: []reconciledSetting{reviewers(withReviewer)}, want: Applicable(),
-		},
-		{
-			// 担当者の集合が知らない値で観測不能になるのは、知らない種類の担当者が一人以上いるときに限る
-			name: "true with reviewers of an unknown type and without declared reviewers is applicable", observed: unknownReviewers, in: prevent(unknownReviewers, true),
-			want: Applicable(),
-		},
-		{
-			// 担当者がいなければ GitHub が拒んで何も変えないため、確かめていない担当者の有無で止めない
-			name: "true with reviewers not returned and without declared reviewers is applicable", observed: reviewersNotReturned, in: prevent(reviewersNotReturned, true),
-			want: Applicable(),
-		},
-		{name: "true of an environment to create without declared reviewers is not applicable", observed: absent, in: prevent(absent, true), others: []reconciledSetting{creation}, want: notApplicable},
-		{name: "false of an environment to create is applicable because a created environment has false", observed: absent, in: prevent(absent, false), others: []reconciledSetting{creation}, want: Applicable()},
-		{
-			name: "true of an environment to create is applicable with a declared reviewer", observed: absent, in: prevent(absent, true),
-			others: []reconciledSetting{creation, reviewers(absent, user1)}, want: Applicable(),
+			// 存在しない Environment の中の設定の比較不能から、更新の前提の判断に事実が届く
+			name: "true of an environment to create without declared reviewers is not applicable", observed: absent, in: prevent(absent, true), others: []reconciledSetting{creation}, want: notApplicable,
 		},
 		{
 			// 担当者をすべて外す変更が自己承認の禁止を偽にするため、真にする更新をどちらの順に送っても期待値にならない
 			name: "true with declared no reviewers is not applicable even with an observed reviewer", observed: reviewerWithoutPrevention, in: prevent(reviewerWithoutPrevention, true),
-			others: []reconciledSetting{reviewers(reviewerWithoutPrevention)}, want: notApplicable,
+			others: []reconciledSetting{noReviewers}, want: notApplicable,
 		},
 	}
 	for _, tc := range cases {
@@ -512,169 +317,40 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	}
 }
 
-// TestJudgeApplicability_Rulesets は、Ruleset の不一致を適用可能とし、比較不能を理由ごとの適用不能にすることを確かめる。
+// TestJudgeApplicability_Rulesets は、解釈しなかったもののために比較不能な Ruleset を、照合が入れた解釈しなかったものを伴って適用不能にすることを確かめる。
+// 解釈しなかったものを伴う比較不能は、Ruleset の照合だけが作る固有の入力である。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_Rulesets(t *testing.T) {
-	unit := rulesetUnit(t, "protect")
-	desired := setting.RulesetValue(protectRuleset())
-	mismatch := func(observed setting.Value) reconciledSetting {
-		return newReconciledSetting(unit, observation.Observed(observed), desired)
-	}
-	notComparable := func(reason observation.UnavailableReason) reconciledSetting {
-		return newReconciledSetting(unit, observation.Unavailable[setting.Value](reason), desired)
-	}
-	statusChecksPlan := func(observed, declared setting.Ruleset) reconciledSetting {
-		return newReconciledSetting(unit, observation.Observed(setting.RulesetValue(observed)), setting.RulesetValue(declared))
-	}
-	absentDeclared := func(observed observation.SettingObservation[setting.Value]) reconciledSetting {
-		return newReconciledSetting(unit, observed, setting.Absent())
-	}
-	// withParts は、照合が値の解釈しなかったもの parts を入れた s を返す
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
-	withParts := func(s reconciledSetting) reconciledSetting {
-		s.UninterpretedParts = parts
-		return s
-	}
-	cases := []struct {
-		name string
-		in   reconciledSetting
-		want Applicability
-	}{
-		{name: "creation of an absent ruleset is applicable", in: mismatch(setting.Absent()), want: Applicable()},
-		{name: "ruleset not comparable because the repository is private is not applicable", in: notComparable(observation.RepositoryVisibility(repository.VisibilityPrivate)), want: unchangeableConditionOf(setting.RulesetResource)},
-		{name: "ruleset whose existence cannot be determined is not applicable", in: notComparable(observation.UnverifiableExistenceUnknown), want: unverifiableValue(observation.UnverifiableExistenceUnknown)},
-		{name: "ruleset with uninterpreted parts is not applicable", in: withParts(notComparable(observation.UnverifiableUninterpretedParts)), want: NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts)},
-		{
-			name: "value change of an observed ruleset is applicable",
-			in:   statusChecksPlan(statusChecksRuleset(false, true), statusChecksRuleset(false, false)),
-			want: Applicable(),
-		},
-		{name: "deletion of an observed ruleset is applicable", in: absentDeclared(observation.Observed(setting.RulesetValue(statusChecksRuleset(false, true)))), want: Applicable()},
-		{
-			name: "declared absence not comparable because of uninterpreted parts is not applicable", in: withParts(absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts))),
-			want: NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts),
-		},
-		{name: "declared absence not comparable because the name cannot be determined is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown)), want: unverifiableValue(observation.UnverifiableExistenceUnknown)},
-		{name: "declared absence not comparable because the repository is private is not applicable", in: absentDeclared(observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate))), want: unchangeableConditionOf(setting.RulesetResource)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-
-	// 遷移表にない比較不能を適用可能として黙って通さない
-	panics := []struct {
-		name string
-		in   reconciledSetting
-	}{
-		{name: "ruleset not comparable because actions is disabled panics", in: notComparable(observation.UpperSettingState(setting.ActionsEnabled))},
-		{name: "repository setting not comparable because of uninterpreted parts without any part panics", in: newReconciledSetting(setting.RepositorySettingUnit(setting.AllowAutoMerge), observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), setting.BoolValue(true))},
-	}
-	for _, tc := range panics {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("judge() did not panic")
-				}
-			}()
-			_ = judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All())
-		})
+	in := newReconciledSetting(rulesetUnit(t, "protect"), observation.Unavailable[setting.Value](observation.UnverifiableUninterpretedParts), setting.RulesetValue(protectRuleset()))
+	in.UninterpretedParts = parts
+	want := NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, parts)
+	if got, _ := judge(in, []reconciledSetting{in}, observation.Result{}, settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
+		t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
 	}
 }
 
+// TestJudgeApplicability_DependabotSecurityUpdates は、満たさないときの応答が拒否の更新の前提の実在の事実が、不一致の判断に届くことを確かめる。
+//
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
-	alertsDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))))
-	updatesPlan := func(observed setting.DependabotSecurityUpdatesState, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), observation.Observed(setting.DependabotSecurityUpdatesValue(observed)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesStateOf(desired)))
-	}
-	alertsPlan := func(observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotAlerts), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
-	}
-	observationOf := func(alerts bool, updates setting.DependabotSecurityUpdatesState) observation.Result {
-		return observationtest.ResultOf(
-			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(alerts)),
-			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(updates)),
+	t.Run("enabling with alerts disabled and undeclared is not applicable because alerts are disabled", func(t *testing.T) {
+		in := newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates),
+			observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled))
+		observed := observationtest.ResultOf(
+			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(false)),
+			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 		)
-	}
-	unknownUpdates := observationtest.ResultOf(
-		observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(true)),
-		observationtest.Unavailable(setting.DependabotSecurityUpdates, observation.UnverifiableUnknownValue),
-	)
-	cases := []struct {
-		name     string
-		in       reconciledSetting
-		alerts   []reconciledSetting
-		observed observation.Result
-		want     Applicability
-	}{
-		{
-			name:     "an unknown value with alerts enabled is not applicable because of the unknown value",
-			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
-			observed: unknownUpdates,
-			want:     unverifiableValue(observation.UnverifiableUnknownValue),
-		},
-		{
-			name:     "enabling with alerts enabled and undeclared is applicable",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),
-			observed: observationOf(true, setting.DependabotSecurityUpdatesDisabled),
-			want:     Applicable(),
-		},
-		{
-			name:     "disabling with alerts enabled and to be disabled is applicable",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
-			alerts:   []reconciledSetting{alertsPlan(true, false)},
-			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
-			want:     Applicable(),
-		},
-		{
-			name:     "enabling with alerts disabled and declared true is applicable",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),
-			alerts:   []reconciledSetting{alertsPlan(false, true)},
-			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
-			want:     Applicable(),
-		},
-		{
-			name:     "enabling with alerts disabled and undeclared is not applicable because alerts are disabled",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesDisabled, true),
-			observed: observationOf(false, setting.DependabotSecurityUpdatesDisabled),
-			want:     alertsDisabled,
-		},
-		{
-			name:     "disabling with alerts disabled and undeclared is not applicable because GitHub rejects it too",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
-			observed: observationOf(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     alertsDisabled,
-		},
-		{
-			name:     "disabling with alerts disabled and declared false is not applicable",
-			in:       updatesPlan(setting.DependabotSecurityUpdatesEnabled, false),
-			alerts:   []reconciledSetting{alertsPlan(false, false)},
-			observed: observationOf(false, setting.DependabotSecurityUpdatesEnabled),
-			want:     alertsDisabled,
-		},
-		{
-			name:     "alerts mismatch is applicable",
-			in:       alertsPlan(true, false),
-			observed: observationOf(true, setting.DependabotSecurityUpdatesEnabled),
-			want:     Applicable(),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			settings := slices.Concat(tc.alerts, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
+		want := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))))
+		if got, _ := judge(in, []reconciledSetting{in}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
+			t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
+		}
+	})
 }
 
+// TestJudgeApplicability_RepositoryPushProtection は、満たさないときの応答が変わらないことの更新の前提の実在の事実が、判断に届くことを確かめる。
+//
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 	enabled := setting.BoolValue(true)
@@ -688,123 +364,32 @@ func TestJudgeApplicability_RepositoryPushProtection(t *testing.T) {
 			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
 		)
 	}
-	secretScanningUnknown := func(pushProtection bool) observation.Result {
-		return observationtest.ResultOf(
-			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UnverifiableUnknownValue),
-			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
-		)
-	}
-	secretScanningNotReturned := func(pushProtection bool) observation.Result {
-		return observationtest.ResultOf(
-			observationtest.Unavailable(setting.SecretScanningEnabled, observation.UnverifiableNotReturned),
-			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(pushProtection)),
-		)
-	}
-	unknownSecretScanningPlan := func(desired bool) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.SecretScanningEnabled), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), setting.BoolValue(desired))
-	}
 	cases := []struct {
-		name           string
-		in             reconciledSetting
-		secretScanning []reconciledSetting
-		observed       observation.Result
-		want           Applicability
+		name     string
+		observed observation.Result
+		want     Applicability
 	}{
 		{
-			name:     "enabling with secret scanning enabled and undeclared is applicable",
-			in:       boolPlan(setting.RepositoryPushProtection, false, true),
-			observed: observationOf(true, false),
-			want:     Applicable(),
-		},
-		{
-			name:           "enabling with secret scanning disabled and declared true is applicable",
-			in:             boolPlan(setting.RepositoryPushProtection, false, true),
-			secretScanning: []reconciledSetting{boolPlan(setting.SecretScanningEnabled, false, true)},
-			observed:       observationOf(false, false),
-			want:           Applicable(),
-		},
-		{
 			name:     "enabling with secret scanning disabled and undeclared is not applicable because GitHub does not apply it",
-			in:       boolPlan(setting.RepositoryPushProtection, false, true),
 			observed: observationOf(false, false),
 			want:     NotApplicableUnsatisfiedPrerequisite(secretScanning),
-		},
-		{
-			name:     "disabling with secret scanning disabled and undeclared is applicable because only enabling is not applied",
-			in:       boolPlan(setting.RepositoryPushProtection, true, false),
-			observed: observationOf(false, true),
-			want:     Applicable(),
-		},
-		{
-			name:     "secret scanning mismatch is applicable",
-			in:       boolPlan(setting.SecretScanningEnabled, true, false),
-			observed: observationOf(true, true),
-			want:     Applicable(),
-		},
-		{
-			name:     "enabling with secret scanning of an unknown value and undeclared is not applicable because reco cannot confirm it is enabled",
-			in:       boolPlan(setting.RepositoryPushProtection, false, true),
-			observed: secretScanningUnknown(false),
-			want:     NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue),
-		},
-		{
-			name:           "enabling with secret scanning of an unknown value and declared true is applicable",
-			in:             boolPlan(setting.RepositoryPushProtection, false, true),
-			secretScanning: []reconciledSetting{unknownSecretScanningPlan(true)},
-			observed:       secretScanningUnknown(false),
-			want:           Applicable(),
-		},
-		{
-			name:     "disabling with secret scanning of an unknown value is applicable because only enabling is not applied",
-			in:       boolPlan(setting.RepositoryPushProtection, true, false),
-			observed: secretScanningUnknown(true),
-			want:     Applicable(),
-		},
-		{
-			// secret_scanning_disabled と示すと、有効にする宣言を誤って勧める
-			name:     "enabling with secret scanning not returned and undeclared is not applicable because reco cannot confirm it is enabled",
-			in:       boolPlan(setting.RepositoryPushProtection, false, true),
-			observed: secretScanningNotReturned(false),
-			want:     NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned),
-		},
-		{
-			name: "disabling secret scanning with push protection of an unknown value is applicable",
-			in:   boolPlan(setting.SecretScanningEnabled, true, false),
-			observed: observationtest.ResultOf(
-				observationtest.Setting(setting.SecretScanningEnabled, setting.BoolValue(true)),
-				observationtest.Unavailable(setting.RepositoryPushProtection, observation.UnverifiableUnknownValue),
-			),
-			want: Applicable(),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			settings := slices.Concat(tc.secretScanning, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
+			in := boolPlan(setting.RepositoryPushProtection, false, true)
+			got, _ := judge(in, []reconciledSetting{in}, tc.observed, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
-
-	// push protection を観測できたリポジトリの取得が作らない理由を、別の理由の文言で示さない
-	t.Run("enabling with secret scanning unavailable for a reason the observation does not make panics", func(t *testing.T) {
-		in := boolPlan(setting.RepositoryPushProtection, false, true)
-		observed := observationtest.ResultOf(
-			observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			observationtest.Setting(setting.RepositoryPushProtection, setting.BoolValue(false)),
-		)
-		defer func() {
-			if recover() == nil {
-				t.Error("judge() did not panic")
-			}
-		}()
-		judge(in, []reconciledSetting{in}, observed, settingdef.All())
-	})
 }
 
 // TestJudgeApplicability_EnablingActionsWithDefaultSetupState は、公開リポジトリで Actions を有効にする変更予定を、
-// 同じリポジトリが Default setup の未構成を宣言するときだけ適用不能にすることを確かめる (Actions の設計の適用可能性と副作用)。
+// 同じリポジトリが Default setup の未構成を宣言するとき適用不能にすることを確かめる (Actions の設計の適用可能性と副作用)。
+// 再開する値の一般規則はテスト用の事実で確かめるため、ここでは戻る副作用の実在の事実が、自身の不一致による入りと、
+// 期待値が含む状態による入りの両方から判断に届くことだけを確かめる。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
@@ -816,78 +401,30 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 	selectedActions := reconciledSetting{
 		Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: actionsDisabled, Desired: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{GitHubOwnedAllowed: true}), Result: NotComparable,
 	}
-	policyMismatch := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: observation.Observed(setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)),
-		Desired: setting.AllowedActionsPolicyValue(setting.AllowedActionsLocalOnly), Result: Mismatch,
-	}
 	notConfiguredValue := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)
-	declaredState := func(desired setting.CodeScanningDefaultSetupState) reconciledSetting {
-		result := Mismatch
-		if desired == setting.CodeScanningDefaultSetupNotConfigured {
-			result = Match
-		}
-		return reconciledSetting{
-			Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(notConfiguredValue), Desired: setting.CodeScanningDefaultSetupStateValue(desired), Result: result,
-		}
-	}
-	privateState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)), Desired: notConfiguredValue, Result: NotComparable,
-	}
-	notReturnedState := reconciledSetting{
-		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), Desired: notConfiguredValue, Result: NotComparable,
+	declaredNotConfigured := reconciledSetting{
+		Unit: setting.RepositorySettingUnit(setting.DefaultSetupState), Observed: observation.Observed(notConfiguredValue), Desired: notConfiguredValue, Result: Match,
 	}
 	public := observationtest.ResultOf(observationtest.DefaultSetupNotConfigured())
-	private := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.RepositoryVisibility(repository.VisibilityPrivate)))
-	stateNotReturned := observationtest.ResultOf(observationtest.DefaultSetupUnavailable(observation.UnverifiableNotReturned))
 	cases := []struct {
 		name string
 		in   reconciledSetting
 		// others は、in と同じリポジトリの計画に並ぶ、in 以外の照合した管理設定。
-		others   []reconciledSetting
-		observed observation.Result
-		want     Applicability
+		others []reconciledSetting
+		want   Applicability
 	}{
 		{
 			name: "reenabling actions with state not-configured on a public repository is not applicable", in: reenabling,
-			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: resumedDefaultSetup(),
+			others: []reconciledSetting{declaredNotConfigured}, want: resumedDefaultSetup(),
 		},
 		{
 			name: "policy enabling actions with state not-configured on a public repository is not applicable", in: enablingPolicy,
-			others: []reconciledSetting{selectedActions, declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: resumedDefaultSetup(),
-		},
-		{
-			name: "selected_actions under the enabling policy stays applicable because the policy enables actions", in: selectedActions,
-			others: []reconciledSetting{enablingPolicy, declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: Applicable(),
-		},
-		{
-			name: "reenabling actions with state configured is applicable", in: reenabling,
-			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupConfigured)}, observed: public,
-			want: Applicable(),
-		},
-		{name: "reenabling actions without the state declared is applicable", in: reenabling, observed: public, want: Applicable()},
-		{
-			name: "reenabling actions with state not-configured on a private repository is applicable", in: reenabling,
-			others: []reconciledSetting{privateState}, observed: private,
-			want: Applicable(),
-		},
-		{
-			// 状態が返らなくても公開リポジトリの Default setup は観測していて、残していた構成が戻り得る
-			name: "reenabling actions with state not-configured whose current state was not returned is not applicable", in: reenabling,
-			others: []reconciledSetting{notReturnedState}, observed: stateNotReturned,
-			want: resumedDefaultSetup(),
-		},
-		{
-			name: "policy change on enabled actions with state not-configured is applicable", in: policyMismatch,
-			others: []reconciledSetting{declaredState(setting.CodeScanningDefaultSetupNotConfigured)}, observed: public,
-			want: Applicable(),
+			others: []reconciledSetting{selectedActions, declaredNotConfigured}, want: resumedDefaultSetup(),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(tc.in, append([]reconciledSetting{tc.in}, tc.others...), tc.observed, settingdef.All()).Applicability()
+			got, _ := judge(tc.in, append([]reconciledSetting{tc.in}, tc.others...), public, settingdef.All()).Applicability()
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
 			}
@@ -895,253 +432,54 @@ func TestJudgeApplicability_EnablingActionsWithDefaultSetupState(t *testing.T) {
 	}
 }
 
-//trace:checks FR-006 INV-001
-func TestJudgeApplicability_MergeMethods(t *testing.T) {
-	mergeMethodsConstraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
-	disableSquash := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowSquashMerge), observation.Observed(setting.BoolValue(true)), setting.BoolValue(false))
-	cases := []struct {
-		name     string
-		observed observation.Result
-		want     Applicability
-	}{
-		{
-			name:     "disabling with another merge method left enabled is applicable",
-			observed: observedMergeMethods(true, false, true),
-			want:     Applicable(),
-		},
-		{
-			name:     "disabling the last enabled merge method is not applicable",
-			observed: observedMergeMethods(true, false, false),
-			want:     NotApplicableCombination(mergeMethodsConstraint, []setting.Key{setting.AllowMergeCommit, setting.AllowRebaseMerge}),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(disableSquash, []reconciledSetting{disableSquash}, tc.observed, settingdef.All()).Applicability()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestJudgeApplicability_MergeMessages は、不一致のマージメッセージの変更予定を、更新する時点で対応するマージ方式が有効と見込めるときに限り適用可能とし、
-// 知らない値で比較不能なマージメッセージを適用不能にすることを確かめる (General の設計の適用可能性と副作用)。
+// TestJudgeApplicability_MergeMethods は、組み合わせの制約の実在の事実が、不一致の判断に届くことを確かめる。
 //
 //trace:checks FR-006 INV-001
-func TestJudgeApplicability_MergeMessages(t *testing.T) {
-	enabled := settingdef.RequiresValue(setting.BoolValue(true))
-	squashDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, enabled))
-	mergeCommitDisabled := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, enabled))
-	current := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitleCommitOrPRTitle, Message: setting.SquashMergeCommitMessageCommitMessages}
-	declared := setting.SquashMergeCommitDefault{Title: setting.SquashMergeCommitTitlePRTitle, Message: setting.SquashMergeCommitMessagePRBody}
-	squashPlan := func(observed, desired setting.SquashMergeCommitDefault) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(setting.SquashMergeCommit), observation.Observed(setting.SquashMergeCommitDefaultValue(observed)), setting.SquashMergeCommitDefaultValue(desired))
-	}
-	mergeCommitPlan := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit),
-		observation.Observed(setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitleMergeMessage, Message: setting.MergeCommitMessagePRTitle})),
-		setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
-	methodPlan := func(key setting.Key, observed, desired bool) reconciledSetting {
-		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
-	}
-	cases := []struct {
-		name     string
-		in       reconciledSetting
-		methods  []reconciledSetting
-		observed observation.Result
-		want     Applicability
-	}{
-		{
-			name:     "mismatch with squash merge enabled and undeclared is applicable",
-			in:       squashPlan(current, declared),
-			observed: observedMergeMethods(true, false, false),
-			want:     Applicable(),
-		},
-		{
-			name:     "mismatch with squash merge enabled and to be disabled is applicable",
-			in:       squashPlan(current, declared),
-			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, true, false)},
-			observed: observedMergeMethods(true, true, false),
-			want:     Applicable(),
-		},
-		{
-			name:     "mismatch with squash merge disabled and to be enabled is applicable",
-			in:       squashPlan(current, declared),
-			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, false, true)},
-			observed: observedMergeMethods(false, true, false),
-			want:     Applicable(),
-		},
-		{
-			name:     "mismatch with squash merge disabled and undeclared is not applicable because the merge method is disabled",
-			in:       squashPlan(current, declared),
-			observed: observedMergeMethods(false, true, false),
-			want:     squashDisabled,
-		},
-		{
-			name:     "mismatch with squash merge disabled and declared false is not applicable",
-			in:       squashPlan(current, declared),
-			methods:  []reconciledSetting{methodPlan(setting.AllowSquashMerge, false, false)},
-			observed: observedMergeMethods(false, true, false),
-			want:     squashDisabled,
-		},
-		{
-			name:     "merge commit mismatch with merge commit disabled and squash merge enabled is not applicable",
-			in:       mergeCommitPlan,
-			observed: observedMergeMethods(true, false, false),
-			want:     mergeCommitDisabled,
-		},
-		{
-			name:     "not comparable because of an unknown value is not applicable",
-			in:       newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.UnverifiableUnknownValue), mergeCommitPlan.Desired),
-			observed: observedMergeMethods(false, true, false),
-			want:     unverifiableValue(observation.UnverifiableUnknownValue),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			settings := slices.Concat(tc.methods, []reconciledSetting{tc.in})
-			got, _ := judge(tc.in, settings, tc.observed, settingdef.All()).Applicability()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-
-	t.Run("merge message not comparable for a reason other than an unknown value panics", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("judge() did not panic")
-			}
-		}()
-		in := newReconciledSetting(setting.RepositorySettingUnit(setting.MergeCommit), observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPrivate)),
-			setting.MergeCommitDefaultValue(setting.MergeCommitDefault{Title: setting.MergeCommitTitlePRTitle, Message: setting.MergeCommitMessagePRBody}))
-		judge(in, []reconciledSetting{in}, observation.Result{}, settingdef.All())
+func TestJudgeApplicability_MergeMethods(t *testing.T) {
+	t.Run("disabling the last enabled merge method is not applicable", func(t *testing.T) {
+		mergeMethodsConstraint := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
+		disableSquash := newReconciledSetting(setting.RepositorySettingUnit(setting.AllowSquashMerge), observation.Observed(setting.BoolValue(true)), setting.BoolValue(false))
+		want := NotApplicableCombination(mergeMethodsConstraint, []setting.Key{setting.AllowMergeCommit, setting.AllowRebaseMerge})
+		if got, _ := judge(disableSquash, []reconciledSetting{disableSquash}, observedMergeMethods(true, false, false), settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
+			t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
+		}
 	})
 }
 
-// TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff は、リポジトリの機能と Web コミットのサインオフ必須の不一致を適用可能とし、
-// 値が返らなかった Web コミットのサインオフ必須を適用不能にすることを確かめる (General の設計の適用可能性と副作用)。
-//
-//trace:checks FR-006 INV-001
-func TestJudgeApplicability_RepositoryFeaturesAndWebCommitSignoff(t *testing.T) {
-	cases := []struct {
-		name string
-		in   reconciledSetting
-		want Applicability
-	}{
-		{
-			// GitHub Free の非公開リポジトリでは反映されないが、計画の時点では料金プランを観測できない
-			name: "has_wiki mismatch is applicable",
-			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.HasWiki), observation.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
-			want: Applicable(),
-		},
-		{
-			name: "web_commit_signoff_required mismatch is applicable",
-			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Observed(setting.BoolValue(false)), setting.BoolValue(true)),
-			want: Applicable(),
-		},
-		{
-			name: "web_commit_signoff_required not comparable because the value was not returned is not applicable",
-			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), setting.BoolValue(false)),
-			want: unverifiableValue(observation.UnverifiableNotReturned),
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, _ := judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All()).Applicability()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-
-	panics := []struct {
-		name string
-		in   reconciledSetting
-	}{
-		{
-			name: "web_commit_signoff_required not comparable for another reason panics",
-			in:   newReconciledSetting(setting.RepositorySettingUnit(setting.WebCommitSignoffRequired), observation.Unavailable[setting.Value](observation.RepositoryVisibility(repository.VisibilityPublic)), setting.BoolValue(true)),
-		},
-	}
-	for _, tc := range panics {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("judge() did not panic")
-				}
-			}()
-			judge(tc.in, []reconciledSetting{tc.in}, observation.Result{}, settingdef.All())
-		})
-	}
-}
-
-// TestJudgeApplicability_DefaultBranch は、宣言したブランチが計画時に存在しないと観測したデフォルトブランチの変更予定を適用不能にすることを確かめる。
+// TestJudgeApplicability_DefaultBranch は、ブランチを参照する実在の事実が、不一致の判断に届くことを確かめる。
 //
 //trace:checks FR-006
 func TestJudgeApplicability_DefaultBranch(t *testing.T) {
-	reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DefaultBranch), observation.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
-	cases := []struct {
-		name   string
-		exists bool
-		want   Applicability
-	}{
-		{name: "default branch mismatch with the declared branch existing is applicable", exists: true, want: Applicable()},
-		{name: "default branch mismatch with the declared branch absent is not applicable", exists: false, want: NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"})},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			observed := observationtest.ResultOf(observationtest.NamedBranch("develop", tc.exists))
-			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
+	t.Run("default branch mismatch with the declared branch absent is not applicable", func(t *testing.T) {
+		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.DefaultBranch), observation.Observed(setting.DefaultBranchValue("main")), setting.DefaultBranchValue("develop"))
+		observed := observationtest.ResultOf(observationtest.NamedBranch("develop", false))
+		want := NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"})
+		if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
+			t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
+		}
+	})
 }
 
-// TestJudgeApplicability_RetentionDays は、保持日数の期待値を計画時に観測した上限と比べ、上限を超える変更予定を、上限を伴って適用不能にすることを確かめる。
+// TestJudgeApplicability_RetentionDays は、設定できる値の範囲の実在の事実が、不一致の判断に届くことを確かめる。
 //
 //trace:checks FR-006
 func TestJudgeApplicability_RetentionDays(t *testing.T) {
-	cases := []struct {
-		name     string
-		observed int
-		desired  int
-		maximum  int
-		want     Applicability
-	}{
-		{name: "desired days equal to the maximum is applicable", observed: 30, desired: 90, maximum: 90, want: Applicable()},
-		{name: "desired days over the maximum is not applicable with the maximum", observed: 90, desired: 91, maximum: 90, want: NotApplicableAboveMaximum(90)},
-		{name: "observed days over the maximum does not prevent a change within it", observed: 120, desired: 90, maximum: 90, want: Applicable()},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(tc.observed)), setting.RetentionDaysValue(tc.desired))
-			observed := observationtest.ResultOf(
-				observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(tc.observed)),
-				observationtest.MaximumAllowed(setting.RetentionDays, tc.maximum),
-			)
-			if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("judge().Applicability() = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-
-	// 上限があとから下がったときに生じる状況で、reco が送る更新がない
-	t.Run("matching days over the maximum is not judged", func(t *testing.T) {
-		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(120)), setting.RetentionDaysValue(120))
+	t.Run("desired days over the maximum is not applicable with the maximum", func(t *testing.T) {
+		reconciled := newReconciledSetting(setting.RepositorySettingUnit(setting.RetentionDays), observation.Observed(setting.RetentionDaysValue(90)), setting.RetentionDaysValue(91))
 		observed := observationtest.ResultOf(
-			observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(120)),
+			observationtest.Setting(setting.RetentionDays, setting.RetentionDaysValue(90)),
 			observationtest.MaximumAllowed(setting.RetentionDays, 90),
 		)
-		if got, ok := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); ok {
-			t.Errorf("judge().Applicability() = %+v, want no judgment", got)
+		want := NotApplicableAboveMaximum(90)
+		if got, _ := judge(reconciled, []reconciledSetting{reconciled}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
+			t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
 		}
 	})
 }
 
 // TestJudgeApplicability_RequiredDeployments は、Ruleset の作成と値の変更を、required_deployments が更新の時点に存在しない Environment を指すときに、
 // その名前を挙げて適用不能とすることを確かめる。存在は綴りの完全一致で判定し、同じ変更計画の作成を足し、削除を除く。
+// 参照の一般規則はテスト用の事実で確かめるため、ここでは Environment の名前の大文字と小文字が違う固有の入力だけを置く。
 //
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
@@ -1170,17 +508,7 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		others []reconciledSetting
 		want   Applicability
 	}{
-		{name: "creation requiring an observed environment is applicable", in: creation(requiring("staging")), want: Applicable()},
-		{name: "creation requiring no environment is applicable", in: creation(requiring()), want: Applicable()},
 		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Staging"})},
-		{
-			name: "value change lists every absent environment in the declared order", in: valueChange(requiring("qa", "staging", "development")),
-			want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"qa", "development"}),
-		},
-		{
-			name: "environment created by the same plan exists at the update", in: creation(requiring("production")),
-			others: []reconciledSetting{environmentPlan("production", setting.Absent(), setting.Present())}, want: Applicable(),
-		},
 		{
 			name: "environment created by the same plan exists only in its declared spelling", in: creation(requiring("production")),
 			others: []reconciledSetting{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}),
@@ -1193,10 +521,6 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		{
 			name: "environment deleted by the same plan does not exist at the update", in: valueChange(requiring("Legacy")),
 			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Legacy"}),
-		},
-		{
-			name: "deletion of a ruleset requiring an absent environment is applicable",
-			in:   newReconciledSetting(unit, observation.Observed(requiring("qa")), setting.Absent()), want: Applicable(),
 		},
 	}
 	for _, tc := range cases {
@@ -1600,7 +924,6 @@ func TestCombinationApplicability_MergeMethods(t *testing.T) {
 		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.BoolValue(observed)), setting.BoolValue(desired))
 	}
 	observationOf := observedMergeMethods
-	disableSquash := plan(setting.AllowSquashMerge, true, false)
 	disableMergeCommit := plan(setting.AllowMergeCommit, true, false)
 	cases := []struct {
 		name string
@@ -1611,32 +934,11 @@ func TestCombinationApplicability_MergeMethods(t *testing.T) {
 		want     []setting.Key
 	}{
 		{
-			name:     "disabling two with the undeclared one enabled leaves a merge method enabled",
-			in:       disableSquash,
-			settings: []reconciledSetting{disableSquash, disableMergeCommit},
-			observed: observationOf(true, true, true),
-			want:     nil,
-		},
-		{
-			name:     "disabling two with the undeclared one disabled returns the undeclared one",
-			in:       disableMergeCommit,
-			settings: []reconciledSetting{disableSquash, disableMergeCommit},
-			observed: observationOf(true, true, false),
-			want:     []setting.Key{setting.AllowRebaseMerge},
-		},
-		{
 			name:     "disabling one with the two undeclared disabled returns both in the configuration order",
 			in:       plan(setting.AllowRebaseMerge, true, false),
 			settings: []reconciledSetting{plan(setting.AllowRebaseMerge, true, false)},
 			observed: observationOf(false, false, true),
 			want:     []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit},
-		},
-		{
-			name:     "disabling side of a swap counts the declared true and is not left disabled",
-			in:       disableMergeCommit,
-			settings: []reconciledSetting{plan(setting.AllowSquashMerge, false, true), disableMergeCommit},
-			observed: observationOf(false, true, false),
-			want:     nil,
 		},
 		{
 			name:     "enabling side of a swap is not judged",
@@ -1652,13 +954,6 @@ func TestCombinationApplicability_MergeMethods(t *testing.T) {
 			observed: observationOf(false, true, false),
 			want:     []setting.Key{setting.AllowRebaseMerge},
 		},
-		{
-			name:     "allow_update_branch declared true does not count as a merge method left enabled",
-			in:       disableMergeCommit,
-			settings: []reconciledSetting{disableSquash, disableMergeCommit, plan(setting.AllowUpdateBranch, false, true)},
-			observed: observationOf(true, true, false),
-			want:     []setting.Key{setting.AllowRebaseMerge},
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1668,18 +963,6 @@ func TestCombinationApplicability_MergeMethods(t *testing.T) {
 			}
 		})
 	}
-
-	// マージ方式でない設定と、一致したマージ方式は、組み合わせの制約を判断しない
-	t.Run("settings outside the constraint and matching merge methods are not judged", func(t *testing.T) {
-		updateBranch := plan(setting.AllowUpdateBranch, true, false)
-		if got, _ := judge(updateBranch, []reconciledSetting{updateBranch}, observationOf(false, false, false), settingdef.All()).Applicability(); !got.IsApplicable() {
-			t.Errorf("judge() of %s = %+v, want applicable", setting.AllowUpdateBranch, got)
-		}
-		match := plan(setting.AllowSquashMerge, false, false)
-		if got, ok := judge(match, []reconciledSetting{match, disableMergeCommit}, observationOf(false, true, false), settingdef.All()).Applicability(); ok {
-			t.Errorf("judge() of a matching merge method = %+v, want no judgment", got)
-		}
-	})
 }
 
 // TestRangeApplicability は、設定できる値の範囲の一般規則を、テスト用の事実で確かめる。上限と同じ値は範囲の内である。

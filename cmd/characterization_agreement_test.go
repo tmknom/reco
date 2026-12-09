@@ -1,0 +1,235 @@
+package cmd
+
+import (
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// TestCharacterization_JSONAgreesWithDefault は、同じ場面を default と json で実行した記録が、同じ終了コードと要求を持ち、同じ結論を示すことを確かめる。
+// 結論は default の表示のうち表示仕様の固定の語で書かれた行から読む。理由文などの文言は、JSON の人向けの文 (message) が表示に同じ文として現れることだけを確かめ、
+// 文言そのものは比べない。
+//
+//trace:checks FR-007 FR-013 FR-014
+func TestCharacterization_JSONAgreesWithDefault(t *testing.T) {
+	for _, name := range goldenNames(t) {
+		t.Run(name, func(t *testing.T) {
+			runs := goldenRuns(t, name)
+			declared := declaredRepositories(readCharacterizationScenario(t, filepath.Join(characterizationDir, name+".txt")).config)
+			for _, shown := range runs {
+				if shown.isJSON() {
+					continue
+				}
+				i := slices.IndexFunc(runs, func(r goldenRun) bool {
+					return slices.Equal(r.args, append(slices.Clone(shown.args), "--format", "json"))
+				})
+				written := runs[i]
+				command := strings.Join(shown.args, " ")
+				result := written.result(t)
+				if shown.exitCode != written.exitCode {
+					t.Errorf("reco %s: got exit code %s, and %s in JSON mode", command, shown.exitCode, written.exitCode)
+				}
+				if !slices.Equal(shown.requests, written.requests) {
+					t.Errorf("reco %s: got requests\n%v\nand in JSON mode\n%v", command, shown.requests, written.requests)
+				}
+				// JSON 表示仕様のとおり、選択したすべての対象リポジトリを、変更予定がなくても設定宣言の並びで持つ
+				var names []string
+				for _, repository := range objects(result["repositories"]) {
+					names = append(names, repository["name"].(string))
+				}
+				if !slices.Equal(names, declared) {
+					t.Errorf("reco %s: got repositories %v in JSON mode, want every declared repository %v", command, names, declared)
+				}
+				if got, want := shownPlanConclusion(t, shown.stdout), jsonPlanConclusion(result); !reflect.DeepEqual(got, want) {
+					t.Errorf("reco %s: got plan conclusion %+v, and %+v in JSON mode", command, got, want)
+				}
+				if shown.args[0] == "apply" {
+					if got, want := shownRepositoryResults(t, shown.stdout), jsonRepositoryResults(result); !reflect.DeepEqual(got, want) {
+						t.Errorf("reco %s: got change results %+v, and %+v in JSON mode", command, got, want)
+					}
+					// 表示仕様の apply の承認前の提示と変更結果の構成のとおり、すべて変更不要なら No changes. を、すべて完了か変更不要なら Apply complete. を示す
+					succeeded := strings.Contains(shown.stdout, "\nApply complete.\n") || strings.HasPrefix(shown.stdout, "No changes.\n")
+					if want := result["status"] == "succeeded"; succeeded != want {
+						t.Errorf("reco %s: got the default output succeeded %t, and status %v in JSON mode", command, succeeded, result["status"])
+					}
+				}
+				for _, message := range messages(result) {
+					if !strings.Contains(shown.stdout, message) {
+						t.Errorf("reco %s: got message %q in JSON mode that the default output does not show", command, message)
+					}
+				}
+			}
+		})
+	}
+}
+
+// scenarioRepositoryLine は、場面の設定宣言で対象リポジトリを宣言する行。場面の設定宣言は repositories の要素を2字下げで書く。
+var scenarioRepositoryLine = regexp.MustCompile(`(?m)^  - name: (\S+)$`)
+
+// declaredRepositories は、場面の設定宣言 config が宣言する対象リポジトリの名前を並びのまま返す。
+func declaredRepositories(config string) []string {
+	var got []string
+	for _, m := range scenarioRepositoryLine.FindAllStringSubmatch(config, -1) {
+		got = append(got, m[1])
+	}
+	return got
+}
+
+// planConclusion は、変更計画の結論。表示仕様の固定の語で書かれた行から読めるものに限る。
+type planConclusion struct {
+	checked       int
+	repositories  []string
+	toUpdate      int
+	changes       int
+	notApplicable int
+	noChanges     bool
+	cannotApply   bool
+}
+
+var (
+	checkedLine       = regexp.MustCompile(`(?m)^Repositories checked: (\d+)$`)
+	repositoryLine    = regexp.MustCompile(`(?m)^Repository: (\S+)$`)
+	summaryLine       = regexp.MustCompile(`(?m)^Plan: (\d+) repositor(?:y|ies) to update, (\d+) changes?$`)
+	notApplicableLine = regexp.MustCompile(`(?m)^    Applicability: not applicable`)
+)
+
+// shownPlanConclusion は、default の表示 shown から変更計画の結論を読む。
+func shownPlanConclusion(t *testing.T, shown string) planConclusion {
+	t.Helper()
+	checked := checkedLine.FindStringSubmatch(shown)
+	if checked == nil {
+		t.Fatalf("got no Repositories checked line in:\n%s", shown)
+	}
+	c := planConclusion{
+		checked:       atoi(t, checked[1]),
+		notApplicable: len(notApplicableLine.FindAllString(shown, -1)),
+		noChanges:     strings.Contains(shown, "\nNo changes.\n") || strings.HasPrefix(shown, "No changes.\n"),
+		cannotApply:   strings.Contains(shown, "\nPlan cannot be applied.\n"),
+	}
+	for _, m := range repositoryLine.FindAllStringSubmatch(shown, -1) {
+		c.repositories = append(c.repositories, m[1])
+	}
+	if summary := summaryLine.FindStringSubmatch(shown); summary != nil {
+		c.toUpdate, c.changes = atoi(t, summary[1]), atoi(t, summary[2])
+	}
+	return c
+}
+
+// jsonPlanConclusion は、JSON の結果 result から変更計画の結論を読む。
+func jsonPlanConclusion(result map[string]any) planConclusion {
+	repositories := objects(result["repositories"])
+	c := planConclusion{checked: len(repositories), cannotApply: result["status"] == "not_applicable"}
+	for _, repository := range repositories {
+		changes := objects(repository["changes"])
+		if len(changes) > 0 {
+			c.repositories = append(c.repositories, repository["name"].(string))
+		}
+		c.changes += len(changes)
+		for _, change := range changes {
+			if applicability, _ := change["applicability"].(map[string]any); applicability["state"] == "not_applicable" {
+				c.notApplicable++
+			}
+		}
+	}
+	c.toUpdate, c.noChanges = len(c.repositories), c.changes == 0
+	return c
+}
+
+// repositoryResult は、対象リポジトリの変更結果。changes は、論理的な設定変更ごとの変更結果を実行順に持ち、対象リポジトリの行が結果を示すときは nil である。
+// 論理的な設定変更の名前は、Environment などの名前をキーに埋め込む表記が表示仕様の契約でないため比べない。
+type repositoryResult struct {
+	name    string
+	result  string
+	changes []string
+}
+
+var (
+	repositoryResultLine = regexp.MustCompile(`^  (\S+): (completed|failed|not attempted|no change needed)$`)
+	repositoryNameLine   = regexp.MustCompile(`^  (\S+)$`)
+	changeResultLine     = regexp.MustCompile(`^    \S.*: (completed|failed|not attempted)$`)
+)
+
+// shownRepositoryResults は、default の表示 shown の Applying changes... に続く変更結果を読む。
+func shownRepositoryResults(t *testing.T, shown string) []repositoryResult {
+	t.Helper()
+	_, report, ok := strings.Cut(shown, "\nApplying changes...\n")
+	if !ok {
+		return nil
+	}
+	var got []repositoryResult
+	for line := range strings.Lines(report) {
+		line = strings.TrimSuffix(line, "\n")
+		if line == "" {
+			break
+		}
+		if m := repositoryResultLine.FindStringSubmatch(line); m != nil {
+			got = append(got, repositoryResult{name: m[1], result: m[2]})
+		} else if m := repositoryNameLine.FindStringSubmatch(line); m != nil {
+			got = append(got, repositoryResult{name: m[1], result: "not completed", changes: []string{}})
+		} else if m := changeResultLine.FindStringSubmatch(line); m != nil {
+			if len(got) == 0 || got[len(got)-1].changes == nil {
+				t.Fatalf("got a change result line %q outside a repository without its own result", line)
+			}
+			got[len(got)-1].changes = append(got[len(got)-1].changes, m[1])
+		}
+	}
+	return got
+}
+
+// jsonRepositoryResults は、JSON の結果 result から、default の表示が示すはずの変更結果を読む。
+// 表示仕様の変更結果の構成のとおり、完了しなかった対象リポジトリ (not_completed) は、論理的な設定変更が1件なら対象リポジトリの行に結果を示し、
+// 2件以上なら論理的な設定変更ごとに示す。先行する対象リポジトリが完了しなかった対象リポジトリは not_attempted で、対象リポジトリの行に示す。
+func jsonRepositoryResults(result map[string]any) []repositoryResult {
+	var got []repositoryResult
+	for _, repository := range objects(result["repositories"]) {
+		word, ok := repository["result"].(string)
+		if !ok {
+			return nil
+		}
+		r := repositoryResult{name: repository["name"].(string), result: strings.ReplaceAll(word, "_", " ")}
+		if word == "not_completed" {
+			changes := objects(repository["logical_changes"])
+			r.changes = []string{}
+			for _, change := range changes {
+				r.changes = append(r.changes, strings.ReplaceAll(change["result"].(string), "_", " "))
+			}
+			if len(changes) == 1 {
+				r.result, r.changes = r.changes[0], nil
+			}
+		}
+		got = append(got, r)
+	}
+	return got
+}
+
+// messages は、JSON の値 v に含まれる人向けの文 (message) を返す。
+func messages(v any) []string {
+	var got []string
+	switch value := v.(type) {
+	case map[string]any:
+		for key, field := range value {
+			if s, ok := field.(string); ok && key == "message" {
+				got = append(got, s)
+			}
+			got = append(got, messages(field)...)
+		}
+	case []any:
+		for _, element := range value {
+			got = append(got, messages(element)...)
+		}
+	}
+	return got
+}
+
+func atoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatalf("got a non-number %q: %v", s, err)
+	}
+	return n
+}

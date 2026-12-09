@@ -180,8 +180,13 @@ func sampleSentValues(t *testing.T, contract settingdef.UpdateEndpointContract, 
 
 // sampleDestination は、見本の Environment が個別パターン samplePattern を持って存在する観測と、見本の Ruleset の ID を材料にした宛先を返す。
 func sampleDestination() UpdateDestination {
+	return sampleDestinationSpelled(sampleEnvironment)
+}
+
+// sampleDestinationSpelled は、sampleDestination の観測で、見本の Environment の綴りを observed にした宛先を返す。
+func sampleDestinationSpelled(observed string) UpdateDestination {
 	environment := observation.Environment{
-		ID: 1, Name: sampleEnvironment,
+		ID: 1, Name: observed,
 		DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicySelected),
 	}.WithDeploymentPatterns(observation.Observed(observation.DeploymentPatterns{
 		Existing: []setting.DeploymentPattern{samplePattern},

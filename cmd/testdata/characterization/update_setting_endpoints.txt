@@ -18,6 +18,9 @@ repositories:
     actions:
       access:
         access_level: user
+  - name: owner/third
+    security:
+      private_vulnerability_reporting: true
 -- GET /repos/owner/repo --
 200
 @repository
@@ -84,3 +87,15 @@ repositories:
 -- GET /repos/owner/second/actions/permissions/access after PUT /repos/owner/second/actions/permissions/access --
 200
 @actions_access {"access_level": "user"}
+-- GET /repos/owner/third --
+200
+@repository {"id": 3}
+-- GET /repos/owner/third/private-vulnerability-reporting --
+200
+@private_vulnerability_reporting {"enabled": false}
+-- PUT /repos/owner/third/private-vulnerability-reporting --
+204
+
+-- GET /repos/owner/third/private-vulnerability-reporting after PUT /repos/owner/third/private-vulnerability-reporting --
+200
+@private_vulnerability_reporting

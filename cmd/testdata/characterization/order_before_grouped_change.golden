@@ -1,0 +1,222 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.allow_merge_commit: true -> false
+  general.merge_commit:
+    title: MERGE_MESSAGE, message: PR_TITLE
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_squash_merge",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.allow_merge_commit",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.merge_commit",
+          "current": {
+            "value": {
+              "title": "MERGE_MESSAGE",
+              "message": "PR_TITLE"
+            }
+          },
+          "desired": {
+            "value": {
+              "title": "PR_TITLE",
+              "message": "PR_BODY"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.allow_merge_commit: true -> false
+  general.merge_commit:
+    title: MERGE_MESSAGE, message: PR_TITLE
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"merge_commit_message":"PR_BODY","merge_commit_title":"PR_TITLE"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_merge_commit":false,"allow_squash_merge":false}
+GET /repos/owner/repo
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha1",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "general.allow_squash_merge",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.allow_merge_commit",
+          "current": {
+            "value": true
+          },
+          "desired": {
+            "value": false
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        },
+        {
+          "key": "general.merge_commit",
+          "current": {
+            "value": {
+              "title": "MERGE_MESSAGE",
+              "message": "PR_TITLE"
+            }
+          },
+          "desired": {
+            "value": {
+              "title": "PR_TITLE",
+              "message": "PR_BODY"
+            }
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "general.merge_commit"
+            }
+          ],
+          "result": "completed"
+        },
+        {
+          "settings": [
+            {
+              "key": "general.allow_squash_merge"
+            },
+            {
+              "key": "general.allow_merge_commit"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  general.allow_squash_merge: true -> false
+  general.allow_merge_commit: true -> false
+  general.merge_commit:
+    title: MERGE_MESSAGE, message: PR_TITLE
+    -> title: PR_TITLE, message: PR_BODY
+
+Plan: 1 repository to update, 3 changes
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"merge_commit_message":"PR_BODY","merge_commit_title":"PR_TITLE"}
+GET /repos/owner/repo
+GET /repos/owner/repo
+PATCH /repos/owner/repo {"allow_merge_commit":false,"allow_squash_merge":false}
+GET /repos/owner/repo

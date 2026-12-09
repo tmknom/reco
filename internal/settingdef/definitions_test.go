@@ -492,6 +492,16 @@ func TestAll_UpdatePrerequisites(t *testing.T) {
 	}
 }
 
+// TestAll_CombinationConstraints は、組み合わせの制約がマージ方式の三つだけであることを確かめる。
+// Ruleset が許可するマージ方式 (allowed_merge_methods) を General のマージ方式と照らさないことも、ここで確かめる (Rulesets の設計の適用可能性と副作用)。
+// 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
+func TestAll_CombinationConstraints(t *testing.T) {
+	want := []CombinationConstraint{{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}}
+	if got := All().CombinationConstraints; !reflect.DeepEqual(got, want) {
+		t.Errorf("CombinationConstraints = %+v, want %+v", got, want)
+	}
+}
+
 // TestAll_ValueRanges は、保持日数の値の範囲が、期待値の日数を上限と比べることを確かめる。
 // 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
 func TestAll_ValueRanges(t *testing.T) {

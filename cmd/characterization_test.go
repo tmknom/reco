@@ -26,10 +26,11 @@ import (
 )
 
 // 特性テストは、内部の型や package の分け方によらず、GitHub の stub に対する plan と apply の出力と、stub が受けた要求を golden に固定する。
-// 構造を変えるリファクタリングで、利用者に見える振る舞い (表示、JSON、終了コード、要求の本文と順序) が変わっていないことを検出するためのもの。
+// 期待値は現行の出力で、仕様から導いていないため、golden と実行から仕様で決まる性質 (表示と JSON の一致、更新を始めない条件と止まる条件) も確かめる。
+// 役割、場面を置く条件、golden を書き直す手順はテスト戦略が定める。
 // 要求の記録は、メソッド、エスケープしたパスとクエリ、本文で、ヘッダーは含めない。ヘッダーは GitHub のクライアントの一か所で決まり、その単体テストが確かめるため。
 //
-// 場面は testdata/characterization/<場面>.txt に、golden は同じ名前の .golden に置く。
+// 場面は testdata/characterization/<場面>.txt に、golden は同じ名前の .golden に置く。場面の名前は、その場面が出力に現す項目を示す。
 // 場面のファイルは「-- 名前 --」の行で区切り、次の節を持つ。
 //
 //   - reco.yaml：設定宣言
@@ -45,8 +46,7 @@ import (
 // GitHub が項目を返さない応答と null を返す応答は、reco の読み方が違うため書き分ける。場面ごとに違う項目だけを書き、応答の差分を読めるようにするため。
 // どの実行でも使われない節は、場面の書き誤りとしてテストを失敗させる。
 //
-// golden は、通常の実行では比べるだけで書き換えない。振る舞いを意図して変えたときだけ、
-// go test ./cmd -run TestCharacterization -update で書き直し、差分が意図どおりかを確かめてからコミットする。
+// golden は、通常の実行では比べるだけで書き換えない。
 var updateGolden = flag.Bool("update", false, "rewrite the golden files of the characterization tests from the current output")
 
 const characterizationDir = "testdata/characterization"
@@ -132,9 +132,10 @@ func TestCharacterization_CoversEnumerations(t *testing.T) {
 		name string
 		// schemaPath は、JSON Schema の $defs の下で列挙を持つ場所。
 		schemaPath []string
-		// unreachable は、reco の不具合でしか起きず、場面を作れない値。
+		// unreachable は、場面を置かない値。reco の不具合でしか起きない値と、自動承認の実行では起きず cmd のほかのテストが確かめる値。
 		unreachable []string
 	}{
+		{name: "status", schemaPath: []string{"status"}, unreachable: []string{"not_approved", "errored"}},
 		{name: "key", schemaPath: []string{"known_key"}},
 		{name: "unavailable_reason", schemaPath: []string{"unavailable_reason", "anyOf", "0"}},
 		{name: "not_applicable_reason", schemaPath: []string{"not_applicable_reason", "anyOf", "0"}},
@@ -177,6 +178,69 @@ func TestCharacterization_JSONConformsToSchema(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestCharacterization_UpdateRequests は、golden に固定した要求が、更新を始めない条件と後続の更新を止める条件に従うことを確かめる。
+// 更新要求の成否を受けて止まることは、stub が実行中に確かめる (characterizationScenario.handler)。
+//
+//trace:checks INV-002 INV-003 INV-004 INV-005
+func TestCharacterization_UpdateRequests(t *testing.T) {
+	for _, name := range goldenNames(t) {
+		t.Run(name, func(t *testing.T) {
+			runs := goldenRuns(t, name)
+			var result map[string]any
+			for _, run := range runs {
+				if run.isJSON() && run.args[0] == "apply" {
+					result = run.result(t)
+				}
+			}
+			for _, run := range runs {
+				command := strings.Join(run.args, " ")
+				updates := run.updates()
+				if run.args[0] == "plan" && len(updates) > 0 {
+					t.Errorf("reco %s: got update requests %v, want none", command, updates)
+				}
+				if run.args[0] == "apply" && result["status"] == "not_applicable" && len(updates) > 0 {
+					t.Errorf("reco %s: got update requests %v for a plan that cannot be applied, want none", command, updates)
+				}
+				for _, line := range updates {
+					if n := slices.Index(updates, line); slices.Index(updates[n+1:], line) >= 0 {
+						t.Errorf("reco %s: got update request %s twice, want it sent once", command, line)
+					}
+				}
+				if run.args[0] == "apply" {
+					for _, repository := range notStartedRepositories(result) {
+						for _, line := range updates {
+							if path := strings.Fields(line)[1]; strings.HasPrefix(path+"/", "/repos/"+repository+"/") {
+								t.Errorf("reco %s: got update request %s to %s where no change started", command, line, repository)
+							}
+						}
+					}
+				}
+			}
+			stopped := false
+			for _, repository := range objects(result["repositories"]) {
+				for _, change := range objects(repository["logical_changes"]) {
+					if stopped && change["result"] != "not_attempted" {
+						t.Errorf("got %s result %v after a change that did not complete, want not_attempted", repository["name"], change["result"])
+					}
+					stopped = stopped || change["result"] != "completed"
+				}
+			}
+		})
+	}
+}
+
+// notStartedRepositories は、JSON の結果 result のうち、論理的な設定変更をどれも始めなかった対象リポジトリの名前を返す。
+func notStartedRepositories(result map[string]any) []string {
+	var got []string
+	for _, repository := range objects(result["repositories"]) {
+		changes := objects(repository["logical_changes"])
+		if len(changes) > 0 && !slices.ContainsFunc(changes, func(c map[string]any) bool { return c["result"] != "not_attempted" }) {
+			got = append(got, repository["name"].(string))
+		}
+	}
+	return got
 }
 
 // sectionHeader は、場面のファイルの節の見出しの行。
@@ -238,9 +302,20 @@ func readCharacterizationScenario(t *testing.T, path string) characterizationSce
 func (s characterizationScenario) handler(t *testing.T, cancel context.CancelFunc, used []bool, record func(string)) http.Handler {
 	var mu sync.Mutex
 	arrived := map[string]int{}
+	// notSucceeded は、成功しなかった更新要求 (2xx 以外の応答か、応答のない中止)。そのあとに届く更新要求は INV-005 に反する。
+	notSucceeded := ""
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		record(requestLine(t, r))
 		line := r.Method + " " + r.URL.Path
+		update := r.Method != http.MethodGet
+		mu.Lock()
+		if update && notSucceeded != "" {
+			t.Errorf("got update request %s after %s did not succeed, want no update request after it", line, notSucceeded)
+		}
+		if update && line == s.interrupt {
+			notSucceeded = line
+		}
+		mu.Unlock()
 		if line == s.interrupt {
 			// 応答を返さずに、クライアントが中止で接続を閉じるのを待つ。応答と中止のどちらが先に届くかで出力が変わらないようにするため
 			cancel()
@@ -252,6 +327,9 @@ func (s characterizationScenario) handler(t *testing.T, cancel context.CancelFun
 		arrived[line]++
 		if ok {
 			used[i] = true
+			if status := s.sections[i].response.Status; update && (status < 200 || status > 299) {
+				notSucceeded = line
+			}
 		}
 		mu.Unlock()
 		if !ok {
@@ -480,6 +558,7 @@ func characterizedValues(t *testing.T) map[string]map[string]bool {
 	}
 	for _, name := range goldenNames(t) {
 		for _, result := range goldenJSONResults(t, name) {
+			add("status", result["status"])
 			for _, repository := range objects(result["repositories"]) {
 				add("repository_result", repository["result"])
 				for _, c := range objects(repository["changes"]) {
@@ -505,34 +584,86 @@ func characterizedValues(t *testing.T) map[string]map[string]bool {
 	return got
 }
 
-// jsonRun は、golden の1節のうち --format json で実行した節の stdout。
-var jsonRun = regexp.MustCompile(`(?s)=== reco [^\n]*--format json ===\nexit code: \d+\n--- stdout ---\n(.*?)--- stderr ---\n`)
+// goldenRun は、golden の1節。場面を一つのコマンドで実行した記録である。
+type goldenRun struct {
+	args     []string
+	exitCode string
+	stdout   string
+	// requests は、stub が受けた要求の行を届いた順に持つ。
+	requests []string
+}
 
-// goldenJSONResults は、golden の name から、--format json で実行した節の stdout を JSON として読んで返す。
-// 節の数が --format json で実行するコマンドの数と違えば、検査が黙って空にならないよう止める。
-func goldenJSONResults(t *testing.T, name string) []map[string]any {
+// goldenRunHeader は、golden の1節の見出しの行。
+var goldenRunHeader = regexp.MustCompile(`(?m)^=== reco (.+) ===\n`)
+
+// goldenRuns は、golden の name を節に分けて返す。節の並びが characterizationRuns と違えば、検査が黙って別の実行を読まないよう止める。
+func goldenRuns(t *testing.T, name string) []goldenRun {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(characterizationDir, name+".golden"))
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
-	runs := 0
-	for _, args := range characterizationRuns {
-		if slices.Contains(args, "json") {
-			runs++
+	src := string(data)
+	headers := goldenRunHeader.FindAllStringSubmatchIndex(src, -1)
+	if len(headers) != len(characterizationRuns) {
+		t.Fatalf("got %d runs in %s.golden, want %d", len(headers), name, len(characterizationRuns))
+	}
+	runs := make([]goldenRun, len(headers))
+	for i, h := range headers {
+		args := src[h[2]:h[3]]
+		if args != strings.Join(characterizationRuns[i], " ") {
+			t.Fatalf("got run %q at %d in %s.golden, want %q", args, i, name, strings.Join(characterizationRuns[i], " "))
+		}
+		end := len(src)
+		if i+1 < len(headers) {
+			end = headers[i+1][0]
+		}
+		body := src[h[1]:end]
+		exitLine, rest, _ := strings.Cut(body, "\n--- stdout ---\n")
+		stdout, rest, _ := strings.Cut(rest, "--- stderr ---\n")
+		_, requests, _ := strings.Cut(rest, "--- requests ---\n")
+		runs[i] = goldenRun{
+			args: characterizationRuns[i], exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout,
+			requests: strings.Split(strings.TrimSuffix(requests, "\n"), "\n"),
 		}
 	}
-	matches := jsonRun.FindAllSubmatch(data, -1)
-	if len(matches) != runs {
-		t.Fatalf("got %d JSON outputs in %s.golden, want %d", len(matches), name, runs)
+	return runs
+}
+
+// isJSON は、run が --format json で実行した節かを返す。
+func (r goldenRun) isJSON() bool {
+	return slices.Contains(r.args, "json")
+}
+
+// result は、--format json で実行した節の stdout を JSON として読んで返す。
+func (r goldenRun) result(t *testing.T) map[string]any {
+	t.Helper()
+	var result map[string]any
+	if err := json.Unmarshal([]byte(r.stdout), &result); err != nil {
+		t.Fatalf("decode the JSON output of reco %s: %v", strings.Join(r.args, " "), err)
 	}
+	return result
+}
+
+// updates は、要求の行のうち、読み取りでない要求の行を返す。
+func (r goldenRun) updates() []string {
+	var got []string
+	for _, line := range r.requests {
+		if line != "" && !strings.HasPrefix(line, http.MethodGet+" ") {
+			got = append(got, line)
+		}
+	}
+	return got
+}
+
+// goldenJSONResults は、golden の name から、--format json で実行した節の stdout を JSON として読んで返す。
+func goldenJSONResults(t *testing.T, name string) []map[string]any {
+	t.Helper()
 	var results []map[string]any
-	for _, m := range matches {
-		var result map[string]any
-		if err := json.Unmarshal(m[1], &result); err != nil {
-			t.Fatalf("decode the JSON output in %s.golden: %v", name, err)
+	for _, run := range goldenRuns(t, name) {
+		if run.isJSON() {
+			results = append(results, run.result(t))
 		}
-		results = append(results, result)
 	}
 	return results
 }
