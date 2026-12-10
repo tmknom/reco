@@ -7,6 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
@@ -17,7 +18,7 @@ type boolField struct {
 	dst **bool
 }
 
-// general は general の設定を読む。マージ方式の組み合わせの規則は 3 つの値で決まるため、すべての値の誤りを先に示す。
+// general は general の設定を読む。組み合わせの制約は複数の値で決まるため、すべての値の誤りを先に示す。
 // 誤りは YAML 設定仕様の General の表の並びで示すため、真偽値の設定を、表で間に挟まるほかの設定の前後に分けて読む。
 func (d document) general(n *yaml.Node, path string) (General, error) {
 	squashMergeCommitKey := setting.SquashMergeCommit.DeclaredKeyName()
@@ -103,10 +104,10 @@ func (d document) general(n *yaml.Node, path string) (General, error) {
 		}
 		general.DefaultBranch = &v
 	}
-	// 文言はマージ方式の制約のものなので、制約を名指して引く
-	mergeMethods := settingdef.MergeMethodsConstraint()
-	if disablesEveryMember(general, mergeMethods) {
-		return General{}, invalid(n, path, "%s cannot all be false; GitHub requires at least one merge method", joinAll(declaredKeyNames(mergeMethods.Members...)))
+	for _, c := range settingdef.All().CombinationConstraints {
+		if disablesEveryMember(general, c) {
+			return General{}, invalid(n, path, "%s", everyMemberDisabledReason(c))
+		}
 	}
 	return general, nil
 }
@@ -189,6 +190,14 @@ func disablesEveryMember(general General, c settingdef.CombinationConstraint) bo
 		}
 	}
 	return true
+}
+
+// everyMemberDisabledReason は、組み合わせの制約 c のメンバーをすべて false とする宣言を拒否する理由を、制約ごとの文で返す。
+func everyMemberDisabledReason(c settingdef.CombinationConstraint) string {
+	if slices.Equal(c.Members, settingdef.MergeMethodsConstraint().Members) {
+		return joinAll(declaredKeyNames(c.Members...)) + " cannot all be false; GitHub requires at least one merge method"
+	}
+	return invariant.Violated[string]("configuration: no reason for declaring every member of the combination constraint %v false", c.Members)
 }
 
 // joinAll は、3 つ以上の項目を「A, B, and C」の形に連ねる。

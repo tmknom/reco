@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestDocumentGeneral は、general の各設定がそれぞれ独立に宣言できることと、3つのマージ方式をすべて無効にする宣言の拒否、判定の順序を確かめる。
@@ -412,4 +413,14 @@ func TestDocumentMergeCommit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 理由の文を持たない組み合わせの制約を足すと、宣言の検証が黙って別の文で拒否せず、止まる。
+func TestEveryMemberDisabledReasonWithoutTextPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("everyMemberDisabledReason() did not panic for a constraint without text")
+		}
+	}()
+	everyMemberDisabledReason(settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}})
 }
