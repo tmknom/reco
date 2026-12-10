@@ -5,7 +5,7 @@ import "github.com/tmknom/reco/internal/setting"
 // MergeMethodsConstraint は、マージ方式の組み合わせの制約を返す。メンバーは YAML 設定仕様の表の並びの3つのマージ方式である。
 // GitHub は、3つのマージ方式をすべて無効にする更新を 422 で拒否し、どのマージ方式の値も変えない。
 // General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた。
-// 宣言の入力検証が、マージ方式を名指す文言でこの制約を確かめるため、名指して引けるようにする。
+// 理由の文がマージ方式を名指すため、名指して引けるようにする。
 // 呼び出し側が要素を書き換えても共有されないよう、呼び出すたびに新しい値を返す。
 func MergeMethodsConstraint() CombinationConstraint {
 	return CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}

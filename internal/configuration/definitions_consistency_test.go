@@ -154,6 +154,53 @@ func TestValueSideEffectsAreEnforced(t *testing.T) {
 	}
 }
 
+// combinationExample は、組み合わせの制約のメンバーをすべて false と宣言する例。
+type combinationExample struct {
+	body       string
+	wantReason string
+}
+
+// TestCombinationConstraintsAreEnforced は、組み合わせの制約ごとに、すべてのメンバーを false とする宣言を、入力検証が拒否することを確かめる。
+// GitHub はこの組み合わせを受け付けず、期待値だけで決まるため。拒否しなければ、計画の適用可能性の判断が不変条件の破れとして止まる。
+// 例は、制約のメンバーをそれぞれ false と宣言していることも確かめる。
+func TestCombinationConstraintsAreEnforced(t *testing.T) {
+	examples := map[string]combinationExample{
+		combinationName(setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge): {
+			body:       "    general:\n      allow_squash_merge: false\n      allow_merge_commit: false\n      allow_rebase_merge: false\n",
+			wantReason: "allow_squash_merge, allow_merge_commit, and allow_rebase_merge cannot all be false",
+		},
+	}
+	used := map[string]bool{}
+	for _, c := range settingdef.All().CombinationConstraints {
+		name := combinationName(c.Members...)
+		t.Run(name, func(t *testing.T) {
+			example, ok := examples[name]
+			if !ok {
+				t.Fatalf("no example for the combination constraint of %s; add a declaration of every member false that the validation rejects", name)
+			}
+			used[name] = true
+			got, err := parseConsistencyDeclaration(example.body)
+			if err == nil {
+				t.Fatalf("parse() = %+v, want an error containing %q", got, example.wantReason)
+			}
+			if !strings.Contains(err.Error(), example.wantReason) {
+				t.Errorf("parse() error = %q, want it to contain %q", err, example.wantReason)
+			}
+			for _, member := range c.Members {
+				// 前の空白は、ほかのキーの名前の末尾 (allow_merge_commit の merge_commit など) との一致を避ける
+				if declaredFalse := " " + member.DeclaredKeyName() + ": false\n"; !strings.Contains(example.body, declaredFalse) {
+					t.Errorf("example does not declare %q", strings.TrimSpace(declaredFalse))
+				}
+			}
+		})
+	}
+	for name := range examples {
+		if !used[name] {
+			t.Errorf("example for %s matches no combination constraint; remove it or restore the fact", name)
+		}
+	}
+}
+
 // impliedExample は、期待値が含む状態を持つ設定の宣言と、含まれる設定を重ねて宣言した例。
 type impliedExample struct {
 	body string
@@ -213,4 +260,13 @@ func TestImpliedStatesAreNotManaged(t *testing.T) {
 // parseConsistencyDeclaration は、リポジトリの宣言 body (4つの空白で字下げした、セクションから始まる YAML) を一つ持つ文書を解析する。
 func parseConsistencyDeclaration(body string) (Declaration, error) {
 	return parse([]byte("repositories:\n  - name: owner/repo\n" + body))
+}
+
+// combinationName は、組み合わせの制約をメンバーの並びで識別する名前を返す。
+func combinationName(members ...setting.Key) string {
+	names := make([]string, len(members))
+	for i, m := range members {
+		names[i] = string(m)
+	}
+	return strings.Join(names, "+")
 }
