@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)
+    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -19,7 +19,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -35,8 +35,13 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "secret_scanning_disabled",
-            "message": "Secret scanning is disabled; declare secret_scanning: true to enable it"
+            "reason": "prerequisite_not_returned",
+            "related_settings": [
+              {
+                "key": "security.secret_scanning"
+              }
+            ],
+            "message": "GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration"
           },
           "side_effects": [],
           "notes": []
@@ -56,7 +61,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)
+    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -70,7 +75,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -90,8 +95,13 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "secret_scanning_disabled",
-            "message": "Secret scanning is disabled; declare secret_scanning: true to enable it"
+            "reason": "prerequisite_not_returned",
+            "related_settings": [
+              {
+                "key": "security.secret_scanning"
+              }
+            ],
+            "message": "GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration"
           },
           "side_effects": [],
           "notes": []
@@ -105,7 +115,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)
+    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1

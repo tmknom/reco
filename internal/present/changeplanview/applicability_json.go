@@ -1,8 +1,6 @@
 package changeplanview
 
 import (
-	"slices"
-
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
@@ -13,8 +11,9 @@ import (
 
 // applicability は、変更予定の適用可能性。理由と文は適用不能のときだけ持つ。
 type applicability struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
+	State           string                       `json:"state"`
+	Reason          string                       `json:"reason,omitempty"`
+	RelatedSettings []observationview.Identifier `json:"related_settings,omitempty"`
 	// Message は、default の表示の Applicability: の行の理由と同じ文。文言は表示が決めるため、表示の関数で作り、ここで組み立てない。
 	Message string `json:"message,omitempty"`
 }
@@ -24,17 +23,15 @@ func applicabilityOf(s changeplan.SettingPlan, a changeplan.Applicability) appli
 	if a.IsApplicable() {
 		return applicability{State: "applicable"}
 	}
-	return applicability{State: "not_applicable", Reason: notApplicableReasonWord(a), Message: notApplicableReasonText(s, a)}
+	reason, related := notApplicableReason(s, a)
+	return applicability{State: "not_applicable", Reason: reason, RelatedSettings: related, Message: notApplicableReasonText(s, a)}
 }
 
-// notApplicableReasonWord は、適用不能の判断 a の理由の語を返す。理由だけで決まる語は reasonWord から、
-// 取得条件、値を確かめられない理由、副作用、前提、組み合わせ、参照先を伴う理由の語は、伴う事実か値から導く。
-// 取得条件と値を確かめられない理由は、観測不能の理由と同じ事実を同じ語にするため、観測不能の理由の語 (observationview.UnavailableReason) から引く。
-func notApplicableReasonWord(a changeplan.Applicability) string {
+// notApplicableReason は、変更予定 s の適用不能の判断 a の理由の語と、理由が関わる設定の識別を返す。関わる設定を伴わない理由では nil を返す。
+// 語は、理由と、設定によらない列挙 (値を確かめられない理由、公開範囲、参照先の種類) だけから決める (JSON 出力の設計規約の「理由の語は設定の名前を含めない」)。
+// 取得条件と値を確かめられない理由は、観測不能の理由と同じ事実を同じ語と同じ関わる設定にするため、observationview.UnavailableReason から引く。
+func notApplicableReason(s changeplan.SettingPlan, a changeplan.Applicability) (string, []observationview.Identifier) {
 	switch reason := a.Reason(); reason {
-	case changeplan.NotApplicableOutOfRange:
-		word, _ := reasonWord(reason)
-		return word
 	case changeplan.NotApplicableRetrievalConditionUnresolved:
 		c, _ := a.RetrievalCondition()
 		return observationview.UnavailableReason(observation.UpperSettingState(c.Upper()))
@@ -46,94 +43,56 @@ func notApplicableReasonWord(a changeplan.Applicability) string {
 		return observationview.UnavailableReason(unverifiable)
 	case changeplan.NotApplicableResumedValueMayDiffer:
 		e, _ := a.ResumedBy()
-		return resumedValueWord(e)
+		return "kept_value_resumable", relatedSettings(s, e.Affected())
 	case changeplan.NotApplicablePrerequisiteUnsatisfied:
 		p, _ := a.Prerequisite()
-		return unsatisfiedPrerequisiteWord(p)
+		return "prerequisite_not_satisfied", relatedSettings(s, p.Prerequisite())
 	case changeplan.NotApplicablePrerequisiteUnverifiable:
 		p, _ := a.Prerequisite()
-		return unverifiablePrerequisiteWord(p, a.PrerequisiteUnverifiableReason())
+		return unverifiablePrerequisiteWord(a.PrerequisiteUnverifiableReason()), relatedSettings(s, p.Prerequisite())
 	case changeplan.NotApplicableCombinationNotAccepted:
+		// 満たさないまま残る未管理設定だけを選ばず、制約のすべての設定を出す。未管理設定は、出さないと決めた付随情報のため
 		c, _ := a.Combination()
-		return combinationNotAcceptedWord(c)
-	case changeplan.NotApplicableReferenceAbsent:
-		return referenceAbsentWord(a.ReferenceTarget())
-	}
-	return invariant.UnhandledCase[string](a.Reason())
-}
-
-// reasonWord は、理由 reason だけで決まる語と真を返す。伴う事実か値から語を導く理由では偽を返す。
-func reasonWord(reason changeplan.NotApplicableReason) (string, bool) {
-	switch reason {
+		return "combination_not_accepted", relatedSettings(s, c.Members...)
 	case changeplan.NotApplicableOutOfRange:
-		return "above_maximum_allowed", true
-	case changeplan.NotApplicableRetrievalConditionUnresolved, changeplan.NotApplicableUnchangeableCondition, changeplan.NotApplicableUnverifiable,
-		changeplan.NotApplicableDeletedValueUnshowable, changeplan.NotApplicableResumedValueMayDiffer, changeplan.NotApplicablePrerequisiteUnsatisfied,
-		changeplan.NotApplicablePrerequisiteUnverifiable, changeplan.NotApplicableCombinationNotAccepted, changeplan.NotApplicableReferenceAbsent:
-		return "", false
+		return "above_maximum_allowed", nil
+	case changeplan.NotApplicableReferenceAbsent:
+		return referenceAbsentWord(a.ReferenceTarget()), nil
 	}
-	return invariant.UnhandledCase[string](reason), false
+	return invariant.UnhandledCase[string](a.Reason()), nil
 }
 
-// resumedValueWord は、戻る副作用 e の受ける設定の効力が戻り得ることの語を、起こす設定と受ける設定の組から返す。
-// 表示の文と同じ組で照らし、表示と JSON が同じ組にだけ結論を示すようにする。
-// setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。語を持たない組は止まる。
-func resumedValueWord(e settingdef.ValueSideEffect) string {
-	if e.Cause() == setting.ActionsEnabled && e.Affected() == setting.DefaultSetupState {
-		return "default_setup_resumable"
+// relatedSettings は、変更予定 s が関わる設定の形 keys を、計画と同じ規則で識別にして返す。
+func relatedSettings(s changeplan.SettingPlan, keys ...setting.Key) []observationview.Identifier {
+	identifiers := make([]observationview.Identifier, len(keys))
+	for i, key := range keys {
+		identifiers[i] = observationview.IdentifierOf(s.RelatedUnit(key))
 	}
-	return invariant.Violated[string]("changeplanview: %s resumed by %s has no word", e.Affected(), e.Cause())
+	return identifiers
 }
 
-// unsatisfiedPrerequisiteWord は、更新の前提 p が成り立たないことの語を、前提の設定から返す。
-// setting.Key の switch にすると exhaustive が全キーを求めるため if で分ける。語を持たない前提の設定は、適用不能の理由に当たらないため止まる。
-func unsatisfiedPrerequisiteWord(p settingdef.UpdatePrerequisite) string {
-	prerequisite := p.Prerequisite()
-	if prerequisite == setting.DependabotAlerts {
-		return "dependabot_alerts_disabled"
+// unverifiablePrerequisiteWord は、前提の設定を、値を確かめられない理由 reason で確かめられないことの語を返す。
+// 計画は、知らない値か返らなかった値のほかの理由を更新の前提の理由にしないため、ほかの理由では止まる。
+func unverifiablePrerequisiteWord(reason observation.UnverifiableReason) string {
+	switch reason {
+	case observation.UnverifiableUnknownValue:
+		return "prerequisite_unknown_value"
+	case observation.UnverifiableNotReturned:
+		return "prerequisite_not_returned"
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableExistenceUnknown:
+		return invariant.Violated[string]("changeplanview: a prerequisite unverifiable for %v has no word", reason)
 	}
-	if prerequisite == setting.SecretScanningEnabled {
-		return "secret_scanning_disabled"
-	}
-	if prerequisite == setting.AllowSquashMerge || prerequisite == setting.AllowMergeCommit {
-		return "merge_method_disabled"
-	}
-	if prerequisite == setting.EnvironmentReviewerSet {
-		return "no_reviewers"
-	}
-	return invariant.Violated[string]("changeplanview: unsatisfied prerequisite %s has no word", prerequisite)
-}
-
-// unverifiablePrerequisiteWord は、更新の前提 p の前提の設定を、値を確かめられない理由 reason で確かめられないことの語を返す。
-// 語は前提の設定と理由の組で決まる。語を持たない組は止まる。
-func unverifiablePrerequisiteWord(p settingdef.UpdatePrerequisite, reason observation.UnverifiableReason) string {
-	if p.Prerequisite() == setting.SecretScanningEnabled {
-		switch reason {
-		case observation.UnverifiableUnknownValue:
-			return "secret_scanning_unknown"
-		case observation.UnverifiableNotReturned:
-			return "secret_scanning_not_returned"
-		case observation.UnverifiableUninterpretedParts, observation.UnverifiableExistenceUnknown:
-		}
-	}
-	return invariant.Violated[string]("changeplanview: prerequisite %s unverifiable for %v has no word", p.Prerequisite(), reason)
-}
-
-// combinationNotAcceptedWord は、組み合わせの制約 c を満たさないことの語を返す。語を持たない制約は止まる。
-func combinationNotAcceptedWord(c settingdef.CombinationConstraint) string {
-	if slices.Equal(c.Members, settingdef.MergeMethodsConstraint().Members) {
-		return "no_merge_method_enabled"
-	}
-	return invariant.Violated[string]("changeplanview: combination constraint %v has no word", c.Members)
+	return invariant.UnhandledCase[string](reason)
 }
 
 // referenceAbsentWord は、種類 target の参照するものが存在しない見込みであることの語を返す。
+// 参照先は、属する先と違って変更予定の識別から種類を読めず、ブランチは設定の識別も持たないため、種類を語に残す。
 func referenceAbsentWord(target settingdef.ReferenceTarget) string {
 	switch target {
 	case settingdef.ReferenceBranch:
-		return "declared_branch_absent"
+		return "referenced_branch_absent"
 	case settingdef.ReferenceEnvironment:
-		return "deployment_environments_absent"
+		return "referenced_environment_absent"
 	}
 	return invariant.UnhandledCase[string](target)
 }

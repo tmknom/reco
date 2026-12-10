@@ -20,7 +20,7 @@ GET /repos/owner/repo/actions/permissions
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -29,14 +29,24 @@ exit code: 1
         {
           "key": "actions.permissions.sha_pinning_required",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": true
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "actions_disabled",
+            "reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ],
             "message": "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
           },
           "side_effects": [],
@@ -73,7 +83,7 @@ GET /repos/owner/repo/actions/permissions
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -86,14 +96,24 @@ exit code: 1
         {
           "key": "actions.permissions.sha_pinning_required",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": true
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "actions_disabled",
+            "reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ],
             "message": "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
           },
           "side_effects": [],

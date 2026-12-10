@@ -20,7 +20,7 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 
 | フィールド | 型 | 有無 | 意味 |
 |---|---|---|---|
-| `format_version` | 文字列 | 常に | JSON の外部契約の版。いまは `v1alpha1`（6章） |
+| `format_version` | 文字列 | 常に | JSON の外部契約の版。いまは `v1alpha2`（6章） |
 | `status` | 文字列 | 常に | コマンドの終わり方（2.2節） |
 | `repository` | オブジェクト | `show` で、`status` が `errored` でないとき | 観測結果（8章） |
 | `approval` | オブジェクト | `apply` で、`status` が `errored` でないとき | 承認（10.2節） |
@@ -100,6 +100,7 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 |---|---|---|
 | `value` | 値を確かめられた | 設定宣言と同じ形の値（3.2節） |
 | `unavailable_reason` | 値か存在を確かめられなかった | 観測不能の理由（3.4節） |
+| `related_settings` | 観測不能の理由が関わる設定を伴う（3.4節） | 関わる設定の識別（3.1節）の配列。値は持たない |
 | `existence` | リポジトリリソースで、存在を確かめられた | `present` か `absent` |
 
 設定は、`value` と `unavailable_reason` のちょうど一方を持ちます。値を持たない種類のリポジトリリソース（Environment）は、存在してもどちらも持ちません。
@@ -110,18 +111,22 @@ stdout の JSON は、次のフィールドを持つ一つのオブジェクト�
 
 `unavailable_reason` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。
 
-| `unavailable_reason` | 意味 | 性質 |
-|---|---|---|
-| `actions_disabled` | GitHub Actions が無効で、その設定が効いていない | 設定が効いていない |
-| `default_setup_not_configured` | CodeQL の Default setup が構成されておらず、その設定が効いていない | 設定が効いていない |
-| `not_in_use` | 上位の設定がその設定を使わない値で、その設定が効いていない | 設定が効いていない |
-| `public_repository` | 公開リポジトリでは効かない設定である | 設定が効いていない |
-| `private_repository` | 非公開リポジトリでは GitHub が値を返さない | 設定が効いていない |
-| `environment_absent` | 属する Environment が存在しない | 設定が効いていない |
-| `existence_unknown` | 同じかどうかを判定できない名前があり、存在を確かめられなかった | reco が確かめられなかった |
-| `uninterpreted_parts` | reco が解釈しない部分を含み、値を確かめられなかった | reco が確かめられなかった |
-| `unknown_value` | GitHub が reco の知らない値を返した | reco が確かめられなかった |
-| `not_returned` | GitHub がその値を応答に含めなかった | reco が確かめられなかった |
+| `unavailable_reason` | 意味 | 性質 | `related_settings` |
+|---|---|---|---|
+| `not_used_by_upper_setting` | 上位の設定が、その設定を使う状態にない（GitHub Actions が無効、CodeQL の Default setup が未構成、上位の設定がその設定を使わない値）。その設定は効いていない | 設定が効いていない | 上位の設定 |
+| `public_repository` | 公開リポジトリでは効かない設定である | 設定が効いていない | なし |
+| `private_repository` | 非公開リポジトリでは GitHub が値を返さない | 設定が効いていない | なし |
+| `parent_absent` | 属する先のリポジトリリソースが存在しない。属する先は、要素の識別のうち、要素自身でなく属する先を名指すフィールドが指す（Environment の中の設定と Environment Variable では `environment`） | 設定が効いていない | なし |
+| `existence_unknown` | 同じかどうかを判定できない名前があり、存在を確かめられなかった | reco が確かめられなかった | なし |
+| `uninterpreted_parts` | reco が解釈しない部分を含み、値を確かめられなかった | reco が確かめられなかった | なし |
+| `unknown_value` | GitHub が reco の知らない値を返した | reco が確かめられなかった | なし |
+| `not_returned` | GitHub がその値を応答に含めなかった | reco が確かめられなかった | なし |
+
+理由の語は設定の名前を含みません。どの設定のために観測できなかったかは、`related_settings` が示します。`related_settings` は、表の「`related_settings`」の列が「なし」でない語のときだけ持ち、空の配列にはしません。リポジトリリソースの一覧（8.3節）の要素とまとまりは `related_settings` を持ちません。そこに現れる理由は、関わる設定を伴わないためです。
+
+```json
+{"key": "actions.permissions.sha_pinning_required", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}
+```
 
 どの設定がどの理由で観測不能になるかは、[設定ごとの設計](../design/settings/README.md) が定めます。
 
@@ -152,7 +157,7 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "errored",
   "error": {
     "code": "observation_failed",
@@ -214,9 +219,9 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 ### 6.1 版
 
-版は `format_version` に文字列で出し、reco のリリースバージョンとは独立させます。いまの版は `v1alpha1` です。
+版は `format_version` に文字列で出し、reco のリリースバージョンとは独立させます。いまの版は `v1alpha2` です。
 
-- **alpha の間**：互換を約束しない。ただし、非互換の変更をしたら番号を上げる（`v1alpha1` → `v1alpha2`）
+- **alpha の間**：互換を約束しない。ただし、非互換の変更をしたら番号を上げる（`v1alpha2` → `v1alpha3`）
 - **`v1` に上げるとき**：互換の約束を決め直す。古い版の出力を残す仕組みは、alpha の間は作らない
 - **受け手**：知らない `format_version` を拒否する
 
@@ -226,6 +231,7 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 | 開いた列挙の値の追加 | 版を上げない |
 | フィールドの削除と改名、型の変更、既存のフィールドの意味の変更、常にあるフィールドの追加 | alpha の番号を上げる |
 | 閉じた列挙の値の追加と変更 | alpha の番号を上げる |
+| 開いた列挙の既存の値の削除と、意味の変更 | alpha の番号を上げる |
 | オブジェクトのキーの順、字下げ | 外部契約にしない |
 
 ### 6.2 閉じた列挙と開いた列挙
@@ -262,7 +268,7 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repository": {
     "settings": [],
@@ -282,7 +288,7 @@ YAML の `show` は、取得条件がほかの行から分かる設定の行を�
 
 ```json
 {"key": "general.delete_branch_on_merge", "value": true}
-{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_in_use"}
+{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.allowed_actions"}]}
 {"key": "environments.wait_timer", "environment": "production", "value": 30}
 ```
 
@@ -333,7 +339,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {"name": "example/project", "changes": []}
@@ -380,7 +386,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | リポジトリリソースの値の変更 | `existence: "present"` と `value` | `existence: "present"` と `value` |
 | 解釈しない部分を含むリポジトリリソース | `existence: "present"` と `unavailable_reason` | `existence` は `present` か `absent` |
 | 存在を判定できないリポジトリリソース | `unavailable_reason: "existence_unknown"` だけ | `existence` は `present` か `absent` |
-| 存在しない Environment の中のリポジトリリソース | `unavailable_reason: "environment_absent"` だけ | `existence` は `present` か `absent` |
+| 存在しない Environment の中のリポジトリリソース | `unavailable_reason: "parent_absent"` だけ | `existence` は `present` か `absent` |
 | 設定の変更 | `value` か `unavailable_reason` | `value` |
 
 受け手は、次の順で種類を導けます。
@@ -395,7 +401,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 
 ```json
 {"key": "environments", "environment": "new", "current": {"existence": "absent"}, "desired": {"existence": "present"}}
-{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "environment_absent"}, "desired": {"value": 2}}
+{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "parent_absent"}, "desired": {"value": 2}}
 {"key": "actions.variables", "variable": "OLD", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent"}}
 {"key": "environments", "environment": "cafe", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}}
 ```
@@ -425,40 +431,52 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 
 ```json
 {"applicability": {"state": "applicable"}}
-{"applicability": {"state": "not_applicable", "reason": "actions_disabled", "message": "GitHub Actions is disabled; ..."}}
+{"applicability": {"state": "not_applicable", "reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}], "message": "GitHub Actions is disabled; ..."}}
 ```
 
 | フィールド | 有無 | 意味 |
 |---|---|---|
 | `state` | 常に | `applicable` か `not_applicable` |
 | `reason` | `state` が `not_applicable` のとき | 適用不能の理由（下の表） |
+| `related_settings` | `reason` が関わる設定を伴う語のとき（下の表） | 関わる設定の識別（3.1節）の配列。値は持たない。変更予定と同じ Environment の中の設定は、その Environment の名前を持つ |
 | `message` | `state` が `not_applicable` のとき | `default` の表示の `Applicability:` の行の理由と同じ文。外部契約にしない |
 
-`reason` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。観測不能の理由と同じ事実は、同じ語にしています。
+`reason` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。観測不能の理由と同じ事実は、同じ語と同じ `related_settings` にしています。
 
-| `reason` | 意味 |
-|---|---|
-| `actions_disabled` | GitHub Actions が無効で、期待値が Actions の有効を含まない |
-| `public_repository` | 公開リポジトリには適用されない設定である |
-| `private_repository` | 非公開リポジトリでは変えられない設定である |
-| `existence_unknown` | 同じかどうかを判定できない名前があり、宣言した名前のリポジトリリソースが存在するかを確かめられない |
-| `dependabot_alerts_disabled` | Dependabot alerts が無効で、期待値がその有効を含まない |
-| `secret_scanning_disabled` | Secret scanning が無効で、期待値がその有効を含まない |
-| `secret_scanning_unknown` | Secret scanning の有効状態が reco の知らない値で、有効と確かめられない |
-| `secret_scanning_not_returned` | GitHub が Secret scanning の有効状態を返さず、有効と確かめられない |
-| `no_merge_method_enabled` | 更新後に有効なマージ方式が一つも残らない |
-| `merge_method_disabled` | マージメッセージに対応するマージ方式が無効で、期待値がその有効を含まない |
-| `uninterpreted_parts` | リポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含む |
-| `above_maximum_allowed` | 期待値が、設定できる値の上限を超える |
-| `no_reviewers` | 更新の時点に Environment の担当者がいない見込みで、自己承認の禁止を期待値にできない |
-| `unknown_value` | 今の値が reco の知らない値である |
-| `not_returned` | GitHub が今の値を返さなかった |
-| `default_setup_not_configured` | CodeQL の Default setup が構成されておらず、期待値が構成済みを含まない |
-| `default_setup_resumable` | Actions を有効にする変更で、GitHub が残していた CodeQL の Default setup の構成が戻り得て、期待値の未構成を確かめられない |
-| `deployment_environments_absent` | Ruleset が、更新の時点に存在しない見込みの Environment を指す |
-| `declared_branch_absent` | デフォルトブランチとして宣言したブランチが存在しない |
+| `reason` | 意味 | `related_settings` |
+|---|---|---|
+| `not_used_by_upper_setting` | 上位の設定が、その設定を使う状態になく（GitHub Actions が無効、CodeQL の Default setup が未構成など）、期待値がその状態を成り立たせない | 上位の設定 |
+| `public_repository` | 公開リポジトリには適用されない設定である | なし |
+| `private_repository` | 非公開リポジトリでは変えられない設定である | なし |
+| `existence_unknown` | 同じかどうかを判定できない名前があり、宣言した名前のリポジトリリソースが存在するかを確かめられない | なし |
+| `uninterpreted_parts` | リポジトリリソースの値か、削除で失われる中の設定が、reco の解釈しない部分を含む | なし |
+| `unknown_value` | 今の値が reco の知らない値である | なし |
+| `not_returned` | GitHub が今の値を返さなかった | なし |
+| `prerequisite_not_satisfied` | 更新の前提（前提の設定が有効であること、担当者がいることなど）が、更新の時点に成り立たない見込みで、期待値もそれを成り立たせない | 前提の設定 |
+| `prerequisite_unknown_value` | 前提の設定の今の値が reco の知らない値で、更新の前提が成り立つと確かめられない | 前提の設定 |
+| `prerequisite_not_returned` | GitHub が前提の設定の今の値を返さず、更新の前提が成り立つと確かめられない | 前提の設定 |
+| `combination_not_accepted` | 更新後の値の組み合わせが、GitHub の受け付けない組み合わせになる（有効なマージ方式が一つも残らない、など） | 組み合わせの制約のすべての設定（変更予定自身の設定を含む） |
+| `above_maximum_allowed` | 期待値が、設定できる値の上限を超える | なし |
+| `kept_value_resumable` | 変更が、GitHub が残していた別の設定の値の効力を戻し得て、その設定の期待値を確かめられない | 効力が戻り得る設定 |
+| `referenced_branch_absent` | 期待値が参照するブランチが存在しない | なし |
+| `referenced_environment_absent` | 期待値が参照する Environment が、更新の時点に存在しない見込みである | なし |
 
-理由に伴う付随情報（無効のままの設定、上限、存在しない Environment の名前、解釈しなかった部分）は出しません。適用不能のときに受け手がすることは、適用を止めて人に知らせることで、付随情報で分岐しないためです。人は `message` か `default` の表示で読みます。
+どの設定のために適用できないかは `related_settings` が示し、受け手は、何を直せば解消するか（どの設定を宣言するか）で適用不能の変更予定を振り分けられます。有無の規則は 3.4節と同じです。上位の設定のために比較不能かつ適用不能な変更予定では、`current` と `applicability` が同じ `related_settings` を持ちます。
+
+```json
+{
+  "key": "environments.prevent_self_review",
+  "environment": "production",
+  "applicability": {
+    "state": "not_applicable",
+    "reason": "prerequisite_not_satisfied",
+    "related_settings": [{"key": "environments.reviewers", "environment": "production"}],
+    "message": "..."
+  }
+}
+```
+
+理由に伴うそのほかの付随情報（組み合わせの制約を満たさないまま残る設定、上限、存在しない参照先の名前、解釈しなかった部分）は出しません。適用不能のときに受け手がすることは、適用を止めて人に知らせることで、これらで分岐しないためです。人は `message` か `default` の表示で読みます。
 
 ### 9.6 削除で失われるもの
 
@@ -494,7 +512,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 |---|---|---|
 | `kind` | 常に | 副作用の種類（下の表） |
 | `setting` | reco が観測する設定に及ぶ種類 | 影響を受ける設定の識別（3.1節） |
-| `current` | `setting` を持つとき | その設定の計画時の `value` か `unavailable_reason` |
+| `current` | `setting` を持つとき | その設定の計画時の `value` か `unavailable_reason`。`unavailable_reason` が関わる設定を伴う語なら `related_settings` も持つ（3.4節） |
 | `variables` | `environment_variables_deleted` | 消える Environment Variable の `variable`（名前）と `value` の配列。観測した並び |
 | `secrets` | `environment_secrets_deleted` | 消える Environment Secret の `secret`（名前）の配列。観測した並び |
 
@@ -516,7 +534,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `default_setup_treated_as_not_configured` | Actions を無効にする変更で、Default setup が未構成として扱われる（可能性を含む）。構成は GitHub が保ち、Actions を有効に戻すと再開する | `security.code_scanning_default_setup.state` |
 
 ```json
-{"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "actions_disabled"}}]}
+{"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}}]}
 {"side_effects": [{"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]}, {"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}]}
 ```
 
@@ -563,7 +581,7 @@ reco は注記で事実を示し、どの種類で適用を止めるかは受け
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {"method": "automatic", "result": "approved"},
   "repositories": [
@@ -711,6 +729,13 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `existence` | フィールド | リポジトリリソースの存在 |
 | `present`、`absent` | `existence` の値 | 存在する、存在しない |
 | `unavailable_reason` | フィールド | 値か存在を確かめられなかった理由（3.4節） |
+| `related_settings` | フィールド | 観測不能の理由か適用不能の理由が関わる設定の識別の配列（3.4節、9.5節） |
+| `upper_setting` | 理由の語の部分 | 上位の設定。その設定を使うかどうかを状態で決める設定（GitHub Actions の有効状態、CodeQL の Default setup の状態、Actions 許可ポリシーなど） |
+| `parent` | 理由の語の部分 | 属する先。設定やリポジトリリソースが属するリポジトリリソース（Environment など） |
+| `prerequisite` | 理由の語の部分 | 更新の前提。ある設定を更新するために、ほかの設定が更新の時点に成り立たせている必要のある状態 |
+| `combination` | 理由の語の部分 | 組み合わせの制約。いくつかの設定の値の組み合わせに GitHub が課す制約 |
+| `kept_value` | 理由の語の部分 | GitHub が、効力を止めたまま残していた設定の値 |
+| `referenced` | 理由の語の部分 | 期待値が名前で参照するもの（ブランチ、Environment） |
 | `error` | フィールド | 失敗結果 |
 | `code` | フィールド | 失敗の分類（5.2節） |
 | `cause` | フィールド | GitHub への要求の失敗の種類（5.3節） |

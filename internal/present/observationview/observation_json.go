@@ -9,9 +9,10 @@ import (
 // Value に入れるのは、真偽値、整数、文字列、nil でないスライス、出力用の型の値だけにする。nil のスライスは null になるため。
 type Observation struct {
 	// Existence は、リポジトリリソースで存在を確かめたときだけ持つ。真偽値にしないのは、ないフィールドを受け手が偽と読み、存在しないことと取り違えるため。
-	Existence         Existence `json:"existence,omitempty"`
-	Value             any       `json:"value,omitempty"`
-	UnavailableReason string    `json:"unavailable_reason,omitempty"`
+	Existence         Existence    `json:"existence,omitempty"`
+	Value             any          `json:"value,omitempty"`
+	UnavailableReason string       `json:"unavailable_reason,omitempty"`
+	RelatedSettings   []Identifier `json:"related_settings,omitempty"`
 }
 
 // Existence は、リポジトリリソースの存在。
@@ -34,8 +35,10 @@ func ObservationOf(key setting.Key, observed observation.SettingObservation[sett
 // unavailableObservation は、理由 reason の観測不能を表す観測結果を返す。
 // 存在を示すかは、キーによらず理由だけで決める (ドメインモデル「存在の観測」)。ほかの理由で存在を示すと、確かめていない存在を受け手に読ませる。
 func unavailableObservation(reason observation.UnavailableReason) Observation {
+	word, related := UnavailableReason(reason)
+	o := Observation{UnavailableReason: word, RelatedSettings: related}
 	if reason == observation.UnverifiableUninterpretedParts {
-		return Observation{Existence: ExistencePresent, UnavailableReason: UnavailableReason(reason)}
+		o.Existence = ExistencePresent
 	}
-	return Observation{UnavailableReason: UnavailableReason(reason)}
+	return o
 }

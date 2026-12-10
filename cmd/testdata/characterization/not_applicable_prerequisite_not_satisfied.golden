@@ -20,7 +20,7 @@ GET /repos/owner/repo/environments?per_page=100&page=1
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -37,7 +37,13 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "no_reviewers",
+            "reason": "prerequisite_not_satisfied",
+            "related_settings": [
+              {
+                "key": "environments.reviewers",
+                "environment": "production"
+              }
+            ],
             "message": "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
           },
           "side_effects": [],
@@ -74,7 +80,7 @@ GET /repos/owner/repo/environments?per_page=100&page=1
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -95,7 +101,13 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "no_reviewers",
+            "reason": "prerequisite_not_satisfied",
+            "related_settings": [
+              {
+                "key": "environments.reviewers",
+                "environment": "production"
+              }
+            ],
             "message": "the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review"
           },
           "side_effects": [],

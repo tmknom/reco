@@ -33,7 +33,7 @@ GET /repos/owner/third/actions/permissions
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -75,7 +75,12 @@ exit code: 0
         {
           "key": "actions.permissions.sha_pinning_required",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": true
@@ -94,7 +99,12 @@ exit code: 0
         {
           "key": "actions.permissions.allowed_actions",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": "all",
@@ -115,7 +125,12 @@ exit code: 0
                 "key": "actions.permissions.selected_actions"
               },
               "current": {
-                "unavailable_reason": "actions_disabled"
+                "unavailable_reason": "not_used_by_upper_setting",
+                "related_settings": [
+                  {
+                    "key": "actions.permissions.enabled"
+                  }
+                ]
               }
             }
           ],
@@ -198,7 +213,7 @@ GET /repos/owner/third/actions/permissions
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {
     "method": "automatic",
@@ -255,7 +270,12 @@ exit code: 0
         {
           "key": "actions.permissions.sha_pinning_required",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": true
@@ -293,7 +313,12 @@ exit code: 0
         {
           "key": "actions.permissions.allowed_actions",
           "current": {
-            "unavailable_reason": "actions_disabled"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.enabled"
+              }
+            ]
           },
           "desired": {
             "value": "all",
@@ -314,7 +339,12 @@ exit code: 0
                 "key": "actions.permissions.selected_actions"
               },
               "current": {
-                "unavailable_reason": "actions_disabled"
+                "unavailable_reason": "not_used_by_upper_setting",
+                "related_settings": [
+                  {
+                    "key": "actions.permissions.enabled"
+                  }
+                ]
               }
             }
           ],

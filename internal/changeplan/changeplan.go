@@ -149,6 +149,12 @@ func (s SettingPlan) IsPlannedChange() bool {
 	return ok
 }
 
+// RelatedUnit は、この管理設定が関わる設定の形 key (適用不能の理由が伴う前提の設定など) を、設定の識別にして返す。
+// 計画が関わる設定を指すのと同じ規則で指し、表示が規則を写さずに済むようにする。
+func (s SettingPlan) RelatedUnit(key setting.Key) setting.Unit {
+	return relatedUnit(s.Unit, key)
+}
+
 // generateRepositoryPlan は、計画時の観測を終えた一つの対象リポジトリ target から、設定の定義 definitions の事実を使ってリポジトリの計画を生成する。
 func generateRepositoryPlan(target ObservedTarget, definitions settingdef.Definitions) RepositoryPlan {
 	declaration, observed := target.declaration, target.observed

@@ -22,7 +22,7 @@ func TestWrite(t *testing.T) {
 		t.Fatalf("Write() error = %v", err)
 	}
 	// HTML 向けのエスケープをせず、全体を一度だけ書き、末尾に改行を一つ書く
-	const want = "{\n  \"format_version\": \"v1alpha1\",\n  \"status\": \"succeeded\",\n  \"value\": \"<a & b>\"\n}\n"
+	const want = "{\n  \"format_version\": \"v1alpha2\",\n  \"status\": \"succeeded\",\n  \"value\": \"<a & b>\"\n}\n"
 	if got := string(w.written); got != want {
 		t.Errorf("Write() wrote %q, want %q", got, want)
 	}

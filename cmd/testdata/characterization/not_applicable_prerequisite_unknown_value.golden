@@ -19,7 +19,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -35,7 +35,12 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "secret_scanning_unknown",
+            "reason": "prerequisite_unknown_value",
+            "related_settings": [
+              {
+                "key": "security.secret_scanning"
+              }
+            ],
             "message": "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
           },
           "side_effects": [],
@@ -70,7 +75,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -90,7 +95,12 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "secret_scanning_unknown",
+            "reason": "prerequisite_unknown_value",
+            "related_settings": [
+              {
+                "key": "security.secret_scanning"
+              }
+            ],
             "message": "GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration"
           },
           "side_effects": [],

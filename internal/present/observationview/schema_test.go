@@ -80,11 +80,16 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 	defs := decodeSchema(t, jsonoutputtest.Document(t, schemaPath)).Defs
 	var reasons []string
 	for _, reason := range observation.UnverifiableReasons() {
-		reasons = append(reasons, UnavailableReason(reason))
+		word, _ := UnavailableReason(reason)
+		reasons = append(reasons, word)
 	}
+	// 上位の設定ごとの取得条件は、上位の設定を関わる設定で示し、同じ語になるため重ねない
 	for _, condition := range observation.RetrievalConditions() {
-		reasons = append(reasons, UnavailableReason(condition))
+		word, _ := UnavailableReason(condition)
+		reasons = append(reasons, word)
 	}
+	slices.Sort(reasons)
+	reasons = slices.Compact(reasons)
 	keys := make([]string, 0, len(setting.Keys()))
 	for _, key := range setting.Keys() {
 		keys = append(keys, string(key))
@@ -185,7 +190,7 @@ func TestSchema_OpenEnumerationsAcceptUnknownValues(t *testing.T) {
 		{
 			name:     "a failure result with an unknown cause",
 			root:     nil,
-			instance: `{"format_version": "v1alpha1", "status": "errored", "error": {"code": "observation_failed", "cause": "new_cause", "repository": "o/r", "message": "m"}}`,
+			instance: `{"format_version": "v1alpha2", "status": "errored", "error": {"code": "observation_failed", "cause": "new_cause", "repository": "o/r", "message": "m"}}`,
 		},
 	}
 	for _, tc := range cases {
@@ -208,12 +213,12 @@ func TestSchema_ShowResult(t *testing.T) {
 	const ruleset = `{"target": "branch", "enforcement": "active", "conditions": {}, "bypass_actors": [], "rules": [{"type": "deletion"}]}`
 	t.Run("the example of the specification is accepted by the strict reading", func(t *testing.T) {
 		instance := decodeJSON(t, `{
-			"format_version": "v1alpha1",
+			"format_version": "v1alpha2",
 			"status": "succeeded",
 			"repository": {
 				"settings": [
 					{"key": "general.delete_branch_on_merge", "value": true},
-					{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_in_use"},
+					{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.allowed_actions"}]},
 					{"key": "environments.wait_timer", "environment": "production", "value": 30}
 				],
 				"resources": [
@@ -236,25 +241,25 @@ func TestSchema_ShowResult(t *testing.T) {
 		name     string
 		instance string
 	}{
-		{name: "a show result with an error", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": []}, "error": {"code": "internal_error", "message": "m"}}`},
-		{name: "a show result that is not succeeded", instance: `{"format_version": "v1alpha1", "status": "not_applicable", "repository": {"settings": [], "resources": []}}`},
-		{name: "a show result of an unknown format version", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": []}}`},
-		{name: "a show result with repositories", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": []}, "repositories": [{"name": "o/r", "changes": []}]}`},
-		{name: "a show result without resources", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": []}}`},
-		{name: "a setting without a value or a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [{"key": "general.has_wiki"}], "resources": []}}`},
-		{name: "a resource group with both items and a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [], "unavailable_reason": "private_repository"}]}}`},
-		{name: "a resource group with neither items nor a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets"}]}}`},
-		{name: "an environment variable group without the environment", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments.variables", "items": []}]}}`},
-		{name: "a repository variable group with an environment", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "environment": "e", "items": []}]}}`},
-		{name: "a known setting key as a resource group", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "general.has_wiki", "items": []}]}}`},
-		{name: "a variable item without a value", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V"}]}]}}`},
-		{name: "a variable item with a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V", "value": "x", "unavailable_reason": "unknown_value"}]}]}}`},
-		{name: "a variable item whose value is not a string", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V", "value": 1}]}]}}`},
-		{name: "an environment item without a name", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments", "items": [{}]}]}}`},
-		{name: "an environment item with a value", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments", "items": [{"environment": "e", "value": "x"}]}]}}`},
-		{name: "a ruleset item with both a value and a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r", "value": ` + ruleset + `, "unavailable_reason": "uninterpreted_parts"}]}]}}`},
-		{name: "a ruleset item with neither a value nor a reason", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r"}]}]}}`},
-		{name: "a ruleset item with an existence", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r", "existence": "present", "value": ` + ruleset + `}]}]}}`},
+		{name: "a show result with an error", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": []}, "error": {"code": "internal_error", "message": "m"}}`},
+		{name: "a show result that is not succeeded", instance: `{"format_version": "v1alpha2", "status": "not_applicable", "repository": {"settings": [], "resources": []}}`},
+		{name: "a show result of an unknown format version", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repository": {"settings": [], "resources": []}}`},
+		{name: "a show result with repositories", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": []}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a show result without resources", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": []}}`},
+		{name: "a setting without a value or a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [{"key": "general.has_wiki"}], "resources": []}}`},
+		{name: "a resource group with both items and a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [], "unavailable_reason": "private_repository"}]}}`},
+		{name: "a resource group with neither items nor a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets"}]}}`},
+		{name: "an environment variable group without the environment", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments.variables", "items": []}]}}`},
+		{name: "a repository variable group with an environment", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "environment": "e", "items": []}]}}`},
+		{name: "a known setting key as a resource group", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "general.has_wiki", "items": []}]}}`},
+		{name: "a variable item without a value", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V"}]}]}}`},
+		{name: "a variable item with a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V", "value": "x", "unavailable_reason": "unknown_value"}]}]}}`},
+		{name: "a variable item whose value is not a string", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "actions.variables", "items": [{"variable": "V", "value": 1}]}]}}`},
+		{name: "an environment item without a name", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments", "items": [{}]}]}}`},
+		{name: "an environment item with a value", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "environments", "items": [{"environment": "e", "value": "x"}]}]}}`},
+		{name: "a ruleset item with both a value and a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r", "value": ` + ruleset + `, "unavailable_reason": "uninterpreted_parts"}]}]}}`},
+		{name: "a ruleset item with neither a value nor a reason", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r"}]}]}}`},
+		{name: "a ruleset item with an existence", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repository": {"settings": [], "resources": [{"key": "rulesets", "items": [{"ruleset": "r", "existence": "present", "value": ` + ruleset + `}]}]}}`},
 	}
 	published := jsonoutputtest.Published(t, schemaPath, nil)
 	for _, tc := range rejected {
@@ -269,7 +274,7 @@ func TestSchema_ShowResult(t *testing.T) {
 // planExamples は、JSON 表示仕様の plan の結果の例。
 var planExamples = map[string]string{
 	"creation, a setting of an absent environment, a deletion with side effects, and a change that is not applicable": `{
-		"format_version": "v1alpha1",
+		"format_version": "v1alpha2",
 		"status": "not_applicable",
 		"repositories": [
 			{
@@ -277,7 +282,7 @@ var planExamples = map[string]string{
 				"changes": [
 					{"key": "environments", "environment": "new", "current": {"existence": "absent"}, "desired": {"existence": "present"},
 						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
-					{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "environment_absent"}, "desired": {"value": 2},
+					{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "parent_absent"}, "desired": {"value": 2},
 						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
 					{"key": "environments", "environment": "old",
 						"current": {"existence": "present", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": true}},
@@ -290,8 +295,9 @@ var planExamples = map[string]string{
 						"notes": []},
 					{"key": "actions.variables", "variable": "OLD", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent"},
 						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
-					{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "actions_disabled"}, "desired": {"value": true},
-						"applicability": {"state": "not_applicable", "reason": "actions_disabled", "message": "GitHub Actions is disabled"},
+					{"key": "actions.permissions.sha_pinning_required",
+						"current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}, "desired": {"value": true},
+						"applicability": {"state": "not_applicable", "reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}], "message": "GitHub Actions is disabled"},
 						"side_effects": [], "notes": []},
 					{"key": "environments", "environment": "cafe", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"},
 						"applicability": {"state": "not_applicable", "reason": "existence_unknown", "message": "m"}, "side_effects": [], "notes": []}
@@ -301,16 +307,18 @@ var planExamples = map[string]string{
 		]
 	}`,
 	"enabling actions with a side effect, and a note": `{
-		"format_version": "v1alpha1",
+		"format_version": "v1alpha2",
 		"status": "succeeded",
 		"repositories": [
 			{
 				"name": "example/project",
 				"changes": [
-					{"key": "actions.permissions.allowed_actions", "current": {"unavailable_reason": "actions_disabled"},
+					{"key": "actions.permissions.allowed_actions",
+						"current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]},
 						"desired": {"value": "local_only", "implied_settings": [{"key": "actions.permissions.enabled", "value": true}]},
 						"applicability": {"state": "applicable"},
-						"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"}, "current": {"unavailable_reason": "actions_disabled"}}],
+						"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"},
+							"current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}}],
 						"notes": []},
 					{"key": "actions.fork_pr_workflows_private_repos",
 						"current": {"value": {"run_workflows_from_fork_pull_requests": false, "send_write_tokens_to_workflows": false, "send_secrets_and_variables": false, "require_approval_for_fork_pr_workflows": true}},
@@ -336,7 +344,7 @@ func TestSchema_PlanResult(t *testing.T) {
 	}
 
 	// plan は、受理される最小の結果 accepted の一か所だけを変えて拒否を確かめる
-	const accepted = `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": [%s]}]}`
+	const accepted = `{"format_version": "v1alpha2", "status": "succeeded", "repositories": [{"name": "o/r", "changes": [%s]}]}`
 	const change = `{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`
 	t.Run("the minimum result is accepted by the strict reading", func(t *testing.T) {
 		if err := strictReading.Validate(decodeJSON(t, fmt.Sprintf(accepted, change))); err != nil {
@@ -348,17 +356,17 @@ func TestSchema_PlanResult(t *testing.T) {
 		name     string
 		instance string
 	}{
-		{name: "a plan result with an error", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "error": {"code": "internal_error", "message": "m"}}`},
-		{name: "a plan result with a repository", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "repository": {"settings": [], "resources": []}}`},
-		{name: "a plan result without repositories", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": []}`},
-		{name: "a plan result that is not approved", instance: `{"format_version": "v1alpha1", "status": "not_approved", "repositories": [{"name": "o/r", "changes": []}]}`},
-		{name: "a repository without changes", instance: `{"format_version": "v1alpha1", "status": "succeeded", "repositories": [{"name": "o/r"}]}`},
-		{name: "a succeeded result with a change that is not applicable", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "actions_disabled", "message": "m"}`, 1))},
+		{name: "a plan result with an error", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "error": {"code": "internal_error", "message": "m"}}`},
+		{name: "a plan result with a repository", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repositories": [{"name": "o/r", "changes": []}], "repository": {"settings": [], "resources": []}}`},
+		{name: "a plan result without repositories", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repositories": []}`},
+		{name: "a plan result that is not approved", instance: `{"format_version": "v1alpha2", "status": "not_approved", "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a repository without changes", instance: `{"format_version": "v1alpha2", "status": "succeeded", "repositories": [{"name": "o/r"}]}`},
+		{name: "a succeeded result with a change that is not applicable", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "public_repository", "message": "m"}`, 1))},
 		{name: "a not_applicable result without a change that is not applicable", instance: strings.Replace(withChange(change), `"succeeded"`, `"not_applicable"`, 1)},
-		{name: "an applicable change with a reason", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "applicable", "reason": "actions_disabled"}`, 1))},
+		{name: "an applicable change with a reason", instance: withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "applicable", "reason": "public_repository"}`, 1))},
 		{name: "a change that is not applicable without a reason", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "message": "m"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
-		{name: "a change that is not applicable without a message", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "actions_disabled"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
-		{name: "a current with both a value and a reason", instance: withChange(strings.Replace(change, `{"value": true}`, `{"value": true, "unavailable_reason": "actions_disabled"}`, 1))},
+		{name: "a change that is not applicable without a message", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "public_repository"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
+		{name: "a current with both a value and a reason", instance: withChange(strings.Replace(change, `{"value": true}`, `{"value": true, "unavailable_reason": "public_repository"}`, 1))},
 		{name: "an applicable change whose existence is unknown", instance: withChange(`{"key": "environments", "environment": "e", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
 		{name: "settings in the current of a deleted variable", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
 		{name: "settings in the current of an absent environment", instance: withChange(`{"key": "environments", "environment": "e", "current": {"existence": "absent", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "present"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
@@ -391,19 +399,19 @@ func TestSchema_PlanResult(t *testing.T) {
 func TestSchema_ApplyResult(t *testing.T) {
 	strictReading := jsonoutputtest.Strict(t, schemaPath, nil)
 	// apply は、受理される結果 accepted の一か所だけを変えて拒否を確かめる。承認が成立し、一つ目の論理的な設定変更が拒否された結果
-	const accepted = `{"format_version": "v1alpha1", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
+	const accepted = `{"format_version": "v1alpha2", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
 		"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}],
 		"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]}]}`
 	acceptedResults := map[string]string{
 		"a change rejected by GitHub": accepted,
-		"a completed change and a repository without changes": `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "interactive", "result": "approved"},
+		"a completed change and a repository without changes": `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "interactive", "result": "approved"},
 			"repositories": [{"name": "o/a", "changes": [], "result": "no_change_needed", "logical_changes": []},
 			{"name": "o/b", "changes": [], "result": "completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "completed"}]}]}`,
-		"a repository stopped by a preceding one and one not determined": `{"format_version": "v1alpha1", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
+		"a repository stopped by a preceding one and one not determined": `{"format_version": "v1alpha2", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
 			"repositories": [{"name": "o/a", "changes": [], "result": "not_determined"},
 			{"name": "o/b", "changes": [], "result": "not_attempted", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "not_attempted", "reason": "preceding_repository_not_completed"}]}]}`,
-		"a declined approval": `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`,
-		"no change needed":    `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`,
+		"a declined approval": `{"format_version": "v1alpha2", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`,
+		"no change needed":    `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`,
 	}
 	for name, result := range acceptedResults {
 		t.Run(name+" is accepted by the strict reading", func(t *testing.T) {
@@ -419,7 +427,7 @@ func TestSchema_ApplyResult(t *testing.T) {
 	// succeededWith は、承認が成立して succeeded の結果に、変更予定のないリポジトリを一つ、変更結果 repositoryResult で置く。
 	// status の規則が変更結果の規則より先に拒否しないよう、リポジトリの規則だけを崩した入力を作るために使う。
 	succeededWith := func(repositoryResult string) string {
-		return `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "approved"}, "repositories": [{"name": "o/r", "changes": [], ` + repositoryResult + `}]}`
+		return `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "automatic", "result": "approved"}, "repositories": [{"name": "o/r", "changes": [], ` + repositoryResult + `}]}`
 	}
 	rejected := []struct {
 		name     string
@@ -432,13 +440,13 @@ func TestSchema_ApplyResult(t *testing.T) {
 		{name: "an approved result without the change result", instance: replaced(`,
 		"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]`, ``)},
 		{name: "a not approved result with a change result", instance: replaced(`"status": "not_completed", "approval": {"method": "automatic", "result": "approved"}`, `"status": "not_approved", "approval": {"method": "automatic", "result": "not_approved", "reason": "declined"}`)},
-		{name: "a not approved result without a reason", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a not approved result without a reason", instance: `{"format_version": "v1alpha2", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved"}, "repositories": [{"name": "o/r", "changes": []}]}`},
 		{name: "an approved result with a reason", instance: replaced(`"result": "approved"}`, `"result": "approved", "reason": "declined"}`)},
 		{name: "an approval of an unknown method", instance: replaced(`"method": "automatic"`, `"method": "scheduled"`)},
-		{name: "a not requested result that is not_approved", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a not requested result that is not_approved", instance: `{"format_version": "v1alpha2", "status": "not_approved", "approval": {"method": "automatic", "result": "not_requested"}, "repositories": [{"name": "o/r", "changes": []}]}`},
 		{
 			name: "a succeeded result not requested with a planned change",
-			instance: `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"},
+			instance: `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"},
 			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
 		},
 		{name: "a not determined repository with logical changes", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_determined", "logical_changes"`)},
@@ -447,11 +455,11 @@ func TestSchema_ApplyResult(t *testing.T) {
 		{name: "a completed repository without logical changes", instance: succeededWith(`"result": "completed"`)},
 		{name: "a not completed repository whose changes all completed", instance: replaced(`"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]`, `"result": "not_completed", "logical_changes": [`+completedChange+`]`)},
 		{name: "a not_completed result whose repositories all completed", instance: strings.Replace(succeededWith(`"result": "completed", "logical_changes": [`+completedChange+`]`), `"status": "succeeded"`, `"status": "not_completed"`, 1)},
-		{name: "a not approved result with logical changes but no result", instance: `{"format_version": "v1alpha1", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": [], "logical_changes": []}]}`},
-		{name: "a not approved approval that is succeeded", instance: `{"format_version": "v1alpha1", "status": "succeeded", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`},
+		{name: "a not approved result with logical changes but no result", instance: `{"format_version": "v1alpha2", "status": "not_approved", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": [], "logical_changes": []}]}`},
+		{name: "a not approved approval that is succeeded", instance: `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "interactive", "result": "not_approved", "reason": "declined"}, "repositories": [{"name": "o/r", "changes": []}]}`},
 		{
 			name: "a not_applicable result without a change that is not applicable",
-			instance: `{"format_version": "v1alpha1", "status": "not_applicable", "approval": {"method": "automatic", "result": "not_requested"},
+			instance: `{"format_version": "v1alpha2", "status": "not_applicable", "approval": {"method": "automatic", "result": "not_requested"},
 			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
 		},
 		{name: "a stopped repository with a change of its own reason", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_attempted", "logical_changes"`)},

@@ -20,7 +20,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -43,7 +43,12 @@ exit code: 0
         {
           "key": "actions.permissions.selected_actions",
           "current": {
-            "unavailable_reason": "not_in_use"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.allowed_actions"
+              }
+            ]
           },
           "desired": {
             "value": {
@@ -108,7 +113,7 @@ GET /repos/owner/repo/actions/permissions/selected-actions
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {
     "method": "automatic",
@@ -135,7 +140,12 @@ exit code: 0
         {
           "key": "actions.permissions.selected_actions",
           "current": {
-            "unavailable_reason": "not_in_use"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "actions.permissions.allowed_actions"
+              }
+            ]
           },
           "desired": {
             "value": {

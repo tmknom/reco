@@ -41,7 +41,7 @@ func TestRepositoryPlans(t *testing.T) {
 		{"name": "Owner/Unchanged", "changes": []},
 		{"name": "owner/changed", "changes": [
 			{"key": "general.has_issues", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
-			{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "actions_disabled"}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+			{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
 			{"key": "general.allow_auto_merge", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}
 		]}
 	]`)

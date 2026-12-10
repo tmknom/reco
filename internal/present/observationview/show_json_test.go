@@ -13,6 +13,7 @@ import (
 	"github.com/tmknom/reco/internal/present/jsonresult"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
+	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestWriteShowJSON は、観測結果を、版と succeeded の終わり方を持つ show の結果として、厳しい読み方のスキーマに適合する形で書くことを確かめる。
@@ -27,8 +28,8 @@ func TestWriteShowJSON(t *testing.T) {
 	}
 
 	got := decodeJSON(t, out.String()).(map[string]any)
-	if got["format_version"] != "v1alpha1" || got["status"] != "succeeded" {
-		t.Errorf("got format_version %v and status %v, want v1alpha1 and succeeded", got["format_version"], got["status"])
+	if got["format_version"] != "v1alpha2" || got["status"] != "succeeded" {
+		t.Errorf("got format_version %v and status %v, want v1alpha2 and succeeded", got["format_version"], got["status"])
 	}
 	if want := jsonValue(t, observationJSON(observed)); !reflect.DeepEqual(got["repository"], want) {
 		t.Errorf("got repository %v, want %v", got["repository"], want)
@@ -131,22 +132,22 @@ func TestObservationJSON_UnavailableSettings(t *testing.T) {
 		want    string
 	}{
 		{
-			name:    "disabled actions shows the policy, the criteria, and sha_pinning_required as actions_disabled",
+			name:    "disabled actions shows the policy, the criteria, and sha_pinning_required as not used by actions enabled",
 			actions: observationtest.ActionsDisabled(),
 			want: `[
 				{"key": "actions.permissions.enabled", "value": false},
-				{"key": "actions.permissions.allowed_actions", "unavailable_reason": "actions_disabled"},
-				{"key": "actions.permissions.selected_actions", "unavailable_reason": "actions_disabled"},
-				{"key": "actions.permissions.sha_pinning_required", "unavailable_reason": "actions_disabled"}
+				{"key": "actions.permissions.allowed_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]},
+				{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]},
+				{"key": "actions.permissions.sha_pinning_required", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}
 			]`,
 		},
 		{
-			name:    "the all policy shows the criteria as not_in_use",
+			name:    "the all policy shows the criteria as not used by allowed actions",
 			actions: observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false)),
 			want: `[
 				{"key": "actions.permissions.enabled", "value": true},
 				{"key": "actions.permissions.allowed_actions", "value": "all"},
-				{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_in_use"},
+				{"key": "actions.permissions.selected_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.allowed_actions"}]},
 				{"key": "actions.permissions.sha_pinning_required", "value": false}
 			]`,
 		},
@@ -238,6 +239,19 @@ func TestObservationJSON_Resources(t *testing.T) {
 				t.Errorf("got resources %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestObservationJSON_ResourceGroupsHaveNoRelatedSettings は、リポジトリリソースの一覧のまとまりが観測不能になる理由に、関わる設定を伴う理由がないことを、設定の定義に対して確かめる。
+// まとまりは関わる設定を出さないため (JSON 表示仕様)、上位の設定の状態の取得条件の下位にまとまりの種類を足すと、show の JSON が止まる前にここで失敗させる。
+//
+//trace:checks QR-002
+func TestObservationJSON_ResourceGroupsHaveNoRelatedSettings(t *testing.T) {
+	groups := []setting.Key{setting.RepositoryVariable, setting.EnvironmentResource, setting.EnvironmentVariable, setting.RulesetResource}
+	for _, c := range settingdef.All().UpperStateRetrievals {
+		if slices.Contains(groups, c.Lower()) {
+			t.Errorf("the resource group %s is unavailable under the upper setting %s, which the group cannot show as a related setting", c.Lower(), c.Upper())
+		}
 	}
 }
 

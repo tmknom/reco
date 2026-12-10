@@ -115,7 +115,7 @@ func existingGroup(key setting.Key, environment *string, items []resourceItem) r
 
 // unavailableGroup は、理由 reason で一覧を確かめられなかったまとまりを返す。
 func unavailableGroup(key setting.Key, reason observation.UnavailableReason) resourceGroup {
-	return resourceGroup{Key: string(key), UnavailableReason: UnavailableReason(reason)}
+	return resourceGroup{Key: string(key), UnavailableReason: reasonWithoutRelatedSettings(reason)}
 }
 
 // variableItems は、存在する Variable を GitHub が返した順で要素にする。一つもなければ空の一覧を返す。

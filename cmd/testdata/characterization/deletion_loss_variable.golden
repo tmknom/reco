@@ -16,7 +16,7 @@ GET /repos/owner/repo/actions/variables?per_page=30&page=1
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -76,7 +76,7 @@ GET /repos/owner/repo/actions/variables?per_page=30&page=1
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {
     "method": "automatic",
