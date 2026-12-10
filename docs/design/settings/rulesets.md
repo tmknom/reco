@@ -206,7 +206,7 @@ Rulesets に固有の適用不能の条件は、リポジトリが非公開で�
 - **計画時に観測した名前**：Environments の一覧が返した名前と綴りが完全に一致する名前。GitHub がこのルールの名前を綴りの完全一致で比べるためである。ただし、同じ変更計画が削除する Environment の名前（宣言の名前と同じと判定した観測の名前）は除く。削除は Ruleset の更新より先に実行されるためである
 - **同じ変更計画が作成する Environment の名前**：`environments` の宣言の綴り。作成は Ruleset の更新より先に実行され（論理的な設定変更と更新操作）、GitHub は宣言の綴りで作るためである。`environments` の宣言が、既存の Environment と大文字小文字だけが違う名前を書いた場合は、同じ Environment とみなして作成しないため（Environments の設計）、GitHub 上の綴りは変わらず、観測の名前と比べる
 
-適用不能の理由には、更新の時点に存在しない名前を挙げ、直し方として、その Environment を `environments` に `state: absent` 以外で宣言するか、`required_deployment_environments` から外すことを示します。同じ変更計画が削除する Environment の名前も挙がるため、直し方は削除の宣言をやめる場合を含めます。宣言の値が GitHub 上の値と同じ一覧のままでも、ほかの部分を変える値の変更は適用不能です。GitHub は、Ruleset が指す Environment を消したあとも名前を残し、その名前を含む一覧をそのまま送る更新は受け付けますが、順を変えるか一度外して足し直す更新は `422` で拒否しました（同 7.7）。reco は送る並びを GitHub 上の並びに合わせないため、受け付けられるかを承認の前に決められません。適用不能にすることで、GitHub が受け付けるはずの更新も止めますが、止める向きで、消えた名前を宣言から外せば解消します。存在しないことを宣言した Ruleset の削除は、名前によらず適用可能です。
+適用不能の理由には、更新の時点に存在しない名前を挙げ、直し方として、その Environment を `environments` に `state: absent` 以外で宣言するか、`required_deployment_environments` から外すことを示します。同じ変更計画が削除する Environment の名前も挙がるため、直し方は削除の宣言をやめる場合を含めます。宣言の値が GitHub 上の値と同じ一覧のままでも、ほかの部分を変える値の変更は適用不能です。GitHub は、Ruleset が指す Environment を消したあとも名前を残し、その名前を含む一覧をそのまま送る更新は受け付けますが、順を変えるか一度外して足し直す更新は `422` で拒否しました（同 7.7）。reco は送る並びを GitHub 上の並びに合わせないため、受け付けられるかを承認の前に決められません。適用不能にすることで、GitHub が受け付けるはずの更新も止めますが、止める向きで、消えた名前を宣言から外せば解消します。存在しないことを宣言した Ruleset の削除は、名前によらず適用可能です。同じ変更計画が、宣言した Ruleset が名前を持ち続ける Environment を削除するときは、Environment の削除の変更予定に注記を添えます（[Environments の設計](environments.md) の適用可能性と副作用）。Ruleset の変更予定には注記を添えません。
 
 `code_scanning` を宣言した Ruleset は、リポジトリで Code scanning が構成されているかによらず適用可能です。GitHub は、CodeQL の Default setup が未構成で解析が一つもないリポジトリでも、このルールを持つ Ruleset の作成と更新を受け付けるためです（GitHub Rules API 仕様 7.8）。そのため、Ruleset の変更計画の確認と設定変更は、Default setup の状態（[Security の設計](security.md)）を読みません。`tool` に GitHub 上にないツールの名前を書いた宣言も、GitHub が名前を確かめずに保存するため（同 7.8）、適用可能のまま注記も添えません。どちらの場合も、このルールが求める結果がそろわず、対象のブランチを更新できなくなることがありますが、それは宣言された変更そのものの効果で、解析が走り結果がしきい値を満たすかは reco の確かめる範囲の外です。
 
@@ -314,7 +314,7 @@ Ruleset の変更予定は、Ruleset ごとに、一つの更新操作からな�
 | `required_deployment_environments: [staging]` を宣言し、同じリポジトリの `environments` が `staging` を作成する | 適用可能。Environment の作成のあとに Ruleset を作成か変更する | Environment がまだないので適用不能にする |
 | `required_deployment_environments: [Staging]` を宣言し、GitHub 上の Environment は `staging` | 適用不能。理由に `Staging` を挙げる | Environment の名前は大文字小文字を区別しないので、存在するとみなす |
 | GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言もその名前を持ち、`enforcement` だけが違う | 適用不能。理由に消えた名前を挙げる | GitHub 上と同じ一覧を送れば受け付けられるので、適用可能にする |
-| GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言と値が一致する | Match。変更予定がないため適用可能性を判断しない | 存在しない名前を指すので適用不能にする |
+| GitHub 上の Ruleset の `required_deployment_environments` が、消された Environment の名前を持ち、宣言と値が一致する | Match。変更予定がないため適用可能性を判断しない。同じ変更計画がその Environment を削除するなら、削除の変更予定に注記を添える | 存在しない名前を指すので適用不能にする |
 | CodeQL の Default setup が未構成のリポジトリで `code_scanning` を宣言した | 適用可能で、注記も添えない。Default setup の状態は読まない | 結果がそろわないので適用不能にする。または、Default setup を構成してから Ruleset を作る |
 | `tool: CodeQL` を宣言し、GitHub 上のツールは `codeql` | Mismatch で適用可能。なくなるツールと加わるツールとして示す | ツールの名前は大文字小文字を区別しないので Match にする |
 | GitHub 上の `code_scanning` が、同じ `tool` でしきい値の違うツールを二つ持つ | 解釈できた値。宣言とは一致せず、宣言の値で置き換える | 宣言できない値なので解釈しない部分にする |

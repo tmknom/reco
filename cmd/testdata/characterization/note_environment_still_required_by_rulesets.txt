@@ -1,0 +1,43 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        state: absent
+    rulesets:
+      - name: protect-main
+        target: branch
+        enforcement: active
+        conditions:
+          ref_name:
+            include: ["~DEFAULT_BRANCH"]
+            exclude: []
+        bypass_actors: []
+        rules:
+          - type: required_deployments
+            parameters:
+              required_deployment_environments: ["production"]
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": false, "protection_rules": [], "deployment_branch_policy": null}]}
+-- GET /repos/owner/repo/environments/production/variables --
+200
+@variables
+-- GET /repos/owner/repo/environments/production/secrets --
+200
+@secrets
+-- GET /repos/owner/repo/rulesets --
+200
+[{"id": 42, "name": "protect-main"}]
+-- GET /repos/owner/repo/rulesets/42 --
+200
+@ruleset {"rules": [{"type": "required_deployments", "parameters": {"required_deployment_environments": ["production"]}}]}
+-- DELETE /repos/owner/repo/environments/production --
+204
+
+-- GET /repos/owner/repo/environments after DELETE /repos/owner/repo/environments/production --
+200
+@environments

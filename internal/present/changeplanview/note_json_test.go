@@ -37,8 +37,20 @@ func TestNotesOf(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.PrivateForkPullRequestWorkflows), Observed: observation.Observed(conditions(false, false, false)), Desired: conditions(true, true, true),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+				Notes:    []changeplan.PlannedChangeNote{{Kind: settingdef.NoteWriteTokensSentToForkWorkflows}, {Kind: settingdef.NoteSecretsAndVariablesSentToForkWorkflows}},
 			},
 			want: `[{"kind": "write_tokens_sent_to_fork_workflows"}, {"kind": "secrets_and_variables_sent_to_fork_workflows"}]`,
+		},
+		{
+			name: "deleting an environment that rulesets keep requiring has the kind without the ruleset names",
+			s: changeplan.SettingPlan{
+				Unit: setting.EnvironmentUnit(mustEnvironmentName(t, "production")), Observed: observation.Observed(setting.Present()), Desired: setting.Absent(),
+				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+				Notes: []changeplan.PlannedChangeNote{{
+					Kind: settingdef.NoteEnvironmentStillRequiredByRulesets, ReferringUnits: []setting.Unit{rulesetUnit(t, "protect")},
+				}},
+			},
+			want: `[{"kind": "environment_still_required_by_rulesets"}]`,
 		},
 	}
 	for _, tc := range cases {
@@ -65,6 +77,7 @@ func TestPlannedChangeNoteWord(t *testing.T) {
 		{note: settingdef.NoteSecretsAndVariablesSentToForkWorkflows, want: "secrets_and_variables_sent_to_fork_workflows"},
 		{note: settingdef.NoteOIDCSubjectChanged, want: "oidc_subject_changed"},
 		{note: settingdef.NoteDefaultBranchChanged, want: "default_branch_changed"},
+		{note: settingdef.NoteEnvironmentStillRequiredByRulesets, want: "environment_still_required_by_rulesets"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.want, func(t *testing.T) {

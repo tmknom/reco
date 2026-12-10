@@ -39,7 +39,7 @@ func actions() Definitions {
 		// 期待値は送る項目だけで比べる。入力検証が、送る宣言が実行の許可を伴うことを保証するため。
 		// subject のカスタマイズは、どの項目の違いでも subject の組み立て方が変わるため、向きによらず注記を添える。
 		// Actions の設計の適用可能性と副作用
-		PlannedChangeNotes: []PlannedChangeNote{
+		TransitionNotes: []TransitionNote{
 			NoteWhen(setting.PrivateForkPullRequestWorkflows, NoteWriteTokensSentToForkWorkflows, func(observed, desired setting.Value) bool {
 				before := observed.PrivateForkPullRequestWorkflowConditions()
 				return !(before.RunWorkflowsFromForkPullRequests && before.SendWriteTokensToWorkflows) && desired.PrivateForkPullRequestWorkflowConditions().SendWriteTokensToWorkflows

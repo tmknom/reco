@@ -589,6 +589,7 @@ Environment を消すには、要素を消すのではなく、`name` と `state
 - Environment があれば、`plan` は `present -> absent` と、消える保護設定（`deployment_branch_policy`、`reviewers`、`prevent_self_review`、`wait_timer`、`can_admins_bypass`）を示し、`apply` が消す。Environment がなければ、変更はない。消えたあとは、その要素を設定ファイルから消してよい
 - GitHub は、Environment と一緒に、その Environment Variables と Environment Secrets も消す。設定ファイルに書いていない変数と Secret も消える。`plan` は、消える変数の名前と値と、消える Secret の名前を `Side effect:` の行で示す。Secret の値は reco も読めず、消えたあとは取り戻せない
 - 消す前に、その Environment を参照するワークフローを直す（[Operations](operations.md#管理をやめる)）
+- `rulesets` に書いた Ruleset の `required_deployment_environments` がその Environment を指したままだと、GitHub は Environment を消しても Ruleset に名前を残す。名前が残った Ruleset は、`required_deployment_environments` の並びを変える変更を GitHub が受け付けず、reco は、その名前を持ったままの Ruleset の変更を適用しない。`plan` は、消す Environment の下の `Note:` の行に、名前を持ち続ける Ruleset の名前を示す。直すには、同じ設定ファイルで、その Ruleset の `required_deployment_environments` から名前を外す。同じ `apply` で外せば `Note:` は出ない。設定ファイルに書いていない Ruleset は、reco は読まず、`Note:` にも出ない
 - GitHub App による保護ルールなど、reco が解釈しない保護ルールを持つ Environment は、消える内容の全体を示せないため、reco は消さない。`plan` に `Applicability: not applicable` と `Plan cannot be applied.` が出る。その要素を設定ファイルから外し、消すなら GitHub の「Environments」ページで消す
 
 ## セキュリティの設定

@@ -13,8 +13,8 @@ type note struct {
 
 func notesOf(s changeplan.SettingPlan) []note {
 	notes := make([]note, 0)
-	for _, n := range s.Notes() {
-		notes = append(notes, note{Kind: plannedChangeNoteWord(n)})
+	for _, n := range s.Notes {
+		notes = append(notes, note{Kind: plannedChangeNoteWord(n.Kind)})
 	}
 	return notes
 }
@@ -29,6 +29,8 @@ func plannedChangeNoteWord(n settingdef.PlannedChangeNoteKind) string {
 		return "oidc_subject_changed"
 	case settingdef.NoteDefaultBranchChanged:
 		return "default_branch_changed"
+	case settingdef.NoteEnvironmentStillRequiredByRulesets:
+		return "environment_still_required_by_rulesets"
 	}
 	return invariant.UnhandledCase[string](n)
 }

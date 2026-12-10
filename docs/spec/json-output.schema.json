@@ -470,7 +470,8 @@
             "write_tokens_sent_to_fork_workflows",
             "secrets_and_variables_sent_to_fork_workflows",
             "oidc_subject_changed",
-            "default_branch_changed"
+            "default_branch_changed",
+            "environment_still_required_by_rulesets"
           ]
         },
         true

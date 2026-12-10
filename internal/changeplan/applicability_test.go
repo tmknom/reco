@@ -484,11 +484,6 @@ func TestJudgeApplicability_RetentionDays(t *testing.T) {
 //trace:checks FR-006 INV-001
 func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 	unit := rulesetUnit(t, "protect")
-	requiring := func(environments ...string) setting.Value {
-		r := protectRuleset()
-		r.Rules = append(r.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}))
-		return setting.RulesetValue(r)
-	}
 	creation := func(desired setting.Value) reconciledSetting {
 		return newReconciledSetting(unit, observation.Observed(setting.Absent()), desired)
 	}
@@ -508,18 +503,18 @@ func TestJudgeApplicability_RequiredDeployments(t *testing.T) {
 		others []reconciledSetting
 		want   Applicability
 	}{
-		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(requiring("Staging")), want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Staging"})},
+		{name: "creation requiring a name differing in letter case from an observed environment is not applicable", in: creation(protectRulesetRequiring("Staging")), want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Staging"})},
 		{
-			name: "environment created by the same plan exists only in its declared spelling", in: creation(requiring("production")),
+			name: "environment created by the same plan exists only in its declared spelling", in: creation(protectRulesetRequiring("production")),
 			others: []reconciledSetting{environmentPlan("Production", setting.Absent(), setting.Present())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}),
 		},
 		{
 			// 既存の Legacy と大文字小文字だけが違う宣言は作成にならず、GitHub 上の綴りは Legacy のまま
-			name: "environment declared in another letter case keeps the observed spelling", in: creation(requiring("legacy")),
+			name: "environment declared in another letter case keeps the observed spelling", in: creation(protectRulesetRequiring("legacy")),
 			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Present())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"legacy"}),
 		},
 		{
-			name: "environment deleted by the same plan does not exist at the update", in: valueChange(requiring("Legacy")),
+			name: "environment deleted by the same plan does not exist at the update", in: valueChange(protectRulesetRequiring("Legacy")),
 			others: []reconciledSetting{environmentPlan("legacy", setting.Present(), setting.Absent())}, want: NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"Legacy"}),
 		},
 	}
@@ -998,7 +993,7 @@ func TestReferenceApplicability(t *testing.T) {
 			return nil
 		}
 		return strings.Split(v.FreeForm(), ",")
-	})
+	}, settingdef.NoteOIDCSubjectChanged)
 	free := func(key setting.Key, desired string) reconciledSetting {
 		return newReconciledSetting(setting.RepositorySettingUnit(key), observation.Observed(setting.FreeFormValue("")), setting.FreeFormValue(desired))
 	}

@@ -21,7 +21,7 @@ type Definitions struct {
 	// ValueSideEffects は、明示した値を変える副作用で、設定の依存関係から導くものを含まない。両方を引くには ValueSideEffectsCausedBy か ValueSideEffectsOn を使う。
 	ValueSideEffects        []ValueSideEffect
 	UnobservedSideEffects   []UnobservedSideEffect
-	PlannedChangeNotes      []PlannedChangeNote
+	TransitionNotes         []TransitionNote
 	UnknownValueNotations   []UnknownValueNotation
 	UpdateEndpointContracts []UpdateEndpointContract
 	PossibleCauses          []PossibleCause
@@ -44,7 +44,7 @@ func All() Definitions {
 		d.ImpliedStates = append(d.ImpliedStates, part.ImpliedStates...)
 		d.ValueSideEffects = append(d.ValueSideEffects, part.ValueSideEffects...)
 		d.UnobservedSideEffects = append(d.UnobservedSideEffects, part.UnobservedSideEffects...)
-		d.PlannedChangeNotes = append(d.PlannedChangeNotes, part.PlannedChangeNotes...)
+		d.TransitionNotes = append(d.TransitionNotes, part.TransitionNotes...)
 		d.UnknownValueNotations = append(d.UnknownValueNotations, part.UnknownValueNotations...)
 		d.UpdateEndpointContracts = append(d.UpdateEndpointContracts, part.UpdateEndpointContracts...)
 		d.PossibleCauses = append(d.PossibleCauses, part.PossibleCauses...)
@@ -223,10 +223,10 @@ func (d Definitions) UnobservedSideEffectsOf(cause setting.Key) []UnobservedSide
 	return found
 }
 
-// PlannedChangeNotesOf は、key の変更予定の注記の事実を、事実の並びで返す。並びは添える注記の並びである。なければ nil を返す。
-func (d Definitions) PlannedChangeNotesOf(key setting.Key) []PlannedChangeNote {
-	var found []PlannedChangeNote
-	for _, n := range d.PlannedChangeNotes {
+// TransitionNotesOf は、key の遷移の注記の事実を、事実の並びで返す。並びは添える注記の並びである。なければ nil を返す。
+func (d Definitions) TransitionNotesOf(key setting.Key) []TransitionNote {
+	var found []TransitionNote
+	for _, n := range d.TransitionNotes {
 		if n.setting == key {
 			found = append(found, n)
 		}

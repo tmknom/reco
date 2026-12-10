@@ -53,6 +53,8 @@ type SettingPlan struct {
 	ResumedSettings []ResumedSetting
 	// EnvironmentDeletionLoss は、失われる値の全体を示せる Environment の削除の変更予定でだけ持つ。ほかの計画では nil。
 	EnvironmentDeletionLoss *EnvironmentDeletionLoss
+	// Notes は、変更予定に添える変更予定の注記。当たらなければ nil。
+	Notes []PlannedChangeNote
 }
 
 // Generate は、計画時の観測を終えた対象リポジトリ observed から、その並びで変更計画を生成する。GitHub とは通信しない。
@@ -162,6 +164,10 @@ func generateRepositoryPlan(target ObservedTarget, definitions settingdef.Defini
 	var settings []SettingPlan
 	for _, s := range reconciled {
 		settings = append(settings, planSetting(s, reconciled, observed, definitions))
+	}
+	// 注記を求める時点はアーキテクチャ設計の変更計画と実行単位に従う。
+	for i := range settings {
+		settings[i].Notes = notesOf(settings[i], settings, observed, definitions)
 	}
 	return RepositoryPlan{Target: declaration.Reference, RepositoryID: observed.RepositoryID(), Settings: settings}
 }

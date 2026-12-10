@@ -93,6 +93,19 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 			t.Errorf("plannedChangeText() = %q, want %q", got, want)
 		}
 	})
+	t.Run("deletion notes the rulesets that keep requiring it in the given order before the side effects", func(t *testing.T) {
+		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted, Variables: variables[:1]}, changeplan.Applicable())
+		s.SideEffects = []changeplan.SideEffect{variablesEffect}
+		s.Notes = []changeplan.PlannedChangeNote{{
+			Kind: settingdef.NoteEnvironmentStillRequiredByRulesets, ReferringUnits: []setting.Unit{rulesetUnit(t, "release"), rulesetUnit(t, "protect-main")},
+		}}
+		want := "  environments.legacy: present -> absent\n" + valueLines +
+			"    Note: Declared rulesets keep this environment's name in required_deployment_environments after the deletion: [\"release\", \"protect-main\"]\n" +
+			"    Side effect: GitHub also deletes the environment variables \"REGION\": \"ap-northeast-1\"\n"
+		if got := plannedChangeText(s); got != want {
+			t.Errorf("plannedChangeText() = %q, want %q", got, want)
+		}
+	})
 	t.Run("deletion with only secrets shows only the secrets side effect", func(t *testing.T) {
 		s := environmentDeletionPlan(t, &changeplan.EnvironmentDeletionLoss{DeletedValue: deleted, Secrets: secrets[:1]}, changeplan.Applicable())
 		s.SideEffects = []changeplan.SideEffect{secretsEffect}

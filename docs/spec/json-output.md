@@ -557,8 +557,9 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `secrets_and_variables_sent_to_fork_workflows` | Fork からの Pull Request で起動したワークフローが、Secrets と Variables を使える |
 | `oidc_subject_changed` | OIDC トークンの subject クレームの組み立て方が変わる |
 | `default_branch_changed` | デフォルトブランチを前提にするものが、新しいブランチに移る |
+| `environment_still_required_by_rulesets` | 削除する Environment の名前を、設定宣言に書いた Ruleset が `required_deployments` で持ち続ける |
 
-reco は注記で事実を示し、どの種類で適用を止めるかは受け手が決めます。
+reco は注記で事実を示し、どの種類で適用を止めるかは受け手が決めます。`environment_still_required_by_rulesets` は、名前を持ち続ける Ruleset の名前を出しません。受け手は種類で適用を止めて人に知らせ、Ruleset の名前では分岐しないためです。名前は `default` の表示の `Note:` が示します。
 
 ### 9.9 再開する設定
 

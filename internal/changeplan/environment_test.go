@@ -11,6 +11,16 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
+// TestObservedEnvironmentNames は、宣言の名前と同じと判定した Environment を、GitHub 上の綴りで返すことを確かめる。
+func TestObservedEnvironmentNames(t *testing.T) {
+	observed := observationtest.ResultOf(observationtest.Environments(
+		observation.Environment{ID: 1, Name: "staging", Protection: unprotected()}, observation.Environment{ID: 2, Name: "Legacy", Protection: unprotected()},
+	))
+	if got, want := observedEnvironmentNames(mustEnvironmentName(t, "legacy"), observed), []string{"Legacy"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("observedEnvironmentNames() = %v, want %v", got, want)
+	}
+}
+
 //trace:checks FR-007
 func TestIsEnvironmentCreation(t *testing.T) {
 	production := mustEnvironmentName(t, "production")
