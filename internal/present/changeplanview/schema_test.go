@@ -11,12 +11,13 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
 // TestSchema_EnumerationsMatchGo は、変更計画の列挙のすべての値の JSON の語が、スキーマの既知の値と一致することを確かめる。
-// 列挙かスキーマの片方だけに値を足すか、二つの値を同じ語に写したら失敗させる。
+// 列挙かスキーマの片方だけに値を足すか、二つの値を同じ語に写したら失敗させる。適用不能の理由は、異なる判断が同じ語になるため、重ねずに比べる。
 //
 //trace:checks FR-007 FR-014 QR-002
 func TestSchema_EnumerationsMatchGo(t *testing.T) {
@@ -91,56 +92,56 @@ func acceptsKind(branch *jsonschema.Schema, word string) bool {
 	return slices.ContainsFunc(kind.Enum, func(v any) bool { return fmt.Sprint(v) == word })
 }
 
-// knownNotApplicableReasonWords は、適用不能の理由の語のすべてを返す。理由だけで決まる語に、設定の定義の事実と値を確かめられない理由から導く語を足したもの。
-// 導く語は、異なる事実が同じ語になり得る (二つのマージ方式の前提、同じ公開範囲の取得条件) ため重ねずに一つにする。
-// 前提の設定が取得条件の上位の設定でもある更新の前提は、成り立たなければ取得条件の理由になるため、前提の理由の語を持たない。
-// Actions 許可ポリシーを上位とする取得条件は、適用不能の理由の語を持たない。
+// knownNotApplicableReasonWords は、適用不能の理由の語のすべてを返す。
+// 語は理由と設定によらない列挙だけで決まるため、理由ごとに、伴う列挙のすべての値で一つずつ判断を作って導く。
+// 伴う事実は語を変えないため、設定の定義から一つを借りる。異なる判断が同じ語になる (公開範囲の取得条件と観測不能の理由) ため重ねずに一つにする。
 func knownNotApplicableReasonWords() []string {
-	var words []string
-	for _, reason := range changeplan.NotApplicableReasons() {
-		if word, ok := reasonWord(reason); ok {
-			words = append(words, word)
-		}
-	}
 	definitions := settingdef.All()
-	var derived []string
-	for _, c := range definitions.UpperStateRetrievals {
-		if c.Upper() != setting.AllowedActions {
-			derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnresolvedCondition(c)))
+	prerequisite := definitions.UpdatePrerequisites[0]
+	var applicabilities []changeplan.Applicability
+	for _, reason := range changeplan.NotApplicableReasons() {
+		switch reason {
+		case changeplan.NotApplicableRetrievalConditionUnresolved:
+			applicabilities = append(applicabilities, changeplan.NotApplicableUnresolvedCondition(definitions.UpperStateRetrievals[0]))
+		case changeplan.NotApplicableUnchangeableCondition:
+			for _, visibility := range []repository.Visibility{repository.VisibilityPublic, repository.VisibilityPrivate} {
+				applicabilities = append(applicabilities, changeplan.NotApplicableUnchangeable(settingdef.RetrievalInVisibility{Setting: setting.HasWiki, UnavailableIn: visibility}))
+			}
+		case changeplan.NotApplicableUnverifiable, changeplan.NotApplicableDeletedValueUnshowable:
+			for _, unverifiable := range observation.UnverifiableReasons() {
+				var parts []observation.UninterpretedPart
+				if unverifiable == observation.UnverifiableUninterpretedParts {
+					parts = []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
+				}
+				applicabilities = append(applicabilities, changeplan.NotApplicableUnverifiableValue(unverifiable, parts))
+			}
+		case changeplan.NotApplicableResumedValueMayDiffer:
+			applicabilities = append(applicabilities, changeplan.NotApplicableResumedValue(definitions.ValueSideEffectsOn(setting.DefaultSetupState)[0]))
+		case changeplan.NotApplicablePrerequisiteUnsatisfied:
+			applicabilities = append(applicabilities, changeplan.NotApplicableUnsatisfiedPrerequisite(prerequisite))
+		case changeplan.NotApplicablePrerequisiteUnverifiable:
+			for _, unverifiable := range []observation.UnverifiableReason{observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned} {
+				applicabilities = append(applicabilities, changeplan.NotApplicableUnverifiablePrerequisite(prerequisite, unverifiable))
+			}
+		case changeplan.NotApplicableCombinationNotAccepted:
+			c := definitions.CombinationConstraints[0]
+			applicabilities = append(applicabilities, changeplan.NotApplicableCombination(c, c.Members))
+		case changeplan.NotApplicableOutOfRange:
+			applicabilities = append(applicabilities, changeplan.NotApplicableAboveMaximum(90))
+		case changeplan.NotApplicableReferenceAbsent:
+			for _, target := range []settingdef.ReferenceTarget{settingdef.ReferenceBranch, settingdef.ReferenceEnvironment} {
+				applicabilities = append(applicabilities, changeplan.NotApplicableAbsentReference(target, []string{"x"}))
+			}
 		}
 	}
-	for _, c := range definitions.VisibilityRetrievals {
-		derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnchangeable(c)))
+	s := changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(setting.HasWiki)}
+	words := make([]string, 0, len(applicabilities))
+	for _, a := range applicabilities {
+		word, _ := notApplicableReason(s, a)
+		words = append(words, word)
 	}
-	for _, reason := range observation.UnverifiableReasons() {
-		var parts []observation.UninterpretedPart
-		if reason == observation.UnverifiableUninterpretedParts {
-			parts = []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
-		}
-		derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableUnverifiableValue(reason, parts)))
-	}
-	for _, e := range definitions.ValueSideEffects {
-		if e.IsRestoredOnReturn() {
-			derived = append(derived, notApplicableReasonWord(changeplan.NotApplicableResumedValue(e)))
-		}
-	}
-	for _, p := range definitions.UpdatePrerequisites {
-		if len(definitions.UpperStateRetrievalsUnder(p.Prerequisite())) > 0 {
-			continue
-		}
-		derived = append(derived, unsatisfiedPrerequisiteWord(p))
-		if p.Response() != settingdef.ResponseRejected {
-			derived = append(derived, unverifiablePrerequisiteWord(p, observation.UnverifiableUnknownValue), unverifiablePrerequisiteWord(p, observation.UnverifiableNotReturned))
-		}
-	}
-	for _, c := range definitions.CombinationConstraints {
-		derived = append(derived, combinationNotAcceptedWord(c))
-	}
-	for _, r := range definitions.References {
-		derived = append(derived, referenceAbsentWord(r.Target()))
-	}
-	slices.Sort(derived)
-	return append(words, slices.Compact(derived)...)
+	slices.Sort(words)
+	return slices.Compact(words)
 }
 
 func wordsOf[T any](values []T, word func(T) string) []string {

@@ -35,7 +35,7 @@ GET /repos/owner/repo/environments?per_page=100&page=1
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -220,7 +220,7 @@ exit code: 0
           "key": "environments.deployment_branch_policy",
           "environment": "staging",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "value": {
@@ -237,7 +237,7 @@ exit code: 0
           "key": "environments.wait_timer",
           "environment": "staging",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "value": 10
@@ -253,7 +253,7 @@ exit code: 0
           "environment": "staging",
           "variable": "REGION",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "existence": "present",
@@ -347,7 +347,7 @@ PATCH /repos/owner/repo {"allow_rebase_merge":false}
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_completed",
   "approval": {
     "method": "automatic",
@@ -536,7 +536,7 @@ exit code: 1
           "key": "environments.deployment_branch_policy",
           "environment": "staging",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "value": {
@@ -553,7 +553,7 @@ exit code: 1
           "key": "environments.wait_timer",
           "environment": "staging",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "value": 10
@@ -569,7 +569,7 @@ exit code: 1
           "environment": "staging",
           "variable": "REGION",
           "current": {
-            "unavailable_reason": "environment_absent"
+            "unavailable_reason": "parent_absent"
           },
           "desired": {
             "existence": "present",

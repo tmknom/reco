@@ -21,7 +21,7 @@ GET /repos/owner/repo/branches/develop
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -37,7 +37,7 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "declared_branch_absent",
+            "reason": "referenced_branch_absent",
             "message": "the branch \"develop\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch"
           },
           "side_effects": [],
@@ -79,7 +79,7 @@ GET /repos/owner/repo/branches/develop
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -99,7 +99,7 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "declared_branch_absent",
+            "reason": "referenced_branch_absent",
             "message": "the branch \"develop\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch"
           },
           "side_effects": [],

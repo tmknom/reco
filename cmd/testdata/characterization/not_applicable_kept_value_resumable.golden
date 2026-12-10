@@ -26,7 +26,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -42,7 +42,12 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "default_setup_resumable",
+            "reason": "kept_value_resumable",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ],
             "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
           },
           "side_effects": [],
@@ -131,7 +136,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -151,7 +156,12 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "default_setup_resumable",
+            "reason": "kept_value_resumable",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ],
             "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
           },
           "side_effects": [],

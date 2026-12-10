@@ -147,6 +147,27 @@ func TestRetrievalConditionAccessors(t *testing.T) {
 	})
 }
 
+// TestRetrievalConditionAccessors_ZeroConditionPanics は、コンストラクタを通さないゼロ値の取得条件から、空の設定を上位の設定や属する先として読ませないことを確かめる。
+func TestRetrievalConditionAccessors_ZeroConditionPanics(t *testing.T) {
+	cases := []struct {
+		name string
+		read func() setting.Key
+	}{
+		{name: "upper of a zero upper setting state condition", read: UpperSettingStateCondition{}.Upper},
+		{name: "parent of a zero parent existence condition", read: ParentExistenceCondition{}.Parent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("the accessor did not panic")
+				}
+			}()
+			tc.read()
+		})
+	}
+}
+
 // TestUnavailableForVisibility は、設定の定義の公開範囲の取得条件から、設定が観測できない公開範囲なら理由と真を、観測できる公開範囲なら偽を返すことを確かめる。
 //
 //trace:checks FR-004 QR-002

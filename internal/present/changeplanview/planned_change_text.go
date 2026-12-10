@@ -135,7 +135,17 @@ func repositoryStateText(reason observation.UnavailableReason) string {
 	case observation.UnverifiableReason:
 		return unverifiableStateText(reason)
 	case observation.UpperSettingStateCondition:
-		return upperSettingStateText(reason)
+		// setting.Key の switch にすると exhaustive がすべての設定の case を求めるため、if で比べる。
+		upper := reason.Upper()
+		if upper == setting.ActionsEnabled {
+			return "(GitHub Actions disabled)"
+		}
+		if upper == setting.AllowedActions {
+			return "(not in use)"
+		}
+		if upper == setting.DefaultSetupState {
+			return "(default setup not configured)"
+		}
 	case observation.VisibilityCondition:
 		switch reason.Visibility() {
 		case repository.VisibilityPublic:
@@ -163,22 +173,6 @@ func unverifiableStateText(reason observation.UnverifiableReason) string {
 		return "(not returned)"
 	}
 	return invariant.UnhandledCase[string](reason)
-}
-
-// upperSettingStateText は、上位の設定の状態の取得条件 condition から分かる状態を返す。
-// setting.Key の switch にすると exhaustive がすべての設定の case を求めるため、if で比べる。
-func upperSettingStateText(condition observation.UpperSettingStateCondition) string {
-	upper := condition.Upper()
-	if upper == setting.ActionsEnabled {
-		return "(GitHub Actions disabled)"
-	}
-	if upper == setting.AllowedActions {
-		return "(not in use)"
-	}
-	if upper == setting.DefaultSetupState {
-		return "(default setup not configured)"
-	}
-	return invariant.UnhandledCase[string](condition)
 }
 
 // notApplicableReasonText は、適用不能の理由を、成り立っていない条件と設定ファイルの直し方を示す文で返す。

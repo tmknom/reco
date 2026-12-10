@@ -1,5 +1,5 @@
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repository": {
     "settings": [
@@ -24,7 +24,7 @@
       {"key": "general.default_branch", "value": "main"},
       {"key": "actions.permissions.enabled", "value": true},
       {"key": "actions.permissions.allowed_actions", "value": "local_only"},
-      {"key": "actions.permissions.selected_actions", "unavailable_reason": "not_in_use"},
+      {"key": "actions.permissions.selected_actions", "unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.allowed_actions"}]},
       {"key": "actions.permissions.sha_pinning_required", "value": false},
       {"key": "actions.workflow_permissions.default_workflow_permissions", "value": "write"},
       {"key": "actions.workflow_permissions.can_approve_pull_request_reviews", "value": true},

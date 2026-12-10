@@ -27,7 +27,7 @@ GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -67,7 +67,7 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "deployment_environments_absent",
+            "reason": "referenced_environment_absent",
             "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
           },
           "side_effects": [],
@@ -112,7 +112,7 @@ GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -156,7 +156,7 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "deployment_environments_absent",
+            "reason": "referenced_environment_absent",
             "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
           },
           "side_effects": [],

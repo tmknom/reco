@@ -25,7 +25,7 @@ const (
 )
 
 // formatVersion は、JSON の外部契約の版。reco のリリースバージョンとは独立に、非互換の変更で上げる。
-const formatVersion = "v1alpha1"
+const formatVersion = "v1alpha2"
 
 // Statuses は、すべての Status を返す。JSON Schema の列挙と食い違えばテストで検出するために使う。
 func Statuses() []Status {

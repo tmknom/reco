@@ -17,7 +17,7 @@ GET /repos/owner/repo/actions/permissions/workflow
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -90,7 +90,7 @@ PATCH /repos/owner/repo {"allow_auto_merge":true}
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_completed",
   "approval": {
     "method": "automatic",

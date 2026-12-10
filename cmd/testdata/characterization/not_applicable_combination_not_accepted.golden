@@ -19,7 +19,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -35,7 +35,18 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "no_merge_method_enabled",
+            "reason": "combination_not_accepted",
+            "related_settings": [
+              {
+                "key": "general.allow_squash_merge"
+              },
+              {
+                "key": "general.allow_merge_commit"
+              },
+              {
+                "key": "general.allow_rebase_merge"
+              }
+            ],
             "message": "allow_merge_commit and allow_rebase_merge are disabled, so no merge method would remain enabled; declare allow_merge_commit: true or allow_rebase_merge: true to enable one of them"
           },
           "side_effects": [],
@@ -70,7 +81,7 @@ GET /repos/owner/repo
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "approval": {
     "method": "automatic",
@@ -90,7 +101,18 @@ exit code: 1
           },
           "applicability": {
             "state": "not_applicable",
-            "reason": "no_merge_method_enabled",
+            "reason": "combination_not_accepted",
+            "related_settings": [
+              {
+                "key": "general.allow_squash_merge"
+              },
+              {
+                "key": "general.allow_merge_commit"
+              },
+              {
+                "key": "general.allow_rebase_merge"
+              }
+            ],
             "message": "allow_merge_commit and allow_rebase_merge are disabled, so no merge method would remain enabled; declare allow_merge_commit: true or allow_rebase_merge: true to enable one of them"
           },
           "side_effects": [],

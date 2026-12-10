@@ -154,7 +154,7 @@ $ reco show --repo example/project-a --format json
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repository": {
     "settings": [
@@ -189,7 +189,7 @@ JSON を読むときは、次の点に気をつけます。
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "errored",
   "error": {
     "code": "observation_failed",
@@ -270,7 +270,7 @@ $ reco plan --format json
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_applicable",
   "repositories": [
     {
@@ -305,7 +305,7 @@ $ reco plan --format json
 
 - `repositories` は、対象にしたすべてのリポジトリを設定ファイルの順に持つ。変える予定のないリポジトリも `changes: []` で出る
 - `changes` の要素が、変更計画の1行に当たる変更。`current` は今の値（読み取れなければ `unavailable_reason`）、`desired` は設定ファイルに書いた値
-- `applicability` は、その変更を適用できるか。`not_applicable` のときは、理由の `reason` と、人が読むための `message` を持つ
+- `applicability` は、その変更を適用できるか。`not_applicable` のときは、理由の `reason` と、人が読むための `message` を持つ。理由がほかの設定によるとき（前提になる設定が無効、など）は、その設定を `related_settings` に持つ。どの設定を設定ファイルに書けば解消するかを、`message` を読まずに振り分けるときに使う
 - `side_effects` は `Side effect:` の行に、`notes` は `Note:` の行に当たり、種類を `kind` で示す。Environment の削除で一緒に消える Environment Variables は `variables` に名前と値、Environment Secrets は `secrets` に名前だけが出る
 - Actions が無効なリポジトリで `allowed_actions` を書いたときは、`desired.implied_settings` に、Actions も有効になること（`actions.permissions.enabled` が `true`）が出る
 
@@ -438,7 +438,7 @@ $ reco apply --auto-approve --format json 2>apply.log
 
 ```json
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_completed",
   "approval": {"method": "automatic", "result": "approved"},
   "repositories": [

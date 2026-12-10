@@ -47,7 +47,7 @@ GET /repos/owner/third/code-scanning/default-setup
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -322,7 +322,7 @@ DELETE /repos/owner/repo/vulnerability-alerts
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_completed",
   "approval": {
     "method": "automatic",

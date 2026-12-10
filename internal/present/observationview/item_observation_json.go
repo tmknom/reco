@@ -24,5 +24,5 @@ func RulesetItemObservation(r observation.Ruleset) ItemObservation {
 	if value, ok := r.Value(); ok {
 		return ItemObservation{Value: encodeRuleset(value)}
 	}
-	return ItemObservation{UnavailableReason: UnavailableReason(observation.UnverifiableUninterpretedParts)}
+	return ItemObservation{UnavailableReason: unverifiableReason(observation.UnverifiableUninterpretedParts)}
 }

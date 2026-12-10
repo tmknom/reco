@@ -1,10 +1,12 @@
 package changeplanview
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
+	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
@@ -45,17 +47,23 @@ func TestApplicabilityOf(t *testing.T) {
 				)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
-				return map[string]any{"state": "not_applicable", "reason": "dependabot_alerts_disabled", "message": notApplicableReasonText(s, applicabilityOfPlan(s))}
+				return map[string]any{
+					"state": "not_applicable", "reason": "prerequisite_not_satisfied", "related_settings": []any{map[string]any{"key": "security.dependabot_alerts"}},
+					"message": notApplicableReasonText(s, applicabilityOfPlan(s)),
+				}
 			},
 		},
 		{
 			name: "a planned change that is not comparable and not applicable has the reason and the message of the display",
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), Observed: observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled)), Desired: setting.BoolValue(true),
-				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnresolvedCondition(shaPinningCondition())),
+				Judgment: changeplan.NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
-				return map[string]any{"state": "not_applicable", "reason": "actions_disabled", "message": notApplicableReasonText(s, applicabilityOfPlan(s))}
+				return map[string]any{
+					"state": "not_applicable", "reason": "not_used_by_upper_setting", "related_settings": []any{map[string]any{"key": "actions.permissions.enabled"}},
+					"message": notApplicableReasonText(s, applicabilityOfPlan(s)),
+				}
 			},
 		},
 	}
@@ -73,105 +81,170 @@ func TestApplicabilityOf(t *testing.T) {
 	}
 }
 
-// shaPinningCondition は、設定の定義の、sha_pinning_required を Actions の有効のあいだだけ観測できる取得条件を返す。
-func shaPinningCondition() settingdef.RetrievalUnderUpperState {
-	c, _ := settingdef.All().UpperStateRetrievalOf(setting.SHAPinningRequired)
-	return c
-}
-
+// TestNotApplicableReason は、語を理由と設定によらない列挙だけから決め、理由が伴う事実の設定を関わる設定の識別で示すことを確かめる。
+//
 //trace:checks FR-007 FR-014 QR-002
-func TestNotApplicableReasonWord(t *testing.T) {
+func TestNotApplicableReason(t *testing.T) {
 	enabled := setting.BoolValue(true)
-	// unsatisfied は、dependent の更新が prerequisite の有効を前提とし、それが成り立たないことによる適用不能。語は前提の設定から決まる。
+	repositorySetting := func(key setting.Key) changeplan.SettingPlan {
+		return changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(key)}
+	}
+	// unsatisfied は、dependent の更新が prerequisite の有効を前提とし、それが成り立たないことによる適用不能。
 	unsatisfied := func(dependent, prerequisite setting.Key) changeplan.Applicability {
 		return changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(dependent, prerequisite, settingdef.RequiresValue(enabled)))
 	}
 	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
 	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
-	definitions := settingdef.All()
-	unchangeable := func(key setting.Key) changeplan.Applicability {
-		c, _ := definitions.VisibilityRetrievalOf(key)
-		return changeplan.NotApplicableUnchangeable(c)
-	}
-	languagesCondition, _ := definitions.UpperStateRetrievalOf(setting.DefaultSetupLanguages)
+	uninterpreted := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
+	preventSelfReview := changeplan.SettingPlan{Unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, mustEnvironmentName(t, "production"))}
 	cases := []struct {
-		in   changeplan.Applicability
-		want string
+		name        string
+		s           changeplan.SettingPlan
+		a           changeplan.Applicability
+		want        string
+		wantRelated string
 	}{
-		{in: changeplan.NotApplicableUnresolvedCondition(shaPinningCondition()), want: "actions_disabled"},
-		{in: unchangeable(setting.ActionsAccessLevel), want: "public_repository"},
-		{in: changeplan.NotApplicableUnverifiableValue(observation.UnverifiableExistenceUnknown, nil), want: "existence_unknown"},
-		{in: unsatisfied(setting.DependabotSecurityUpdates, setting.DependabotAlerts), want: "dependabot_alerts_disabled"},
-		{in: unchangeable(setting.SecretScanningEnabled), want: "private_repository"},
-		{in: changeplan.NotApplicableUnsatisfiedPrerequisite(secretScanning), want: "secret_scanning_disabled"},
-		{in: changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge}), want: "no_merge_method_enabled"},
 		{
-			in:   changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
+			name: "actions disabled is not used by the upper setting", s: repositorySetting(setting.SHAPinningRequired), a: unresolvedConditionOf(setting.SHAPinningRequired),
+			want: "not_used_by_upper_setting", wantRelated: `[{"key": "actions.permissions.enabled"}]`,
+		},
+		{name: "public repository", s: repositorySetting(setting.ActionsAccessLevel), a: unchangeableConditionOf(setting.ActionsAccessLevel), want: "public_repository"},
+		{
+			name: "uninterpreted parts", s: repositorySetting(setting.HasWiki), a: changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, uninterpreted),
 			want: "uninterpreted_parts",
 		},
+		{name: "not returned deleted value", s: repositorySetting(setting.HasWiki), a: changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil), want: "not_returned"},
 		{
-			in:   changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}),
-			want: "uninterpreted_parts",
+			name: "dependabot alerts disabled is an unsatisfied prerequisite", s: repositorySetting(setting.DependabotSecurityUpdates),
+			a: unsatisfied(setting.DependabotSecurityUpdates, setting.DependabotAlerts), want: "prerequisite_not_satisfied", wantRelated: `[{"key": "security.dependabot_alerts"}]`,
 		},
-		{in: changeplan.NotApplicableAboveMaximum(90), want: "above_maximum_allowed"},
 		{
-			in:   changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())),
-			want: "no_reviewers",
+			name: "no reviewers is an unsatisfied prerequisite in the environment of the planned change", s: preventSelfReview,
+			a:    changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())),
+			want: "prerequisite_not_satisfied", wantRelated: `[{"key": "environments.reviewers", "environment": "production"}]`,
 		},
-		{in: unsatisfied(setting.SquashMergeCommit, setting.AllowSquashMerge), want: "merge_method_disabled"},
-		{in: unsatisfied(setting.MergeCommit, setting.AllowMergeCommit), want: "merge_method_disabled"},
-		{in: changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUnknownValue, nil), want: "unknown_value"},
-		{in: changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil), want: "not_returned"},
-		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue), want: "secret_scanning_unknown"},
-		{in: changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned), want: "secret_scanning_not_returned"},
-		{in: changeplan.NotApplicableUnresolvedCondition(languagesCondition), want: "default_setup_not_configured"},
-		{in: changeplan.NotApplicableResumedValue(definitions.ValueSideEffectsOn(setting.DefaultSetupState)[0]), want: "default_setup_resumable"},
-		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}), want: "deployment_environments_absent"},
-		{in: changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"}), want: "declared_branch_absent"},
+		{
+			name: "an unknown prerequisite", s: repositorySetting(setting.RepositoryPushProtection),
+			a:    changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue),
+			want: "prerequisite_unknown_value", wantRelated: `[{"key": "security.secret_scanning"}]`,
+		},
+		{
+			name: "a prerequisite not returned", s: repositorySetting(setting.RepositoryPushProtection),
+			a:    changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned),
+			want: "prerequisite_not_returned", wantRelated: `[{"key": "security.secret_scanning"}]`,
+		},
+		{
+			name: "no merge method enabled is a combination not accepted with every member", s: repositorySetting(setting.AllowRebaseMerge),
+			a: changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge}), want: "combination_not_accepted",
+			wantRelated: `[{"key": "general.allow_squash_merge"}, {"key": "general.allow_merge_commit"}, {"key": "general.allow_rebase_merge"}]`,
+		},
+		{name: "above maximum allowed", s: repositorySetting(setting.HasWiki), a: changeplan.NotApplicableAboveMaximum(90), want: "above_maximum_allowed"},
+		{
+			name: "a resumable default setup is a resumable kept value", s: repositorySetting(setting.ActionsEnabled), a: resumableDefaultSetup(),
+			want: "kept_value_resumable", wantRelated: `[{"key": "security.code_scanning_default_setup.state"}]`,
+		},
+		{
+			name: "an absent environment is an absent referenced environment", s: changeplan.SettingPlan{Unit: rulesetUnit(t, "main")},
+			a: changeplan.NotApplicableAbsentReference(settingdef.ReferenceEnvironment, []string{"production"}), want: "referenced_environment_absent",
+		},
+		{
+			name: "an absent branch is an absent referenced branch", s: repositorySetting(setting.DefaultBranch),
+			a: changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"develop"}), want: "referenced_branch_absent",
+		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.want, func(t *testing.T) {
-			if got := notApplicableReasonWord(tc.in); got != tc.want {
-				t.Errorf("notApplicableReasonWord(%+v) = %q, want %q", tc.in, got, tc.want)
+		t.Run(tc.name, func(t *testing.T) {
+			got, related := notApplicableReason(tc.s, tc.a)
+			if got != tc.want {
+				t.Errorf("notApplicableReason() = %q, want %q", got, tc.want)
+			}
+			if tc.wantRelated == "" {
+				if related != nil {
+					t.Errorf("related settings = %+v, want none", related)
+				}
+				return
+			}
+			if want := decodeJSON(t, tc.wantRelated); !reflect.DeepEqual(jsonValue(t, related), want) {
+				t.Errorf("related settings = %v, want %v", jsonValue(t, related), want)
 			}
 		})
 	}
 }
 
-// TestNotApplicableReasonWord_WithoutWordPanics は、語を持たない理由、前提、組み合わせ、参照先の種類を、ほかの語で黙って示さないことを確かめる。
-// 前提の設定が取得条件の上位の設定でもある前提は、成り立たなければ取得条件の理由になるため、前提の理由の語を持たない。
-func TestNotApplicableReasonWord_WithoutWordPanics(t *testing.T) {
-	enabled := setting.BoolValue(true)
-	actionsEnabled := settingdef.PrerequisiteChangedWithout(setting.SHAPinningRequired, setting.ActionsEnabled, enabled)
-	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled)
+// TestNotApplicableReason_EveryFactConformsToSchema は、設定の定義のどの事実による適用不能も、止まらずに語と関わる設定を出し、
+// 適用可能性がスキーマに適合することを確かめる。事実を足しても、JSON の語と JSON Schema を直さずに済むことを保つため。
+//
+//trace:checks FR-007 FR-014 QR-002
+func TestNotApplicableReason_EveryFactConformsToSchema(t *testing.T) {
+	strict := jsonoutputtest.Strict(t, schemaPath, map[string]any{"$ref": "#/$defs/applicability"})
+	definitions := settingdef.All()
+	planOf := func(key setting.Key) changeplan.SettingPlan {
+		if key.HasEnvironmentName() {
+			return changeplan.SettingPlan{Unit: setting.EnvironmentSettingUnit(key, mustEnvironmentName(t, "production"))}
+		}
+		if key.HasRulesetName() {
+			return changeplan.SettingPlan{Unit: rulesetUnit(t, "main")}
+		}
+		return changeplan.SettingPlan{Unit: setting.RepositorySettingUnit(key)}
+	}
+	type fact struct {
+		name string
+		s    changeplan.SettingPlan
+		a    changeplan.Applicability
+	}
+	var facts []fact
+	for _, c := range definitions.UpperStateRetrievals {
+		facts = append(facts, fact{fmt.Sprintf("retrieval of %s under %s", c.Lower(), c.Upper()), planOf(c.Lower()), changeplan.NotApplicableUnresolvedCondition(c)})
+	}
+	for _, c := range definitions.VisibilityRetrievals {
+		facts = append(facts, fact{fmt.Sprintf("retrieval of %s in visibility", c.Setting), planOf(c.Setting), changeplan.NotApplicableUnchangeable(c)})
+	}
+	for _, e := range definitions.ValueSideEffects {
+		if e.IsRestoredOnReturn() {
+			facts = append(facts, fact{fmt.Sprintf("%s resumed by %s", e.Affected(), e.Cause()), planOf(e.Cause()), changeplan.NotApplicableResumedValue(e)})
+		}
+	}
+	for _, p := range definitions.UpdatePrerequisites {
+		name := fmt.Sprintf("%s requiring %s", p.Dependent(), p.Prerequisite())
+		facts = append(facts, fact{name, planOf(p.Dependent()), changeplan.NotApplicableUnsatisfiedPrerequisite(p)})
+		if p.Response() != settingdef.ResponseRejected {
+			for _, reason := range []observation.UnverifiableReason{observation.UnverifiableUnknownValue, observation.UnverifiableNotReturned} {
+				facts = append(facts, fact{fmt.Sprintf("%s unverifiable for %v", name, reason), planOf(p.Dependent()), changeplan.NotApplicableUnverifiablePrerequisite(p, reason)})
+			}
+		}
+	}
+	for _, c := range definitions.CombinationConstraints {
+		facts = append(facts, fact{fmt.Sprintf("combination of %v", c.Members), planOf(c.Members[0]), changeplan.NotApplicableCombination(c, c.Members[1:])})
+	}
+	for _, r := range definitions.References {
+		facts = append(facts, fact{fmt.Sprintf("reference of %s", r.Setting()), planOf(r.Setting()), changeplan.NotApplicableAbsentReference(r.Target(), []string{"x"})})
+	}
+	for _, f := range facts {
+		t.Run(f.name, func(t *testing.T) {
+			word, related := notApplicableReason(f.s, f.a)
+			got := applicability{State: "not_applicable", Reason: word, RelatedSettings: related, Message: "m"}
+			if err := strict.Validate(jsonValue(t, got)); err != nil {
+				t.Errorf("the applicability does not conform to the schema: %v", err)
+			}
+		})
+	}
+}
+
+// TestNotApplicableReason_WithoutWordPanics は、列挙の範囲外の値と、計画が更新の前提の理由にしない値を確かめられない理由を、ほかの語で黙って示さないことを確かめる。
+func TestNotApplicableReason_WithoutWordPanics(t *testing.T) {
 	cases := []struct {
 		name string
 		word func() string
 	}{
-		{name: "undefined reason", word: func() string { return notApplicableReasonWord(changeplan.Applicability{}) }},
-		{name: "undefined reason without its accompaniment", word: func() string { _, _ = reasonWord(0); return "" }},
-		{name: "unsatisfied prerequisite of actions enabled", word: func() string {
-			return notApplicableReasonWord(changeplan.NotApplicableUnsatisfiedPrerequisite(actionsEnabled))
+		{name: "undefined reason", word: func() string {
+			w, _ := notApplicableReason(changeplan.SettingPlan{}, changeplan.Applicability{})
+			return w
 		}},
-		{name: "prerequisite other than secret scanning unverifiable", word: func() string {
-			return unverifiablePrerequisiteWord(actionsEnabled, observation.UnverifiableUnknownValue)
+		{name: "prerequisite unverifiable for uninterpreted parts, which the plan never makes the reason", word: func() string {
+			return unverifiablePrerequisiteWord(observation.UnverifiableUninterpretedParts)
 		}},
-		{name: "secret scanning unverifiable for uninterpreted parts", word: func() string {
-			return unverifiablePrerequisiteWord(secretScanning, observation.UnverifiableUninterpretedParts)
-		}},
-		{name: "combination constraint other than merge methods", word: func() string {
-			return combinationNotAcceptedWord(settingdef.CombinationConstraint{Members: []setting.Key{setting.HasIssues, setting.HasProjects}})
-		}},
+		{name: "prerequisite unverifiable for an undefined reason", word: func() string { return unverifiablePrerequisiteWord(0) }},
 		{name: "reference to an undefined target", word: func() string { return referenceAbsentWord(0) }},
-		{name: "resumed value of a setting other than the default setup state", word: func() string {
-			e := settingdef.ValueChangedOutside(settingdef.SideEffectPushProtectionDisabled, setting.ActionsEnabled, settingdef.RequiresValue(enabled), setting.HasIssues, setting.BoolValue(false)).RestoredOnReturn()
-			return notApplicableReasonWord(changeplan.NotApplicableResumedValue(e))
-		}},
-		{name: "resumed default setup state by a setting other than actions enabled", word: func() string {
-			e := settingdef.ValueChangedOutside(settingdef.SideEffectDefaultSetupTreatedAsNotConfigured, setting.HasIssues, settingdef.RequiresValue(enabled), setting.DefaultSetupState,
-				setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)).RestoredOnReturn()
-			return notApplicableReasonWord(changeplan.NotApplicableResumedValue(e))
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

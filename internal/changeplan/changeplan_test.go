@@ -107,6 +107,35 @@ func TestSettingPlan_ImpliedChanges(t *testing.T) {
 	}
 }
 
+// TestSettingPlan_RelatedUnit は、関わる設定を、Environment の中の設定なら変更予定と同じ Environment の中の設定として指すことを確かめる。
+func TestSettingPlan_RelatedUnit(t *testing.T) {
+	production := mustEnvironmentName(t, "production")
+	cases := []struct {
+		name string
+		unit setting.Unit
+		key  setting.Key
+		want setting.Unit
+	}{
+		{
+			name: "a repository setting is identified by its key",
+			unit: setting.RepositorySettingUnit(setting.SHAPinningRequired), key: setting.ActionsEnabled,
+			want: setting.RepositorySettingUnit(setting.ActionsEnabled),
+		},
+		{
+			name: "a setting in an environment is in the environment of the planned change",
+			unit: setting.EnvironmentSettingUnit(setting.EnvironmentPreventSelfReview, production), key: setting.EnvironmentReviewerSet,
+			want: setting.EnvironmentSettingUnit(setting.EnvironmentReviewerSet, production),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (SettingPlan{Unit: tc.unit}).RelatedUnit(tc.key); got != tc.want {
+				t.Errorf("RelatedUnit(%s) = %v, want %v", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-008
 func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 	cases := []struct {

@@ -19,7 +19,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -42,7 +42,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.languages",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": [
@@ -59,7 +64,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.query_suite",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": "extended"
@@ -73,7 +83,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.threat_model",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": "remote_and_local"
@@ -125,7 +140,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {
     "method": "automatic",
@@ -152,7 +167,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.languages",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": [
@@ -169,7 +189,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.query_suite",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": "extended"
@@ -183,7 +208,12 @@ exit code: 0
         {
           "key": "security.code_scanning_default_setup.threat_model",
           "current": {
-            "unavailable_reason": "default_setup_not_configured"
+            "unavailable_reason": "not_used_by_upper_setting",
+            "related_settings": [
+              {
+                "key": "security.code_scanning_default_setup.state"
+              }
+            ]
           },
           "desired": {
             "value": "remote_and_local"

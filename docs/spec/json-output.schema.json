@@ -131,6 +131,7 @@
         "existence": {"$ref": "#/$defs/existence"},
         "value": {"type": ["boolean", "integer", "string", "array", "object"]},
         "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"},
+        "related_settings": {"$ref": "#/$defs/related_settings"},
         "settings": {"$ref": "#/$defs/environment_deleted_value"}
       },
       "allOf": [
@@ -192,17 +193,63 @@
       "required": ["deployment_branch_policy", "reviewers", "prevent_self_review", "wait_timer", "can_admins_bypass"]
     },
     "applicability": {
-      "description": "Whether the planned change can be applied. reason and message appear only when it cannot. message is not part of the contract.",
+      "description": "Whether the planned change can be applied. reason and message appear only when it cannot, and related_settings only with a reason that involves settings. message is not part of the contract.",
       "type": "object",
       "properties": {
         "state": {"enum": ["applicable", "not_applicable"]},
         "reason": {"$ref": "#/$defs/not_applicable_reason"},
+        "related_settings": {"$ref": "#/$defs/related_settings"},
         "message": {"type": "string"}
       },
       "required": ["state"],
-      "if": {"properties": {"state": {"const": "not_applicable"}}},
-      "then": {"required": ["reason", "message"]},
-      "else": {"properties": {"reason": false, "message": false}}
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "not_applicable"}}},
+          "then": {"required": ["reason", "message"]},
+          "else": {"properties": {"reason": false, "related_settings": false, "message": false}}
+        },
+        {
+          "description": "The known reasons that involve settings.",
+          "if": {
+            "required": ["reason"],
+            "properties": {
+              "reason": {
+                "enum": [
+                  "not_used_by_upper_setting",
+                  "prerequisite_not_satisfied",
+                  "prerequisite_unknown_value",
+                  "prerequisite_not_returned",
+                  "combination_not_accepted",
+                  "kept_value_resumable"
+                ]
+              }
+            }
+          },
+          "then": {"required": ["related_settings"]}
+        },
+        {
+          "description": "The known reasons that involve no setting.",
+          "if": {
+            "required": ["reason"],
+            "properties": {
+              "reason": {
+                "enum": [
+                  "public_repository",
+                  "private_repository",
+                  "existence_unknown",
+                  "uninterpreted_parts",
+                  "unknown_value",
+                  "not_returned",
+                  "above_maximum_allowed",
+                  "referenced_branch_absent",
+                  "referenced_environment_absent"
+                ]
+              }
+            }
+          },
+          "then": {"properties": {"related_settings": false}}
+        }
+      ]
     },
     "not_applicable_reason": {
       "description": "Why a planned change is not applicable. An open enumeration.",
@@ -210,25 +257,21 @@
       "anyOf": [
         {
           "enum": [
-            "actions_disabled",
+            "not_used_by_upper_setting",
             "public_repository",
             "private_repository",
             "existence_unknown",
-            "dependabot_alerts_disabled",
-            "secret_scanning_disabled",
-            "secret_scanning_unknown",
-            "secret_scanning_not_returned",
-            "no_merge_method_enabled",
-            "merge_method_disabled",
             "uninterpreted_parts",
-            "above_maximum_allowed",
-            "no_reviewers",
             "unknown_value",
             "not_returned",
-            "default_setup_not_configured",
-            "default_setup_resumable",
-            "deployment_environments_absent",
-            "declared_branch_absent"
+            "prerequisite_not_satisfied",
+            "prerequisite_unknown_value",
+            "prerequisite_not_returned",
+            "combination_not_accepted",
+            "above_maximum_allowed",
+            "kept_value_resumable",
+            "referenced_branch_absent",
+            "referenced_environment_absent"
           ]
         },
         true
@@ -388,16 +431,18 @@
       ]
     },
     "side_effect_current": {
-      "description": "The observation at planning time of the setting that a side effect affects: exactly one of the value and the reason reco could not confirm it.",
+      "description": "The observation at planning time of the setting that a side effect affects: exactly one of the value and the reason reco could not confirm it, with the settings the reason involves.",
       "type": "object",
       "properties": {
         "value": {"type": ["boolean", "integer", "string", "array", "object"]},
-        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"}
+        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"},
+        "related_settings": {"$ref": "#/$defs/related_settings"}
       },
       "oneOf": [
         {"required": ["value"]},
         {"required": ["unavailable_reason"]}
-      ]
+      ],
+      "allOf": [{"$ref": "#/$defs/related_settings_by_unavailable_reason_fields"}]
     },
     "secret_item": {
       "description": "An environment secret that is deleted. Only its name is shown.",
@@ -693,7 +738,7 @@
     },
     "format_version": {
       "description": "The version of the JSON contract, independent of the release version of reco.",
-      "const": "v1alpha1"
+      "const": "v1alpha2"
     },
     "status": {
       "description": "How the command ended. A closed enumeration.",
@@ -741,16 +786,14 @@
       "anyOf": [
         {
           "enum": [
-            "actions_disabled",
-            "not_in_use",
+            "not_used_by_upper_setting",
             "public_repository",
-            "environment_absent",
-            "existence_unknown",
             "private_repository",
+            "parent_absent",
+            "existence_unknown",
             "uninterpreted_parts",
             "unknown_value",
-            "not_returned",
-            "default_setup_not_configured"
+            "not_returned"
           ]
         },
         true
@@ -1037,8 +1080,10 @@
       "properties": {
         "existence": {"$ref": "#/$defs/existence"},
         "value": {"type": ["boolean", "integer", "string", "array", "object"]},
-        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"}
+        "unavailable_reason": {"$ref": "#/$defs/unavailable_reason"},
+        "related_settings": {"$ref": "#/$defs/related_settings"}
       },
+      "allOf": [{"$ref": "#/$defs/related_settings_by_unavailable_reason_fields"}],
       "oneOf": [
         {
           "description": "A setting whose value was confirmed.",
@@ -1081,6 +1126,37 @@
             "unavailable_reason": {"enum": ["uninterpreted_parts"]}
           },
           "required": ["existence", "unavailable_reason"]
+        }
+      ]
+    },
+    "related_settings": {
+      "description": "The settings that an unavailable reason or a not applicable reason involves, identified without their values.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/identifier"}
+    },
+    "related_settings_by_unavailable_reason_fields": {
+      "description": "related_settings appears exactly with the known unavailable reasons that involve settings, and never without an unavailable reason.",
+      "allOf": [
+        {
+          "if": {"required": ["unavailable_reason"], "properties": {"unavailable_reason": {"enum": ["not_used_by_upper_setting"]}}},
+          "then": {"required": ["related_settings"]}
+        },
+        {
+          "if": {
+            "anyOf": [
+              {"not": {"required": ["unavailable_reason"]}},
+              {
+                "required": ["unavailable_reason"],
+                "properties": {
+                  "unavailable_reason": {
+                    "enum": ["public_repository", "private_repository", "parent_absent", "existence_unknown", "uninterpreted_parts", "unknown_value", "not_returned"]
+                  }
+                }
+              }
+            ]
+          },
+          "then": {"properties": {"related_settings": false}}
         }
       ]
     },

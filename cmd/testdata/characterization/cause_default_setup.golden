@@ -16,7 +16,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -93,7 +93,7 @@ GET /repos/owner/repo/code-scanning/default-setup
 exit code: 1
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "not_completed",
   "approval": {
     "method": "automatic",

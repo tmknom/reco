@@ -149,7 +149,11 @@ func (c UpperSettingStateCondition) defined() bool {
 }
 
 // Upper は、条件に関わる上位の設定を返す。
+// コンストラクタを通さないゼロ値は上位の設定を持たず、空の設定を上位の設定として読ませないよう止まる。
 func (c UpperSettingStateCondition) Upper() setting.Key {
+	if !c.defined() {
+		return invariant.Violated[setting.Key]("observation: zero upper setting state condition has no upper setting")
+	}
 	return c.upper
 }
 
@@ -167,6 +171,10 @@ func (c ParentExistenceCondition) defined() bool {
 }
 
 // Parent は、条件に関わる属する先のリポジトリリソースの種類を返す。
+// コンストラクタを通さないゼロ値は属する先を持たず、空の種類を属する先として読ませないよう止まる。
 func (c ParentExistenceCondition) Parent() setting.Key {
+	if !c.defined() {
+		return invariant.Violated[setting.Key]("observation: zero parent existence condition has no parent")
+	}
 	return c.parent
 }

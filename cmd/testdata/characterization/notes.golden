@@ -28,7 +28,7 @@ GET /repos/owner/repo/actions/oidc/customization/sub
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "repositories": [
     {
@@ -172,7 +172,7 @@ GET /repos/owner/repo/actions/oidc/customization/sub
 exit code: 0
 --- stdout ---
 {
-  "format_version": "v1alpha1",
+  "format_version": "v1alpha2",
   "status": "succeeded",
   "approval": {
     "method": "automatic",
