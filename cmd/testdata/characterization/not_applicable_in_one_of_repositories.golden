@@ -42,7 +42,8 @@ exit code: 1
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -73,7 +74,8 @@ exit code: 1
             "message": "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -133,7 +135,8 @@ exit code: 1
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -164,7 +167,8 @@ exit code: 1
             "message": "GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

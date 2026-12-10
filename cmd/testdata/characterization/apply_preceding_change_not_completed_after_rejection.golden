@@ -35,7 +35,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "actions.workflow_permissions.default_workflow_permissions",
@@ -49,7 +50,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -112,7 +114,8 @@ exit code: 1
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "actions.workflow_permissions.default_workflow_permissions",
@@ -126,7 +129,8 @@ exit code: 1
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "not_completed",

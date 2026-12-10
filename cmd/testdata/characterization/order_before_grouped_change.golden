@@ -37,7 +37,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "general.allow_merge_commit",
@@ -51,7 +52,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "general.merge_commit",
@@ -71,7 +73,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -136,7 +139,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "general.allow_merge_commit",
@@ -150,7 +154,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "general.merge_commit",
@@ -170,7 +175,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

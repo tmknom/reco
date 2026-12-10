@@ -17,7 +17,7 @@ type ResumedSetting struct {
 	Certainty ResumeCertainty
 }
 
-// ResumeCertainty は、再開する設定の効力が戻ることの確からしさ。表示は、値を示せない理由をこれで分ける。
+// ResumeCertainty は、再開する設定の効力が戻ることの確からしさ。
 type ResumeCertainty int
 
 // ゼロ値を定義済みの確からしさと取り違えないよう 1 から始める。
@@ -27,6 +27,11 @@ const (
 	// ResumesIfKept は、GitHub が値を残している場合だけ効力が戻ること。残っているかを観測できないため、可能性として示す。
 	ResumesIfKept
 )
+
+// ResumeCertainties は、すべての確からしさを宣言の順に返す。
+func ResumeCertainties() []ResumeCertainty {
+	return []ResumeCertainty{ResumesWithKeptValue, ResumesIfKept}
+}
 
 // resumedSettings は、変更予定 s が入れる状態 (stateEntries) ごとに、効力を取り戻す再開する設定を、必ず残るもの、残っていれば戻るものの順に返す。当たらなければ nil を返す。
 //   - 状態の外でも GitHub が下位の値を保つ取得条件で、上位が入った設定で、入る値が求める状態を満たし、入る前は満たさなかったものの、下位とその下位。

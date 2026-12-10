@@ -78,7 +78,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning",
@@ -102,7 +103,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -144,7 +146,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -173,7 +176,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.reviewers",
@@ -204,7 +208,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -233,7 +238,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -357,7 +363,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning",
@@ -381,7 +388,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -423,7 +431,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "not_completed",
@@ -483,7 +492,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.reviewers",
@@ -514,7 +524,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "not_attempted",
@@ -565,7 +576,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "not_attempted",

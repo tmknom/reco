@@ -175,7 +175,7 @@ func TestSchema_OpenEnumerationsAcceptUnknownValues(t *testing.T) {
 		{
 			name:     "a planned change with an unknown key",
 			root:     definitionRoot("planned_change"),
-			instance: `{"key": "general.new_setting", "current": {"value": 1}, "desired": {"value": 2}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`,
+			instance: `{"key": "general.new_setting", "current": {"value": 1}, "desired": {"value": 2}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`,
 		},
 		{
 			name:     "a logical change with an unknown reason",
@@ -281,9 +281,9 @@ var planExamples = map[string]string{
 				"name": "example/project",
 				"changes": [
 					{"key": "environments", "environment": "new", "current": {"existence": "absent"}, "desired": {"existence": "present"},
-						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []},
 					{"key": "environments.wait_timer", "environment": "new", "current": {"unavailable_reason": "parent_absent"}, "desired": {"value": 2},
-						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []},
 					{"key": "environments", "environment": "old",
 						"current": {"existence": "present", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": true}},
 						"desired": {"existence": "absent"},
@@ -292,15 +292,15 @@ var planExamples = map[string]string{
 							{"kind": "environment_variables_deleted", "variables": [{"variable": "REGION", "value": "ap-northeast-1"}]},
 							{"kind": "environment_secrets_deleted", "secrets": [{"secret": "DEPLOY_KEY"}]}
 						],
-						"notes": []},
+						"notes": [], "resumed_settings": []},
 					{"key": "actions.variables", "variable": "OLD", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent"},
-						"applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []},
 					{"key": "actions.permissions.sha_pinning_required",
 						"current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}, "desired": {"value": true},
 						"applicability": {"state": "not_applicable", "reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}], "message": "GitHub Actions is disabled"},
-						"side_effects": [], "notes": []},
+						"side_effects": [], "notes": [], "resumed_settings": []},
 					{"key": "environments", "environment": "cafe", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"},
-						"applicability": {"state": "not_applicable", "reason": "existence_unknown", "message": "m"}, "side_effects": [], "notes": []}
+						"applicability": {"state": "not_applicable", "reason": "existence_unknown", "message": "m"}, "side_effects": [], "notes": [], "resumed_settings": []}
 				]
 			},
 			{"name": "example/other", "changes": []}
@@ -319,11 +319,28 @@ var planExamples = map[string]string{
 						"applicability": {"state": "applicable"},
 						"side_effects": [{"kind": "selected_actions_discarded", "setting": {"key": "actions.permissions.selected_actions"},
 							"current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}}],
-						"notes": []},
+						"notes": [], "resumed_settings": []},
 					{"key": "actions.fork_pr_workflows_private_repos",
 						"current": {"value": {"run_workflows_from_fork_pull_requests": false, "send_write_tokens_to_workflows": false, "send_secrets_and_variables": false, "require_approval_for_fork_pr_workflows": true}},
 						"desired": {"value": {"run_workflows_from_fork_pull_requests": true, "send_write_tokens_to_workflows": true, "send_secrets_and_variables": false, "require_approval_for_fork_pr_workflows": true}},
-						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [{"kind": "write_tokens_sent_to_fork_workflows"}]}
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [{"kind": "write_tokens_sent_to_fork_workflows"}], "resumed_settings": []}
+				]
+			}
+		]
+	}`,
+	"enabling actions with resumed settings": `{
+		"format_version": "v1alpha2",
+		"status": "succeeded",
+		"repositories": [
+			{
+				"name": "example/project",
+				"changes": [
+					{"key": "actions.permissions.enabled", "current": {"value": false}, "desired": {"value": true},
+						"applicability": {"state": "applicable"}, "side_effects": [], "notes": [],
+						"resumed_settings": [
+							{"key": "actions.permissions.allowed_actions", "certainty": "certain"},
+							{"key": "security.code_scanning_default_setup.state", "certainty": "possible"}
+						]}
 				]
 			}
 		]
@@ -345,7 +362,7 @@ func TestSchema_PlanResult(t *testing.T) {
 
 	// plan は、受理される最小の結果 accepted の一か所だけを変えて拒否を確かめる
 	const accepted = `{"format_version": "v1alpha2", "status": "succeeded", "repositories": [{"name": "o/r", "changes": [%s]}]}`
-	const change = `{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`
+	const change = `{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`
 	t.Run("the minimum result is accepted by the strict reading", func(t *testing.T) {
 		if err := strictReading.Validate(decodeJSON(t, fmt.Sprintf(accepted, change))); err != nil {
 			t.Errorf("the strict reading rejects the minimum result: %v", err)
@@ -367,14 +384,18 @@ func TestSchema_PlanResult(t *testing.T) {
 		{name: "a change that is not applicable without a reason", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "message": "m"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
 		{name: "a change that is not applicable without a message", instance: strings.Replace(withChange(strings.Replace(change, `{"state": "applicable"}`, `{"state": "not_applicable", "reason": "public_repository"}`, 1)), `"succeeded"`, `"not_applicable"`, 1)},
 		{name: "a current with both a value and a reason", instance: withChange(strings.Replace(change, `{"value": true}`, `{"value": true, "unavailable_reason": "public_repository"}`, 1))},
-		{name: "an applicable change whose existence is unknown", instance: withChange(`{"key": "environments", "environment": "e", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
-		{name: "settings in the current of a deleted variable", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
-		{name: "settings in the current of an absent environment", instance: withChange(`{"key": "environments", "environment": "e", "current": {"existence": "absent", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "present"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "an applicable change whose existence is unknown", instance: withChange(`{"key": "environments", "environment": "e", "current": {"unavailable_reason": "existence_unknown"}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`)},
+		{name: "settings in the current of a deleted variable", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "absent"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`)},
+		{name: "settings in the current of an absent environment", instance: withChange(`{"key": "environments", "environment": "e", "current": {"existence": "absent", "settings": {"deployment_branch_policy": {"mode": "all"}, "reviewers": [], "prevent_self_review": false, "wait_timer": 0, "can_admins_bypass": false}}, "desired": {"existence": "present"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`)},
 		{name: "a desired value of a boolean setting that is a string", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"value": "false"}`, 1))},
 		{name: "a desired value of a setting with an existence", instance: withChange(strings.Replace(change, `"desired": {"value": false}`, `"desired": {"existence": "present", "value": false}`, 1))},
-		{name: "a desired absence with a value", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent", "value": "1"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}`)},
+		{name: "a desired absence with a value", instance: withChange(`{"key": "actions.variables", "variable": "V", "current": {"existence": "present", "value": "1"}, "desired": {"existence": "absent", "value": "1"}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}`)},
 		{name: "a change without side effects", instance: withChange(strings.Replace(change, `, "side_effects": []`, ``, 1))},
 		{name: "a change without notes", instance: withChange(strings.Replace(change, `, "notes": []`, ``, 1))},
+		{name: "a change without resumed settings", instance: withChange(strings.Replace(change, `, "resumed_settings": []`, ``, 1))},
+		{name: "a resumed setting without a certainty", instance: withChange(strings.Replace(change, `"resumed_settings": []`, `"resumed_settings": [{"key": "actions.permissions.allowed_actions"}]`, 1))},
+		{name: "a resumed setting with an unknown certainty", instance: withChange(strings.Replace(change, `"resumed_settings": []`, `"resumed_settings": [{"key": "actions.permissions.allowed_actions", "certainty": "probable"}]`, 1))},
+		{name: "a resumed setting without a key", instance: withChange(strings.Replace(change, `"resumed_settings": []`, `"resumed_settings": [{"certainty": "certain"}]`, 1))},
 		{name: "deleted environment variables without the variables", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "environment_variables_deleted"}]`, 1))},
 		{name: "deleted environment secrets with the values", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "environment_secrets_deleted", "secrets": [{"secret": "S"}], "variables": [{"variable": "V", "value": "1"}]}]`, 1))},
 		{name: "a dependency graph side effect with a setting", instance: withChange(strings.Replace(change, `"side_effects": []`, `"side_effects": [{"kind": "dependency_graph_enabled", "setting": {"key": "security.dependabot_alerts"}}]`, 1))},
@@ -400,7 +421,7 @@ func TestSchema_ApplyResult(t *testing.T) {
 	strictReading := jsonoutputtest.Strict(t, schemaPath, nil)
 	// apply は、受理される結果 accepted の一か所だけを変えて拒否を確かめる。承認が成立し、一つ目の論理的な設定変更が拒否された結果
 	const accepted = `{"format_version": "v1alpha2", "status": "not_completed", "approval": {"method": "automatic", "result": "approved"},
-		"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}],
+		"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}],
 		"result": "not_completed", "logical_changes": [{"settings": [{"key": "general.has_wiki"}], "result": "failed", "reason": "update_rejected", "cause": "forbidden"}]}]}`
 	acceptedResults := map[string]string{
 		"a change rejected by GitHub": accepted,
@@ -447,7 +468,7 @@ func TestSchema_ApplyResult(t *testing.T) {
 		{
 			name: "a succeeded result not requested with a planned change",
 			instance: `{"format_version": "v1alpha2", "status": "succeeded", "approval": {"method": "automatic", "result": "not_requested"},
-			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
+			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}]}]}`,
 		},
 		{name: "a not determined repository with logical changes", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_determined", "logical_changes"`)},
 		{name: "a completed repository with a failed change", instance: succeededWith(`"result": "completed", "logical_changes": [` + failedChange + `]`)},
@@ -460,7 +481,7 @@ func TestSchema_ApplyResult(t *testing.T) {
 		{
 			name: "a not_applicable result without a change that is not applicable",
 			instance: `{"format_version": "v1alpha2", "status": "not_applicable", "approval": {"method": "automatic", "result": "not_requested"},
-			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}]}]}`,
+			"repositories": [{"name": "o/r", "changes": [{"key": "general.has_wiki", "current": {"value": true}, "desired": {"value": false}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}]}]}`,
 		},
 		{name: "a stopped repository with a change of its own reason", instance: replaced(`"result": "not_completed", "logical_changes"`, `"result": "not_attempted", "logical_changes"`)},
 		{name: "a failed change without a reason", instance: replaced(`, "reason": "update_rejected", "cause": "forbidden"`, ``)},

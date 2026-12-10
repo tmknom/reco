@@ -95,7 +95,8 @@ exit code: 0
               ]
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -224,7 +225,8 @@ exit code: 0
               ]
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

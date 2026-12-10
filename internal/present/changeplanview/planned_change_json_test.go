@@ -9,7 +9,7 @@ import (
 	"github.com/tmknom/reco/internal/setting"
 )
 
-// TestPlannedChangeOf は、識別の名前を key と別のフィールドに置き、副作用と注記がなくても空の配列を持つことを確かめる。
+// TestPlannedChangeOf は、識別の名前を key と別のフィールドに置き、副作用、注記、再開する設定がなくても空の配列を持つことを確かめる。
 // 名前に . を含む Environment で、表示の名前 (environments.prod.eu.wait_timer) を key にする誤りを検出する。
 //
 //trace:checks FR-007 FR-014 QR-002
@@ -24,7 +24,7 @@ func TestPlannedChangeOf(t *testing.T) {
 
 	want := decodeJSON(t, `{
 		"key": "environments.wait_timer", "environment": "prod.eu",
-		"current": {"value": 5}, "desired": {"value": 10}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []
+		"current": {"value": 5}, "desired": {"value": 10}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []
 	}`)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("plannedChangeOf() = %v, want %v", got, want)

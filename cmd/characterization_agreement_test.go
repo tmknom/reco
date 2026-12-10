@@ -81,13 +81,14 @@ func declaredRepositories(config string) []string {
 
 // planConclusion は、変更計画の結論。表示仕様の固定の語で書かれた行から読めるものに限る。
 type planConclusion struct {
-	checked       int
-	repositories  []string
-	toUpdate      int
-	changes       int
-	notApplicable int
-	noChanges     bool
-	cannotApply   bool
+	checked        int
+	repositories   []string
+	toUpdate       int
+	changes        int
+	notApplicable  int
+	resumedChanges int
+	noChanges      bool
+	cannotApply    bool
 }
 
 var (
@@ -95,6 +96,7 @@ var (
 	repositoryLine    = regexp.MustCompile(`(?m)^Repository: (\S+)$`)
 	summaryLine       = regexp.MustCompile(`(?m)^Plan: (\d+) repositor(?:y|ies) to update, (\d+) changes?$`)
 	notApplicableLine = regexp.MustCompile(`(?m)^    Applicability: not applicable`)
+	plannedChangeLine = regexp.MustCompile(`^  \S`)
 )
 
 // shownPlanConclusion は、default の表示 shown から変更計画の結論を読む。
@@ -105,10 +107,11 @@ func shownPlanConclusion(t *testing.T, shown string) planConclusion {
 		t.Fatalf("got no Repositories checked line in:\n%s", shown)
 	}
 	c := planConclusion{
-		checked:       atoi(t, checked[1]),
-		notApplicable: len(notApplicableLine.FindAllString(shown, -1)),
-		noChanges:     strings.Contains(shown, "\nNo changes.\n") || strings.HasPrefix(shown, "No changes.\n"),
-		cannotApply:   strings.Contains(shown, "\nPlan cannot be applied.\n"),
+		checked:        atoi(t, checked[1]),
+		notApplicable:  len(notApplicableLine.FindAllString(shown, -1)),
+		resumedChanges: shownResumedChanges(shown),
+		noChanges:      strings.Contains(shown, "\nNo changes.\n") || strings.HasPrefix(shown, "No changes.\n"),
+		cannotApply:    strings.Contains(shown, "\nPlan cannot be applied.\n"),
 	}
 	for _, m := range repositoryLine.FindAllStringSubmatch(shown, -1) {
 		c.repositories = append(c.repositories, m[1])
@@ -117,6 +120,21 @@ func shownPlanConclusion(t *testing.T, shown string) planConclusion {
 		c.toUpdate, c.changes = atoi(t, summary[1]), atoi(t, summary[2])
 	}
 	return c
+}
+
+// shownResumedChanges は、default の表示 shown で、Resumed settings: の行を一つ以上添えた変更予定の数を返す。
+// 必ず残る設定は一行にまとまるため、行ではなく変更予定を数える。
+func shownResumedChanges(shown string) int {
+	count, counted := 0, false
+	for line := range strings.Lines(shown) {
+		switch {
+		case plannedChangeLine.MatchString(line):
+			counted = false
+		case strings.HasPrefix(line, "    Resumed settings: ") && !counted:
+			count, counted = count+1, true
+		}
+	}
+	return count
 }
 
 // jsonPlanConclusion は、JSON の結果 result から変更計画の結論を読む。
@@ -132,6 +150,9 @@ func jsonPlanConclusion(result map[string]any) planConclusion {
 		for _, change := range changes {
 			if applicability, _ := change["applicability"].(map[string]any); applicability["state"] == "not_applicable" {
 				c.notApplicable++
+			}
+			if len(objects(change["resumed_settings"])) > 0 {
+				c.resumedChanges++
 			}
 		}
 	}

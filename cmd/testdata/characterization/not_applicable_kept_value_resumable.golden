@@ -51,7 +51,21 @@ exit code: 1
             "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            }
+          ]
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -96,7 +110,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -165,7 +180,21 @@ exit code: 1
             "message": "enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            }
+          ]
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -210,7 +239,8 @@ exit code: 1
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

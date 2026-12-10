@@ -43,7 +43,8 @@ exit code: 1
             "message": "the repository is public; remove access, which applies only to private repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "actions.fork_pr_workflows_private_repos",
@@ -64,7 +65,8 @@ exit code: 1
             "message": "the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -123,7 +125,8 @@ exit code: 1
             "message": "the repository is public; remove access, which applies only to private repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "actions.fork_pr_workflows_private_repos",
@@ -144,7 +147,8 @@ exit code: 1
             "message": "the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

@@ -37,7 +37,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.languages",
@@ -59,7 +60,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.query_suite",
@@ -78,7 +80,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.threat_model",
@@ -97,7 +100,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -162,7 +166,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.languages",
@@ -184,7 +189,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.query_suite",
@@ -203,7 +209,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.threat_model",
@@ -222,7 +229,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

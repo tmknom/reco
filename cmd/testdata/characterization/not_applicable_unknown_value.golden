@@ -49,7 +49,8 @@ exit code: 1
             "message": "GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments",
@@ -66,7 +67,8 @@ exit code: 1
             "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.dependabot_security_updates",
@@ -82,7 +84,8 @@ exit code: 1
             "message": "GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -153,7 +156,8 @@ exit code: 1
             "message": "GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments",
@@ -170,7 +174,8 @@ exit code: 1
             "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.dependabot_security_updates",
@@ -186,7 +191,8 @@ exit code: 1
             "message": "GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

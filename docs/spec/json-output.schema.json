@@ -99,16 +99,17 @@
       "required": ["name", "changes"]
     },
     "planned_change": {
-      "description": "A planned change: the identifier, the observation at planning time, the desired value, the applicability, the side effects, and the notes. Matching settings are not planned changes.",
+      "description": "A planned change: the identifier, the observation at planning time, the desired value, the applicability, the side effects, the notes, and the resumed settings. Matching settings are not planned changes.",
       "type": "object",
       "properties": {
         "current": {"$ref": "#/$defs/current"},
         "desired": {"$ref": "#/$defs/desired"},
         "applicability": {"$ref": "#/$defs/applicability"},
         "side_effects": {"type": "array", "items": {"$ref": "#/$defs/side_effect"}},
-        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}},
+        "resumed_settings": {"type": "array", "items": {"$ref": "#/$defs/resumed_setting"}}
       },
-      "required": ["current", "desired", "applicability", "side_effects", "notes"],
+      "required": ["current", "desired", "applicability", "side_effects", "notes", "resumed_settings"],
       "allOf": [
         {"$ref": "#/$defs/identifier_fields"},
         {"$ref": "#/$defs/planned_change_by_key_fields"},
@@ -474,6 +475,19 @@
         },
         true
       ]
+    },
+    "resumed_setting": {
+      "description": "An unmanaged setting whose value GitHub kept and that takes effect again by the planned change, with how certain that is. Its value is not shown.",
+      "type": "object",
+      "properties": {
+        "certainty": {"$ref": "#/$defs/resume_certainty"}
+      },
+      "required": ["certainty"],
+      "allOf": [{"$ref": "#/$defs/identifier_fields"}]
+    },
+    "resume_certainty": {
+      "description": "How certain it is that a resumed setting takes effect again: certain when GitHub always keeps the value, possible when it takes effect only if GitHub kept the value, which reco cannot confirm at planning time. A closed enumeration.",
+      "enum": ["certain", "possible"]
     },
     "apply_result": {
       "description": "The result of apply: the approval and the change plan of every selected repository, in the order of the configuration declaration. Each repository has its change result only when the approval was given.",

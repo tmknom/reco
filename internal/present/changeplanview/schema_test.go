@@ -31,6 +31,7 @@ func TestSchema_EnumerationsMatchGo(t *testing.T) {
 		{definition: "not_applicable_reason", open: true, want: knownNotApplicableReasonWords()},
 		{definition: "known_side_effect_kind", want: wordsOf(settingdef.SideEffectKinds(), sideEffectKindWord)},
 		{definition: "note_kind", open: true, want: wordsOf(settingdef.PlannedChangeNoteKinds(), plannedChangeNoteWord)},
+		{definition: "resume_certainty", want: wordsOf(changeplan.ResumeCertainties(), resumeCertaintyWord)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.definition, func(t *testing.T) {
