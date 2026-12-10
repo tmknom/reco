@@ -48,7 +48,8 @@ exit code: 1
             "message": "GitHub did not return the value; remove topics from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments",
@@ -65,7 +66,8 @@ exit code: 1
             "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -132,7 +134,8 @@ exit code: 1
             "message": "GitHub did not return the value; remove topics from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments",
@@ -149,7 +152,8 @@ exit code: 1
             "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

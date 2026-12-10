@@ -42,7 +42,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning_push_protection",
@@ -56,7 +57,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -79,7 +81,8 @@ exit code: 0
               "kind": "dependency_graph_disabled"
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.dependabot_security_updates",
@@ -93,7 +96,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -181,7 +185,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning_push_protection",
@@ -195,7 +200,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",
@@ -237,7 +243,8 @@ exit code: 0
               "kind": "dependency_graph_disabled"
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.dependabot_security_updates",
@@ -251,7 +258,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

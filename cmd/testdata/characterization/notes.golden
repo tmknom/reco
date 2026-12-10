@@ -50,7 +50,8 @@ exit code: 0
             {
               "kind": "default_branch_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         },
         {
           "key": "actions.fork_pr_workflows_private_repos",
@@ -81,7 +82,8 @@ exit code: 0
             {
               "kind": "secrets_and_variables_sent_to_fork_workflows"
             }
-          ]
+          ],
+          "resumed_settings": []
         },
         {
           "key": "actions.oidc_subject",
@@ -109,7 +111,8 @@ exit code: 0
             {
               "kind": "oidc_subject_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         }
       ]
     }
@@ -198,7 +201,8 @@ exit code: 0
             {
               "kind": "default_branch_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         },
         {
           "key": "actions.fork_pr_workflows_private_repos",
@@ -229,7 +233,8 @@ exit code: 0
             {
               "kind": "secrets_and_variables_sent_to_fork_workflows"
             }
-          ]
+          ],
+          "resumed_settings": []
         },
         {
           "key": "actions.oidc_subject",
@@ -257,7 +262,8 @@ exit code: 0
             {
               "kind": "oidc_subject_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

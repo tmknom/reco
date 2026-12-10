@@ -69,7 +69,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.variables",
@@ -87,7 +88,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.variables",
@@ -104,7 +106,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.deployment_branch_policy",
@@ -123,7 +126,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -252,7 +256,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.variables",
@@ -270,7 +275,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.variables",
@@ -287,7 +293,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "environments.deployment_branch_policy",
@@ -306,7 +313,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

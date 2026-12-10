@@ -48,7 +48,8 @@ exit code: 0
               "kind": "dependency_graph_enabled"
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -80,7 +81,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -170,7 +172,8 @@ exit code: 0
               "kind": "dependency_graph_enabled"
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",
@@ -213,7 +216,8 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",

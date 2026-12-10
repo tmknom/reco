@@ -2,6 +2,7 @@ package changeplan
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/observation"
@@ -180,4 +181,16 @@ func TestResumedSettings_Rules(t *testing.T) {
 			t.Errorf("resumedSettings() from a reviewer = %+v, want nil", got)
 		}
 	})
+}
+
+// TestResumeCertainties は、一覧が宣言したすべての確からしさを宣言の順に持つことを確かめる。
+// 確からしさは型を書いた最初の定数から iota + 1 で続けて宣言するため、宣言の i 番目 (0 から数える) の値は i + 1 になる。
+func TestResumeCertainties(t *testing.T) {
+	var want []ResumeCertainty
+	for i := range declaredConstantCount(t, "resumed_settings.go", "ResumeCertainty") {
+		want = append(want, ResumeCertainty(i+1))
+	}
+	if got := ResumeCertainties(); !slices.Equal(got, want) {
+		t.Errorf("ResumeCertainties() = %v, want %v", got, want)
+	}
 }

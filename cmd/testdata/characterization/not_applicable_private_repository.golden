@@ -53,7 +53,8 @@ exit code: 1
             "message": "the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning",
@@ -69,7 +70,8 @@ exit code: 1
             "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.private_vulnerability_reporting",
@@ -85,7 +87,8 @@ exit code: 1
             "message": "the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -101,7 +104,8 @@ exit code: 1
             "message": "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "rulesets",
@@ -136,7 +140,8 @@ exit code: 1
             "message": "the repository is private; remove rulesets, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -205,7 +210,8 @@ exit code: 1
             "message": "the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning",
@@ -221,7 +227,8 @@ exit code: 1
             "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.private_vulnerability_reporting",
@@ -237,7 +244,8 @@ exit code: 1
             "message": "the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.code_scanning_default_setup.state",
@@ -253,7 +261,8 @@ exit code: 1
             "message": "the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "rulesets",
@@ -288,7 +297,8 @@ exit code: 1
             "message": "the repository is private; remove rulesets, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

@@ -141,6 +141,7 @@ func TestCharacterization_CoversEnumerations(t *testing.T) {
 		{name: "not_applicable_reason", schemaPath: []string{"not_applicable_reason", "anyOf", "0"}},
 		{name: "side_effect_kind", schemaPath: []string{"known_side_effect_kind"}},
 		{name: "note_kind", schemaPath: []string{"note_kind", "anyOf", "0"}},
+		{name: "resume_certainty", schemaPath: []string{"resume_certainty"}},
 		// not_determined は、reco の不具合で変更結果を組み立てられなかった対象リポジトリにだけ現れる
 		{name: "repository_result", schemaPath: []string{"apply_repository", "properties", "result"}, unreachable: []string{"not_determined"}},
 		{name: "logical_change_result", schemaPath: []string{"logical_change", "properties", "result"}},
@@ -572,6 +573,9 @@ func characterizedValues(t *testing.T) map[string]map[string]bool {
 					}
 					for _, n := range objects(c["notes"]) {
 						add("note_kind", n["kind"])
+					}
+					for _, r := range objects(c["resumed_settings"]) {
+						add("resume_certainty", r["certainty"])
 					}
 				}
 				for _, l := range objects(repository["logical_changes"]) {

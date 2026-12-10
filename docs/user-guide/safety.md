@@ -24,7 +24,7 @@ Environment を消すと、GitHub はその Environment Variables と Environmen
 
 `apply` は、変更計画を表示して承認を求め、承認されるまで設定を変えません（`--auto-approve` を付けたときは次の段落のとおり）。承認のあとで、対象のリポジトリや変更の内容を差し替えることもありません。
 
-`--auto-approve` を付けた `apply` は、承認を求めずに、変更計画を表示した直後に設定を変え始めます。人が変更計画を読む前に、適用できるすべての変更が実行されます。Environment、変数、Ruleset の削除と、`Side effect:` の行が付いた変更も含みます。変えるのは、その実行で作った変更計画の内容だけで、読み取れないリポジトリや `Applicability: not applicable` の変更があれば止まることは、付けないときと変わりません。端末がないことを理由に、reco が自分で `--auto-approve` に切り替えることもありません。
+`--auto-approve` を付けた `apply` は、承認を求めずに、変更計画を表示した直後に設定を変え始めます。人が変更計画を読む前に、適用できるすべての変更が実行されます。Environment、変数、Ruleset の削除と、`Side effect:` や `Resumed settings:` の行が付いた変更も含みます。変えるのは、その実行で作った変更計画の内容だけで、読み取れないリポジトリや `Applicability: not applicable` の変更があれば止まることは、付けないときと変わりません。端末がないことを理由に、reco が自分で `--auto-approve` に切り替えることもありません。
 
 `--auto-approve` で変わるのは、変更計画を誰がいつ確かめるかです。設定ファイルが同じでも、GitHub 上の設定が変わると、変更計画は変わります。たとえば、`state: absent` と書いたものの、まだ消していない Environment に、ほかの人が Environment Variable や Environment Secret を足すと、次の `--auto-approve` の `apply` は、足された変数と Secret ごと、その Environment を確認なしに消します。`--auto-approve` を使うときは、直前に `plan` で変更計画を確かめるか、`--repo` で対象を絞り、変えてよい変更だけが出る状態で実行します。環境変数でトークンを渡さなければ、reco は `gh` のアクティブなアカウントのトークンを使い、どのアカウントで変えるかは表示しません。`--auto-approve` を使うときは、使うアカウントのトークンを環境変数で渡します（[Authentication](authentication.md)）。
 

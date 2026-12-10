@@ -40,7 +40,8 @@ exit code: 1
             "message": "400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -97,7 +98,8 @@ exit code: 1
             "message": "400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

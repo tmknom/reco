@@ -221,7 +221,7 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 版は `format_version` に文字列で出し、reco のリリースバージョンとは独立させます。いまの版は `v1alpha2` です。
 
-- **alpha の間**：互換を約束しない。ただし、非互換の変更をしたら番号を上げる（`v1alpha2` → `v1alpha3`）
+- **alpha の間**：互換を約束しない。ただし、リリースした版の出力と非互換の変更をしたら番号を上げる（`v1alpha2` → `v1alpha3`）。同じリリースに入る非互換の変更は、一つの番号にまとめる
 - **`v1` に上げるとき**：互換の約束を決め直す。古い版の出力を残す仕組みは、alpha の間は作らない
 - **受け手**：知らない `format_version` を拒否する
 
@@ -238,7 +238,7 @@ HTTP ステータスは `message` にだけあり、別のフィールドにし�
 
 | 列挙 | 区分 |
 |---|---|
-| `status`、`existence`、`error.code`、`applicability.state`、`approval.method`、`approval.result`、`approval.reason`、`apply` のリポジトリの `result`、`logical_changes[].result` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
+| `status`、`existence`、`error.code`、`applicability.state`、`approval.method`、`approval.result`、`approval.reason`、`apply` のリポジトリの `result`、`logical_changes[].result`、`resumed_settings[].certainty` | 閉じた列挙。値の一覧が契約で、値の追加と変更は alpha の番号を上げる |
 | `key`、`unavailable_reason`、`cause`、`applicability.reason`、`side_effects[].kind`、`notes[].kind`、`logical_changes[].reason` | 開いた列挙。GitHub と reco の扱う設定が増えるにつれて値が増え、値の追加では版を上げない |
 
 受け手は、開いた列挙の知らない値を、成功、一致、問題なしと読まないでください。開いた列挙の値は、閉じた列挙のフィールドと一緒に現れ、結論は閉じた列挙のほうで読めます（`unavailable_reason` の値を知らなくても、値を確かめられなかったことは分かる）。
@@ -368,6 +368,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `applicability` | 常に | 適用可能性（9.5節） |
 | `side_effects` | 常に（空の配列を含む） | 変更に伴う副作用（9.7節） |
 | `notes` | 常に（空の配列を含む） | 変更予定の注記（9.8節） |
+| `resumed_settings` | 常に（空の配列を含む） | 再開する設定（9.9節） |
 
 識別の名前は、設定宣言の綴りです。
 
@@ -559,12 +560,38 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 
 reco は注記で事実を示し、どの種類で適用を止めるかは受け手が決めます。
 
-### 9.9 出さないもの
+### 9.9 再開する設定
 
-9.1節から 9.8節で出さないとしたもののほかに、次を出しません。
+再開する設定は、変更予定が、宣言していない設定の値を変えずに、GitHub が残していた値の効力を戻すときに、効力を取り戻す設定です（[ドメインモデル](../design/domain.md) 4.4節）。Actions を有効に戻す変更予定が持ちます。`actions.permissions.enabled` の変更予定のほか、`desired.implied_settings` が Actions を有効にする変更予定（Actions が無効なリポジトリで `allowed_actions` を宣言したもの）も当たるため、受け手は `key` で絞らずに読んでください。要素は、設定の識別（3.1節）に `certainty` を足したオブジェクトです。
+
+```json
+{
+  "resumed_settings": [
+    {"key": "actions.permissions.allowed_actions", "certainty": "certain"},
+    {"key": "security.code_scanning_default_setup.state", "certainty": "possible"}
+  ]
+}
+```
+
+`certainty` は、効力が戻ることの確からしさで、閉じた列挙です（6章）。
+
+| `certainty` | 意味 |
+|---|---|
+| `certain` | GitHub が値を必ず残しており、残していた値で再開する |
+| `possible` | GitHub が値を残している場合に限り再開する。残っているかを reco は計画時に確かめられない |
+
+並びは `default` の表示と同じで、`certain` のものを先に持ちます。変更予定と同じ Environment の中の設定は、その Environment の名前を持ちます。
+
+再開する設定を出すのは、どの設定が再開するかを、受け手が `current` と `desired` から導けないためです。導くには GitHub と reco の知識が要ります。reco は事実を示し、再開する設定を持つ変更予定で適用を止めるかは受け手が決めます。
+
+値は出しません。いまの再開する設定は、どれも計画時に値を読めないためです。効力を戻す設定も出しません。変更予定自身の `key` か、`desired.implied_settings` から読めます。
+
+### 9.10 出さないもの
+
+9.1節から 9.9節で出さないとしたもののほかに、次を出しません。
 
 - **設定ファイルのパス、Repository ID**：受け手は設定ファイルのパスを自分で渡しており、Repository ID で判断を変えない
-- **再開する設定と、`default` の表示の `Resumed settings:` と `Note:` の文**
+- **`default` の表示の `Resumed settings:` と `Note:` の文**
 
 | Relationship | Target | Target Type |
 |---|---|---|
@@ -593,7 +620,7 @@ reco は注記で事実を示し、どの種類で適用を止めるかは受け
 - **`approval`**：承認（10.2節）
 - **`repositories`**：`plan` と同じ変更計画（9章）。承認が成立したときに限り、リポジトリの要素が変更結果（`result` と `logical_changes`、10.3節）も持つ
 
-リポジトリの要素が変更予定と変更結果を一緒に持つのは、受け手が「このリポジトリの何を変える予定で、どうなったか」を一か所で読めるようにするためです。変更予定の形と、出さないもの（9.9節）は `plan` と同じです。
+リポジトリの要素が変更予定と変更結果を一緒に持つのは、受け手が「このリポジトリの何を変える予定で、どうなったか」を一か所で読めるようにするためです。変更予定の形と、出さないもの（9.10節）は `plan` と同じです。
 
 ### 10.2 承認
 
@@ -749,6 +776,9 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 | `reason` | フィールド | `applicability` の中では適用不能の理由（9.5節）。`approval` の中では承認が成立しなかった形（10.2節）。`logical_changes` の要素では完了を妨げた最初の出来事（10.4節） |
 | `side_effects` | フィールド | 変更に伴う副作用の配列 |
 | `notes` | フィールド | 変更予定の注記の配列 |
+| `resumed_settings` | フィールド | 再開する設定の配列（9.9節） |
+| `certainty` | フィールド | 再開する設定の効力が戻ることの確からしさ |
+| `certain`、`possible` | `certainty` の値 | 必ず戻る、GitHub が値を残していれば戻る |
 | `kind` | フィールド | 副作用か注記の種類（9.7節、9.8節） |
 | `setting` | フィールド | 副作用が及ぶ設定の識別 |
 | `variables`、`secrets` | フィールド | Environment の削除で消える Environment Variable と Environment Secret の配列 |

@@ -71,7 +71,8 @@ exit code: 1
             "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -160,7 +161,8 @@ exit code: 1
             "message": "required_deployment_environments has environments that would not exist on GitHub at the update: [\"staging\"]; declare them in environments without state: absent, or remove them from required_deployment_environments"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }

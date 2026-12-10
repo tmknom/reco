@@ -40,9 +40,9 @@ func TestRepositoryPlans(t *testing.T) {
 	want := decodeJSON(t, `[
 		{"name": "Owner/Unchanged", "changes": []},
 		{"name": "owner/changed", "changes": [
-			{"key": "general.has_issues", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
-			{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []},
-			{"key": "general.allow_auto_merge", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}
+			{"key": "general.has_issues", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []},
+			{"key": "actions.permissions.sha_pinning_required", "current": {"unavailable_reason": "not_used_by_upper_setting", "related_settings": [{"key": "actions.permissions.enabled"}]}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []},
+			{"key": "general.allow_auto_merge", "current": {"value": false}, "desired": {"value": true}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}
 		]}
 	]`)
 	if !reflect.DeepEqual(got, want) {
@@ -71,7 +71,7 @@ func TestRepositoryPlans_RuleWithoutReviewers(t *testing.T) {
 	got := repositoryPlanJSON(t, s)
 
 	want := decodeJSON(t, `{"name": "owner/repo", "changes": [
-		{"key": "environments.reviewers", "environment": "production", "current": {"value": []}, "desired": {"value": []}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": []}
+		{"key": "environments.reviewers", "environment": "production", "current": {"value": []}, "desired": {"value": []}, "applicability": {"state": "applicable"}, "side_effects": [], "notes": [], "resumed_settings": []}
 	]}`)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("RepositoryPlans() = %v, want %v", got, want)

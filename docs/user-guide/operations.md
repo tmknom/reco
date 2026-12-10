@@ -58,7 +58,7 @@ reco apply --auto-approve --format json >result.json 2>apply.log
 
 `status` が `succeeded` でなかったときは、`plan` を実行して、残っている変更を確かめてから次の手を決めます。`logical_changes` に `failed` があれば、GitHub に変更が残っている可能性があります。reco は変更を元に戻すことも、送り直すこともしません。
 
-`--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。
+`--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。`apply` の前に `plan --format json` で確かめるときは、`status` に加えて、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかを見ます。
 
 ## 定期的に差分を確かめる
 

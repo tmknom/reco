@@ -45,7 +45,8 @@ exit code: 1
             {
               "kind": "default_branch_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         }
       ]
     }
@@ -107,7 +108,8 @@ exit code: 1
             {
               "kind": "default_branch_changed"
             }
-          ]
+          ],
+          "resumed_settings": []
         }
       ]
     }

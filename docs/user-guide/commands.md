@@ -282,7 +282,8 @@ $ reco plan --format json
           "desired": {"value": true},
           "applicability": {"state": "applicable"},
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "security.secret_scanning",
@@ -294,7 +295,8 @@ $ reco plan --format json
             "message": "the repository is private; remove secret_scanning, which reco manages only on public repositories"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -307,9 +309,10 @@ $ reco plan --format json
 - `changes` の要素が、変更計画の1行に当たる変更。`current` は今の値（読み取れなければ `unavailable_reason`）、`desired` は設定ファイルに書いた値
 - `applicability` は、その変更を適用できるか。`not_applicable` のときは、理由の `reason` と、人が読むための `message` を持つ。理由がほかの設定によるとき（前提になる設定が無効、など）は、その設定を `related_settings` に持つ。どの設定を設定ファイルに書けば解消するかを、`message` を読まずに振り分けるときに使う
 - `side_effects` は `Side effect:` の行に、`notes` は `Note:` の行に当たり、種類を `kind` で示す。Environment の削除で一緒に消える Environment Variables は `variables` に名前と値、Environment Secrets は `secrets` に名前だけが出る
+- `resumed_settings` は `Resumed settings:` の行に当たり、その変更で再び効くようになる、設定ファイルに書いていない設定を並べる。`certainty` は、`certain` なら GitHub が必ず残している前の値で戻ること、`possible` なら GitHub に前の値が残っていれば戻ることを示す。値は出ない
 - Actions が無効なリポジトリで `allowed_actions` を書いたときは、`desired.implied_settings` に、Actions も有効になること（`actions.permissions.enabled` が `true`）が出る
 
-`status` は、変える予定がないか、すべての変更を適用できれば `succeeded`、適用できない変更が一つでもあれば `not_applicable` です。`not_applicable` でも、変更計画の全体を書き、標準エラー出力に `default` と同じエラーを出して、終了コード `1` で終わります。`apply --auto-approve` の前に確かめるときは、`status` が `succeeded` であることを確かめ、`not_applicable` なら適用を止めてください。`succeeded` は、差がないことを意味しません。差があるかは、`changes` が空でないリポジトリがあるかで確かめます。
+`status` は、変える予定がないか、すべての変更を適用できれば `succeeded`、適用できない変更が一つでもあれば `not_applicable` です。`not_applicable` でも、変更計画の全体を書き、標準エラー出力に `default` と同じエラーを出して、終了コード `1` で終わります。`apply --auto-approve` の前に確かめるときは、`status` が `succeeded` であることを確かめ、`not_applicable` なら適用を止めてください。人が変更計画を読まずに適用するなら、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかも確かめ、進めてよいかを決めます。`succeeded` は、差がないことを意味しません。差があるかは、`changes` が空でないリポジトリがあるかで確かめます。
 
 作成、値の変更、削除は、`current` と `desired` の `existence` で見分けます。
 
@@ -451,7 +454,8 @@ $ reco apply --auto-approve --format json 2>apply.log
           "desired": {"value": true},
           "applicability": {"state": "applicable"},
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "not_completed",

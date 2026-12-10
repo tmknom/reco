@@ -51,7 +51,25 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            },
+            {
+              "key": "security.code_scanning_default_setup.state",
+              "certainty": "possible"
+            }
+          ]
         }
       ]
     },
@@ -70,7 +88,17 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            }
+          ]
         },
         {
           "key": "actions.permissions.sha_pinning_required",
@@ -89,7 +117,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     },
@@ -134,7 +163,13 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            }
+          ]
         }
       ]
     }
@@ -235,7 +270,25 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            },
+            {
+              "key": "security.code_scanning_default_setup.state",
+              "certainty": "possible"
+            }
+          ]
         }
       ],
       "result": "completed",
@@ -265,7 +318,17 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.allowed_actions",
+              "certainty": "certain"
+            },
+            {
+              "key": "actions.permissions.selected_actions",
+              "certainty": "certain"
+            }
+          ]
         },
         {
           "key": "actions.permissions.sha_pinning_required",
@@ -284,7 +347,8 @@ exit code: 0
             "state": "applicable"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ],
       "result": "completed",
@@ -348,7 +412,13 @@ exit code: 0
               }
             }
           ],
-          "notes": []
+          "notes": [],
+          "resumed_settings": [
+            {
+              "key": "actions.permissions.sha_pinning_required",
+              "certainty": "certain"
+            }
+          ]
         }
       ],
       "result": "completed",

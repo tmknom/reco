@@ -55,7 +55,8 @@ exit code: 1
             "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "rulesets",
@@ -91,7 +92,8 @@ exit code: 1
             "message": "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
@@ -167,7 +169,8 @@ exit code: 1
             "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         },
         {
           "key": "rulesets",
@@ -203,7 +206,8 @@ exit code: 1
             "message": "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
           },
           "side_effects": [],
-          "notes": []
+          "notes": [],
+          "resumed_settings": []
         }
       ]
     }
