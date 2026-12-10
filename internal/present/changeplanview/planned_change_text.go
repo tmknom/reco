@@ -51,7 +51,7 @@ func plannedChangeText(s changeplan.SettingPlan) string {
 	b.WriteString(reviewerChangesText(s))
 	b.WriteString(topicChangesText(s))
 	b.WriteString(applicabilityLines(s))
-	for _, note := range s.Notes() {
+	for _, note := range s.Notes {
 		fmt.Fprintf(&b, "    Note: %s\n", plannedChangeNoteText(note))
 	}
 	b.WriteString(resumedSettingsLines(s.ResumedSettings))
@@ -528,8 +528,8 @@ func requireUnavailableReason(subject string, reason, want observation.Unavailab
 }
 
 // plannedChangeNoteText は、変更予定の注記を Note: の行の文で返す。文言は設定の意味の事実だけを述べ、評価を含めない。
-func plannedChangeNoteText(note settingdef.PlannedChangeNoteKind) string {
-	switch note {
+func plannedChangeNoteText(note changeplan.PlannedChangeNote) string {
+	switch note.Kind {
 	case settingdef.NoteWriteTokensSentToForkWorkflows:
 		return "Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions"
 	case settingdef.NoteSecretsAndVariablesSentToForkWorkflows:
@@ -539,8 +539,15 @@ func plannedChangeNoteText(note settingdef.PlannedChangeNoteKind) string {
 	case settingdef.NoteDefaultBranchChanged:
 		// 移ると確かめたものと公式資料が記載するものだけを挙げる。開いている Pull Request の宛先は移らないため挙げない (General の設計の適用可能性と副作用)
 		return "New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it"
+	case settingdef.NoteEnvironmentStillRequiredByRulesets:
+		// 名前が残った Ruleset が Push やマージを止めるかは確かめていないため、名前が残る事実だけを述べる (Environments の設計の適用可能性と副作用)
+		names := make([]string, len(note.ReferringUnits))
+		for i, u := range note.ReferringUnits {
+			names[i] = u.Ruleset().String()
+		}
+		return "Declared rulesets keep this environment's name in required_deployment_environments after the deletion: " + quotedStringsText(names)
 	}
-	return invariant.UnhandledCase[string](note)
+	return invariant.UnhandledCase[string](note.Kind)
 }
 
 // showsValuesOnSeparateLines は、現在と期待値を別の行に書くかを返す。

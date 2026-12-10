@@ -356,6 +356,34 @@ func TestGenerate_Rulesets(t *testing.T) {
 		}
 	})
 
+	t.Run("environment deletion is planned with the note of the ruleset that keeps requiring it", func(t *testing.T) {
+		const src = "repositories:\n  - name: owner/repo\n    rulesets:\n      - name: protect\n        target: branch\n        enforcement: active\n" +
+			"        conditions:\n          ref_name:\n            include: [\"~DEFAULT_BRANCH\"]\n            exclude: []\n" +
+			"        bypass_actors: []\n        rules:\n          - type: required_deployments\n            parameters:\n              required_deployment_environments: [production]\n" +
+			"    environments:\n      - name: production\n        state: absent\n"
+		requiring := setting.Ruleset{
+			Target: setting.RulesetTargetBranch, Enforcement: setting.RulesetEnforcementActive,
+			Conditions: setting.RulesetConditions{RefName: &setting.RefNameCondition{Include: []string{"~DEFAULT_BRANCH"}, Exclude: []string{}}},
+			Rules:      []setting.RulesetRule{setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: []string{"production"}})},
+		}
+		got := Generate(observedTargets(t, src, []observationtest.Option{
+			observationtest.RepositoryID(7),
+			observationtest.Environments(readForDeletionLoss(
+				observation.Environment{ID: 3, Name: "production", DeploymentBranchPolicyMode: observation.Observed(setting.DeploymentBranchPolicyAll), Protection: unprotected()}, nil,
+			)),
+			observedRulesets(observation.InterpretedRuleset(42, "protect", requiring)),
+		}))
+
+		i := slices.IndexFunc(got.Repositories[0].Settings, SettingPlan.IsEnvironmentDeletion)
+		if i < 0 {
+			t.Fatalf("plans = %+v, want the deletion of production", got.Repositories[0].Settings)
+		}
+		want := []PlannedChangeNote{{Kind: settingdef.NoteEnvironmentStillRequiredByRulesets, ReferringUnits: []setting.Unit{rulesetUnit(t, "protect")}}}
+		if got := got.Repositories[0].Settings[i].Notes; !reflect.DeepEqual(got, want) {
+			t.Errorf("Notes = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("observed ruleset is planned with its observed ID as the identity basis", func(t *testing.T) {
 		got := Generate(observedTargets(t, rulesetsSource, []observationtest.Option{
 			observationtest.RepositoryID(7), observedRulesets(observation.InterpretedRuleset(42, "protect", protectRuleset())),

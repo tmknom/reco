@@ -31,3 +31,10 @@ func protectRuleset() setting.Ruleset {
 		Rules:        []setting.RulesetRule{setting.DeletionRule()},
 	}
 }
+
+// protectRulesetRequiring は、protectRuleset に、environments へのデプロイを求める required_deployments のルールを足した値を返す。
+func protectRulesetRequiring(environments ...string) setting.Value {
+	r := protectRuleset()
+	r.Rules = append(r.Rules, setting.RequiredDeploymentsRule(setting.RequiredDeploymentsParameters{RequiredDeploymentEnvironments: environments}))
+	return setting.RulesetValue(r)
+}

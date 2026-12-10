@@ -287,6 +287,7 @@ func TestPlannedChangeText(t *testing.T) {
 					RunWorkflowsFromForkPullRequests: true, SendWriteTokensToWorkflows: true, SendSecretsAndVariables: true, RequireApprovalForForkPullRequestWorkflows: true,
 				}),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+				Notes:    []changeplan.PlannedChangeNote{{Kind: settingdef.NoteWriteTokensSentToForkWorkflows}, {Kind: settingdef.NoteSecretsAndVariablesSentToForkWorkflows}},
 			},
 			want: "  actions.fork_pr_workflows_private_repos:\n" +
 				"    run_workflows_from_fork_pull_requests: false, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false\n" +
@@ -301,6 +302,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Observed: observation.Observed(setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true})),
 				Desired:  setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{IncludeClaimKeys: []string{"repo", "context"}}),
 				Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+				Notes:    []changeplan.PlannedChangeNote{{Kind: settingdef.NoteOIDCSubjectChanged}},
 			},
 			want: "  actions.oidc_subject:\n" +
 				"    use_default: true\n" +
@@ -778,7 +780,7 @@ func TestPlannedChangeNoteText_UndefinedNotePanics(t *testing.T) {
 			t.Error("plannedChangeNoteText() did not panic for an undefined planned change note")
 		}
 	}()
-	_ = plannedChangeNoteText(settingdef.PlannedChangeNoteKind(0))
+	_ = plannedChangeNoteText(changeplan.PlannedChangeNote{})
 }
 
 // 変更予定のマージ方式は宣言されているため、3つすべてが無効のまま残ることはない。
@@ -1167,7 +1169,7 @@ func TestPlannedChangeText_DefaultBranch(t *testing.T) {
 	plan := func(applicability changeplan.Applicability) changeplan.SettingPlan {
 		return changeplan.SettingPlan{
 			Unit: setting.RepositorySettingUnit(setting.DefaultBranch), Observed: observation.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("release/v1"),
-			Judgment: changeplan.MismatchJudgment(applicability),
+			Judgment: changeplan.MismatchJudgment(applicability), Notes: []changeplan.PlannedChangeNote{{Kind: settingdef.NoteDefaultBranchChanged}},
 		}
 	}
 	cases := []struct {

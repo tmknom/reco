@@ -47,11 +47,21 @@ func environmentNamesAtUpdate(settings []reconciledSetting, observed observation
 		case isEnvironmentCreation(s.Unit, s.Result, s.Observed):
 			names[s.Unit.Environment().String()] = struct{}{}
 		case isEnvironmentDeletion(s.Unit, s.Result, s.Desired):
-			for name := range names {
-				if s.Unit.Environment().Compare(name) == setting.NameSame {
-					delete(names, name)
-				}
+			for _, name := range observedEnvironmentNames(s.Unit.Environment(), observed) {
+				delete(names, name)
 			}
+		}
+	}
+	return names
+}
+
+// observedEnvironmentNames は、計画時の Environments の一覧のうち、宣言の名前 name と同じと判定した Environment の名前を、GitHub 上の綴りで一覧の並びで返す。
+// 削除する Environment の名前の判定を呼び出し元ごとに組み立てて食い違わせないため、判定をここだけに置く。
+func observedEnvironmentNames(name setting.EnvironmentName, observed observation.Result) []string {
+	var names []string
+	for _, e := range observed.Environments().Existing {
+		if name.Compare(e.Name) == setting.NameSame {
+			names = append(names, e.Name)
 		}
 	}
 	return names

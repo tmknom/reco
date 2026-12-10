@@ -30,7 +30,7 @@ func testDefinitions() Definitions {
 			ValueChangedOutside(SideEffectDefaultSetupTreatedAsNotConfigured, setting.HasIssues, RequiresValue(enabled), setting.AllowUpdateBranch, disabled),
 		},
 		UnobservedSideEffects: []UnobservedSideEffect{{Kind: SideEffectDependencyGraphEnabled, Cause: setting.HasIssues, Desired: enabled}},
-		PlannedChangeNotes: []PlannedChangeNote{
+		TransitionNotes: []TransitionNote{
 			NoteOnEveryChange(setting.Description, NoteDefaultBranchChanged),
 			NoteWhen(setting.Description, NoteOIDCSubjectChanged, func(observed, desired setting.Value) bool { return !observed.Bool() && desired.Bool() }),
 		},
@@ -249,13 +249,13 @@ func TestDefinitions_UnobservedSideEffectsOf(t *testing.T) {
 	}
 }
 
-func TestDefinitions_PlannedChangeNotesOf(t *testing.T) {
+func TestDefinitions_TransitionNotesOf(t *testing.T) {
 	d := testDefinitions()
-	if got := d.PlannedChangeNotesOf(setting.Description); len(got) != 2 || got[0].Kind() != NoteDefaultBranchChanged || got[1].Kind() != NoteOIDCSubjectChanged {
-		t.Errorf("PlannedChangeNotesOf(%s) = %+v, want the two notes in order", setting.Description, got)
+	if got := d.TransitionNotesOf(setting.Description); len(got) != 2 || got[0].Kind() != NoteDefaultBranchChanged || got[1].Kind() != NoteOIDCSubjectChanged {
+		t.Errorf("TransitionNotesOf(%s) = %+v, want the two notes in order", setting.Description, got)
 	}
-	if got := d.PlannedChangeNotesOf(setting.HasWiki); got != nil {
-		t.Errorf("PlannedChangeNotesOf(%s) = %+v, want nil", setting.HasWiki, got)
+	if got := d.TransitionNotesOf(setting.HasWiki); got != nil {
+		t.Errorf("TransitionNotesOf(%s) = %+v, want nil", setting.HasWiki, got)
 	}
 }
 
@@ -352,7 +352,7 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	for _, e := range d.UnobservedSideEffects {
 		keys = append(keys, e.Cause)
 	}
-	for _, n := range d.PlannedChangeNotes {
+	for _, n := range d.TransitionNotes {
 		keys = append(keys, n.Setting())
 	}
 	for _, n := range d.UnknownValueNotations {
@@ -524,6 +524,12 @@ func TestAll_References(t *testing.T) {
 	if len(environments) != 1 || environments[0].Target() != ReferenceEnvironment || !slices.Equal(environments[0].Names(ruleset), []string{"production", "staging"}) {
 		t.Errorf("ReferencesOf(%s) = %+v, want the environments of required_deployments", setting.RulesetResource, environments)
 	}
+	if got, ok := environments[0].NoteWhenTargetDeleted(); !ok || got != NoteEnvironmentStillRequiredByRulesets {
+		t.Errorf("NoteWhenTargetDeleted() of %s = (%v, %v), want (%v, true)", setting.RulesetResource, got, ok, NoteEnvironmentStillRequiredByRulesets)
+	}
+	if got, ok := branch[0].NoteWhenTargetDeleted(); ok {
+		t.Errorf("NoteWhenTargetDeleted() of %s = (%v, true), want no note because reco never deletes a branch", setting.DefaultBranch, got)
+	}
 }
 
 // TestAll_ChangeGroupings は、まとめ方ごとのメンバーと要求の送り方を確かめる。メンバーの並びは要求に入れる並びである。
@@ -670,9 +676,9 @@ func TestAll_UnobservedSideEffects(t *testing.T) {
 	}
 }
 
-// TestAll_PlannedChangeNotes は、変更予定の注記ごとの設定と種類を、事実の並びで確かめる。並びは同じ設定に添える注記の並びになる。
+// TestAll_TransitionNotes は、遷移の注記の事実ごとの設定と種類を、事実の並びで確かめる。並びは同じ設定に添える注記の並びになる。
 // 事実の属性を設定ごとの設計の記述と照合する仕様のテストである。
-func TestAll_PlannedChangeNotes(t *testing.T) {
+func TestAll_TransitionNotes(t *testing.T) {
 	type fact struct {
 		setting setting.Key
 		kind    PlannedChangeNoteKind
@@ -684,16 +690,16 @@ func TestAll_PlannedChangeNotes(t *testing.T) {
 		{setting: setting.OIDCSubject, kind: NoteOIDCSubjectChanged},
 	}
 	var got []fact
-	for _, n := range All().PlannedChangeNotes {
+	for _, n := range All().TransitionNotes {
 		got = append(got, fact{setting: n.Setting(), kind: n.Kind()})
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("PlannedChangeNotes = %+v, want %+v", got, want)
+		t.Errorf("TransitionNotes = %+v, want %+v", got, want)
 	}
 }
 
-// TestAll_PlannedChangeNotesOnEveryChange は、デフォルトブランチと subject のカスタマイズの注記が、向きによらず不一致なら添わることを確かめる。
-func TestAll_PlannedChangeNotesOnEveryChange(t *testing.T) {
+// TestAll_TransitionNotesOnEveryChange は、デフォルトブランチと subject のカスタマイズの注記が、向きによらず不一致なら添わることを確かめる。
+func TestAll_TransitionNotesOnEveryChange(t *testing.T) {
 	d := All()
 	cases := []struct {
 		key               setting.Key
@@ -703,7 +709,7 @@ func TestAll_PlannedChangeNotesOnEveryChange(t *testing.T) {
 		{key: setting.OIDCSubject, observed: setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true}), desired: setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{})},
 	}
 	for _, tc := range cases {
-		notes := d.PlannedChangeNotesOf(tc.key)
+		notes := d.TransitionNotesOf(tc.key)
 		if len(notes) != 1 || !notes[0].Applies(tc.observed, tc.desired) || !notes[0].Applies(tc.desired, tc.observed) {
 			t.Errorf("notes of %s = %+v, want one note applying in both directions", tc.key, notes)
 		}
@@ -729,7 +735,7 @@ func TestAll_PrivateForkPullRequestWorkflowNotes(t *testing.T) {
 		{name: "sending only what was not sent adds only that note", observed: conditions(true, true, false), desired: conditions(true, true, true), want: []PlannedChangeNoteKind{NoteSecretsAndVariablesSentToForkWorkflows}},
 		{name: "stopping to send adds no note", observed: conditions(true, true, true), desired: conditions(true, false, false), want: nil},
 	}
-	notes := All().PlannedChangeNotesOf(setting.PrivateForkPullRequestWorkflows)
+	notes := All().TransitionNotesOf(setting.PrivateForkPullRequestWorkflows)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []PlannedChangeNoteKind

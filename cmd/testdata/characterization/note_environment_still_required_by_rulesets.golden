@@ -1,0 +1,202 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: false
+    Note: Declared rulesets keep this environment's name in required_deployment_environments after the deletion: ["protect-main"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present",
+            "settings": {
+              "deployment_branch_policy": {
+                "mode": "all"
+              },
+              "reviewers": [],
+              "prevent_self_review": false,
+              "wait_timer": 0,
+              "can_admins_bypass": false
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "environment_still_required_by_rulesets"
+            }
+          ],
+          "resumed_settings": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: false
+    Note: Declared rulesets keep this environment's name in required_deployment_environments after the deletion: ["protect-main"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: completed
+
+Apply complete.
+Repositories completed: 1
+--- stderr ---
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "succeeded",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments",
+          "environment": "production",
+          "current": {
+            "existence": "present",
+            "settings": {
+              "deployment_branch_policy": {
+                "mode": "all"
+              },
+              "reviewers": [],
+              "prevent_self_review": false,
+              "wait_timer": 0,
+              "can_admins_bypass": false
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [
+            {
+              "kind": "environment_still_required_by_rulesets"
+            }
+          ],
+          "resumed_settings": []
+        }
+      ],
+      "result": "completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments",
+              "environment": "production"
+            }
+          ],
+          "result": "completed"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production: present -> absent
+    deployment_branch_policy: all
+    reviewers: []
+    prevent_self_review: false
+    wait_timer: 0 minutes
+    can_admins_bypass: false
+    Note: Declared rulesets keep this environment's name in required_deployment_environments after the deletion: ["protect-main"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo/environments/production/variables?per_page=30&page=1
+GET /repos/owner/repo/environments/production/secrets?per_page=100&page=1
+DELETE /repos/owner/repo/environments/production
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1

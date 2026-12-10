@@ -128,6 +128,23 @@ Environment の削除の変更予定は、属する Environment Variable と Env
 
 担当者をすべて外す変更予定と Environment の削除を除き、Environment と Environment Variable の変更予定に、変更に伴う副作用はありません。どの変更予定にも、再開する設定はありません。方式を `selected` から変えて個別パターンがなくなることは、デプロイ元制限という管理設定の値の変更です（ドメインモデルの一覧の全体を宣言する設定との違い）。削除で中の設定がなくなることは、削除の変更予定の内容で、副作用ではありません（ドメインモデルの削除で失われる値と副作用）。削除した Environment を名前で参照するワークフローは変えず、変更計画にも示しません（同）。
 
+Environment の削除の変更予定には、設定宣言に書いた Ruleset が、変更計画の実行のあとも `required_deployments` でその Environment の名前を持ち続けるとき、変更予定の注記を添えます。GitHub は Environment を消しても Ruleset に名前を残し、削除のあと、その名前を持ったままの Ruleset の値の変更を reco は適用不能にするためです（[Rulesets の設計](rulesets.md) の適用可能性と副作用）。この事実は削除の宣言からは読み取れません。注記は Ruleset の値を変えないため、副作用にはしません。注記には、名前を持ち続ける Ruleset の名前を宣言の並びで挙げます。名前を持ち続けるかは、Ruleset ごとに次の表で決めます。名前の比べ方は、Ruleset の適用可能性が同じ変更計画で削除する Environment の名前を除くときと同じで、削除する Environment の GitHub 上の綴りと、Ruleset の観測値の名前を綴りの完全一致で比べます。
+
+| Ruleset の状態 | 注記 |
+|---|---|
+| 宣言と一致し、観測値がその名前を持つ | 添える |
+| 値の変更が適用不能で、観測値がその名前を持つ | 添える。Ruleset は変わらず、名前が残る |
+| 値の変更が適用可能で、期待値がその名前を持たない | 添えない。同じ変更計画が外す |
+| 値の変更が適用可能で、期待値もその名前を持つ | 添える。Ruleset の適用可能性が、同じ変更計画が削除する Environment の名前を持つ値の変更を適用不能にするあいだは生じない（Rulesets の設計の適用可能性と副作用） |
+| `state: absent` の削除が適用可能 | 添えない。Ruleset が消える |
+| `state: absent` の削除が適用不能で、観測値がその名前を持つ | 添える。Ruleset の削除が、観測値を持てば適用可能とされるあいだは生じない（Rulesets の設計の適用可能性と副作用） |
+| GitHub 上にない（作成の変更予定と、`state: absent` の一致） | 添えない。名前を持つ値がない |
+| 観測値が、大文字と小文字だけ違う名前を持つ | 添えない。名前は綴りの完全一致で比べる |
+| 観測不能（非公開リポジトリ、reco が解釈しない部分、判定できない名前） | 添えない。値を確かめられず、確かめていない事実を示さないため |
+| 設定宣言に書いていない | 添えない。読まない |
+
+設定宣言に書いていない Ruleset を対象にしないのは、Ruleset の一覧が `id` と `name` しか返さず、Environment を削除するたびに一覧のすべての Ruleset の詳細を読むことになるためです。読み取りの増加が、利用者の受け取る結果に見合いません。同じ理由で、`rulesets` を宣言していないリポジトリでは Ruleset を読まず、注記も添えません。Environment の削除が適用不能なときも、条件が成り立てば添えます（[ドメインモデル](../domain.md) 4.4節）。名前が残った Ruleset が対象のブランチへの Push やマージを止めるかは確かめていないため、注記はこれを述べません。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `alignment` | `FR-006` | Functional Requirement |
@@ -373,6 +390,8 @@ Environment の `PUT` に `can_admins_bypass` だけを、`true` か `false` で
 | 存在しないことを宣言した Environment に、解釈しない保護ルールがあった | 不一致で、適用不能。解釈しなかった `type` を示し、直し方としてその Environment を設定宣言から消すことを示す | 解釈できた保護設定だけを示して削除する。または、存在するので比較不能 |
 | 存在を宣言した Environment に、解釈しない保護ルールがあった | 照合と適用可能性に影響しない。保護設定の値に含めない | 値が解釈しない部分を含むので比較不能で適用不能 |
 | Environment の削除を承認したあと、Secret が同じ名前で登録し直された | `updated_at` が違い、関係する現在値の変化。未実行 | Secret の名前の一覧が承認時と同じなので削除する |
+| 存在しないことを宣言した Environment `production` を、宣言と一致している Ruleset が `required_deployments` で持つ | 削除の変更予定に、その Ruleset の名前を挙げた注記を添える。削除は適用可能のままで、承認すれば実行する。Ruleset は名前を持ったまま一致する | Ruleset が存在しない名前を指すことになるので、削除を適用不能にする。または、Ruleset の変更予定がないので何も示さない |
+| 存在しないことを宣言した Environment `production` を GitHub 上の Ruleset が持ち、同じ設定宣言でその Ruleset の `required_deployment_environments` から `production` を外した | 注記を添えない。同じ変更計画が名前を外し、Ruleset の値の変更は適用可能 | GitHub 上の Ruleset が名前を持つので注記を添える |
 | Environment の `DELETE` が `204` を返し、更新後の観測に同じ名前の Environment があった | 期待状態との不一致。`Possible cause:` に、参照が残ったワークフローが作った可能性を挙げる | `204` を受けたので完了。または、作り直されたものなので完了 |
 
 ## References

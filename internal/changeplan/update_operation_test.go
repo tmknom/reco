@@ -125,7 +125,7 @@ func TestOperationOf(t *testing.T) {
 	t.Run("branch reference anticipates the existence of the desired branch on its own basis", func(t *testing.T) {
 		branchDefinitions := settingdef.Definitions{References: []settingdef.Reference{
 			settingdef.ReferenceToBranch(setting.DefaultBranch, setting.Value.DefaultBranch),
-			settingdef.ReferenceToEnvironments(setting.DefaultBranch, func(setting.Value) []string { return []string{"production"} }),
+			settingdef.ReferenceToEnvironments(setting.DefaultBranch, func(setting.Value) []string { return []string{"production"} }, settingdef.NoteOIDCSubjectChanged),
 		}, UpdateEndpointContracts: contracts}
 		unit := setting.RepositorySettingUnit(setting.DefaultBranch)
 		in := SettingPlan{Unit: unit, Observed: observation.Observed(setting.DefaultBranchValue("main")), Desired: setting.DefaultBranchValue("develop"), Judgment: MismatchJudgment(Applicable())}
