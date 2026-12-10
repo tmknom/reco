@@ -911,7 +911,7 @@ jobs:
       # 接続情報の名前は GATES の利用者向けの手順に揃え、AWS アカウント ID だけを Secret に置く
       - name: Issue token
         id: token
-        uses: tmknom/gates/actions/issue-token@e62e38d7e90530d2c41a7e0959f8765d27f367ec # v0.3.0
+        uses: tmknom/gates/actions/issue-token@c1d2e228fe72c8045db79311b56762601ef5cfae # v0.4.0
         with:
           repositories: ${{ env.TAP_REPOSITORY }}
           permissions: contents:write,pull_requests:write
