@@ -9,12 +9,12 @@ const (
 	AllowedActionsSelected  AllowedActionsPolicy = "selected"
 )
 
+// AllowedActionsPolicies は、Actions 許可ポリシーが取り得る値のすべてを、定数の宣言の並びで返す。
+func AllowedActionsPolicies() []AllowedActionsPolicy {
+	return []AllowedActionsPolicy{AllowedActionsAll, AllowedActionsLocalOnly, AllowedActionsSelected}
+}
+
 // ParseAllowedActionsPolicy は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseAllowedActionsPolicy(s string) (AllowedActionsPolicy, bool) {
-	switch policy := AllowedActionsPolicy(s); policy {
-	case AllowedActionsAll, AllowedActionsLocalOnly, AllowedActionsSelected:
-		return policy, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, AllowedActionsPolicies())
 }

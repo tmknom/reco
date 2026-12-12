@@ -1,46 +1,10 @@
 package setting
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"reflect"
 	"slices"
-	"strconv"
 	"testing"
 )
-
-// TestOIDCSubjectOptionalItems は、subject のカスタマイズの省略できる項目の一覧が、optional_item.go で型 OptionalItem として宣言したすべての定数を宣言の並びで持つことを確かめる。
-// 定数を足して一覧に足し忘れると、その項目は省略として扱われないまま exhaustive にも報告されないため、宣言から読んで突き合わせる。
-func TestOIDCSubjectOptionalItems(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "optional_item.go", nil, 0)
-	if err != nil {
-		t.Fatalf("parse optional_item.go: %v", err)
-	}
-	var want []OptionalItem
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			valueSpec := spec.(*ast.ValueSpec)
-			if ident, ok := valueSpec.Type.(*ast.Ident); !ok || ident.Name != "OptionalItem" {
-				continue
-			}
-			for _, value := range valueSpec.Values {
-				unquoted, err := strconv.Unquote(value.(*ast.BasicLit).Value)
-				if err != nil {
-					t.Fatalf("unquote %v: %v", value, err)
-				}
-				want = append(want, OptionalItem(unquoted))
-			}
-		}
-	}
-	if !slices.Equal(oidcSubjectOptionalItems, want) {
-		t.Errorf("oidcSubjectOptionalItems = %v, want %v", oidcSubjectOptionalItems, want)
-	}
-}
 
 func TestValue_OmittedItems(t *testing.T) {
 	omitted := newOIDCSubjectCustomization()

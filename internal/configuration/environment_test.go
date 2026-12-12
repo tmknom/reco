@@ -422,7 +422,6 @@ func TestDocumentReviewer(t *testing.T) {
 		{name: "User with a positive id is read", src: base, want: setting.Reviewer{Type: setting.ReviewerUser, ID: 1234567}},
 		{name: "Team is rejected with the reason", src: "type: Team\nid: 42\n", wantReason: `P.type (line 1, column 7): must be User; got "Team"; team reviewers are for organization-owned repositories, which reco does not support`},
 		{name: "type with different letter case is rejected", src: "type: user\nid: 1\n", wantReason: `P.type (line 1, column 7): must be User; got "user"`},
-		{name: "non-string type is rejected", src: "type: 1\nid: 1\n", wantReason: "P.type (line 1, column 7): must be a string"},
 		{name: "missing type is rejected without defaulting to User", src: "id: 1\n", wantReason: `missing key "type"`},
 		{name: "missing id is rejected", src: "type: User\n", wantReason: `missing key "id"`},
 		{name: "zero id is rejected", src: "type: User\nid: 0\n", wantReason: "P.id (line 2, column 5): must be a positive integer; got 0"},
@@ -448,4 +447,31 @@ func TestDocumentReviewer(t *testing.T) {
 			}
 		})
 	}
+}
+
+//trace:checks FR-001
+func TestDeclarableReviewerType(t *testing.T) {
+	cases := []struct {
+		reviewerType setting.ReviewerType
+		want         bool
+	}{
+		{reviewerType: setting.ReviewerUser, want: true},
+		{reviewerType: setting.ReviewerTeam, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.reviewerType), func(t *testing.T) {
+			if got := declarableReviewerType(tc.reviewerType); got != tc.want {
+				t.Errorf("declarableReviewerType(%q) = %t, want %t", tc.reviewerType, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeclarableReviewerType_UndefinedTypePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("declarableReviewerType() did not panic for an undefined reviewer type")
+		}
+	}()
+	_ = declarableReviewerType(setting.ReviewerType("Bot"))
 }

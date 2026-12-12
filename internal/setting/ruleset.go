@@ -49,34 +49,34 @@ const (
 	RulesetTargetTag    RulesetTarget = "tag"
 )
 
+// RulesetTargets は、Ruleset が効く対象の種類が取り得る値のすべてを、定数の宣言の並びで返す。
+func RulesetTargets() []RulesetTarget {
+	return []RulesetTarget{RulesetTargetBranch, RulesetTargetTag}
+}
+
 // ParseRulesetTarget は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseRulesetTarget(s string) (RulesetTarget, bool) {
-	switch t := RulesetTarget(s); t {
-	case RulesetTargetBranch, RulesetTargetTag:
-		return t, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, RulesetTargets())
 }
 
 // RulesetEnforcement は、Ruleset の強制の状態。値は GitHub REST API の文字列で、表示にもそのまま使う。
 type RulesetEnforcement string
 
 const (
-	RulesetEnforcementDisabled RulesetEnforcement = "disabled"
 	RulesetEnforcementActive   RulesetEnforcement = "active"
+	RulesetEnforcementDisabled RulesetEnforcement = "disabled"
 	// RulesetEnforcementEvaluate は宣言では書けないが、観測した値として意味が定まるため値にする。
 	RulesetEnforcementEvaluate RulesetEnforcement = "evaluate"
 )
 
+// RulesetEnforcements は、Ruleset の強制の状態が取り得る値のすべてを、定数の宣言の並びで返す。
+func RulesetEnforcements() []RulesetEnforcement {
+	return []RulesetEnforcement{RulesetEnforcementActive, RulesetEnforcementDisabled, RulesetEnforcementEvaluate}
+}
+
 // ParseRulesetEnforcement は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseRulesetEnforcement(s string) (RulesetEnforcement, bool) {
-	switch e := RulesetEnforcement(s); e {
-	case RulesetEnforcementDisabled, RulesetEnforcementActive, RulesetEnforcementEvaluate:
-		return e, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, RulesetEnforcements())
 }
 
 // RulesetConditions は、Ruleset の対象の条件。
@@ -123,14 +123,14 @@ const (
 	BypassActorDeployKey      BypassActorType = "DeployKey"
 )
 
+// BypassActorTypes は、Bypass の主体の種類が取り得る値のすべてを、定数の宣言の並びで返す。
+func BypassActorTypes() []BypassActorType {
+	return []BypassActorType{BypassActorRepositoryRole, BypassActorUser, BypassActorIntegration, BypassActorDeployKey}
+}
+
 // ParseBypassActorType は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseBypassActorType(s string) (BypassActorType, bool) {
-	switch a := BypassActorType(s); a {
-	case BypassActorRepositoryRole, BypassActorUser, BypassActorIntegration, BypassActorDeployKey:
-		return a, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, BypassActorTypes())
 }
 
 // BypassMode は、Bypass の方式。値は GitHub REST API の文字列で、表示にもそのまま使う。
@@ -142,14 +142,14 @@ const (
 	BypassModeExempt      BypassMode = "exempt"
 )
 
+// BypassModes は、Bypass の方式が取り得る値のすべてを、定数の宣言の並びで返す。
+func BypassModes() []BypassMode {
+	return []BypassMode{BypassModeAlways, BypassModePullRequest, BypassModeExempt}
+}
+
 // ParseBypassMode は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseBypassMode(s string) (BypassMode, bool) {
-	switch m := BypassMode(s); m {
-	case BypassModeAlways, BypassModePullRequest, BypassModeExempt:
-		return m, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, BypassModes())
 }
 
 // RulesetRule は、Ruleset のルール。型に合わないパラメータを持たないよう、フィールドを公開せずコンストラクタでだけ作る。
@@ -178,16 +178,18 @@ const (
 	RulesetRuleCodeScanning          RulesetRuleType = "code_scanning"
 )
 
+// RulesetRuleTypes は、reco が解釈するルール型のすべてを、定数の宣言の並びで返す。
+func RulesetRuleTypes() []RulesetRuleType {
+	return []RulesetRuleType{
+		RulesetRulePullRequest, RulesetRuleDeletion, RulesetRuleRequiredStatusChecks, RulesetRuleNonFastForward,
+		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate, RulesetRuleRequiredDeployments,
+		RulesetRuleCodeScanning,
+	}
+}
+
 // ParseRulesetRuleType は s が reco の解釈するルール型に完全一致するときだけ、その型と真を返す。
 func ParseRulesetRuleType(s string) (RulesetRuleType, bool) {
-	switch r := RulesetRuleType(s); r {
-	case RulesetRulePullRequest, RulesetRuleDeletion, RulesetRuleRequiredStatusChecks, RulesetRuleNonFastForward,
-		RulesetRuleRequiredSignatures, RulesetRuleRequiredLinearHistory, RulesetRuleCreation, RulesetRuleUpdate, RulesetRuleRequiredDeployments,
-		RulesetRuleCodeScanning:
-		return r, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, RulesetRuleTypes())
 }
 
 // HasParameters は、ルール型が parameters を持つかを返す。
@@ -231,14 +233,14 @@ const (
 	AllowedMergeMethodRebase AllowedMergeMethod = "rebase"
 )
 
+// AllowedMergeMethods は、pull_request のルールが許すマージ方式が取り得る値のすべてを、定数の宣言の並びで返す。
+func AllowedMergeMethods() []AllowedMergeMethod {
+	return []AllowedMergeMethod{AllowedMergeMethodMerge, AllowedMergeMethodSquash, AllowedMergeMethodRebase}
+}
+
 // ParseAllowedMergeMethod は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseAllowedMergeMethod(s string) (AllowedMergeMethod, bool) {
-	switch m := AllowedMergeMethod(s); m {
-	case AllowedMergeMethodMerge, AllowedMergeMethodSquash, AllowedMergeMethodRebase:
-		return m, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, AllowedMergeMethods())
 }
 
 // PullRequestRule は、パラメータ parameters を持つ pull_request のルールを作る。
@@ -320,14 +322,14 @@ const (
 	AlertsThresholdAll               AlertsThreshold = "all"
 )
 
+// AlertsThresholds は、アラートを出す結果のうち ref の更新を止める重大度が取り得る値のすべてを、定数の宣言の並びで返す。
+func AlertsThresholds() []AlertsThreshold {
+	return []AlertsThreshold{AlertsThresholdNone, AlertsThresholdErrors, AlertsThresholdErrorsAndWarnings, AlertsThresholdAll}
+}
+
 // ParseAlertsThreshold は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseAlertsThreshold(s string) (AlertsThreshold, bool) {
-	switch a := AlertsThreshold(s); a {
-	case AlertsThresholdNone, AlertsThresholdErrors, AlertsThresholdErrorsAndWarnings, AlertsThresholdAll:
-		return a, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, AlertsThresholds())
 }
 
 // SecurityAlertsThreshold は、セキュリティアラートを出す結果のうち ref の更新を止める重大度。値は GitHub REST API の文字列で、表示にもそのまま使う。
@@ -341,15 +343,17 @@ const (
 	SecurityAlertsThresholdAll            SecurityAlertsThreshold = "all"
 )
 
+// SecurityAlertsThresholds は、セキュリティアラートを出す結果のうち ref の更新を止める重大度が取り得る値のすべてを、定数の宣言の並びで返す。
+func SecurityAlertsThresholds() []SecurityAlertsThreshold {
+	return []SecurityAlertsThreshold{
+		SecurityAlertsThresholdNone, SecurityAlertsThresholdCritical, SecurityAlertsThresholdHighOrHigher, SecurityAlertsThresholdMediumOrHigher,
+		SecurityAlertsThresholdAll,
+	}
+}
+
 // ParseSecurityAlertsThreshold は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseSecurityAlertsThreshold(s string) (SecurityAlertsThreshold, bool) {
-	switch a := SecurityAlertsThreshold(s); a {
-	case SecurityAlertsThresholdNone, SecurityAlertsThresholdCritical, SecurityAlertsThresholdHighOrHigher, SecurityAlertsThresholdMediumOrHigher,
-		SecurityAlertsThresholdAll:
-		return a, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, SecurityAlertsThresholds())
 }
 
 // DeletionRule は、パラメータを持たない deletion のルールを作る。

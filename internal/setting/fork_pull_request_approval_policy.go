@@ -9,12 +9,14 @@ const (
 	ForkPullRequestApprovalAllExternalContributors          ForkPullRequestApprovalPolicy = "all_external_contributors"
 )
 
+// ForkPullRequestApprovalPolicies は、Fork Pull Request ワークフローの承認ポリシーが取り得る値のすべてを、定数の宣言の並びで返す。
+func ForkPullRequestApprovalPolicies() []ForkPullRequestApprovalPolicy {
+	return []ForkPullRequestApprovalPolicy{
+		ForkPullRequestApprovalFirstTimeContributorsNewToGitHub, ForkPullRequestApprovalFirstTimeContributors, ForkPullRequestApprovalAllExternalContributors,
+	}
+}
+
 // ParseForkPullRequestApprovalPolicy は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseForkPullRequestApprovalPolicy(s string) (ForkPullRequestApprovalPolicy, bool) {
-	switch policy := ForkPullRequestApprovalPolicy(s); policy {
-	case ForkPullRequestApprovalFirstTimeContributorsNewToGitHub, ForkPullRequestApprovalFirstTimeContributors, ForkPullRequestApprovalAllExternalContributors:
-		return policy, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, ForkPullRequestApprovalPolicies())
 }

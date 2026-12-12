@@ -68,7 +68,7 @@ func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScann
 	}
 	var setup CodeScanningDefaultSetup
 	if value, ok := entries[stateKey]; ok {
-		state, err := enumValue(d, value, path+"."+stateKey, setting.ParseCodeScanningDefaultSetupState, "configured or not-configured")
+		state, err := enumValue(d, value, path+"."+stateKey, setting.CodeScanningDefaultSetupStates())
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
@@ -80,14 +80,14 @@ func (d document) codeScanningDefaultSetup(n *yaml.Node, path string) (CodeScann
 		}
 	}
 	if value, ok := entries[querySuiteKey]; ok {
-		suite, err := enumValue(d, value, path+"."+querySuiteKey, setting.ParseCodeScanningQuerySuite, "default or extended")
+		suite, err := enumValue(d, value, path+"."+querySuiteKey, setting.CodeScanningQuerySuites())
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}
 		setup.QuerySuite = &suite
 	}
 	if value, ok := entries[threatModelKey]; ok {
-		model, err := enumValue(d, value, path+"."+threatModelKey, setting.ParseCodeScanningThreatModel, "remote or remote_and_local")
+		model, err := enumValue(d, value, path+"."+threatModelKey, setting.CodeScanningThreatModels())
 		if err != nil {
 			return CodeScanningDefaultSetup{}, err
 		}

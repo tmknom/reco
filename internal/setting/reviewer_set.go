@@ -41,14 +41,14 @@ const (
 	ReviewerTeam ReviewerType = "Team"
 )
 
+// ReviewerTypes は、担当者の種類が取り得る値のすべてを、定数の宣言の並びで返す。
+func ReviewerTypes() []ReviewerType {
+	return []ReviewerType{ReviewerUser, ReviewerTeam}
+}
+
 // ParseReviewerType は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseReviewerType(s string) (ReviewerType, bool) {
-	switch t := ReviewerType(s); t {
-	case ReviewerUser, ReviewerTeam:
-		return t, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, ReviewerTypes())
 }
 
 // ReviewerSetOf は、担当者 reviewers の集合を並びのまま持つ値を作る。空なら、保護ルールがないことを表す。

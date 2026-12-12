@@ -22,14 +22,9 @@ const (
 	DeploymentBranchPolicySelected          DeploymentBranchPolicyMode = "selected"
 )
 
-// ParseDeploymentBranchPolicyMode は s が定義された方式に完全一致するときだけ、その方式と真を返す。
-func ParseDeploymentBranchPolicyMode(s string) (DeploymentBranchPolicyMode, bool) {
-	switch m := DeploymentBranchPolicyMode(s); m {
-	case DeploymentBranchPolicyAll, DeploymentBranchPolicyProtectedBranches, DeploymentBranchPolicySelected:
-		return m, true
-	default:
-		return "", false
-	}
+// DeploymentBranchPolicyModes は、デプロイ元制限の方式が取り得る値のすべてを、定数の宣言の並びで返す。
+func DeploymentBranchPolicyModes() []DeploymentBranchPolicyMode {
+	return []DeploymentBranchPolicyMode{DeploymentBranchPolicyAll, DeploymentBranchPolicyProtectedBranches, DeploymentBranchPolicySelected}
 }
 
 // DeploymentPattern は、デプロイ元制限の個別パターン。同じかどうかは種類と名前の組で決まり、名前は大文字と小文字を区別する。
@@ -46,14 +41,14 @@ const (
 	DeploymentPatternTag    DeploymentPatternType = "tag"
 )
 
+// DeploymentPatternTypes は、個別パターンの種類が取り得る値のすべてを、定数の宣言の並びで返す。
+func DeploymentPatternTypes() []DeploymentPatternType {
+	return []DeploymentPatternType{DeploymentPatternBranch, DeploymentPatternTag}
+}
+
 // ParseDeploymentPatternType は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseDeploymentPatternType(s string) (DeploymentPatternType, bool) {
-	switch t := DeploymentPatternType(s); t {
-	case DeploymentPatternBranch, DeploymentPatternTag:
-		return t, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, DeploymentPatternTypes())
 }
 
 // DeploymentBranchPolicyOf は、個別パターンを持たない、方式 mode のデプロイ元制限を返す。

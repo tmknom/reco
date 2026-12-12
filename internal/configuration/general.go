@@ -91,7 +91,7 @@ func (d document) general(n *yaml.Node, path string) (General, error) {
 		return General{}, err
 	}
 	if value, ok := entries[pullRequestCreationKey]; ok {
-		v, err := enumValue(d, value, path+"."+pullRequestCreationKey, setting.ParsePullRequestCreationPolicy, "all or collaborators_only")
+		v, err := enumValue(d, value, path+"."+pullRequestCreationKey, setting.PullRequestCreationPolicies())
 		if err != nil {
 			return General{}, err
 		}
@@ -132,33 +132,27 @@ func (d document) boolFields(entries map[string]*yaml.Node, path string, fields 
 // squashMergeCommit は squash merge のマージメッセージの設定グループを読む。
 func (d document) squashMergeCommit(n *yaml.Node, path string) (setting.SquashMergeCommitDefault, error) {
 	return mergeMessage(d, n, path,
-		setting.ParseSquashMergeCommitTitle, "PR_TITLE or COMMIT_OR_PR_TITLE",
-		setting.ParseSquashMergeCommitMessage, "PR_BODY, COMMIT_MESSAGES, or BLANK",
-		setting.AcceptedSquashMergeCommitDefaults())
+		setting.SquashMergeCommitTitles(), setting.SquashMergeCommitMessages(), setting.AcceptedSquashMergeCommitDefaults())
 }
 
 // mergeCommit は merge commit のマージメッセージの設定グループを読む。
 func (d document) mergeCommit(n *yaml.Node, path string) (setting.MergeCommitDefault, error) {
 	return mergeMessage(d, n, path,
-		setting.ParseMergeCommitTitle, "PR_TITLE or MERGE_MESSAGE",
-		setting.ParseMergeCommitMessage, "PR_BODY, PR_TITLE, or BLANK",
-		setting.AcceptedMergeCommitDefaults())
+		setting.MergeCommitTitles(), setting.MergeCommitMessages(), setting.AcceptedMergeCommitDefaults())
 }
 
 // mergeMessage は、マージメッセージの設定グループを読む。必須のキーと誤りを示す順は YAML 設定仕様の General が定める。
 func mergeMessage[T, M ~string](d document, n *yaml.Node, path string,
-	parseTitle func(string) (T, bool), titles string,
-	parseMessage func(string) (M, bool), messages string,
-	accepted []setting.MergeMessage[T, M]) (setting.MergeMessage[T, M], error) {
+	titles []T, messages []M, accepted []setting.MergeMessage[T, M]) (setting.MergeMessage[T, M], error) {
 	entries, err := d.mappingEntries(n, path, []string{"title", "message"}, nil)
 	if err != nil {
 		return setting.MergeMessage[T, M]{}, err
 	}
-	title, err := enumValue(d, entries["title"], path+".title", parseTitle, titles)
+	title, err := enumValue(d, entries["title"], path+".title", titles)
 	if err != nil {
 		return setting.MergeMessage[T, M]{}, err
 	}
-	message, err := enumValue(d, entries["message"], path+".message", parseMessage, messages)
+	message, err := enumValue(d, entries["message"], path+".message", messages)
 	if err != nil {
 		return setting.MergeMessage[T, M]{}, err
 	}
@@ -171,12 +165,6 @@ func mergeMessage[T, M ~string](d document, n *yaml.Node, path string,
 		return setting.MergeMessage[T, M]{}, invalid(n, path, "title %s cannot be declared with message %s; GitHub accepts %s", title, message, joinAlternatives(combinations))
 	}
 	return declared, nil
-}
-
-// joinAlternatives は、3 つ以上の選択肢を「A, B, or C」の形に連ねる。
-func joinAlternatives(items []string) string {
-	last := len(items) - 1
-	return strings.Join(items[:last], ", ") + ", or " + items[last]
 }
 
 // disablesEveryMember は、組み合わせの制約 c のメンバーをすべて宣言し、すべて false としているかを返す。
