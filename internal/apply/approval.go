@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/tmknom/reco/internal/approval"
 	"github.com/tmknom/reco/internal/changeplan"
@@ -40,7 +39,7 @@ func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approva
 		}
 		return notRequestedRecord(err), execution.ApprovedChangePlan{}, nil
 	}
-	if !slices.ContainsFunc(p.Repositories, changeplan.RepositoryPlan.HasPlannedChanges) {
+	if !p.HasPlannedChanges() {
 		if _, err := io.WriteString(cfg.PresentationOut, text); err != nil {
 			return approvalRecord{}, execution.ApprovedChangePlan{}, changePlanWriteError(err)
 		}

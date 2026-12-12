@@ -15,6 +15,9 @@ func Text(configPath string, p changeplan.Plan) string {
 	if len(p.Repositories) == 0 {
 		return invariant.Violated[string]("changeplanview: change plan has no repository plan")
 	}
+	if !p.HasPlannedChanges() {
+		return fmt.Sprintf("No changes.\nRepositories checked: %d\n", len(p.Repositories))
+	}
 	var sections strings.Builder
 	repositories, changes := 0, 0
 	for _, r := range p.Repositories {
@@ -27,9 +30,6 @@ func Text(configPath string, p changeplan.Plan) string {
 		for _, s := range r.Settings {
 			sections.WriteString(plannedChangeText(s))
 		}
-	}
-	if repositories == 0 {
-		return fmt.Sprintf("No changes.\nRepositories checked: %d\n", len(p.Repositories))
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Configuration: %s\n%s", configPath, sections.String())

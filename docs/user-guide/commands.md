@@ -4,7 +4,7 @@
 
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--format FORMAT]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--format FORMAT]
 reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--format FORMAT]
 ```
 
@@ -22,6 +22,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
 | `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
 | `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
+| `--detailed-exitcode` | `plan` | 変える予定の設定があるかを終了コードで分ける。変える予定があれば `2` で終わる（[変える予定があるかを終了コードで知る](#変える予定があるかを終了コードで知る)） | 変える予定があっても `0` で終わる |
 | `--format FORMAT` | すべて | 出力の形。`default`（`show` は設定ファイルと同じ形の YAML、`plan` と `apply` は変更計画と結果の表示）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)、[変更計画を JSON で受け取る](#変更計画を-json-で受け取る)、[apply の結果を JSON で受け取る](#apply-の結果を-json-で受け取る)）。大文字では書けない | `default` |
 | `--help`（`-h`） | すべて | 使い方を表示する | |
 | `--version`（`-v`） | コマンドを付けない `reco` | バージョンを表示する | |
@@ -260,6 +261,29 @@ Repositories checked: 1
 | `No changes.` | 設定ファイルに書いた設定が、すべて GitHub 上でもそのとおりになっている |
 | `Plan cannot be applied.` | `Applicability: not applicable` の変更が一つ以上ある。このままでは `apply` で変えられない |
 
+### 変える予定があるかを終了コードで知る
+
+`plan` は、変える予定の設定があってもなくても、終了コード `0` で終わります。`--detailed-exitcode` を付けると、変える予定があるかを終了コードで分けるため、スクリプトは出力を読まずに分岐できます。
+
+| 終了コード | 意味 |
+|---:|---|
+| `0` | 変える予定の設定がない（`No changes.`）。設定ファイルに書いた設定は、すべて GitHub 上でもそのとおりになっている |
+| `2` | 変える予定の設定があり、すべて `apply` で変えられる。今の値と比べられない設定（`(<今の状態>) -> <書いた値>` の行）も、変える予定に数える |
+| `1` | `Plan cannot be applied.` が出た（変えられない変更がある）か、オプションの誤りや GitHub から読み取れなかったなどで失敗した |
+
+`2` で終わるときも、変更計画は最後まで表示し、エラーの行は出しません。`--format json` を付けても終了コードは同じです。
+
+```bash
+code=0
+reco plan --detailed-exitcode || code=$?
+case $code in
+  0) echo "設定ファイルのとおり" ;;
+  2) echo "変える予定がある" ;;
+  *) echo "失敗した、または変えられない変更がある" ;;
+esac
+```
+
+`set -e` を有効にしたスクリプトや CI のステップは、`2` でも止まります。上の例のように `||` で終了コードを受け取ると、`set -e` のもとでも止まらずに分岐できます。
 ### 変更計画を JSON で受け取る
 
 `--format json` を付けると、`plan` は同じ変更計画を、スクリプトや CI で読む JSON で標準出力に書きます。読み方の注意（`has("value")`、値が足される列挙、`format_version`、Variables の値）は、`show` の [JSON で受け取る](#json-で受け取る) と同じです。
@@ -312,7 +336,7 @@ $ reco plan --format json
 - `resumed_settings` は `Resumed settings:` の行に当たり、その変更で再び効くようになる、設定ファイルに書いていない設定を並べる。`certainty` は、`certain` なら GitHub が必ず残している前の値で戻ること、`possible` なら GitHub に前の値が残っていれば戻ることを示す。値は出ない
 - Actions が無効なリポジトリで `allowed_actions` を書いたときは、`desired.implied_settings` に、Actions も有効になること（`actions.permissions.enabled` が `true`）が出る
 
-`status` は、変える予定がないか、すべての変更を適用できれば `succeeded`、適用できない変更が一つでもあれば `not_applicable` です。`not_applicable` でも、変更計画の全体を書き、標準エラー出力に `default` と同じエラーを出して、終了コード `1` で終わります。`apply --auto-approve` の前に確かめるときは、`status` が `succeeded` であることを確かめ、`not_applicable` なら適用を止めてください。人が変更計画を読まずに適用するなら、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかも確かめ、進めてよいかを決めます。`succeeded` は、差がないことを意味しません。差があるかは、`changes` が空でないリポジトリがあるかで確かめます。
+`status` は、変える予定がないか、すべての変更を適用できれば `succeeded`、適用できない変更が一つでもあれば `not_applicable` です。`not_applicable` でも、変更計画の全体を書き、標準エラー出力に `default` と同じエラーを出して、終了コード `1` で終わります。`apply --auto-approve` の前に確かめるときは、`status` が `succeeded` であることを確かめ、`not_applicable` なら適用を止めてください。人が変更計画を読まずに適用するなら、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかも確かめ、進めてよいかを決めます。`succeeded` は、差がないことを意味しません。差があるかは、`changes` が空でないリポジトリがあるかで確かめます。`--detailed-exitcode` を付ければ、終了コードでも分かります（[変える予定があるかを終了コードで知る](#変える予定があるかを終了コードで知る)）。
 
 作成、値の変更、削除は、`current` と `desired` の `existence` で見分けます。
 
@@ -510,8 +534,7 @@ reco は、GitHub へのアクセスに使うトークンを、次の順で一�
 
 ## 終了コード
 
-reco は、成功したときは終了コード `0`、失敗したときは `1` で終わります。`plan` も、変更計画に `Plan cannot be applied.` が出たときは、変更計画を最後まで表示したあと `1` で終わります。`--format json` を付けても終了コードは変わらず、JSON の `status` が `succeeded` のときだけ `0` です。
-
+reco は、成功したときは終了コード `0`、失敗したときは `1` で終わります。`plan` も、変更計画に `Plan cannot be applied.` が出たときは、変更計画を最後まで表示したあと `1` で終わります。`plan --detailed-exitcode` だけは、変える予定の設定があり、すべて変えられるときに `2` で終わります（[変える予定があるかを終了コードで知る](#変える予定があるかを終了コードで知る)）。`--format json` を付けても終了コードは変わらず、JSON の `status` が `succeeded` でなければ `1` です。
 ## References
 
 - [JSON 表示仕様](../spec/json-output.md)：`--format json` の JSON の形、`unavailable_reason` と `error.code`、`cause`、適用できない理由、副作用と注記の種類の値の意味、値が足される列挙、JSON に含まれる値

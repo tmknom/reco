@@ -74,6 +74,18 @@ Repositories checked: 3
 
 `plan` が比べるのは、設定ファイルに書いた設定だけです。書いていない設定が変わっても、変更計画には出ません。
 
+CI の定期実行などで、食い違いがあるときだけ知らせたいなら、`--detailed-exitcode` を付けます。食い違いがなければ `0`、`apply` で直せる食い違いがあれば `2`、直せない食い違いがあるか失敗したら `1` で終わります（[Commands](commands.md#変える予定があるかを終了コードで知る)）。
+
+```bash
+code=0
+reco plan --detailed-exitcode >plan.txt || code=$?
+case $code in
+  0) ;;
+  2) echo "設定ファイルと GitHub の値が食い違っている（plan.txt を読む）" ;;
+  *) echo "plan が失敗したか、apply で直せない食い違いがある"; exit 1 ;;
+esac
+```
+
 ## 変えた値を戻す
 
 reco で変えた設定を元の値に戻すには、設定ファイルにその設定の元の値を書き、`apply` します。設定ファイルから行を消すだけでは、GitHub の値は戻りません。

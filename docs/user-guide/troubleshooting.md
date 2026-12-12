@@ -326,6 +326,7 @@ JSON の `status` が `errored` で `error.code` が `presentation_failed` の�
 | `unexpected response (HTTP 400)`（`update oidc subject` のエラー） | GitHub が `include_claim_keys` の key を受け付けなかった可能性が高い。reco は key の形式（英数字と `_`）だけを確かめ、GitHub が受け付ける key は確かめない。大文字を含む key（`Repo` など）や、定義にない key がないかを確かめ、直してから `apply` し直す。GitHub 上の値は変わっていない |
 | `Other settings: ... (cause not determined)` | 変えようとしていない設定が、更新の前後で変わっていた。誰かが変えたものかを確かめ、`plan` で今の値を確かめる |
 | `Internal error: ...` | reco の不具合で、変更を続けられなかったか、結果を表示できなかった。残りの変更は始めていない。結果のあとに出るエラーの行を添えて不具合を報告し、`plan` でどこまで反映されたかを確かめる。`Update request: unknown` の行があれば、その更新は GitHub に届いた可能性がある |
+| エラーの行の `error` が `internal error:` で始まる（`Internal error:` の行がない） | reco の不具合で止まった。`show`、`plan`、承認する前の `apply` では、GitHub の設定を変えていない。`apply` で承認したあと（`--auto-approve` を含む）に出たときは、変更を始めていることがあるため、`plan` でどこまで反映されたかを確かめる。`--format json` でも JSON は出ない。エラーの行の全体（不具合の場所を示すスタックを含む）を添えて不具合を報告する |
 
 ## References
 

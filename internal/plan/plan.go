@@ -24,6 +24,8 @@ type Config struct {
 	Selection     *repository.Reference
 	Out           io.Writer
 	GitHubOptions []github.Option
+	// DistinguishPlannedChanges は、変更予定のある変更計画を書き終えたとき、ErrPlannedChanges を返して変更予定のない変更計画と区別するか。
+	DistinguishPlannedChanges bool
 }
 
 // Run は変更計画を生成し、Out に書く。GitHub の設定は更新しない。
@@ -32,7 +34,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return presentPlan(cfg, p)
+	if err := presentPlan(cfg, p); err != nil {
+		return err
+	}
+	return plannedChangesError(cfg, p)
 }
 
 // RunJSON は変更計画を生成し、機械可読な結果として Out に書く。入力の検証か計画時の観測に失敗して変更計画を作れなければ、Out に何も書かない。GitHub の設定は更新しない。
@@ -41,7 +46,10 @@ func RunJSON(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(cfg.Out, p)
+	if err := writeJSON(cfg.Out, p); err != nil {
+		return err
+	}
+	return plannedChangesError(cfg, p)
 }
 
 // generate は、選んだ全対象を計画時に観測してから、変更計画を生成する。出力形式が設定宣言の読み込み、対象の選択、観測の範囲と要求の並びを変えないよう、Run と RunJSON が共有する。
@@ -68,4 +76,12 @@ func presentPlan(cfg Config, p changeplan.Plan) error {
 	_, writeErr := io.WriteString(cfg.Out, changeplanview.Text(cfg.Configuration.Path, p))
 	_, err := p.ChangesToApprove()
 	return errors.Join(writeErr, err)
+}
+
+// plannedChangesError は、変更計画 p を書き終えたあとに呼び、区別を求められていて p が変更予定を持てば ErrPlannedChanges を返す。
+func plannedChangesError(cfg Config, p changeplan.Plan) error {
+	if cfg.DistinguishPlannedChanges && p.HasPlannedChanges() {
+		return ErrPlannedChanges
+	}
+	return nil
 }

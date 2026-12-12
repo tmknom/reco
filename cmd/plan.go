@@ -12,6 +12,7 @@ import (
 func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var format formatFlag
+	var detailedExitCode bool
 	config := newConfigFlag()
 	c := &cobra.Command{
 		Use:   "plan",
@@ -24,10 +25,11 @@ func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 					Token: func(ctx context.Context) (string, error) {
 						return selectToken(ctx, env.Getenv, deps.githubCLIToken)
 					},
-					Configuration: config.file(env.WorkDir),
-					Selection:     repo.selection(),
-					Out:           out,
-					GitHubOptions: deps.githubOptions,
+					Configuration:             config.file(env.WorkDir),
+					Selection:                 repo.selection(),
+					Out:                       out,
+					GitHubOptions:             deps.githubOptions,
+					DistinguishPlannedChanges: detailedExitCode,
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
@@ -38,5 +40,6 @@ func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 	c.Flags().Var(config, "config", "path to the configuration file")
 	c.Flags().Var(&repo, "repo", "declared repository to plan")
 	c.Flags().Var(&format, "format", "output format: default or json")
+	c.Flags().BoolVar(&detailedExitCode, "detailed-exitcode", false, "exit with 2 when the plan has changes that can be applied")
 	return c
 }

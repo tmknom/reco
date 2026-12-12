@@ -67,6 +67,11 @@ func Generate(observed []ObservedTarget) Plan {
 	return Plan{Repositories: repositories}
 }
 
+// HasPlannedChanges は、変更計画が変更予定を一つでも持つかを返す。
+func (p Plan) HasPlannedChanges() bool {
+	return slices.ContainsFunc(p.Repositories, RepositoryPlan.HasPlannedChanges)
+}
+
 // Count は、照合結果が result の設定の数を返す。
 func (r RepositoryPlan) Count(result ReconciliationResult) int {
 	n := 0

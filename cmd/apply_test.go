@@ -419,6 +419,7 @@ func TestApply_FailsBeforeApproval(t *testing.T) {
 	}{
 		{name: "empty --config", args: []string{"apply", "--config", ""}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
 		{name: "positional argument", args: []string{"apply", "extra"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
+		{name: "--detailed-exitcode is not defined for apply", args: []string{"apply", "--detailed-exitcode"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
 		{name: "token missing", args: []string{"apply"}, getenv: map[string]string{}, status: http.StatusOK},
 		{name: "observation failure", args: []string{"apply"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusUnauthorized},
 	}

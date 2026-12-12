@@ -622,16 +622,20 @@ func goldenRuns(t *testing.T, name string) []goldenRun {
 		if i+1 < len(headers) {
 			end = headers[i+1][0]
 		}
-		body := src[h[1]:end]
-		exitLine, rest, _ := strings.Cut(body, "\n--- stdout ---\n")
-		stdout, rest, _ := strings.Cut(rest, "--- stderr ---\n")
-		_, requests, _ := strings.Cut(rest, "--- requests ---\n")
-		runs[i] = goldenRun{
-			args: characterizationRuns[i], exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout,
-			requests: strings.Split(strings.TrimSuffix(requests, "\n"), "\n"),
-		}
+		runs[i] = readGoldenRun(characterizationRuns[i], src[h[1]:end])
 	}
 	return runs
+}
+
+// readGoldenRun は、args で実行した golden の1節の、見出しの行より後ろの body を読む。
+func readGoldenRun(args []string, body string) goldenRun {
+	exitLine, rest, _ := strings.Cut(body, "\n--- stdout ---\n")
+	stdout, rest, _ := strings.Cut(rest, "--- stderr ---\n")
+	_, requests, _ := strings.Cut(rest, "--- requests ---\n")
+	return goldenRun{
+		args: args, exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout,
+		requests: strings.Split(strings.TrimSuffix(requests, "\n"), "\n"),
+	}
 }
 
 // isJSON は、run が --format json で実行した節かを返す。
