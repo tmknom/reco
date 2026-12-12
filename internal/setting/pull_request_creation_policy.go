@@ -8,12 +8,12 @@ const (
 	PullRequestCreationPolicyCollaboratorsOnly PullRequestCreationPolicy = "collaborators_only"
 )
 
+// PullRequestCreationPolicies は、Pull Request の作成制限が取り得る値のすべてを、定数の宣言の並びで返す。
+func PullRequestCreationPolicies() []PullRequestCreationPolicy {
+	return []PullRequestCreationPolicy{PullRequestCreationPolicyAll, PullRequestCreationPolicyCollaboratorsOnly}
+}
+
 // ParsePullRequestCreationPolicy は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParsePullRequestCreationPolicy(s string) (PullRequestCreationPolicy, bool) {
-	switch policy := PullRequestCreationPolicy(s); policy {
-	case PullRequestCreationPolicyAll, PullRequestCreationPolicyCollaboratorsOnly:
-		return policy, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, PullRequestCreationPolicies())
 }

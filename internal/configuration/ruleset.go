@@ -70,7 +70,7 @@ func (d document) ruleset(n *yaml.Node, path string) (RulesetDeclaration, error)
 		return RulesetDeclaration{}, err
 	}
 	var ruleset setting.Ruleset
-	if ruleset.Target, err = enumValue(d, entries["target"], path+".target", setting.ParseRulesetTarget, "branch or tag"); err != nil {
+	if ruleset.Target, err = enumValue(d, entries["target"], path+".target", setting.RulesetTargets()); err != nil {
 		return RulesetDeclaration{}, err
 	}
 	if ruleset.Enforcement, err = d.rulesetEnforcement(entries["enforcement"], path+".enforcement"); err != nil {
@@ -88,20 +88,21 @@ func (d document) ruleset(n *yaml.Node, path string) (RulesetDeclaration, error)
 	return RulesetDeclaration{Name: rulesetName, Desired: setting.RulesetValue(ruleset)}, nil
 }
 
-// rulesetEnforcement は、取り得る値のうち宣言で受け付ける active と disabled だけを受理する。
-// evaluate は show が表示し得る値のため、そのまま書いた利用者に拒否の理由を添える。
+// rulesetEnforcement は、取り得る値のうち宣言で受け付けるものだけを受理する。
 func (d document) rulesetEnforcement(n *yaml.Node, path string) (setting.RulesetEnforcement, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	switch enforcement, _ := setting.ParseRulesetEnforcement(s); enforcement {
+	return enumValueRejecting(d, n, path, acceptedValues(setting.RulesetEnforcements(), declarableRulesetEnforcement), setting.RulesetEnforcementEvaluate,
+		"GitHub rejects evaluate for repositories owned by personal accounts")
+}
+
+// declarableRulesetEnforcement は、強制の状態 enforcement を宣言で受け付けるかを返す。
+func declarableRulesetEnforcement(enforcement setting.RulesetEnforcement) bool {
+	switch enforcement {
 	case setting.RulesetEnforcementActive, setting.RulesetEnforcementDisabled:
-		return enforcement, nil
+		return true
 	case setting.RulesetEnforcementEvaluate:
-		return "", invalid(n, path, "must be active or disabled; got %q; GitHub rejects evaluate for repositories owned by personal accounts", s)
+		return false
 	}
-	return "", invalid(n, path, "must be active or disabled; got %q", s)
+	return invariant.UnhandledCase[bool](enforcement)
 }
 
 // rulesetConditions は、ref_name だけを持つ対象の条件を読む。ref_name は include と exclude の両方を持つ。
@@ -168,7 +169,7 @@ func (d document) bypassActor(n *yaml.Node, path string, target setting.RulesetT
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
-	actorType, err := enumValue(d, entries["actor_type"], path+".actor_type", setting.ParseBypassActorType, "RepositoryRole, User, Integration, or DeployKey")
+	actorType, err := enumValue(d, entries["actor_type"], path+".actor_type", setting.BypassActorTypes())
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
@@ -186,7 +187,7 @@ func (d document) bypassActor(n *yaml.Node, path string, target setting.RulesetT
 		}
 	}
 	modePath := path + ".bypass_mode"
-	mode, err := enumValue(d, entries["bypass_mode"], modePath, setting.ParseBypassMode, "always, pull_request, or exempt")
+	mode, err := enumValue(d, entries["bypass_mode"], modePath, setting.BypassModes())
 	if err != nil {
 		return setting.BypassActor{}, err
 	}
@@ -194,7 +195,8 @@ func (d document) bypassActor(n *yaml.Node, path string, target setting.RulesetT
 	case actorType == setting.BypassActorDeployKey && mode != setting.BypassModeAlways:
 		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, `must be always when actor_type is "DeployKey"; got %q`, mode)
 	case target == setting.RulesetTargetTag && mode == setting.BypassModePullRequest:
-		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, "must be always or exempt when target is %q; got %q", target, mode)
+		tagModes := slices.DeleteFunc(setting.BypassModes(), func(m setting.BypassMode) bool { return m == setting.BypassModePullRequest })
+		return setting.BypassActor{}, invalid(entries["bypass_mode"], modePath, "must be %s when target is %q; got %q", joinAlternatives(tagModes), target, mode)
 	}
 	return setting.BypassActor{ActorType: actorType, ActorID: actorID, BypassMode: mode}, nil
 }
@@ -246,7 +248,7 @@ func (d document) rulesetRule(n *yaml.Node, path string, target setting.RulesetT
 		return setting.RulesetRule{}, err
 	}
 	typePath := path + ".type"
-	ruleType, err := enumValue(d, entries["type"], typePath, setting.ParseRulesetRuleType, "pull_request, deletion, required_status_checks, non_fast_forward, required_signatures, required_linear_history, creation, update, required_deployments, or code_scanning")
+	ruleType, err := enumValue(d, entries["type"], typePath, setting.RulesetRuleTypes())
 	if err != nil {
 		return setting.RulesetRule{}, err
 	}
@@ -365,7 +367,7 @@ func (d document) allowedMergeMethods(n *yaml.Node, path string) ([]setting.Allo
 	methods := make([]setting.AllowedMergeMethod, 0, len(items))
 	for i, item := range items {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		method, err := enumValue(d, item, itemPath, setting.ParseAllowedMergeMethod, "merge, squash, or rebase")
+		method, err := enumValue(d, item, itemPath, setting.AllowedMergeMethods())
 		if err != nil {
 			return nil, err
 		}
@@ -522,12 +524,11 @@ func (d document) codeScanningTool(n *yaml.Node, path string) (setting.CodeScann
 	if name == "" {
 		return setting.CodeScanningTool{}, invalid(entries["tool"], toolPath, "must not be empty")
 	}
-	alerts, err := enumValue(d, entries["alerts_threshold"], path+".alerts_threshold", setting.ParseAlertsThreshold, "none, errors, errors_and_warnings, or all")
+	alerts, err := enumValue(d, entries["alerts_threshold"], path+".alerts_threshold", setting.AlertsThresholds())
 	if err != nil {
 		return setting.CodeScanningTool{}, err
 	}
-	securityAlerts, err := enumValue(d, entries["security_alerts_threshold"], path+".security_alerts_threshold", setting.ParseSecurityAlertsThreshold,
-		"none, critical, high_or_higher, medium_or_higher, or all")
+	securityAlerts, err := enumValue(d, entries["security_alerts_threshold"], path+".security_alerts_threshold", setting.SecurityAlertsThresholds())
 	if err != nil {
 		return setting.CodeScanningTool{}, err
 	}

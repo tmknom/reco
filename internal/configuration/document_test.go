@@ -407,30 +407,20 @@ func TestDocumentQuotableStringValue(t *testing.T) {
 
 //trace:checks FR-001
 func TestEnumValue(t *testing.T) {
-	parse := func(s string) (int, bool) {
-		switch s {
-		case "a":
-			return 1, true
-		case "b":
-			return 2, true
-		default:
-			return 0, false
-		}
-	}
 	cases := []struct {
 		name    string
 		src     string
-		want    int
+		want    string
 		wantErr string
 	}{
-		{name: "a defined value returns the parsed value", src: "b\n", want: 2},
-		{name: "an undefined value is rejected listing the alternatives", src: "x\n", wantErr: `v (line 1, column 1): must be A or B; got "x"`},
+		{name: "an accepted value returns the value", src: "b\n", want: "b"},
+		{name: "a value not accepted is rejected listing the accepted values", src: "x\n", wantErr: `v (line 1, column 1): must be a, b, or c; got "x"`},
 		{name: "a non-string node is rejected as stringValue rejects it", src: "1\n", wantErr: "v (line 1, column 1): must be a string"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := decodeSnippet(t, tc.src)
-			got, err := enumValue(doc, doc.root, "v", parse, "A or B")
+			got, err := enumValue(doc, doc.root, "v", []string{"a", "b", "c"})
 			if tc.wantErr != "" {
 				if err == nil || err.Error() != tc.wantErr {
 					t.Errorf("enumValue() error = %v, want %q", err, tc.wantErr)
@@ -441,7 +431,66 @@ func TestEnumValue(t *testing.T) {
 				t.Fatalf("enumValue() error = %v", err)
 			}
 			if got != tc.want {
-				t.Errorf("enumValue() = %d, want %d", got, tc.want)
+				t.Errorf("enumValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//trace:checks FR-001
+func TestEnumValueRejecting(t *testing.T) {
+	cases := []struct {
+		name    string
+		src     string
+		want    string
+		wantErr string
+	}{
+		{name: "an accepted value returns the value", src: "b\n", want: "b"},
+		{name: "the rejected value is rejected with the reason", src: "c\n", wantErr: `v (line 1, column 1): must be a or b; got "c"; c is not declarable`},
+		{name: "another value not accepted is rejected without the reason", src: "x\n", wantErr: `v (line 1, column 1): must be a or b; got "x"`},
+		{name: "a non-string node is rejected as stringValue rejects it", src: "1\n", wantErr: "v (line 1, column 1): must be a string"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := decodeSnippet(t, tc.src)
+			got, err := enumValueRejecting(doc, doc.root, "v", []string{"a", "b"}, "c", "c is not declarable")
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Errorf("enumValueRejecting() error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("enumValueRejecting() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("enumValueRejecting() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAcceptedValues(t *testing.T) {
+	got := acceptedValues([]string{"a", "b", "c", "d"}, func(v string) bool { return v != "b" && v != "d" })
+	if want := []string{"a", "c"}; !slices.Equal(got, want) {
+		t.Errorf("acceptedValues() = %q, want %q", got, want)
+	}
+}
+
+func TestJoinAlternatives(t *testing.T) {
+	cases := []struct {
+		name  string
+		items []string
+		want  string
+	}{
+		{name: "one item is itself", items: []string{"a"}, want: "a"},
+		{name: "two items are joined with or", items: []string{"a", "b"}, want: "a or b"},
+		{name: "three items are joined with commas and a final or", items: []string{"a", "b", "c"}, want: "a, b, or c"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := joinAlternatives(tc.items); got != tc.want {
+				t.Errorf("joinAlternatives(%q) = %q, want %q", tc.items, got, tc.want)
 			}
 		})
 	}

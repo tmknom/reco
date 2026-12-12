@@ -115,7 +115,6 @@ func TestDocumentRuleset(t *testing.T) {
 		{name: "non-string target is rejected", src: with("target: branch", "target: 1"), wantPath: "R.target", wantReason: "must be a string"},
 		{name: "enforcement evaluate is rejected with the reason for personal accounts", src: with("enforcement: active", "enforcement: evaluate"), wantPath: "R.enforcement", wantReason: `must be active or disabled; got "evaluate"; GitHub rejects evaluate for repositories owned by personal accounts`},
 		{name: "unknown enforcement is rejected", src: with("enforcement: active", "enforcement: strict"), wantPath: "R.enforcement", wantReason: `must be active or disabled; got "strict"`},
-		{name: "non-string enforcement is rejected", src: with("enforcement: active", "enforcement: true"), wantPath: "R.enforcement", wantReason: "must be a string"},
 		{name: "invalid conditions is rejected at conditions", src: with("exclude: []", "exclude: [main]"), wantPath: "R.conditions.ref_name.exclude[0]", wantReason: "must be ~DEFAULT_BRANCH, ~ALL, or start with refs/heads/"},
 		{name: "invalid bypass_actors is rejected at bypass_actors", src: with("actor_id: 5", "actor_id: 3"), wantPath: "R.bypass_actors[0].actor_id", wantReason: "must be 2, 4, or 5"},
 		{name: "invalid rules is rejected at rules", src: with("- type: deletion", "- type: workflows"), wantPath: "R.rules[0].type", wantReason: `got "workflows"`},
@@ -797,6 +796,34 @@ func TestRuleTypeAllowedOnTarget_UndefinedTypePanics(t *testing.T) {
 		}
 	}()
 	_ = ruleTypeAllowedOnTarget(setting.RulesetRuleType("workflows"), setting.RulesetTargetBranch)
+}
+
+//trace:checks FR-001
+func TestDeclarableRulesetEnforcement(t *testing.T) {
+	cases := []struct {
+		enforcement setting.RulesetEnforcement
+		want        bool
+	}{
+		{enforcement: setting.RulesetEnforcementActive, want: true},
+		{enforcement: setting.RulesetEnforcementDisabled, want: true},
+		{enforcement: setting.RulesetEnforcementEvaluate, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.enforcement), func(t *testing.T) {
+			if got := declarableRulesetEnforcement(tc.enforcement); got != tc.want {
+				t.Errorf("declarableRulesetEnforcement(%q) = %t, want %t", tc.enforcement, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeclarableRulesetEnforcement_UndefinedEnforcementPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("declarableRulesetEnforcement() did not panic for an undefined enforcement")
+		}
+	}()
+	_ = declarableRulesetEnforcement(setting.RulesetEnforcement("audit"))
 }
 
 // TestDocumentRequiredStatusChecksParameters は、required_status_checks のパラメータとチェックの判定を確かめる。

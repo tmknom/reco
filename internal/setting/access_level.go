@@ -10,12 +10,12 @@ const (
 	AccessOrganization AccessLevel = "organization"
 )
 
+// AccessLevels は、リポジトリ外のワークフローからのアクセスの範囲が取り得る値のすべてを、定数の宣言の並びで返す。
+func AccessLevels() []AccessLevel {
+	return []AccessLevel{AccessNone, AccessUser, AccessOrganization}
+}
+
 // ParseAccessLevel は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseAccessLevel(s string) (AccessLevel, bool) {
-	switch level := AccessLevel(s); level {
-	case AccessNone, AccessUser, AccessOrganization:
-		return level, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, AccessLevels())
 }

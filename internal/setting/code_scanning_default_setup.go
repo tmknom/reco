@@ -28,34 +28,34 @@ const (
 	CodeScanningThreatModelRemoteAndLocal CodeScanningThreatModel = "remote_and_local"
 )
 
+// CodeScanningDefaultSetupStates は、CodeQL Default setup の状態が取り得る値のすべてを、定数の宣言の並びで返す。
+func CodeScanningDefaultSetupStates() []CodeScanningDefaultSetupState {
+	return []CodeScanningDefaultSetupState{CodeScanningDefaultSetupConfigured, CodeScanningDefaultSetupNotConfigured}
+}
+
 // ParseCodeScanningDefaultSetupState は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseCodeScanningDefaultSetupState(s string) (CodeScanningDefaultSetupState, bool) {
-	switch state := CodeScanningDefaultSetupState(s); state {
-	case CodeScanningDefaultSetupConfigured, CodeScanningDefaultSetupNotConfigured:
-		return state, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, CodeScanningDefaultSetupStates())
+}
+
+// CodeScanningQuerySuites は、CodeQL Default setup の Query suite が取り得る値のすべてを、定数の宣言の並びで返す。
+func CodeScanningQuerySuites() []CodeScanningQuerySuite {
+	return []CodeScanningQuerySuite{CodeScanningQuerySuiteDefault, CodeScanningQuerySuiteExtended}
 }
 
 // ParseCodeScanningQuerySuite は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseCodeScanningQuerySuite(s string) (CodeScanningQuerySuite, bool) {
-	switch suite := CodeScanningQuerySuite(s); suite {
-	case CodeScanningQuerySuiteDefault, CodeScanningQuerySuiteExtended:
-		return suite, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, CodeScanningQuerySuites())
+}
+
+// CodeScanningThreatModels は、CodeQL Default setup の Threat model が取り得る値のすべてを、定数の宣言の並びで返す。
+func CodeScanningThreatModels() []CodeScanningThreatModel {
+	return []CodeScanningThreatModel{CodeScanningThreatModelRemote, CodeScanningThreatModelRemoteAndLocal}
 }
 
 // ParseCodeScanningThreatModel は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseCodeScanningThreatModel(s string) (CodeScanningThreatModel, bool) {
-	switch model := CodeScanningThreatModel(s); model {
-	case CodeScanningThreatModelRemote, CodeScanningThreatModelRemoteAndLocal:
-		return model, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, CodeScanningThreatModels())
 }
 
 // languageSet は、解析する言語の順序と重複を値の違いにしないため、引数を書き換えずに写しを整列して重複を除く。

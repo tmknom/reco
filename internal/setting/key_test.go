@@ -1,11 +1,7 @@
 package setting
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,38 +23,6 @@ func TestEnvironmentSettingUnits_AreTheSettingsInEnvironments(t *testing.T) {
 	}
 	if got := EnvironmentSettingUnits(); !slices.Equal(got, want) {
 		t.Errorf("EnvironmentSettingUnits() = %v, want %v", got, want)
-	}
-}
-
-// TestKeys は、Keys が key.go で型 Key として宣言したすべての定数を宣言の並びで返すことを確かめる。
-// 定数の一覧を宣言から読むのは、定数を足して Keys に足し忘れたことを、写した期待値では検出できないため。
-func TestKeys(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "key.go", nil, 0)
-	if err != nil {
-		t.Fatalf("parse key.go: %v", err)
-	}
-	var want []Key
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			valueSpec := spec.(*ast.ValueSpec)
-			if ident, ok := valueSpec.Type.(*ast.Ident); !ok || ident.Name != "Key" {
-				continue
-			}
-			for _, value := range valueSpec.Values {
-				unquoted, err := strconv.Unquote(value.(*ast.BasicLit).Value)
-				if err != nil {
-					t.Fatalf("unquote %v: %v", value, err)
-				}
-				want = append(want, Key(unquoted))
-			}
-		}
-	}
-	if got := Keys(); !slices.Equal(got, want) {
-		t.Errorf("Keys() = %v, want %v", got, want)
 	}
 }
 

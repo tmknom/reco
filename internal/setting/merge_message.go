@@ -69,42 +69,42 @@ func AcceptedMergeCommitDefaults() []MergeCommitDefault {
 	}
 }
 
+// SquashMergeCommitTitles は、squash merge のマージメッセージのタイトルが取り得る値のすべてを、定数の宣言の並びで返す。
+func SquashMergeCommitTitles() []SquashMergeCommitTitle {
+	return []SquashMergeCommitTitle{SquashMergeCommitTitlePRTitle, SquashMergeCommitTitleCommitOrPRTitle}
+}
+
 // ParseSquashMergeCommitTitle は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseSquashMergeCommitTitle(s string) (SquashMergeCommitTitle, bool) {
-	switch title := SquashMergeCommitTitle(s); title {
-	case SquashMergeCommitTitlePRTitle, SquashMergeCommitTitleCommitOrPRTitle:
-		return title, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, SquashMergeCommitTitles())
+}
+
+// SquashMergeCommitMessages は、squash merge のマージメッセージの本文が取り得る値のすべてを、定数の宣言の並びで返す。
+func SquashMergeCommitMessages() []SquashMergeCommitMessage {
+	return []SquashMergeCommitMessage{SquashMergeCommitMessagePRBody, SquashMergeCommitMessageCommitMessages, SquashMergeCommitMessageBlank}
 }
 
 // ParseSquashMergeCommitMessage は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseSquashMergeCommitMessage(s string) (SquashMergeCommitMessage, bool) {
-	switch message := SquashMergeCommitMessage(s); message {
-	case SquashMergeCommitMessagePRBody, SquashMergeCommitMessageCommitMessages, SquashMergeCommitMessageBlank:
-		return message, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, SquashMergeCommitMessages())
+}
+
+// MergeCommitTitles は、merge commit のマージメッセージのタイトルが取り得る値のすべてを、定数の宣言の並びで返す。
+func MergeCommitTitles() []MergeCommitTitle {
+	return []MergeCommitTitle{MergeCommitTitlePRTitle, MergeCommitTitleMergeMessage}
 }
 
 // ParseMergeCommitTitle は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseMergeCommitTitle(s string) (MergeCommitTitle, bool) {
-	switch title := MergeCommitTitle(s); title {
-	case MergeCommitTitlePRTitle, MergeCommitTitleMergeMessage:
-		return title, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, MergeCommitTitles())
+}
+
+// MergeCommitMessages は、merge commit のマージメッセージの本文が取り得る値のすべてを、定数の宣言の並びで返す。
+func MergeCommitMessages() []MergeCommitMessage {
+	return []MergeCommitMessage{MergeCommitMessagePRBody, MergeCommitMessagePRTitle, MergeCommitMessageBlank}
 }
 
 // ParseMergeCommitMessage は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParseMergeCommitMessage(s string) (MergeCommitMessage, bool) {
-	switch message := MergeCommitMessage(s); message {
-	case MergeCommitMessagePRBody, MergeCommitMessagePRTitle, MergeCommitMessageBlank:
-		return message, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, MergeCommitMessages())
 }

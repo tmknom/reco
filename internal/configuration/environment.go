@@ -7,6 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -166,17 +167,10 @@ func (d document) reviewer(n *yaml.Node, path string) (setting.Reviewer, error) 
 	if err != nil {
 		return setting.Reviewer{}, err
 	}
-	typePath := path + ".type"
-	typeString, err := d.stringValue(entries["type"], typePath)
+	reviewerType, err := enumValueRejecting(d, entries["type"], path+".type", acceptedValues(setting.ReviewerTypes(), declarableReviewerType), setting.ReviewerTeam,
+		"team reviewers are for organization-owned repositories, which reco does not support")
 	if err != nil {
 		return setting.Reviewer{}, err
-	}
-	switch typeString {
-	case string(setting.ReviewerUser):
-	case string(setting.ReviewerTeam):
-		return setting.Reviewer{}, invalid(entries["type"], typePath, "must be User; got %q; team reviewers are for organization-owned repositories, which reco does not support", typeString)
-	default:
-		return setting.Reviewer{}, invalid(entries["type"], typePath, "must be User; got %q", typeString)
 	}
 	idNode := entries["id"]
 	idPath := path + ".id"
@@ -187,7 +181,18 @@ func (d document) reviewer(n *yaml.Node, path string) (setting.Reviewer, error) 
 	if id < 1 {
 		return setting.Reviewer{}, invalid(idNode, idPath, "must be a positive integer; got %d", id)
 	}
-	return setting.Reviewer{Type: setting.ReviewerUser, ID: int64(id)}, nil
+	return setting.Reviewer{Type: reviewerType, ID: int64(id)}, nil
+}
+
+// declarableReviewerType は、担当者の種類 reviewerType を宣言で受け付けるかを返す。
+func declarableReviewerType(reviewerType setting.ReviewerType) bool {
+	switch reviewerType {
+	case setting.ReviewerUser:
+		return true
+	case setting.ReviewerTeam:
+		return false
+	}
+	return invariant.UnhandledCase[bool](reviewerType)
 }
 
 // deploymentBranchPolicy は、デプロイ元制限の方式と、方式が selected のときの個別パターンの一覧を読む。
@@ -196,7 +201,7 @@ func (d document) deploymentBranchPolicy(n *yaml.Node, path string) (setting.Dep
 	if err != nil {
 		return setting.DeploymentBranchPolicy{}, err
 	}
-	mode, err := enumValue(d, entries["mode"], path+".mode", setting.ParseDeploymentBranchPolicyMode, "all, protected_branches, or selected")
+	mode, err := enumValue(d, entries["mode"], path+".mode", setting.DeploymentBranchPolicyModes())
 	if err != nil {
 		return setting.DeploymentBranchPolicy{}, err
 	}
@@ -244,7 +249,7 @@ func (d document) deploymentPattern(n *yaml.Node, path string) (setting.Deployme
 	if err != nil {
 		return setting.DeploymentPattern{}, err
 	}
-	patternType, err := enumValue(d, entries["type"], path+".type", setting.ParseDeploymentPatternType, "branch or tag")
+	patternType, err := enumValue(d, entries["type"], path+".type", setting.DeploymentPatternTypes())
 	if err != nil {
 		return setting.DeploymentPattern{}, err
 	}

@@ -241,18 +241,53 @@ func (d document) quotableStringValue(n *yaml.Node, path string) (string, error)
 	}
 }
 
-// enumValue は、文字列のうち parse が受理するものだけを受理する。alternatives は、誤りに示す受け付ける値の列挙。
-func enumValue[T any](d document, n *yaml.Node, path string, parse func(string) (T, bool), alternatives string) (T, error) {
-	var zero T
+// enumValue は、文字列のうち accepted にあるものだけを受理する。誤りに示す選択肢も accepted から作り、受理する値と食い違わせない。
+func enumValue[T ~string](d document, n *yaml.Node, path string, accepted []T) (T, error) {
 	s, err := d.stringValue(n, path)
 	if err != nil {
-		return zero, err
+		return "", err
 	}
-	v, ok := parse(s)
-	if !ok {
-		return zero, invalid(n, path, "must be %s; got %q", alternatives, s)
+	if v := T(s); slices.Contains(accepted, v) {
+		return v, nil
 	}
-	return v, nil
+	return "", invalid(n, path, "must be %s; got %q", joinAlternatives(accepted), s)
+}
+
+// enumValueRejecting は、enumValue と同じく accepted にあるものだけを受理する。
+// rejected は、取り得る値のうち宣言で受け付けず、show が表示し得る値のため、そのまま書いた利用者に拒否の理由 reason を添える。
+func enumValueRejecting[T ~string](d document, n *yaml.Node, path string, accepted []T, rejected T, reason string) (T, error) {
+	s, err := d.stringValue(n, path)
+	if err != nil {
+		return "", err
+	}
+	if T(s) == rejected {
+		return "", invalid(n, path, "must be %s; got %q; %s", joinAlternatives(accepted), s, reason)
+	}
+	return enumValue(d, n, path, accepted)
+}
+
+// acceptedValues は、列挙の取り得る値 values のうち、宣言で受け付けるかの判定 accepts が真のものを、values の並びで返す。
+func acceptedValues[T ~string](values []T, accepts func(T) bool) []T {
+	var accepted []T
+	for _, v := range values {
+		if accepts(v) {
+			accepted = append(accepted, v)
+		}
+	}
+	return accepted
+}
+
+// joinAlternatives は、選択肢を「A」「A or B」「A, B, or C」の形に連ねる。
+func joinAlternatives[T ~string](items []T) string {
+	s := make([]string, len(items))
+	for i, item := range items {
+		s[i] = string(item)
+	}
+	if len(s) <= 2 {
+		return strings.Join(s, " or ")
+	}
+	last := len(s) - 1
+	return strings.Join(s[:last], ", ") + ", or " + s[last]
 }
 
 // invalidBool は、真偽値を書くつもりだったと読める表記に限り、拒否の理由に直し方を添える。

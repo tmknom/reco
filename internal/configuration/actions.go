@@ -7,6 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -132,7 +133,7 @@ func (d document) actionsPolicy(n *yaml.Node, path string, entries map[string]*y
 	if !hasAllowed {
 		return nil, nil, invalid(n, path, `%s requires %s "selected"`, selectedKey, allowedKey)
 	}
-	policy, err := enumValue(d, allowedNode, path+"."+allowedKey, setting.ParseAllowedActionsPolicy, "all, local_only, or selected")
+	policy, err := enumValue(d, allowedNode, path+"."+allowedKey, setting.AllowedActionsPolicies())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -197,7 +198,7 @@ func (d document) workflowPermissions(n *yaml.Node, path string) (WorkflowPermis
 	}
 	var workflow WorkflowPermissions
 	if value, ok := entries[defaultKey]; ok {
-		v, err := enumValue(d, value, path+"."+defaultKey, setting.ParsePermissionLevel, "read or write")
+		v, err := enumValue(d, value, path+"."+defaultKey, setting.PermissionLevels())
 		if err != nil {
 			return WorkflowPermissions{}, err
 		}
@@ -228,20 +229,21 @@ func (d document) access(n *yaml.Node, path string) (ActionsAccess, error) {
 	return ActionsAccess{AccessLevel: &level}, nil
 }
 
-// accessLevelValue は、取り得る値のうち宣言で受け付ける none と user だけを受理する。
-// organization は show が表示し得る値のため、そのまま書いた利用者に拒否の理由を添える。
+// accessLevelValue は、取り得る値のうち宣言で受け付けるものだけを受理する。
 func (d document) accessLevelValue(n *yaml.Node, path string) (setting.AccessLevel, error) {
-	s, err := d.stringValue(n, path)
-	if err != nil {
-		return "", err
-	}
-	switch level, _ := setting.ParseAccessLevel(s); level {
+	return enumValueRejecting(d, n, path, acceptedValues(setting.AccessLevels(), declarableAccessLevel), setting.AccessOrganization,
+		"organization is for organization-owned repositories, which reco does not support")
+}
+
+// declarableAccessLevel は、アクセスの範囲 level を宣言で受け付けるかを返す。
+func declarableAccessLevel(level setting.AccessLevel) bool {
+	switch level {
 	case setting.AccessNone, setting.AccessUser:
-		return level, nil
+		return true
 	case setting.AccessOrganization:
-		return "", invalid(n, path, "must be none or user; got %q; organization is for organization-owned repositories, which reco does not support", s)
+		return false
 	}
-	return "", invalid(n, path, "must be none or user; got %q", s)
+	return invariant.UnhandledCase[bool](level)
 }
 
 // retention は、保持期間を読む。キーは days だけのため必須として渡す。空のマッピングは mappingEntries が拒否する。
@@ -331,7 +333,7 @@ func (d document) forkPullRequestApproval(n *yaml.Node, path string) (ForkPullRe
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}
-	policy, err := enumValue(d, entries[policyKey], path+"."+policyKey, setting.ParseForkPullRequestApprovalPolicy, "first_time_contributors_new_to_github, first_time_contributors, or all_external_contributors")
+	policy, err := enumValue(d, entries[policyKey], path+"."+policyKey, setting.ForkPullRequestApprovalPolicies())
 	if err != nil {
 		return ForkPullRequestApproval{}, err
 	}

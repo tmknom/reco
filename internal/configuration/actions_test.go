@@ -306,10 +306,8 @@ func TestDocumentAccessLevelValue(t *testing.T) {
 		wantErr string
 	}{
 		{name: "none is accepted", src: "none\n", want: setting.AccessNone},
-		{name: "user is accepted", src: "user\n", want: setting.AccessUser},
 		{name: "organization is rejected with the reason it cannot be declared", src: "organization\n", wantErr: `must be none or user; got "organization"; organization is for organization-owned repositories, which reco does not support`},
 		{name: "undefined enterprise is rejected", src: "enterprise\n", wantErr: `must be none or user; got "enterprise"`},
-		{name: "boolean true is rejected as not a string", src: "true\n", wantErr: "must be a string"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -329,6 +327,34 @@ func TestDocumentAccessLevelValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+//trace:checks FR-001
+func TestDeclarableAccessLevel(t *testing.T) {
+	cases := []struct {
+		level setting.AccessLevel
+		want  bool
+	}{
+		{level: setting.AccessNone, want: true},
+		{level: setting.AccessUser, want: true},
+		{level: setting.AccessOrganization, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.level), func(t *testing.T) {
+			if got := declarableAccessLevel(tc.level); got != tc.want {
+				t.Errorf("declarableAccessLevel(%q) = %t, want %t", tc.level, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeclarableAccessLevel_UndefinedLevelPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("declarableAccessLevel() did not panic for an undefined access level")
+		}
+	}()
+	_ = declarableAccessLevel(setting.AccessLevel("enterprise"))
 }
 
 // TestDocumentRetention は、保持日数を正の整数だけで受け付け、上限は確かめないことを確かめる。

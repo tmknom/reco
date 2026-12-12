@@ -8,12 +8,12 @@ const (
 	PermissionWrite PermissionLevel = "write"
 )
 
+// PermissionLevels は、ワークフローの GITHUB_TOKEN の既定権限が取り得る値のすべてを、定数の宣言の並びで返す。
+func PermissionLevels() []PermissionLevel {
+	return []PermissionLevel{PermissionRead, PermissionWrite}
+}
+
 // ParsePermissionLevel は s が定義された値に完全一致するときだけ、その値と真を返す。
 func ParsePermissionLevel(s string) (PermissionLevel, bool) {
-	switch level := PermissionLevel(s); level {
-	case PermissionRead, PermissionWrite:
-		return level, true
-	default:
-		return "", false
-	}
+	return parseEnumeration(s, PermissionLevels())
 }
