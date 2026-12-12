@@ -14,16 +14,17 @@ import (
 //trace:checks FR-003
 func TestSelectToken(t *testing.T) {
 	cases := []struct {
-		name string
-		env  map[string]string
-		want string
+		name       string
+		env        map[string]string
+		want       string
+		wantSource string
 		// wantGitHubCLICalls は、GitHub CLI からトークンを得た回数。
 		wantGitHubCLICalls int
 	}{
-		{name: "GH_TOKEN takes precedence over GITHUB_TOKEN without running gh", env: map[string]string{"GH_TOKEN": "gh", "GITHUB_TOKEN": "github"}, want: "gh"},
-		{name: "empty GH_TOKEN falls back to GITHUB_TOKEN without running gh", env: map[string]string{"GH_TOKEN": "", "GITHUB_TOKEN": "github"}, want: "github"},
-		{name: "whitespace-only GH_TOKEN is used without falling back", env: map[string]string{"GH_TOKEN": " ", "GITHUB_TOKEN": "github"}, want: " "},
-		{name: "both empty uses the token from gh once", env: map[string]string{"GH_TOKEN": "", "GITHUB_TOKEN": ""}, want: "from-gh", wantGitHubCLICalls: 1},
+		{name: "GH_TOKEN takes precedence over GITHUB_TOKEN without running gh", env: map[string]string{"GH_TOKEN": "gh", "GITHUB_TOKEN": "github"}, want: "gh", wantSource: "GH_TOKEN"},
+		{name: "empty GH_TOKEN falls back to GITHUB_TOKEN without running gh", env: map[string]string{"GH_TOKEN": "", "GITHUB_TOKEN": "github"}, want: "github", wantSource: "GITHUB_TOKEN"},
+		{name: "whitespace-only GH_TOKEN is used without falling back", env: map[string]string{"GH_TOKEN": " ", "GITHUB_TOKEN": "github"}, want: " ", wantSource: "GH_TOKEN"},
+		{name: "both empty uses the token from gh once", env: map[string]string{"GH_TOKEN": "", "GITHUB_TOKEN": ""}, want: "from-gh", wantSource: "gh", wantGitHubCLICalls: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,12 +33,12 @@ func TestSelectToken(t *testing.T) {
 				calls++
 				return "from-gh", nil
 			}
-			got, err := selectToken(t.Context(), fakeGetenv(tc.env), githubCLIToken)
+			got, source, err := selectToken(t.Context(), fakeGetenv(tc.env), githubCLIToken)
 			if err != nil {
 				t.Fatalf("selectToken() error = %v", err)
 			}
-			if got != tc.want {
-				t.Errorf("selectToken() = %q, want %q", got, tc.want)
+			if got != tc.want || source != tc.wantSource {
+				t.Errorf("selectToken() = %q, %q, want %q, %q", got, source, tc.want, tc.wantSource)
 			}
 			if calls != tc.wantGitHubCLICalls {
 				t.Errorf("got %d gh runs, want %d", calls, tc.wantGitHubCLICalls)
@@ -51,7 +52,7 @@ func TestSelectToken_GitHubCLIFailure(t *testing.T) {
 	githubCLIToken := func(context.Context) (string, error) {
 		return "", errGitHubCLIFailed
 	}
-	got, err := selectToken(t.Context(), fakeGetenv(nil), githubCLIToken)
+	got, _, err := selectToken(t.Context(), fakeGetenv(nil), githubCLIToken)
 	if !errors.Is(err, errGitHubCLIFailed) {
 		t.Fatalf("selectToken() = %q, %v, want errGitHubCLIFailed", got, err)
 	}
@@ -71,7 +72,7 @@ func TestSelectToken_Interrupted(t *testing.T) {
 	githubCLIToken := func(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("gh auth token interrupted: %w", ctx.Err())
 	}
-	_, err := selectToken(ctx, fakeGetenv(nil), githubCLIToken)
+	_, _, err := selectToken(ctx, fakeGetenv(nil), githubCLIToken)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("selectToken() error = %v, want context.Canceled", err)
 	}
@@ -118,6 +119,42 @@ func TestExecute_UsesTokenFromGitHubCLI(t *testing.T) {
 				if !strings.Contains(r.Authorization, ghCLIValue) {
 					t.Errorf("got Authorization %q, want the token from gh", r.Authorization)
 				}
+			}
+		})
+	}
+}
+
+// 3つのコマンドが、それぞれトークンを選んだ取得元を、--log-level debug の診断ログに一度だけ出すことを確かめる。
+// 取得元の規則は TestSelectToken が確かめるため、ここではコマンドごとの配線を一つの取得元で確かめる。
+// 診断ログの msg とフィールドの名前は CLI 仕様の契約でないため、取得元の値を持つ DEBUG のレコードを数える。
+func TestExecute_DebugLogsTokenSource(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "show", args: []string{"show", "--repo", "owner/repo"}},
+		{name: "plan", args: []string{"plan"}},
+		{name: "apply", args: []string{"apply", "--auto-approve"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" logs the token source once", func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", declaredRepository)
+			_, opts := newGitHubServer(t, githubtest.OK(mismatchedRepositoryBody))
+
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GITHUB_TOKEN": ghEnvValue})}
+			_, _, stderr := runExecute(t, env, opts, append([]string{"--log-level", "debug"}, tc.args...)...)
+			debug, _ := splitDebugRecords(stderr)
+			count := 0
+			for _, record := range debug {
+				for _, value := range record {
+					if value == "GITHUB_TOKEN" {
+						count++
+					}
+				}
+			}
+			if count != 1 {
+				t.Errorf("got %d DEBUG records with the token source GITHUB_TOKEN, want 1", count)
 			}
 		})
 	}

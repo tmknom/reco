@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/approval"
 )
 
-func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
+func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var autoApprove bool
 	var format formatFlag
@@ -35,7 +36,7 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 			run := func(ctx context.Context, presentation, out io.Writer, entry func(context.Context, apply.Config) error) error {
 				return entry(ctx, apply.Config{
 					Token: func(ctx context.Context) (string, error) {
-						return selectToken(ctx, env.Getenv, deps.githubCLIToken)
+						return obtainToken(ctx, log, env.Getenv, deps.githubCLIToken)
 					},
 					Configuration:   config.file(env.WorkDir),
 					Selection:       repo.selection(),
@@ -44,7 +45,7 @@ func newApplyCmd(env Environment, deps dependencies) *cobra.Command {
 					ApprovalMethod:  method,
 					Approve:         approve,
 					After:           deps.after,
-					GitHubOptions:   deps.githubOptions,
+					GitHubOptions:   githubClientOptions(log, deps),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),

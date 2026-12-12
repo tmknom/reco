@@ -95,6 +95,54 @@ func TestCharacterization_DetailedExitCode(t *testing.T) {
 	}
 }
 
+// TestCharacterization_DebugLogLevel は、すべての場面を --log-level debug で実行し、CLI 仕様の診断ログの約束を確かめる。確かめる性質はテスト戦略の特性テストの検査が定める。
+// 要求のログの行は msg やキーではなく、stub の URL の値で見分ける。CLI 仕様が msg とフィールドの名前を契約にしないため。
+//
+//trace:checks QR-001
+func TestCharacterization_DebugLogLevel(t *testing.T) {
+	for _, name := range goldenNames(t) {
+		t.Run(name, func(t *testing.T) {
+			scenario := readCharacterizationScenario(t, filepath.Join(characterizationDir, name+".txt"))
+			golden := goldenRuns(t, name)
+			for i, args := range characterizationRuns {
+				debugArgs := append([]string{"--log-level", "debug"}, args...)
+				command := strings.Join(debugArgs, " ")
+				output := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), debugArgs)
+				if strings.Contains(output, ghEnvValue) {
+					t.Errorf("reco %s: got output containing the token", command)
+				}
+				got := readGoldenRun(debugArgs, output[goldenRunHeader.FindStringIndex(output)[1]:])
+				if got.exitCode != golden[i].exitCode || got.stdout != golden[i].stdout || !slices.Equal(got.requests, golden[i].requests) {
+					t.Errorf("reco %s: got exit code %s, stdout\n%s\nrequests %v\nwant the same as reco %s", command, got.exitCode, got.stdout, got.requests, strings.Join(args, " "))
+				}
+				debug, rest := splitDebugRecords(got.stderr)
+				if rest != golden[i].stderr {
+					t.Errorf("reco %s: got stderr without DEBUG records\n%s\nwant\n%s", command, rest, golden[i].stderr)
+				}
+
+				var logged []string
+				for _, record := range debug {
+					for _, value := range record {
+						if s, ok := value.(string); ok && strings.HasPrefix(s, "http://"+normalizedStubHost+"/") {
+							logged = append(logged, strings.TrimPrefix(s, "http://"+normalizedStubHost))
+						}
+					}
+				}
+				var received []string
+				for _, line := range golden[i].requests {
+					if line != "" {
+						received = append(received, strings.Fields(line)[1])
+					}
+				}
+				if scenario.interrupt == "" && !slices.Equal(logged, received) ||
+					scenario.interrupt != "" && (len(logged) < len(received) || !slices.Equal(logged[:len(received)], received)) {
+					t.Errorf("reco %s: got request logs for %v, want one for each received request %v", command, logged, received)
+				}
+			}
+		})
+	}
+}
+
 // scenarioRepositoryLine は、場面の設定宣言で対象リポジトリを宣言する行。場面の設定宣言は repositories の要素を2字下げで書く。
 var scenarioRepositoryLine = regexp.MustCompile(`(?m)^  - name: (\S+)$`)
 

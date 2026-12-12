@@ -23,6 +23,8 @@ func TestExecute_Success(t *testing.T) {
 		{name: "no arguments shows help on stdout", args: nil, stdout: "Usage:"},
 		{name: "--help shows help on stdout", args: []string{"--help"}, stdout: "Usage:"},
 		{name: "-h shows help on stdout", args: []string{"-h"}, stdout: "Usage:"},
+		// 既定のログレベルは、エラーの1行のほかに出すログがない実行の出力を変えないため、help の既定値で確かめる
+		{name: "--help shows the default log level error", args: []string{"--help"}, stdout: "(default ERROR)"},
 		{name: "show --help shows show usage without --repo", args: []string{"show", "--help"}, stdout: "reco show"},
 		{name: "plan --help shows plan usage with the default --config", args: []string{"plan", "--help"}, stdout: "(default ./reco.yaml)"},
 		{name: "apply --help shows apply usage", args: []string{"apply", "--help"}, stdout: "reco apply"},
@@ -170,7 +172,7 @@ func TestProductionDependencies(t *testing.T) {
 
 func TestNewRootCmd_LogLevel(t *testing.T) {
 	level := new(slog.LevelVar)
-	root := newRootCmd(Environment{Getenv: fakeGetenv(nil)}, level, dependencies{})
+	root := newRootCmd(Environment{Getenv: fakeGetenv(nil)}, level, slog.New(slog.DiscardHandler), dependencies{})
 	root.SetArgs([]string{"--log-level", "debug"})
 	root.SetOut(io.Discard)
 	if err := root.Execute(); err != nil {

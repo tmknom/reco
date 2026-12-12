@@ -2,7 +2,7 @@
 
 ## 1. 目的と適用範囲
 
-本ドキュメントは、[アーキテクチャ設計](architecture.md) の GitHub Access が、すべての設定に共通して GitHub REST API へ要求を送り、応答を解釈する規則を定めます。読み取り要求の応答から観測結果を作る規則、リポジトリリソースの一覧の読み方、更新要求の応答から更新操作の結果を決める規則、リポジトリリソースの名前を宛先に入れる規則、読み取りの再試行です。観測結果のモデルと観測不能の理由の意味は [ドメインモデル](domain.md) の現在状態・観測結果・観測失敗が定め、GitHub Access は応答をその語へ読み替えます。送信先の限定とリダイレクトの扱いはアーキテクチャ設計 5.2節が、設定ごとの読み取り要求・取得契約のフィールド・正常応答は [設定ごとの設計](settings/README.md) の各文書の「観測」と「更新方式」が、GitHub の事実は [GitHub API 仕様](../research/README.md) が定めます。
+本ドキュメントは、[アーキテクチャ設計](architecture.md) の GitHub Access が、すべての設定に共通して GitHub REST API へ要求を送り、応答を解釈する規則を定めます。読み取り要求の応答から観測結果を作る規則、リポジトリリソースの一覧の読み方、更新要求の応答から更新操作の結果を決める規則、リポジトリリソースの名前を宛先に入れる規則、読み取りの再試行、要求のログです。観測結果のモデルと観測不能の理由の意味は [ドメインモデル](domain.md) の現在状態・観測結果・観測失敗が定め、GitHub Access は応答をその語へ読み替えます。送信先の限定とリダイレクトの扱いはアーキテクチャ設計 5.2節が、設定ごとの読み取り要求・取得契約のフィールド・正常応答は [設定ごとの設計](settings/README.md) の各文書の「観測」と「更新方式」が、GitHub の事実は [GitHub API 仕様](../research/README.md) が定めます。
 
 ## 2. 読み取り要求
 
@@ -137,12 +137,37 @@ GitHub Access は、更新エンドポイントと送る値を受け取り、そ
 | `alignment` | `INV-005` | Invariant |
 | `grounding` | [GitHub REST API 共通仕様](../research/rest-api.md) | Repository File |
 
-## 6. References
+## 6. 要求のログ
+
+GitHub への要求の診断ログ（[CLI 仕様](../spec/cli.md) 5.2節）は、読み取り要求と更新要求のどちらも通る送信の一か所で出します。要求を送る経路を足しても、その一か所を通る限りログが漏れません。ログを出す処理は、要求の結果（ステータス、応答ヘッダー、エラー）を読むだけで、呼び出し元へ返す結果を変えません。ロガーを渡さない GitHub Access と、レベルが `debug` でないロガーを渡された GitHub Access は、行を組み立てず、時計も読みません。
+
+応答ヘッダーは、出してよい名前を許可した一覧にあるものだけを出し、応答のヘッダーを一覧の外まで回しません。一覧のヘッダーが空の値で返ったときは、空の値として出し、ないヘッダーとは区別します。
+
+通信の失敗（[ドメインモデル](domain.md) の観測操作の失敗の種類の一つ）で終わった要求は、**通信の失敗の内訳** を次の順で一つに決めて出し、Go のエラーの文字列は出しません。`net/http` のエラーが含む情報を、すべての場合について確かめられないためです。内訳は要求のログだけが使う区別で、JSON の失敗結果の `cause` の種類（[JSON 表示仕様](../spec/json-output.md)）とは別のものです。
+
+| 順 | 条件 | 内訳 |
+|---|---|---|
+| 1 | 呼び出し元の ctx が終わっている | 中断（`interrupted`） |
+| 2 | エラーの連鎖に、時間切れを示すネットワークのエラーがある | 時間切れ（`timeout`） |
+| 3 | どちらでもない | 接続の失敗（`connection_failure`） |
+
+接続の失敗は、接続を確立できなかった失敗と、接続が切れて送受信を続けられなかった失敗を含みます。本文を受け取る途中で接続が切れた要求は、ステータスと接続の失敗の両方を持つ行になり、ステータスの有無で応答を受け取れなかった要求と見分けられます。中断を先に判定するのは、JSON の失敗結果の `interrupted` と同じ判定にし、同じ実行でログと結果が食い違わないようにするためです。中断のあとに試みて GitHub に届かなかった要求も、中断として1行出します。
+
+要求のログの1行は、`msg` を `github request` とし、`method`、`url`、`status`（ステータスを受け取ったときだけ）、`duration_ms`、`response_headers`（許可した一覧のヘッダーを小文字の名前で持つグループ。一つもなければ出さない）、`failure`（通信の失敗の内訳。通信の失敗のときだけ）を持ちます。認証情報の取得元のログは、`msg` を `token selected` とし、`token_source` に `GH_TOKEN`、`GITHUB_TOKEN`、`gh` のどれかを持ちます。この形は、GitHub Access のテストが行の値を確かめるための設計で、外部契約ではありません（CLI 仕様 5.2節）。CLI のテストは、名前ではなく値（stub の URL、取得元）で行を見分けます。
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `alignment` | `QR-001` | Quality Requirement |
+| `grounding` | [GitHub REST API 共通仕様](../research/rest-api.md) | Repository File |
+
+## 7. References
 
 - [アーキテクチャ設計](architecture.md)
 - [ドメインモデル](domain.md)
 - [設定ごとの設計](settings/README.md)
 - [YAML 設定仕様](../spec/configuration.md)
+- [CLI 仕様](../spec/cli.md)
+- [JSON 表示仕様](../spec/json-output.md)
 - [GitHub API 仕様](../research/README.md)
 - [GitHub REST API 共通仕様](../research/rest-api.md)
 - [GitHub リポジトリ API 仕様](../research/repositories.md)

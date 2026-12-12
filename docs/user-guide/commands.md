@@ -20,7 +20,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 |---|---|---|---|
 | `--config PATH` | `plan`、`apply` | 読む設定ファイルのパス | `./reco.yaml` |
 | `--repo OWNER/REPO` | すべて | 対象にするリポジトリを一つ指定する。`plan` と `apply` では、設定ファイルに書いたリポジトリだけを指定できる | `plan` と `apply` は設定ファイルに書いた全リポジトリが対象。`show` では省略できない |
-| `--log-level LEVEL` | すべて | 診断ログの量（`debug`、`info`、`warn`、`error` など） | `info` |
+| `--log-level LEVEL` | すべて | 診断ログを出すレベル（`debug`、`info`、`warn`、`error` など）。`debug` で、使った認証情報の取得元と、GitHub への要求ごとの記録を出す（[Troubleshooting](troubleshooting.md) の「エラーの見方」） | `error`（エラーのほかは出さない） |
 | `--auto-approve` | `apply` | 承認を求めずに、変更計画を承認したものとして設定を変える（[承認](#承認)） | 承認を求める |
 | `--detailed-exitcode` | `plan` | 変える予定の設定があるかを終了コードで分ける。変える予定があれば `2` で終わる（[変える予定があるかを終了コードで知る](#変える予定があるかを終了コードで知る)） | 変える予定があっても `0` で終わる |
 | `--format FORMAT` | すべて | 出力の形。`default`（`show` は設定ファイルと同じ形の YAML、`plan` と `apply` は変更計画と結果の表示）か `json`（スクリプトで読む JSON。[JSON で受け取る](#json-で受け取る)、[変更計画を JSON で受け取る](#変更計画を-json-で受け取る)、[apply の結果を JSON で受け取る](#apply-の結果を-json-で受け取る)）。大文字では書けない | `default` |

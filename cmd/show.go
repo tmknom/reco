@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/show"
 )
 
-func newShowCmd(env Environment, deps dependencies) *cobra.Command {
+func newShowCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var format formatFlag
 	c := &cobra.Command{
@@ -20,7 +21,7 @@ func newShowCmd(env Environment, deps dependencies) *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			// 出力形式は、どちらの入口関数を呼ぶかだけを変え、トークンの選択と観測の Config を変えない
 			run := func(ctx context.Context, out io.Writer, entry func(context.Context, show.Config) error) error {
-				token, err := selectToken(ctx, env.Getenv, deps.githubCLIToken)
+				token, err := obtainToken(ctx, log, env.Getenv, deps.githubCLIToken)
 				if err != nil {
 					return err
 				}
@@ -28,7 +29,7 @@ func newShowCmd(env Environment, deps dependencies) *cobra.Command {
 					Token:         token,
 					Target:        repo.reference,
 					Out:           out,
-					GitHubOptions: deps.githubOptions,
+					GitHubOptions: githubClientOptions(log, deps),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
