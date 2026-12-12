@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/tmknom/reco/internal/approval"
@@ -40,6 +41,8 @@ type Config struct {
 	// After は、時間の経過を知らせる。更新要求の間隔と、更新が反映されるのを待つために使う。
 	After         func(d time.Duration) <-chan time.Time
 	GitHubOptions []github.Option
+	// Log は、承認のあとの実行の過程の診断ログを出す先。nil なら出さず、ほかは変わらない。
+	Log *slog.Logger
 }
 
 // Run は変更計画を生成して PresentationOut に提示し、承認されたときだけ GitHub の設定を更新して、変更結果を Out に書く。
@@ -94,7 +97,7 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 	if _, err := io.WriteString(cfg.Out, "Applying changes...\n"); err != nil {
 		return resultWriteError(err, execution.NoUpdateStarted)
 	}
-	records := execution.Execute(ctx, client, approved, cfg.After)
+	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log)
 	var writeErr error
 	if err := executionview.WriteReport(cfg.Out, records); err != nil {
 		writeErr = resultWriteError(err, execution.StartedUpdatesOf(records))
@@ -116,7 +119,7 @@ func applyPlanJSON(ctx context.Context, cfg Config, method string, client *githu
 		return writeApplyResult(cfg.Out, result, outcome.err, execution.NoUpdateStarted)
 	}
 	approvalJSON := executionview.ApprovalOf(method, outcome.result, outcome.reason)
-	records := execution.Execute(ctx, client, approved, cfg.After)
+	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log)
 	result, runErr := executionview.ResultAfterExecution(approvalJSON, plans, records)
 	return writeApplyResult(cfg.Out, result, runErr, execution.StartedUpdatesOf(records))
 }

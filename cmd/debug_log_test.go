@@ -14,6 +14,7 @@ import (
 // トークン、Location、許可した一覧にない応答ヘッダーは、stdout と stderr のどこにも出ない。
 // Variable の値は plan の表示に現れるため、要求の本文と応答の本文の値は、診断ログに出ないことだけを確かめる。
 // show はリダイレクト応答の Location を、plan と apply は Variable を作る要求の本文と、宣言していない Variable の一覧の応答を通る。
+// apply は、実行の過程のログが出ていることも確かめる。msg とフィールドの名前は外部契約でないため、行は値 (対象リポジトリの名前) で見分ける。
 //
 //trace:checks QR-001
 func TestExecute_DebugLogHidesSecrets(t *testing.T) {
@@ -41,11 +42,13 @@ func TestExecute_DebugLogHidesSecrets(t *testing.T) {
 		args    []string
 		handler http.Handler
 		env     map[string]string
+		// executes は、承認のあとに更新を実行し、実行の過程のログを出す場面か。
+		executes bool
 	}{
 		{name: "show with a redirect", args: []string{"show", "--repo", "owner/repo"}, handler: redirected, env: map[string]string{"GH_TOKEN": authorizationMarker}},
 		{name: "plan", args: []string{"plan"}, handler: variables, env: map[string]string{"GH_TOKEN": authorizationMarker}},
-		{name: "apply", args: []string{"apply", "--auto-approve"}, handler: variables, env: map[string]string{"GITHUB_TOKEN": authorizationMarker}},
-		{name: "apply in JSON mode with the token from gh", args: []string{"apply", "--auto-approve", "--format", "json"}, handler: variables},
+		{name: "apply", args: []string{"apply", "--auto-approve"}, handler: variables, env: map[string]string{"GITHUB_TOKEN": authorizationMarker}, executes: true},
+		{name: "apply in JSON mode with the token from gh", args: []string{"apply", "--auto-approve", "--format", "json"}, handler: variables, executes: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+" writes no secret", func(t *testing.T) {
@@ -79,6 +82,10 @@ func TestExecute_DebugLogHidesSecrets(t *testing.T) {
 			if len(server.Requests()) == 0 || requestLogs != len(server.Requests()) {
 				t.Fatalf("got %d request logs for %d requests, want one for each request", requestLogs, len(server.Requests()))
 			}
+			// 実行の過程のログが出ていなければ、作る Variable の値 (送る値) と観測した値の目印がないことは、その行について何も確かめない
+			if tc.executes && len(executionLogRecords(debug, "owner/repo")) == 0 {
+				t.Fatal("got no execution log, want the steps of applying the change")
+			}
 			logged, err := json.Marshal(debug)
 			if err != nil {
 				t.Fatalf("encode DEBUG records: %v", err)
@@ -90,4 +97,19 @@ func TestExecute_DebugLogHidesSecrets(t *testing.T) {
 			}
 		})
 	}
+}
+
+// executionLogRecords は、DEBUG のレコードのうち、値のどれかが対象リポジトリの名前 repository と等しいもの (実行の過程のログ) を返す。
+// 要求のログは URL を、取得元のログは取得元を値に持ち、対象リポジトリの名前そのものを値に持たない。
+func executionLogRecords(debug []map[string]any, repository string) []map[string]any {
+	var records []map[string]any
+	for _, record := range debug {
+		for _, value := range record {
+			if value == repository {
+				records = append(records, record)
+				break
+			}
+		}
+	}
+	return records
 }
