@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -53,6 +54,21 @@ func TestApplyPlan(t *testing.T) {
 		}
 		if calls != 0 || len(server.Methods()) != 0 {
 			t.Errorf("approve calls = %d, requests = %v, want none", calls, server.Methods())
+		}
+	})
+
+	// 行の形は変更の実行が確かめるため、Config の Log が実行に渡ることだけを確かめる
+	t.Run("logger in the config receives the execution log", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
+		var log bytes.Buffer
+
+		err := applyPlan(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: approve(new(int)), After: elapsedAtOnce, Log: newDebugLogger(&log)}, newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+
+		if err != nil {
+			t.Fatalf("applyPlan() error = %v", err)
+		}
+		if log.Len() == 0 {
+			t.Error("got no execution log, want the log written to Config.Log")
 		}
 	})
 
@@ -448,6 +464,20 @@ func TestApplyPlanJSON(t *testing.T) {
 		repositories, _ := got["repositories"].([]any)
 		if got["status"] != "succeeded" || len(repositories) != 1 || repositories[0].(map[string]any)["result"] != "completed" {
 			t.Errorf("got status %v repositories %v, want succeeded with the repository completed", got["status"], got["repositories"])
+		}
+	})
+
+	t.Run("logger in the config receives the execution log", func(t *testing.T) {
+		baseURL, _ := newSequenceServer(t, okRepository(1, false, false), okRepository(1, true, false), okRepository(1, true, false))
+		var log bytes.Buffer
+
+		err := applyPlanJSON(context.Background(), Config{Out: &bytes.Buffer{}, PresentationOut: &bytes.Buffer{}, Approve: countApprovals(new(int)), After: elapsedAtOnce, Log: newDebugLogger(&log)}, "automatic", newClient(baseURL), newPlan(t, allowAutoMergeMismatch()))
+
+		if err != nil {
+			t.Fatalf("applyPlanJSON() error = %v", err)
+		}
+		if log.Len() == 0 {
+			t.Error("got no execution log, want the log written to Config.Log")
 		}
 	})
 
@@ -879,4 +909,9 @@ func mergeMethods(squash, mergeCommit, rebase bool) response {
 
 func staticToken(token string) func(context.Context) (string, error) {
 	return func(context.Context) (string, error) { return token, nil }
+}
+
+// newDebugLogger は、out に debug の JSON で書くロガーを作る。
+func newDebugLogger(out *bytes.Buffer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug}))
 }

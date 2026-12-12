@@ -129,7 +129,7 @@ func TestExecuteChange_Rulesets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetCreationChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
+			got := (&executionRun{client: newClient(baseURL), after: elapsedAtOnce}).executeChange(context.Background(), newRepositoryPlan(t), rulesetCreationChange(t, "protect"), &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -222,7 +222,7 @@ func TestExecuteChange_RulesetValueUpdate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetValueUpdateChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
+			got := (&executionRun{client: newClient(baseURL), after: elapsedAtOnce}).executeChange(context.Background(), newRepositoryPlan(t), rulesetValueUpdateChange(t, "protect"), &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -340,7 +340,7 @@ func TestExecuteChange_RulesetDeletion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := executeChange(context.Background(), newClient(baseURL), newRepositoryPlan(t), rulesetDeletionChange(t, "protect"), elapsedAtOnce, &updateInterval{}, &createdEnvironments{})
+			got := (&executionRun{client: newClient(baseURL), after: elapsedAtOnce}).executeChange(context.Background(), newRepositoryPlan(t), rulesetDeletionChange(t, "protect"), &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -379,7 +379,7 @@ func TestExecuteChanges_Rulesets(t *testing.T) {
 	delays := &delayRecorder{}
 	changes := []changeplan.LogicalChange{rulesetCreationChange(t, "alpha"), rulesetCreationChange(t, "beta")}
 
-	got := executeChanges(context.Background(), newClient(baseURL), newRepositoryPlan(t), changes, delays.after, &updateInterval{})
+	got := (&executionRun{client: newClient(baseURL), after: delays.after}).executeChanges(context.Background(), newRepositoryPlan(t), changes)
 
 	wantRequests := []string{
 		"GET /repos/owner/repo", "GET /repos/owner/repo/rulesets", "POST /repos/owner/repo/rulesets",

@@ -200,6 +200,17 @@ linters:
               desc: the plan takes observation results and does not know GitHub access
             - pkg: net/http
               desc: the plan takes observation results and does not communicate with GitHub
+        # 計画の判断は理由とともに結果が示し、診断ログに出さない。internal/logger を経てもログを出せるため、それも禁じる
+        plan-and-presentation-without-log:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/changeplan/**"
+            - "${base-path}/internal/present/**"
+          deny:
+            - pkg: log/slog
+              desc: the plan and the presentation write their judgments to the result, not to the diagnostic log
+            - pkg: github.com/tmknom/reco/internal/logger
+              desc: the plan and the presentation write their judgments to the result, not to the diagnostic log
         execution-without-declaration:
           list-mode: lax
           # テストは、論理的な設定変更の期待状態 (configuration.ManagedSetting の並び) を組み立てるために宣言の型を使う

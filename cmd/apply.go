@@ -46,6 +46,7 @@ func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Co
 					Approve:         approve,
 					After:           deps.after,
 					GitHubOptions:   githubClientOptions(log, deps),
+					Log:             log,
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),

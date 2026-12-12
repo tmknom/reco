@@ -10,7 +10,7 @@ reco のエラーは、標準エラー出力に JSON の1行で出ます。`erro
 
 この例では、`example/project-a` の設定を読み取ろうとして、認証に失敗しています。エラーで止まったときは、`apply` が更新を始めたあとでなければ、GitHub の設定は何も変わっていません。
 
-エラーだけでは原因が分からないときは、`--log-level debug` を付けて実行し直します。標準エラー出力に、使ったトークンの取得元と、GitHub への要求ごとの記録が、エラーと同じ JSON の1行ずつで出ます。
+エラーだけでは原因が分からないときは、`--log-level debug` を付けて実行し直します。標準エラー出力に、使ったトークンの取得元と、GitHub への要求ごとの記録が、エラーと同じ JSON の1行ずつで出ます。`apply` では、更新の前後に値を読み直して確かめた記録も出ます（[`apply` が途中で止まった](#apply-が途中で止まった)）。
 
 ```bash
 reco --log-level debug plan 2> reco-debug.log
@@ -192,6 +192,15 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 1. 結果のあとに出るエラーの行と、`failed` の下の行から、止まった原因を確かめる。エラーの行の内容に応じて、このページの該当するセクションで原因を取り除く
 2. `plan` を実行し、残っている変更を確かめる。完了した変更は、変更計画に出ない
 3. `apply` を実行し直して、残りの変更を適用する
+
+`apply` に `--log-level debug` を付けると、[エラーの見方](#エラーの見方) の記録に加えて、更新の前後に値を読み直して確かめるたびの記録と、更新ごとの結果が、標準エラー出力に出ます。結果の行は最後に確かめた内容だけを示すため、何回読み直したか、なぜ読み直しをやめたかは、この記録で確かめます。
+
+```text
+{"time":"...","level":"DEBUG","msg":"desired state confirmation","repository":"example/project-a","settings":["security.code_scanning_default_setup.query_suite"],"attempt":1,"outcome":"mismatched","mismatched_settings":["security.code_scanning_default_setup.query_suite"],"reobservation":"reobserve"}
+{"time":"...","level":"DEBUG","msg":"desired state confirmation","repository":"example/project-a","settings":["security.code_scanning_default_setup.query_suite"],"attempt":8,"outcome":"matched","reobservation":"confirmed"}
+```
+
+`attempt` は何回目に読んだか、`outcome` はそのときに確かめた結果、`reobservation` は読み直しを続けたか（`reobserve`）、やめた理由です。やめた理由は、確かめられた（`confirmed`。更新の前なら更新を始めてよい状態、更新のあとなら設定ファイルのとおり）、待っても変わらない結果だった（`not_explained_by_delay`）、更新が成功しなかったため一度だけ読んで読み直さない場面だった（`single_observation`）、読み直しの上限に達した（`limit_reached`）、読めなかった（`not_observed`）のどれかです。`limit_reached` で止まったなら、GitHub の反映が上限より遅かった可能性があります。時間をおいて `plan` で確かめます。設定の値は、この記録には出ません。
 
 ### 一つの変更の途中で止まった
 
