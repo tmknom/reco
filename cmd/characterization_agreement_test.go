@@ -67,6 +67,34 @@ func TestCharacterization_JSONAgreesWithDefault(t *testing.T) {
 	}
 }
 
+// TestCharacterization_DetailedExitCode は、すべての場面で plan --detailed-exitcode を default と json で実行し、
+// 終了コードが指定しない実行の golden から CLI 仕様のとおりに導いた値になり、stdout と要求がその golden と同じであることを確かめる。
+//
+//trace:checks FR-007 FR-014
+func TestCharacterization_DetailedExitCode(t *testing.T) {
+	for _, name := range goldenNames(t) {
+		t.Run(name, func(t *testing.T) {
+			scenario := readCharacterizationScenario(t, filepath.Join(characterizationDir, name+".txt"))
+			golden := goldenRuns(t, name)
+			want := golden[0].exitCode
+			if want == "0" && slices.ContainsFunc(objects(golden[1].result(t)["repositories"]), func(r map[string]any) bool { return len(objects(r["changes"])) > 0 }) {
+				want = "2"
+			}
+			for i, args := range [][]string{{"plan", "--detailed-exitcode"}, {"plan", "--detailed-exitcode", "--format", "json"}} {
+				output := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), args)
+				got := readGoldenRun(args, output[goldenRunHeader.FindStringIndex(output)[1]:])
+				if got.exitCode != want {
+					t.Errorf("reco %s: got exit code %s, want %s", strings.Join(args, " "), got.exitCode, want)
+				}
+				if got.stdout != golden[i].stdout || !slices.Equal(got.requests, golden[i].requests) {
+					t.Errorf("reco %s: got stdout\n%s\nrequests %v\nwant the same as reco %s\n%s\nrequests %v",
+						strings.Join(args, " "), got.stdout, got.requests, strings.Join(golden[i].args, " "), golden[i].stdout, golden[i].requests)
+				}
+			}
+		})
+	}
+}
+
 // scenarioRepositoryLine は、場面の設定宣言で対象リポジトリを宣言する行。場面の設定宣言は repositories の要素を2字下げで書く。
 var scenarioRepositoryLine = regexp.MustCompile(`(?m)^  - name: (\S+)$`)
 

@@ -132,6 +132,7 @@ func TestShow_InvalidInput(t *testing.T) {
 		{name: "--config is not defined for show", args: []string{"show", "--repo", "owner/repo", "--config", "reco.yaml"}},
 		{name: "extra positional argument", args: []string{"show", "--repo", "owner/repo", "extra"}},
 		{name: "--auto-approve is not defined for show", args: []string{"show", "--repo", "owner/repo", "--auto-approve"}},
+		{name: "--detailed-exitcode is not defined for show", args: []string{"show", "--repo", "owner/repo", "--detailed-exitcode"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

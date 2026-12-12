@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"reflect"
@@ -272,6 +273,44 @@ func TestPlan_FormatDefaultIsUnchanged(t *testing.T) {
 				t.Errorf("--format default got stderr %q, want the same as the omitted option %q", stderr, omittedStderr)
 			}
 		})
+	}
+}
+
+// --detailed-exitcode は、変更予定があれば、エラーの1行を出さずに終了コード 2 で終わる。出力形式によらず同じ終了コードにする。
+// --detailed-exitcode=false は、指定しない実行と同じ終了コードで終わる。
+//
+//trace:checks FR-007 FR-014
+func TestPlan_DetailedExitCode(t *testing.T) {
+	wantCodes := map[string]int{
+		"no changes": 0,
+		"two repositories, the first without changes":     2,
+		"a change that is not applicable and one that is": 1,
+	}
+	for _, tc := range planCases() {
+		want, ok := wantCodes[tc.name]
+		if !ok {
+			t.Fatalf("got plan case %q without the expected exit code", tc.name)
+		}
+		for _, format := range []string{"default", "json"} {
+			t.Run(fmt.Sprintf("%s in %s exits with %d", tc.name, format, want), func(t *testing.T) {
+				workDir := t.TempDir()
+				writeConfig(t, workDir, "reco.yaml", tc.src)
+				_, opts := newGitHubServer(t, githubtest.Routes(t, tc.routes))
+				env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}
+
+				omittedCode, _, _ := runExecute(t, env, opts, "plan", "--format", format)
+				code, _, stderr := runExecute(t, env, opts, "plan", "--detailed-exitcode", "--format", format)
+				if code != want {
+					t.Errorf("got exit code %d, want %d (stderr %q)", code, want, stderr)
+				}
+				if want != 1 && stderr != "" {
+					t.Errorf("got stderr %q, want empty", stderr)
+				}
+				if falseCode, _, _ := runExecute(t, env, opts, "plan", "--detailed-exitcode=false", "--format", format); falseCode != omittedCode {
+					t.Errorf("--detailed-exitcode=false got exit code %d, want %d of the omitted option", falseCode, omittedCode)
+				}
+			})
+		}
 	}
 }
 

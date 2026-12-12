@@ -136,6 +136,27 @@ func TestSettingPlan_RelatedUnit(t *testing.T) {
 	}
 }
 
+//trace:checks FR-007 FR-008
+func TestPlan_HasPlannedChanges(t *testing.T) {
+	unchanged := RepositoryPlan{Settings: []SettingPlan{{Judgment: MatchJudgment()}}}
+	changed := RepositoryPlan{Settings: []SettingPlan{{Judgment: MismatchJudgment(Applicable())}}}
+	cases := []struct {
+		name         string
+		repositories []RepositoryPlan
+		want         bool
+	}{
+		{name: "no repository plan with a planned change has no planned change", repositories: []RepositoryPlan{unchanged, unchanged}, want: false},
+		{name: "a planned change only in the second repository plan is found", repositories: []RepositoryPlan{unchanged, changed}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (Plan{Repositories: tc.repositories}).HasPlannedChanges(); got != tc.want {
+				t.Errorf("HasPlannedChanges() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 //trace:checks FR-008
 func TestRepositoryPlan_HasPlannedChanges(t *testing.T) {
 	cases := []struct {

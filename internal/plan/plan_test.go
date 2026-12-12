@@ -69,6 +69,38 @@ func TestRun(t *testing.T) {
 		}
 	})
 
+	t.Run("change plan with planned changes is written to Out in full before ErrPlannedChanges is returned when distinguished", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			repositoryRoute: githubtest.OK(githubtest.RepositoryBody{ID: 1}.JSON()),
+		}))
+		var out bytes.Buffer
+		files := fstest.MapFS{"reco.yaml": {Data: []byte(configSource)}}
+		cfg := newConfig(files, &out, server.URL())
+		cfg.DistinguishPlannedChanges = true
+
+		if err := Run(context.Background(), cfg); !errors.Is(err, ErrPlannedChanges) {
+			t.Errorf("Run() error = %v, want %v", err, ErrPlannedChanges)
+		}
+		if !strings.Contains(out.String(), "false -> true") || !strings.HasSuffix(out.String(), "Repositories checked: 1\n") {
+			t.Errorf("got Out %q, want the whole change plan", out.String())
+		}
+	})
+
+	t.Run("not-applicable change plan returns only the not-applicable error even when planned changes are distinguished", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+			repositoryRoute: githubtest.OK(githubtest.RepositoryBody{ID: 1}.JSON()),
+			"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+		}))
+		files := fstest.MapFS{"reco.yaml": {Data: []byte("repositories:\n  - name: owner/repo\n    general:\n      allow_auto_merge: true\n    actions:\n      permissions:\n        sha_pinning_required: true\n")}}
+		cfg := newConfig(files, &bytes.Buffer{}, server.URL())
+		cfg.DistinguishPlannedChanges = true
+
+		err := Run(context.Background(), cfg)
+		if !errors.Is(err, changeplan.ErrNotApplicable) || errors.Is(err, ErrPlannedChanges) {
+			t.Errorf("Run() error = %v, want %v without %v", err, changeplan.ErrNotApplicable, ErrPlannedChanges)
+		}
+	})
+
 	t.Run("not-applicable change plan is written to Out in full before the error is returned", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{
 			repositoryRoute: githubtest.OK(githubtest.RepositoryBody{ID: 1}.JSON()),
@@ -187,6 +219,38 @@ func TestPresentPlan(t *testing.T) {
 	})
 }
 
+//trace:checks FR-007 FR-014
+func TestPlannedChangesError(t *testing.T) {
+	planOf := func(s changeplan.SettingPlan) changeplan.Plan {
+		return changeplan.Plan{Repositories: []changeplan.RepositoryPlan{{Target: mustReference(t, "owner/repo"), RepositoryID: 1, Settings: []changeplan.SettingPlan{s}}}}
+	}
+	withChange := planOf(changeplan.SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(false)), Desired: setting.BoolValue(true),
+		Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
+	})
+	withoutChange := planOf(changeplan.SettingPlan{
+		Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: observation.Observed(setting.BoolValue(true)), Desired: setting.BoolValue(true),
+		Judgment: changeplan.MatchJudgment(),
+	})
+	cases := []struct {
+		name        string
+		distinguish bool
+		plan        changeplan.Plan
+		want        error
+	}{
+		{name: "planned changes distinguished return ErrPlannedChanges", distinguish: true, plan: withChange, want: ErrPlannedChanges},
+		{name: "no planned change distinguished returns nil", distinguish: true, plan: withoutChange, want: nil},
+		{name: "planned changes not distinguished return nil", distinguish: false, plan: withChange, want: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := plannedChangesError(Config{DistinguishPlannedChanges: tc.distinguish}, tc.plan); !errors.Is(got, tc.want) {
+				t.Errorf("plannedChangesError() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // notApplicableSource は、Actions が無効なリポジトリに sha_pinning_required だけを宣言し、Environment を一つ作り一つ削除する設定宣言。
 const notApplicableSource = `repositories:
   - name: example/project
@@ -273,6 +337,42 @@ func TestRunJSON(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("change plan with planned changes returns ErrPlannedChanges after writing succeeded when distinguished", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, enablesActionsRoutes()))
+		var out bytes.Buffer
+		cfg := Config{
+			Token:                     staticToken("test-token"),
+			Configuration:             configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(enablesActionsSource)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:                       &out,
+			GitHubOptions:             []github.Option{github.WithBaseURL(server.URL())},
+			DistinguishPlannedChanges: true,
+		}
+
+		if err := RunJSON(context.Background(), cfg); !errors.Is(err, ErrPlannedChanges) {
+			t.Errorf("RunJSON() error = %v, want %v", err, ErrPlannedChanges)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || got["status"] != "succeeded" {
+			t.Errorf("got Out %q (%v), want the succeeded result", out.String(), err)
+		}
+	})
+
+	t.Run("write failure is returned without ErrPlannedChanges when distinguished", func(t *testing.T) {
+		server := githubtest.NewServer(t, githubtest.Routes(t, enablesActionsRoutes()))
+		cfg := Config{
+			Token:                     staticToken("test-token"),
+			Configuration:             configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(enablesActionsSource)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:                       failingWriter{},
+			GitHubOptions:             []github.Option{github.WithBaseURL(server.URL())},
+			DistinguishPlannedChanges: true,
+		}
+
+		err := RunJSON(context.Background(), cfg)
+		if !errors.Is(err, errWrite) || errors.Is(err, ErrPlannedChanges) {
+			t.Errorf("RunJSON() error = %v, want %v without %v", err, errWrite, ErrPlannedChanges)
+		}
+	})
 
 	t.Run("plan-time observation failure is returned without writing to Out", func(t *testing.T) {
 		server := githubtest.NewServer(t, githubtest.Routes(t, map[string]githubtest.Response{

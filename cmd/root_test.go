@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 )
 
 func TestExecute_Success(t *testing.T) {
@@ -115,6 +116,43 @@ func TestExecute_InvalidInput(t *testing.T) {
 			}
 			if msg, _ := records[0]["error"].(string); !strings.Contains(msg, tc.token) {
 				t.Errorf("got error %q, want it to contain %q", msg, tc.token)
+			}
+		})
+	}
+}
+
+// reco の不具合で止まった処理は、Go のランタイムの終了コード 2 で終わらせず、内部エラーを示すエラーの1行と終了コード 1 で終える。
+// JSON モードでも失敗結果を書かない。止まる箇所は、どのコマンドもトークンを選ぶときに読む環境変数で作る。
+//
+//trace:checks FR-014 QR-002
+func TestExecute_InternalError(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "show", args: []string{"show", "--repo", "owner/repo", "--format", "json"}},
+		{name: "plan", args: []string{"plan", "--detailed-exitcode", "--format", "json"}},
+		{name: "apply", args: []string{"apply", "--auto-approve", "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" reports the internal error with exit code 1 and no JSON", func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", declaredRepository)
+			brokenGetenv := func(string) string { return invariant.Violated[string]("broken environment") }
+
+			code, stdout, stderr := runExecute(t, Environment{WorkDir: workDir, Getenv: brokenGetenv}, nil, tc.args...)
+			if code != 1 {
+				t.Errorf("got exit code %d, want 1", code)
+			}
+			if stdout != "" {
+				t.Errorf("got stdout %q, want empty", stdout)
+			}
+			records := errorRecords(t, stderr)
+			if len(records) != 1 || records[0]["msg"] != "command failed" {
+				t.Fatalf("got ERROR records %v, want one command failed record", records)
+			}
+			if msg, _ := records[0]["error"].(string); !strings.HasPrefix(msg, "internal error: broken environment") {
+				t.Errorf("got error %q, want the internal error", msg)
 			}
 		})
 	}

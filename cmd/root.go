@@ -3,6 +3,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"time"
@@ -10,13 +11,18 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/logger"
+	"github.com/tmknom/reco/internal/plan"
 )
 
 const exitOK = 0
 
 // ExitFailure は、処理の失敗を表す終了コード。
 const ExitFailure = 1
+
+// exitPlannedChanges は、plan --detailed-exitcode が、適用可能な変更予定だけを持つ変更計画を書き終えたことを表す終了コード。
+const exitPlannedChanges = 2
 
 // devVersion は、バージョンが埋め込まれていない実行ファイルが --version で表示する値。
 // cobra は Version が空だと --version を登録しないため、空のままにしない。
@@ -60,21 +66,34 @@ func productionDependencies() dependencies {
 	return dependencies{after: time.After, githubCLIToken: githubCLI{timeout: githubCLITimeout}.token}
 }
 
+// execute は、コマンドの実行の全体を、reco の不具合で止まった処理を拾う境界で包む。
 func execute(ctx context.Context, args []string, env Environment, deps dependencies) int {
 	level := new(slog.LevelVar)
 	log := logger.New(env.Stderr, level)
 
+	var err error
+	if caught := invariant.Catch(func() { err = runRoot(ctx, args, env, level, deps) }); caught != nil {
+		err = caught
+	}
+	switch {
+	case err == nil:
+		return exitOK
+	case errors.Is(err, plan.ErrPlannedChanges):
+		return exitPlannedChanges
+	}
+	// slog は error+4 のように ERROR より高いレベルも受理する。そのレベルでもエラー理由を省略しない
+	level.Set(min(level.Level(), slog.LevelError))
+	log.Error("command failed", "error", err)
+	return ExitFailure
+}
+
+// runRoot は、コマンドを組み立てて args を実行する。組み立ての不具合も execute の境界で拾えるよう、組み立てから含める。
+func runRoot(ctx context.Context, args []string, env Environment, level *slog.LevelVar, deps dependencies) error {
 	root := newRootCmd(env, level, deps) //nolint:contextcheck // サブコマンドは ExecuteContext に渡した ctx を c.Context() で受け取るため、組み立てに ctx を渡さない
 	root.SetArgs(args)
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
-	if err := root.ExecuteContext(ctx); err != nil {
-		// slog は error+4 のように ERROR より高いレベルも受理する。そのレベルでもエラー理由を省略しない
-		level.Set(min(level.Level(), slog.LevelError))
-		log.Error("command failed", "error", err)
-		return ExitFailure
-	}
-	return exitOK
+	return root.ExecuteContext(ctx)
 }
 
 func newRootCmd(env Environment, level *slog.LevelVar, deps dependencies) *cobra.Command {
