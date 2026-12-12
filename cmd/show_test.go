@@ -34,7 +34,7 @@ func TestShow_Success(t *testing.T) {
 		args []string
 	}{
 		{name: "repository settings are shown", args: []string{"show", "--repo", "owner/repo"}},
-		{name: "--log-level after the command is accepted", args: []string{"show", "--log-level", "debug", "--repo", "owner/repo"}},
+		{name: "--log-level after the command is accepted", args: []string{"show", "--log-level", "warn", "--repo", "owner/repo"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

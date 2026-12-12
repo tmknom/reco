@@ -69,10 +69,12 @@ func productionDependencies() dependencies {
 // execute は、コマンドの実行の全体を、reco の不具合で止まった処理を拾う境界で包む。
 func execute(ctx context.Context, args []string, env Environment, deps dependencies) int {
 	level := new(slog.LevelVar)
+	level.Set(slog.LevelError)
+	// ロガーは Catch の境界の外で組み立て、境界が拾った不具合もエラーの1行で出せるようにする
 	log := logger.New(env.Stderr, level)
 
 	var err error
-	if caught := invariant.Catch(func() { err = runRoot(ctx, args, env, level, deps) }); caught != nil {
+	if caught := invariant.Catch(func() { err = runRoot(ctx, args, env, level, log, deps) }); caught != nil {
 		err = caught
 	}
 	switch {
@@ -88,15 +90,16 @@ func execute(ctx context.Context, args []string, env Environment, deps dependenc
 }
 
 // runRoot は、コマンドを組み立てて args を実行する。組み立ての不具合も execute の境界で拾えるよう、組み立てから含める。
-func runRoot(ctx context.Context, args []string, env Environment, level *slog.LevelVar, deps dependencies) error {
-	root := newRootCmd(env, level, deps) //nolint:contextcheck // サブコマンドは ExecuteContext に渡した ctx を c.Context() で受け取るため、組み立てに ctx を渡さない
+func runRoot(ctx context.Context, args []string, env Environment, level *slog.LevelVar, log *slog.Logger, deps dependencies) error {
+	root := newRootCmd(env, level, log, deps) //nolint:contextcheck // サブコマンドは ExecuteContext に渡した ctx を c.Context() で受け取るため、組み立てに ctx を渡さない
 	root.SetArgs(args)
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
 	return root.ExecuteContext(ctx)
 }
 
-func newRootCmd(env Environment, level *slog.LevelVar, deps dependencies) *cobra.Command {
+// newRootCmd は、level と同じ LevelVar で組み立てた log をコマンドに渡す。--log-level の解析が level を変え、log の出力に効く。
+func newRootCmd(env Environment, level *slog.LevelVar, log *slog.Logger, deps dependencies) *cobra.Command {
 	version := env.Version
 	if version == "" {
 		version = devVersion
@@ -111,8 +114,8 @@ func newRootCmd(env Environment, level *slog.LevelVar, deps dependencies) *cobra
 	// cobra の既定の出力は "reco version X" のため、CLI 仕様が定めるバージョンだけの出力に変える
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.PersistentFlags().TextVar(level, "log-level", level, "diagnostic log `LEVEL`: debug, info, warn, or error")
-	root.AddCommand(newApplyCmd(env, deps))
-	root.AddCommand(newPlanCmd(env, deps))
-	root.AddCommand(newShowCmd(env, deps))
+	root.AddCommand(newApplyCmd(env, log, deps))
+	root.AddCommand(newPlanCmd(env, log, deps))
+	root.AddCommand(newShowCmd(env, log, deps))
 	return root
 }

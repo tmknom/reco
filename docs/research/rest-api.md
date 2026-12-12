@@ -14,10 +14,16 @@
 | パスの `{owner}` | リポジトリ所有者のアカウント名。大文字小文字を区別しない |
 | パスの `{repo}` | `.git` 拡張子を除くリポジトリ名。大文字小文字を区別しない |
 
+応答には、応答の詳細を示すヘッダーが付き、`X-` または `x-` で始まるヘッダーは GitHub に固有です。応答ヘッダー `x-github-request-id` は、REST API の始め方のドキュメントの応答例に、`1C73:26D4:E2E500:1EF78F4:62EC2479` のような値で現れ、同じ応答例の `Access-Control-Expose-Headers` にも挙がっています。値が何を識別するか、GitHub のサポートへの問い合わせに使えるかは、記載がありません。
+
+> [!NOTE]
+> `X-GitHub-Api-Version: 2026-03-10` を指定した取得・作成・削除の要求への応答（`200`、`201`、`204`、`404`）に、要求ごとに異なる値の `x-github-request-id` が付いていたことを、reco の開発者が実際の動作で確認しています。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Getting started with the REST API: Make a curl request](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#4-make-a-curl-request) | External Document |
 | `grounding` | [Getting started with the REST API: Headers](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#headers) | External Document |
+| `grounding` | [Getting started with the REST API: About the response code and headers](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#about-the-response-code-and-headers) | External Document |
 | `grounding` | [API Versions: Specifying an API version](https://docs.github.com/en/rest/about-the-rest-api/api-versions#specifying-an-api-version) | External Document |
 | `grounding` | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-a-repository) | External Document |
 

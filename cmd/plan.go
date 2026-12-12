@@ -3,13 +3,14 @@ package cmd
 import (
 	"context"
 	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/plan"
 )
 
-func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
+func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var format formatFlag
 	var detailedExitCode bool
@@ -23,12 +24,12 @@ func newPlanCmd(env Environment, deps dependencies) *cobra.Command {
 			run := func(ctx context.Context, out io.Writer, entry func(context.Context, plan.Config) error) error {
 				return entry(ctx, plan.Config{
 					Token: func(ctx context.Context) (string, error) {
-						return selectToken(ctx, env.Getenv, deps.githubCLIToken)
+						return obtainToken(ctx, log, env.Getenv, deps.githubCLIToken)
 					},
 					Configuration:             config.file(env.WorkDir),
 					Selection:                 repo.selection(),
 					Out:                       out,
-					GitHubOptions:             deps.githubOptions,
+					GitHubOptions:             githubClientOptions(log, deps),
 					DistinguishPlannedChanges: detailedExitCode,
 				})
 			}

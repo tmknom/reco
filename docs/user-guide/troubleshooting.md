@@ -10,6 +10,18 @@ reco のエラーは、標準エラー出力に JSON の1行で出ます。`erro
 
 この例では、`example/project-a` の設定を読み取ろうとして、認証に失敗しています。エラーで止まったときは、`apply` が更新を始めたあとでなければ、GitHub の設定は何も変わっていません。
 
+エラーだけでは原因が分からないときは、`--log-level debug` を付けて実行し直します。標準エラー出力に、使ったトークンの取得元と、GitHub への要求ごとの記録が、エラーと同じ JSON の1行ずつで出ます。
+
+```bash
+reco --log-level debug plan 2> reco-debug.log
+```
+
+```text
+{"time":"...","level":"DEBUG","msg":"github request","method":"GET","url":"https://api.github.com/repos/example/project-a","status":401,"duration_ms":152,"response_headers":{"x-github-request-id":"...","x-ratelimit-remaining":"59","x-ratelimit-reset":"1767225600"}}
+```
+
+要求の記録には、HTTP メソッド、URL、応答のステータス、かかった時間と、応答ヘッダーのうち要求の識別子（`x-github-request-id`）とレート制限の残り、リセットの時刻、待つ秒数（`retry-after`）が出ます。通信に失敗した要求は、`failure` に、中断（`interrupted`）、時間切れ（`timeout`）、接続の失敗（`connection_failure`）のどれかが出ます。`status` がなければ応答を受け取れず、`status` もあれば本文を受け取る途中で失敗しています。トークン、要求と応答の本文（Variable の値など）、ほかの応答ヘッダーは出ません。取得元の行の読み方は [Authentication](authentication.md) の「使われた取得元を確かめる」にあります。
+
 ## 設定ファイルが見つからない
 
 ```text
@@ -330,7 +342,7 @@ JSON の `status` が `errored` で `error.code` が `presentation_failed` の�
 
 ## References
 
-- [CLI 仕様](../spec/cli.md)：エラーの形式と各エラーの示し方（2章、3章、5章）、JSON が出ない場合（5.1節）、アーカイブ済みのリポジトリで止まること（2.3節）、適用できない変更があるときに `apply` が止まることと、承認（4章）
+- [CLI 仕様](../spec/cli.md)：エラーの形式と各エラーの示し方（2章、3章、5章）、JSON が出ない場合（5.1節）、診断ログに出す情報と出さない情報（5.2節）、アーカイブ済みのリポジトリで止まること（2.3節）、適用できない変更があるときに `apply` が止まることと、承認（4章）
 - [表示仕様](../spec/output.md)：適用できない変更の表示（3.4節）、変更結果の表示と各行（4.2節、4.3節）
 - [要求定義](../spec/requirements.md)：適用できない変更をまとめて報告すること（FR-008）、リダイレクトに従わないこと（FR-004）、変更結果の報告（FR-013）、異常のあとに更新を続けないこと（INV-005）
 - [GitHub REST API 共通仕様](../research/rest-api.md)：`404` だけでは不存在を断定できないこと、レート制限と待つべき時間

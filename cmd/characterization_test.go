@@ -51,6 +51,9 @@ var updateGolden = flag.Bool("update", false, "rewrite the golden files of the c
 
 const characterizationDir = "testdata/characterization"
 
+// normalizedStubHost は、golden で stub の接続先 host を置き換えた固定の表記。
+const normalizedStubHost = "github.test"
+
 // characterizationRuns は、各場面で実行するコマンド。apply は承認の入力を読まないよう自動承認で実行する。
 var characterizationRuns = [][]string{
 	{"plan"},
@@ -449,7 +452,7 @@ var timeAttribute = regexp.MustCompile(`"time":"[^"]*",`)
 // normalizeCharacterizationOutput は、実行のたびに変わる値 (ログの時刻、stub の接続先 host) を固定の表記に置き換える。
 func normalizeCharacterizationOutput(output, host string) string {
 	output = timeAttribute.ReplaceAllString(output, "")
-	return strings.ReplaceAll(output, host, "github.test")
+	return strings.ReplaceAll(output, host, normalizedStubHost)
 }
 
 // writeCharacterizationOutput は、出力 output を名前 name の節として書く。末尾の改行の有無も出力の一部として残す。
@@ -593,6 +596,7 @@ type goldenRun struct {
 	args     []string
 	exitCode string
 	stdout   string
+	stderr   string
 	// requests は、stub が受けた要求の行を届いた順に持つ。
 	requests []string
 }
@@ -631,9 +635,9 @@ func goldenRuns(t *testing.T, name string) []goldenRun {
 func readGoldenRun(args []string, body string) goldenRun {
 	exitLine, rest, _ := strings.Cut(body, "\n--- stdout ---\n")
 	stdout, rest, _ := strings.Cut(rest, "--- stderr ---\n")
-	_, requests, _ := strings.Cut(rest, "--- requests ---\n")
+	stderr, requests, _ := strings.Cut(rest, "--- requests ---\n")
 	return goldenRun{
-		args: args, exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout,
+		args: args, exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout, stderr: stderr,
 		requests: strings.Split(strings.TrimSuffix(requests, "\n"), "\n"),
 	}
 }

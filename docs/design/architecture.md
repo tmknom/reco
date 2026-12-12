@@ -269,6 +269,8 @@ GitHub Access は、認証付きリクエストの送信先を GitHub.com の RE
 
 リダイレクト先への認証情報の漏えいや意図しない更新を防ぐため、追従可否の例外判定は設けません。エラーの診断には、認証情報や秘密情報を含む URL、ヘッダー、本文の無条件な出力を使用しません。リポジトリの同一性は、リダイレクト先の URL ではなく GitHub から確認したリポジトリ ID によって扱います。
 
+GitHub への要求の診断ログ（[CLI 仕様](../spec/cli.md) 5.2節）は、GitHub Access が出します。CLI がロガーと時計を組み立て、GitHub Access の省略できる設定として、Plan、Apply、Show が GitHub Access に渡す設定に足します。Plan、Apply、Show はロガーを受け取らず、要求のログを知りません。要求のログが出す URL は reco が組み立てた送信先の URL で、リダイレクト先の URL ではないため、秘密情報を含む URL を診断に出さない上の段落の方針と両立します（[GitHub API 通信の設計](github-access.md) 6章）。認証情報の取得元のログは、トークンを選ぶ CLI が出します。
+
 | Relationship | Target | Target Type |
 |---|---|---|
 | `alignment` | `FR-003` | Functional Requirement |

@@ -33,6 +33,16 @@ reco show --repo OWNER/REPO
 
 コンテナイメージには `gh` が入っていないため、環境変数で渡します（[Installation](installation.md)）。`--auto-approve` と組み合わせるときの注意は [Safety](safety.md) にあります。
 
+## 使われた取得元を確かめる
+
+reco は、どこからトークンを得たかを通常は表示しません。`--log-level debug` を付けると、標準エラー出力の `token_source` に、使った取得元（`GH_TOKEN`、`GITHUB_TOKEN`、`gh` のどれか）が出ます。トークンそのものは出ません。
+
+```text
+{"time":"...","level":"DEBUG","msg":"token selected","token_source":"GITHUB_TOKEN"}
+```
+
+CI などで渡したつもりの環境変数が空で、別の取得元のトークンが使われていないかを、この行で確かめられます。
+
 ## トークンの持ち主のロール
 
 トークンでできることは、トークンの持ち主（`gh` にログインしたアカウント）が対象のリポジトリで持つロールを超えません。reco には、対象のリポジトリで Admin ロールを持つアカウントのトークンを渡します。
@@ -51,7 +61,7 @@ Environment に `state: absent` を書いたリポジトリでは、その Envir
 
 ## References
 
-- [CLI 仕様](../spec/cli.md)：トークンの選び方、`gh` からの取得の条件と失敗の分類、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧、ブランチの存在の読み取りに要る権限（3章）
+- [CLI 仕様](../spec/cli.md)：トークンの選び方、`gh` からの取得の条件と失敗の分類、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧、ブランチの存在の読み取りに要る権限（3章）、診断ログに出す取得元（5.2節）
 - [GitHub ブランチ API 仕様](../research/branches.md)：ブランチの取得に要る権限（1章）
 - [GitHub Actions シークレット API 仕様](../research/actions-secrets.md)：Environment Secret の一覧に要る権限（1章）
 - [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md)：Environment の削除に要る権限（1章）
