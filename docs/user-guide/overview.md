@@ -40,29 +40,29 @@ flowchart TB
 
 ## 管理できる設定
 
-reco が管理可能な設定は、次のとおりです。具体的な設定方法は [Configuration](configuration.md) にあります。
+reco が管理可能な設定は、次のとおりです。目的ごとの書き方は [Configuration](configuration.md) に、キーごとの値は [Configuration Reference](configuration-reference.md) にあります。
 
 設定ファイルのキーの名前は、ほとんどが GitHub の REST API のフィールド名と同じです。そのため、キーの名前で GitHub の REST API のドキュメントを検索すれば、多くの場合、値の意味を確かめられます。
 
 | reco で設定できること | GitHub の設定画面の項目 | 設定ファイルのキー |
 |---|---|---|
-| マージ後に head ブランチを自動で削除するか | 「General」ページの「Pull Requests」の欄の「Automatically delete head branches」 | `general.delete_branch_on_merge` |
-| 自動マージを許可するか | 「General」ページの「Pull Requests」の欄の「Allow auto-merge」 | `general.allow_auto_merge` |
-| Pull Request を squash merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow squash merging」 | `general.allow_squash_merge` |
-| Pull Request を merge commit でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow merge commits」 | `general.allow_merge_commit` |
-| Pull Request を rebase merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow rebase merging」 | `general.allow_rebase_merge` |
-| squash merge と merge commit でマージするときのコミットメッセージの形（タイトルと本文） | 「General」ページの「Pull Requests」の欄の「Allow squash merging」と「Allow merge commits」の下の選択肢 | `general.squash_merge_commit`、`general.merge_commit` |
-| base ブランチより遅れた Pull Request に、ブランチの更新を常に提案するか | 「General」ページの「Pull Requests」の欄の「Always suggest updating pull request branches」 | `general.allow_update_branch` |
-| Issues を使えるようにするか | 「Features」の欄の「Issues」 | `general.has_issues` |
-| Projects を使えるようにするか | 「Features」の欄の「Projects」 | `general.has_projects` |
-| Wiki を使えるようにするか | 「Features」の欄の「Wikis」 | `general.has_wiki` |
-| Web 画面からのコミットに、作成者のサインオフを求めるか | 「Commits」の欄の「Require contributors to sign off on web-based commits」 | `general.web_commit_signoff_required` |
 | リポジトリの説明と Homepage | 編集する画面の項目名は、GitHub の公式資料に記載がない | `general.description`、`general.homepage` |
 | リポジトリを分類する Topics | リポジトリのページの「About」の右の歯車（「Edit repository metadata」）から編集する | `general.topics` |
 | リポジトリをテンプレートリポジトリにするか | 「Settings」の「Template repository」 | `general.is_template` |
+| デフォルトブランチ | 「Settings」の「Default branch」 | `general.default_branch` |
+| Issues を使えるようにするか | 「Features」の欄の「Issues」 | `general.has_issues` |
+| Projects を使えるようにするか | 「Features」の欄の「Projects」 | `general.has_projects` |
+| Wiki を使えるようにするか | 「Features」の欄の「Wikis」 | `general.has_wiki` |
 | Pull Request を有効にするか | 「Features」の欄の「Pull requests」 | `general.has_pull_requests` |
 | Pull Request を作成できる人を全員にするか、共同作業者だけにするか | 「Features」の欄の「Pull requests」の下の「Collaborators only」 | `general.pull_request_creation_policy` |
-| デフォルトブランチ | 「Settings」の「Default branch」 | `general.default_branch` |
+| Pull Request を merge commit でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow merge commits」 | `general.allow_merge_commit` |
+| Pull Request を squash merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow squash merging」 | `general.allow_squash_merge` |
+| Pull Request を rebase merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow rebase merging」 | `general.allow_rebase_merge` |
+| squash merge と merge commit でマージするときのコミットメッセージの形（タイトルと本文） | 「General」ページの「Pull Requests」の欄の「Allow squash merging」と「Allow merge commits」の下の選択肢 | `general.squash_merge_commit`、`general.merge_commit` |
+| base ブランチより遅れた Pull Request に、ブランチの更新を常に提案するか | 「General」ページの「Pull Requests」の欄の「Always suggest updating pull request branches」 | `general.allow_update_branch` |
+| 自動マージを許可するか | 「General」ページの「Pull Requests」の欄の「Allow auto-merge」 | `general.allow_auto_merge` |
+| マージ後に head ブランチを自動で削除するか | 「General」ページの「Pull Requests」の欄の「Automatically delete head branches」 | `general.delete_branch_on_merge` |
+| Web 画面からのコミットに、作成者のサインオフを求めるか | 「Commits」の欄の「Require contributors to sign off on web-based commits」 | `general.web_commit_signoff_required` |
 | Actions を有効にするか、無効にするか | 「Actions」の「General」ページの「Actions permissions」の欄 | `actions.permissions.enabled` |
 | 実行を許可する Actions と再利用可能なワークフローの範囲（すべて、ローカルのものだけ、選んだものだけ） | 「Actions」の「General」ページの「Actions permissions」の欄。選んだものだけを許可する選択肢は「Allow *OWNER*, and select non-*OWNER*, actions and reusable workflows」 | `actions.permissions.allowed_actions` |
 | 選んだものだけを許可するときに、GitHub が作った Actions を許可するか | 「Allow actions created by GitHub」 | `actions.permissions.selected_actions.github_owned_allowed` |
