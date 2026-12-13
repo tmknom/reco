@@ -107,13 +107,13 @@ reco で変えた設定を元の値に戻すには、設定ファイルにその
 
 `environments` から要素を消しても、GitHub 上の Environment はそのまま残り、reco が管理しなくなるだけです。reco が作成した Environment も同じです。
 
-Environment を消すときは、要素を消す前に `name` と `state: absent` だけに書き換えて `apply` します。`plan` が、消える保護設定と、一緒に消える変数の名前と値、Secret の名前を示すので、戻す可能性があるなら控えておきます。Secret の値は控えられず、消えたあとは取り戻せません。消えたことを確かめたら、その要素を消して管理をやめられます（[Configuration](configuration.md) の Environment の削除）。
+Environment を消すときは、要素を消す前に `name` と `state: absent` だけに書き換えて `apply` します。`plan` が、消える保護設定と、一緒に消える変数の名前と値、Secret の名前を示すので、戻す可能性があるなら控えておきます。Secret の値は控えられず、消えたあとは取り戻せません。消えたことを確かめたら、その要素を消して管理をやめられます（[Configuration](configuration.md#environment-を消す)）。
 
 消す前に、その Environment を参照するワークフローを直します。参照が残ったままワークフローが動くと、GitHub は保護ルールも Secret もない Environment を同じ名前で作り、ジョブはその Environment で動きます。
 
-Repository Variables と Environment Variables も、行を消しただけでは GitHub 上に残ります。変数を消すときは、行を消す前に `value` を `state: absent` に書き換えて `apply` します。`plan` が消える値を示すので、戻す可能性があるなら控えておきます。消えたことを確かめたら、その行を消して管理をやめられます（[Configuration](configuration.md) の Repository Variables）。
+Repository Variables と Environment Variables も、行を消しただけでは GitHub 上に残ります。変数を消すときは、行を消す前に `value` を `state: absent` に書き換えて `apply` します。`plan` が消える値を示すので、戻す可能性があるなら控えておきます。消えたことを確かめたら、その行を消して管理をやめられます（[Configuration](configuration.md#ワークフローから読む変数を管理する)）。
 
-Ruleset も同じです。`rulesets` から要素を消すと、GitHub 上の Ruleset はそのまま残り、reco が管理しなくなるだけです。Ruleset を消すときは、要素を消す前に `name` と `state: absent` だけに書き換えて `apply` します。`plan` が消える Ruleset の内容の全体を示すので、戻す可能性があるなら控えておきます。消えたことを確かめたら、その要素を消して管理をやめられます（[Configuration](configuration.md) の Ruleset）。
+Ruleset も同じです。`rulesets` から要素を消すと、GitHub 上の Ruleset はそのまま残り、reco が管理しなくなるだけです。Ruleset を消すときは、要素を消す前に `name` と `state: absent` だけに書き換えて `apply` します。`plan` が消える Ruleset の内容の全体を示すので、戻す可能性があるなら控えておきます。消えたことを確かめたら、その要素を消して管理をやめられます（[Configuration](configuration.md#ruleset-を消す)）。
 
 ## References
 
