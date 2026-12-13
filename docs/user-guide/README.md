@@ -11,7 +11,7 @@ reco は、GitHub リポジトリの設定を YAML で書き、現在の設定�
 | 一つの設定で reco を試したい | [Getting Started](getting-started.md) |
 | 管理したい設定を設定ファイルにどう書くかを知りたい | [Configuration](configuration.md) |
 | 設定ファイルに書けるキーと値を調べたい | [Configuration Reference](configuration-reference.md) |
-| コマンドとオプション、出力の読み方を調べたい | [Commands](commands.md) |
+| コマンドの使い方とオプションを調べたい | [Commands](commands.md) |
 | reco に渡すトークンを用意したい | [Authentication](authentication.md) |
 | リポジトリを増やす、対象を絞る、定期的に確かめる、変えた値を戻す、管理をやめる方法を知りたい | [Operations](operations.md) |
 | エラーのあとや、`apply` が途中で止まったあと、何をすればよいかを知りたい | [Troubleshooting](troubleshooting.md) |
