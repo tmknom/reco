@@ -54,11 +54,13 @@ CI のように端末のない環境から設定を変えるときは、`--auto-
 reco apply --auto-approve --format json >result.json 2>apply.log
 ```
 
-成否は、終了コードと JSON の両方で確かめます。終了コードが `0` なのは、JSON の `status` が `succeeded` のときだけです。オプションの誤りや、標準出力に書けなかったときなど、JSON が出ないこともあるため、標準出力が一つの JSON として読めることも確かめます（[Commands](commands.md#apply-の結果を-json-で受け取る)）。
+成否は、終了コードと JSON の両方で確かめます。終了コードが `0` なのは、JSON の `status` が `succeeded` のときだけです。オプションの誤りや、標準出力に書けなかったときなど、JSON が出ないこともあるため、標準出力が一つの JSON として読めることも確かめます。
 
 `status` が `succeeded` でなかったときは、`plan` を実行して、残っている変更を確かめてから次の手を決めます。`logical_changes` に `failed` があれば、GitHub に変更が残っている可能性があります。reco は変更を元に戻すことも、送り直すこともしません。
 
 `--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。`apply` の前に `plan --format json` で確かめるときは、`status` に加えて、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかを見ます。
+
+JSON の設定の値を読むときは、値があるかを `has("value")` で確かめます。reco が読み取れなかった設定は `value` を持たないため、jq などで `.value` をそのまま条件にすると、読み取れなかった真偽値の設定を `false` と読み違えます。
 
 ## 定期的に差分を確かめる
 
@@ -74,7 +76,7 @@ Repositories checked: 3
 
 `plan` が比べるのは、設定ファイルに書いた設定だけです。書いていない設定が変わっても、変更計画には出ません。
 
-CI の定期実行などで、食い違いがあるときだけ知らせたいなら、`--detailed-exitcode` を付けます。食い違いがなければ `0`、`apply` で直せる食い違いがあれば `2`、直せない食い違いがあるか失敗したら `1` で終わります（[Commands](commands.md#変える予定があるかを終了コードで知る)）。
+CI の定期実行などで、食い違いがあるときだけ知らせたいなら、`--detailed-exitcode` を付けます。食い違いがなければ `0`、`apply` で直せる食い違いがあれば `2`、直せない食い違いがあるか失敗したら `1` で終わります（[Commands](commands.md#終了コード)）。
 
 ```bash
 code=0

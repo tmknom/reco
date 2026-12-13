@@ -161,6 +161,8 @@ Applying changes...
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 ```
 
+変更が2件以上あるリポジトリで完了しなかった変更があると、リポジトリの行の下に変更ごとの結果が出ます。マージ方式のように reco がまとめて1回で更新する設定は、`general.allow_squash_merge + general.allow_merge_commit: failed` のように ` + ` でつないだ1行になります。
+
 末尾の `Note:` の行は、GitHub が受け付けたか、受け付けたか分からない更新があったときに出ます。GitHub が拒否した更新（`Update request: rejected`）しかなければ出ません。
 
 `failed` の下の行は、次のことを示します。
