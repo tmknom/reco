@@ -31,7 +31,7 @@ export GH_TOKEN=$(gh auth token --user OTHER_ACCOUNT)
 reco show --repo OWNER/REPO
 ```
 
-コンテナイメージには `gh` が入っていないため、環境変数で渡します（[Installation](installation.md)）。`--auto-approve` と組み合わせるときの注意は [Safety](safety.md) にあります。
+コンテナイメージには `gh` が入っていないため、環境変数で渡します（[Installation](installation.md)）。`--auto-approve` と組み合わせるときの注意は [Safety](safety.md#--auto-approve-を使うとき) にあります。
 
 ## 使われた取得元を確かめる
 

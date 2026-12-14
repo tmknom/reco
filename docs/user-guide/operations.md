@@ -58,7 +58,7 @@ reco apply --auto-approve --format json >result.json 2>apply.log
 
 `status` が `succeeded` でなかったときは、`plan` を実行して、残っている変更を確かめてから次の手を決めます。`logical_changes` に `failed` があれば、GitHub に変更が残っている可能性があります。reco は変更を元に戻すことも、送り直すこともしません。
 
-`--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。`apply` の前に `plan --format json` で確かめるときは、`status` に加えて、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかを見ます。
+`--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#--auto-approve-を使うとき) を読みます。`apply` の前に `plan --format json` で確かめるときは、`status` に加えて、`side_effects`、`notes`、`resumed_settings` が空でない変更があるかを見ます。
 
 JSON の設定の値を読むときは、値があるかを `has("value")` で確かめます。reco が読み取れなかった設定は `value` を持たないため、jq などで `.value` をそのまま条件にすると、読み取れなかった真偽値の設定を `false` と読み違えます。
 
@@ -94,7 +94,7 @@ reco で変えた設定を元の値に戻すには、設定ファイルにその
 
 戻す可能性がある変更は、承認の前に、変更計画で `->` の前に出ている元の値を控えておきます。`->` の前が括弧で示された変更は、reco がその値を読めていないため、変更計画からは控えられません。
 
-書いた設定を変えると GitHub が一緒に変える、書いていない設定の値（`allowed_actions` を `selected` から変えると消える `selected_actions` など）は、`->` の前ではなく、変更計画の `Side effect:` の行に出ます。
+書いた設定を変えると GitHub が一緒に変える、書いていない設定の値（`allowed_actions` を `selected` から変えると消える `selected_actions` など）は、`->` の前ではなく、変更計画の `Side effect:` の行に出ます。そのうち設定ファイルに書けない設定は、GitHub の設定画面で元の値に戻します。
 
 ## 管理をやめる
 
