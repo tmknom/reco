@@ -86,7 +86,7 @@ func TestConfirmationAttempt(t *testing.T) {
 		want         attemptResult
 	}{
 		{name: "matched is confirmed", confirmation: ConfirmationMatched(), want: attemptConfirmed},
-		{name: "mismatched may be explained by the delay", confirmation: ConfirmationMismatched([]setting.Unit{unit}), want: attemptDelayMayExplain},
+		{name: "mismatched may be explained by the delay", confirmation: ConfirmationMismatched([]MismatchedSetting{{Unit: unit, Observed: setting.BoolValue(false)}}), want: attemptDelayMayExplain},
 		{name: "unavailable for a reason the delay may resolve may be explained by the delay", confirmation: ConfirmationUnavailable(unit, observation.UpperSettingState(setting.ActionsEnabled), setting.BoolValue(true)), want: attemptDelayMayExplain},
 		{name: "unavailable for a reason the delay does not resolve is not explained by the delay", confirmation: ConfirmationUnavailable(unit, observation.UnverifiableUnknownValue, setting.BoolValue(true)), want: attemptNotExplainedByDelay},
 		{name: "identity mismatch is not explained by the delay", confirmation: ConfirmationIdentityMismatch(), want: attemptNotExplainedByDelay},

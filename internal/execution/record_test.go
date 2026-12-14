@@ -159,7 +159,7 @@ func TestChangeRecord_Result(t *testing.T) {
 		},
 		{
 			name:   "success and mismatch is failed",
-			record: ChangeRecord{operations: []OperationRecord{{precondition: HeldPrecondition(), update: github.UpdateSucceeded}}, confirmation: ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)})},
+			record: ChangeRecord{operations: []OperationRecord{{precondition: HeldPrecondition(), update: github.UpdateSucceeded}}, confirmation: ConfirmationMismatched([]MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: setting.BoolValue(false)}})},
 			want:   ChangeFailed,
 		},
 		{

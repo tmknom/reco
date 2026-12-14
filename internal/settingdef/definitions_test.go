@@ -1125,7 +1125,7 @@ func TestDefinitions_RejectionCausesAt(t *testing.T) {
 	}
 }
 
-// TestAll_MismatchCauses は、不一致の候補の事実が、General の設計、Environments の設計の更新方式が挙げる候補と一致することを確かめる。
+// TestAll_MismatchCauses は、不一致の候補の事実が、General の設計、Actions の設計、Environments の設計の更新方式が挙げる候補と一致することを確かめる。
 // Default setup の構成の検証が終わっていない候補は、更新エンドポイントの契約の受け付けたあとも処理を続ける設定から導くため、事実に含めない。
 func TestAll_MismatchCauses(t *testing.T) {
 	type fact struct {
@@ -1139,34 +1139,37 @@ func TestAll_MismatchCauses(t *testing.T) {
 	want := []fact{
 		{setting: setting.AllowAutoMerge, kind: CauseAutoMergeUnavailable},
 		{setting: setting.HasWiki, kind: CauseWikiUnavailable},
+		{setting: setting.OIDCSubject, kind: CauseImmutableSubjectEnforced},
 		{setting: setting.EnvironmentResource, kind: CauseEnvironmentCreatedByWorkflow},
+		{setting: setting.EnvironmentReviewerSet, kind: CauseIneligibleReviewersDropped},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("All().MismatchCauses = %+v, want %+v", got, want)
 	}
+	on, off := true, false
+	subject := func(immutable *bool) setting.Value {
+		return setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: immutable})
+	}
 	d := All()
 	for _, tc := range []struct {
-		key     setting.Key
-		desired setting.Value
+		key      setting.Key
+		observed setting.Value
+		desired  setting.Value
+		want     bool
 	}{
-		{key: setting.AllowAutoMerge, desired: setting.BoolValue(true)},
-		{key: setting.HasWiki, desired: setting.BoolValue(true)},
-		{key: setting.EnvironmentResource, desired: setting.Absent()},
+		{key: setting.AllowAutoMerge, observed: setting.BoolValue(false), desired: setting.BoolValue(true), want: true},
+		{key: setting.HasWiki, observed: setting.BoolValue(false), desired: setting.BoolValue(true), want: true},
+		{key: setting.OIDCSubject, observed: subject(&on), desired: subject(&off), want: true},
+		{key: setting.EnvironmentResource, observed: setting.Present(), desired: setting.Absent(), want: true},
+		{key: setting.EnvironmentReviewerSet, observed: userReviewers(1), desired: userReviewers(1, 2), want: true},
+		{key: setting.AllowAutoMerge, observed: setting.BoolValue(true), desired: setting.BoolValue(false), want: false},
+		{key: setting.HasWiki, observed: setting.BoolValue(true), desired: setting.BoolValue(false), want: false},
+		{key: setting.OIDCSubject, observed: subject(&off), desired: subject(&on), want: false},
+		{key: setting.EnvironmentResource, observed: setting.Absent(), desired: setting.Present(), want: false},
+		{key: setting.EnvironmentReviewerSet, observed: userReviewers(1, 2, 3), desired: userReviewers(1, 2), want: false},
 	} {
-		if causes := d.MismatchCausesOf(tc.key); len(causes) != 1 || !causes[0].Applies(tc.desired) {
-			t.Errorf("MismatchCausesOf(%s) = %+v, want one cause applying to %v", tc.key, causes, tc.desired)
-		}
-	}
-	for _, tc := range []struct {
-		key     setting.Key
-		desired setting.Value
-	}{
-		{key: setting.AllowAutoMerge, desired: setting.BoolValue(false)},
-		{key: setting.HasWiki, desired: setting.BoolValue(false)},
-		{key: setting.EnvironmentResource, desired: setting.Present()},
-	} {
-		if causes := d.MismatchCausesOf(tc.key); len(causes) != 1 || causes[0].Applies(tc.desired) {
-			t.Errorf("MismatchCausesOf(%s) = %+v, want one cause not applying to %v", tc.key, causes, tc.desired)
+		if causes := d.MismatchCausesOf(tc.key); len(causes) != 1 || causes[0].Applies(tc.observed, tc.desired) != tc.want {
+			t.Errorf("MismatchCausesOf(%s) = %+v, want one cause whose Applies(%v, %v) is %v", tc.key, causes, tc.observed, tc.desired, tc.want)
 		}
 	}
 }

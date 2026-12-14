@@ -21,6 +21,8 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 	errReadForbidden := fmt.Errorf("read owner/repo: %w", observation.ErrForbidden)
 	internal := errors.New("internal error: broken")
 	single, two := allowAutoMergeChange(), toSelectedChange()
+	singleMismatched := ConfirmationMismatched([]MismatchedSetting{{Unit: single.ManagedSettings[0].Unit, Observed: setting.BoolValue(false)}})
+	twoMismatched := ConfirmationMismatched([]MismatchedSetting{{Unit: two.ManagedSettings[0].Unit, Observed: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)}})
 	succeeded := []OperationRecord{started(github.UpdateSucceeded), started(github.UpdateSucceeded)}
 	outside := []UnexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
 	actionsDisabled := ConfirmationUnavailable(setting.RepositorySettingUnit(setting.AllowedActions), observation.UpperSettingState(setting.ActionsEnabled), allowedActionsChange().ManagedSettings[0].Desired)
@@ -91,7 +93,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 			name: "rejected second update before a mismatch is a rejection",
 			record: ChangeRecord{
 				change: two, operations: []OperationRecord{started(github.UpdateSucceeded), startedFailing(github.UpdateRejected, OperationFailure{err: errForbidden})},
-				confirmation: ConfirmationMismatched(two.Units()),
+				confirmation: twoMismatched,
 			},
 			want: BlockingUpdateRejected, wantFailure: errForbidden,
 		},
@@ -120,7 +122,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "mismatch after all updates succeeded is a mismatch",
-			record: ChangeRecord{change: two, operations: succeeded, confirmation: ConfirmationMismatched(two.Units())},
+			record: ChangeRecord{change: two, operations: succeeded, confirmation: twoMismatched},
 			want:   BlockingDesiredStateMismatched,
 		},
 		{
@@ -156,7 +158,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "unexpected outside change with a mismatch is a mismatch",
-			record: ChangeRecord{change: single, operations: succeeded[:1], confirmation: ConfirmationMismatched(single.Units()), unexpectedOutsideChanges: outside},
+			record: ChangeRecord{change: single, operations: succeeded[:1], confirmation: singleMismatched, unexpectedOutsideChanges: outside},
 			want:   BlockingDesiredStateMismatched,
 		},
 		{
@@ -177,7 +179,7 @@ func TestChangeRecord_FirstBlockingEvent(t *testing.T) {
 		},
 		{
 			name:   "internal error after a mismatch is a mismatch",
-			record: ChangeRecord{change: two, operations: succeeded, confirmation: ConfirmationMismatched(two.Units()), internalError: internal},
+			record: ChangeRecord{change: two, operations: succeeded, confirmation: twoMismatched, internalError: internal},
 			want:   BlockingDesiredStateMismatched,
 		},
 		{

@@ -99,7 +99,22 @@ func actions() Definitions {
 			// Actions の設計の更新方式。GitHub Actions OIDC API 仕様で、実際の動作で確かめた
 			RejectedBecause(EndpointOIDCSubject, http.StatusBadRequest, CauseOIDCClaimKeyNotAccepted),
 		},
+		// GitHub は、immutable subject を強制するリポジトリで、use_immutable_subject の false を 201 で受け付けて true のまま保つ。
+		// Actions の設計の更新方式。GitHub Actions OIDC API 仕様で、強制は公式資料に記載があり、true のまま保つことは名前を変えたリポジトリの実際の動作で確かめた
+		MismatchCauses: []MismatchCause{MismatchedBecauseWhen(setting.OIDCSubject, CauseImmutableSubjectEnforced, immutableSubjectKept)},
 	}
+}
+
+// immutableSubjectKept は、不一致が、宣言した use_immutable_subject の false が true のまま残ったことだけで説明できるかを返す。
+// 条件は Actions の設計の更新方式が定める。不一致にだけ使うため、観測値の use_immutable_subject を宣言の値に置き換えて期待値を満たせば、観測値は true である。
+func immutableSubjectKept(observed, desired setting.Value) bool {
+	declared := desired.OIDCSubjectCustomization().UseImmutableSubject
+	if declared == nil || *declared {
+		return false
+	}
+	kept := observed.OIDCSubjectCustomization()
+	kept.UseImmutableSubject = declared
+	return desired.SatisfiedBy(setting.OIDCSubjectCustomizationValue(kept))
 }
 
 // actionsPermissionsContract は、Actions 権限の PUT の契約を返す。

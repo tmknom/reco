@@ -44,6 +44,10 @@ const (
 	// CauseDestinationRemoved は、更新の宛先か、宛先が属するリポジトリリソースが、更新直前の観測のあとに消されたこと。
 	// この種類は事実に持たず、更新エンドポイントの契約の RejectsMissingDestination から導く。
 	CauseDestinationRemoved
+	// CauseImmutableSubjectEnforced は、GitHub がリポジトリに immutable subject を強制し、use_immutable_subject の false を受け付けて true のまま保ったこと。
+	CauseImmutableSubjectEnforced
+	// CauseIneligibleReviewersDropped は、GitHub が、宣言した担当者のうち担当者にできない ID を、更新を受け付けたうえで除いたこと。
+	CauseIneligibleReviewersDropped
 )
 
 // PossibleCauseKinds は、すべての原因の候補の種類を宣言の並びで返す。種類を別の形式 (表示の文言) にも持つとき、足し忘れをテストで検出するために使う。
@@ -54,5 +58,6 @@ func PossibleCauseKinds() []PossibleCauseKind {
 		CauseVariableNameTaken, CauseVariableLimitReached, CauseVariableValueTooLarge, CauseOIDCClaimKeyNotAccepted,
 		CauseDefaultSetupLanguageNotAccepted, CauseDefaultSetupNeedsActions, CauseDefaultSetupRunInProgress,
 		CauseRulesetNameTaken, CauseRulesetValueNotAccepted, CausePrerequisiteNotSatisfied, CauseDestinationRemoved,
+		CauseImmutableSubjectEnforced, CauseIneligibleReviewersDropped,
 	}
 }

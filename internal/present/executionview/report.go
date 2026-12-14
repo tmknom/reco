@@ -19,6 +19,13 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
+// possibleCauseWording は、原因の候補の文言を、原因の可能性と、その候補に当たるときに次にすることに分けたもの。
+// 表示仕様がどの候補にも次にすることを同じ行に示すと定めるため、二つを別の項目に持ち、次にすることの書き忘れをテストで検出する。
+type possibleCauseWording struct {
+	possibility string
+	nextStep    string
+}
+
 // WriteReport は、選択したすべての対象リポジトリの変更結果を、宣言順に表示仕様の apply の形式で書く。
 // 注記は、先に完了した対象リポジトリの変更も GitHub に残るため、すべての対象リポジトリの記録から判定する。
 // 対象リポジトリの変更結果の組み立てが reco の不具合で止まったら、その対象リポジトリだけを内部エラーの行にし、
@@ -270,56 +277,120 @@ func updateRequestLabel(operation changeplan.UpdateOperation, sends settingdef.S
 	return invariant.UnhandledCase[string](sends)
 }
 
-// possibleCauseText は、原因の候補の種類 kind の文言を返す。候補を添える条件は実行が設定の定義から導く。
-// 処理が終わっていない候補は、受け付けたあとも処理を続ける設定を持つ更新エンドポイントが CodeQL の Default setup だけのため、その構成の検証の実行を名指す。
+// possibleCauseText は、原因の候補の種類 kind の文言を、原因の可能性と次にすることを 1 行につないで返す。
 func possibleCauseText(kind settingdef.PossibleCauseKind) string {
+	wording := possibleCauseWordingOf(kind)
+	return wording.possibility + "; " + wording.nextStep
+}
+
+// possibleCauseWordingOf は、原因の候補の種類 kind の文言を返す。候補を添える条件は実行が設定の定義から導く。
+// 処理が終わっていない候補は、受け付けたあとも処理を続ける設定を持つ更新エンドポイントが CodeQL の Default setup だけのため、その構成の検証の実行を名指す。
+func possibleCauseWordingOf(kind settingdef.PossibleCauseKind) possibleCauseWording {
 	switch kind {
 	case settingdef.CauseAutoMergeUnavailable:
-		return "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
+		return possibleCauseWording{
+			"auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it",
+			"if so, set allow_auto_merge to false or remove it from the configuration file",
+		}
 	case settingdef.CauseWikiUnavailable:
-		return "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it"
+		return possibleCauseWording{
+			"wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it",
+			"if so, set has_wiki to false or remove it from the configuration file",
+		}
 	case settingdef.CauseEnvironmentCreatedByWorkflow:
-		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
+		return possibleCauseWording{
+			"a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name",
+			"remove the references to the environment from the workflows, then run reco plan and apply again",
+		}
 	case settingdef.CauseProcessingNotFinished:
-		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
+		return possibleCauseWording{
+			"GitHub may not have finished the code scanning default setup run, after which it applies the change",
+			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check",
+		}
 	case settingdef.CauseNoEligibleReviewer:
-		return "the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again"
+		return possibleCauseWording{
+			"the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist",
+			"correct the IDs and apply again",
+		}
 	case settingdef.CauseProtectionRuleUnavailableOnPlan:
-		return "the plan of the repository owner may not allow required reviewers or wait timers on private repositories, " +
-			"where GitHub rejects even an update that removes them; if so, remove this setting of the environment from the configuration file"
+		return possibleCauseWording{
+			"the plan of the repository owner may not allow required reviewers or wait timers on private repositories, where GitHub rejects even an update that removes them",
+			"if so, remove this setting of the environment from the configuration file",
+		}
 	case settingdef.CauseAdminBypassHandlingChanged:
-		return "GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list; " +
-			"remove can_admins_bypass from the configuration file and set it in the environment settings on GitHub"
+		return possibleCauseWording{
+			"GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list",
+			"remove can_admins_bypass from the configuration file and set it in the environment settings on GitHub",
+		}
 	case settingdef.CauseVariableNameTaken:
-		return "a variable of the same name, ignoring case, may have been created after reco read the variables just before the update; run reco plan to see the current value"
+		return possibleCauseWording{
+			"a variable of the same name, ignoring case, may have been created after reco read the variables just before the update",
+			"run reco plan to see the current value",
+		}
 	case settingdef.CauseVariableLimitReached:
-		return "the value may exceed 48,000 bytes, or the variables may have reached the limit of GitHub (500 for a repository, 100 for an environment); " +
-			"shorten the value or remove unneeded variables on GitHub, then apply again"
+		return possibleCauseWording{
+			"the value may exceed 48,000 bytes, or the variables may have reached the limit of GitHub (500 for a repository, 100 for an environment)",
+			"shorten the value or remove unneeded variables on GitHub, then apply again",
+		}
 	case settingdef.CauseVariableValueTooLarge:
-		return "the value may exceed 48,000 bytes, the limit of GitHub; shorten the value and apply again"
+		return possibleCauseWording{
+			"the value may exceed 48,000 bytes, the limit of GitHub",
+			"shorten the value and apply again",
+		}
 	case settingdef.CauseOIDCClaimKeyNotAccepted:
-		return "include_claim_keys may contain a key that GitHub does not accept, such as a key with uppercase letters or one that GitHub does not define; correct the keys and apply again"
+		return possibleCauseWording{
+			"include_claim_keys may contain a key that GitHub does not accept, such as a key with uppercase letters or one that GitHub does not define",
+			"correct the keys and apply again",
+		}
 	case settingdef.CauseDefaultSetupLanguageNotAccepted:
-		return "languages may contain a name that GitHub does not use or a language that the repository does not contain; correct languages and apply again"
+		return possibleCauseWording{
+			"languages may contain a name that GitHub does not use or a language that the repository does not contain",
+			"correct languages and apply again",
+		}
 	case settingdef.CauseDefaultSetupNeedsActions:
-		return "GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup; enable GitHub Actions, then run reco plan and apply again"
+		return possibleCauseWording{
+			"GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup",
+			"enable GitHub Actions, then run reco plan and apply again",
+		}
 	case settingdef.CauseDefaultSetupRunInProgress:
-		return "another default setup configuration may still be running, during which GitHub rejects a different configuration; " +
-			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan and apply again"
+		return possibleCauseWording{
+			"another default setup configuration may still be running, during which GitHub rejects a different configuration",
+			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan and apply again",
+		}
 	case settingdef.CauseRulesetNameTaken:
-		return "a ruleset of the same name, ignoring case, may have been created after reco read the rulesets just before the update; " +
-			"run reco plan, which then no longer shows this ruleset as a creation"
+		return possibleCauseWording{
+			"a ruleset of the same name, ignoring case, may have been created after reco read the rulesets just before the update",
+			"run reco plan, which then no longer shows this ruleset as a creation",
+		}
 	case settingdef.CauseRulesetValueNotAccepted:
-		return "GitHub may not accept a declared value, such as a bypass actor, the integration_id of an app not installed on the repository, " +
-			"or a required deployment environment that no longer exists; correct the value and apply again"
+		return possibleCauseWording{
+			"GitHub may not accept a declared value, such as a bypass actor, the integration_id of an app not installed on the repository, " +
+				"or a required deployment environment that no longer exists",
+			"correct the value and apply again",
+		}
 	case settingdef.CausePrerequisiteNotSatisfied:
-		return "a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored; " +
-			"run reco plan to see whether the change can still be applied"
+		return possibleCauseWording{
+			"a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored",
+			"run reco plan to see whether the change can still be applied",
+		}
 	case settingdef.CauseDestinationRemoved:
-		return "the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; " +
-			"run reco plan to see the current state"
+		return possibleCauseWording{
+			"the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update",
+			"run reco plan to see the current state",
+		}
+	case settingdef.CauseImmutableSubjectEnforced:
+		return possibleCauseWording{
+			"GitHub may enforce the immutable subject on this repository, as it does for repositories created, renamed, or transferred after July 15, 2026, " +
+				"and keep use_immutable_subject true while accepting false",
+			"run reco plan to check that use_immutable_subject is still true, and if so, set it to true or remove it from the configuration file",
+		}
+	case settingdef.CauseIneligibleReviewersDropped:
+		return possibleCauseWording{
+			"GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository",
+			"run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again",
+		}
 	}
-	return invariant.UnhandledCase[string](kind)
+	return invariant.UnhandledCase[possibleCauseWording](kind)
 }
 
 // preconditionText は、論理的な設定変更 change の index 番目の更新操作の変更前提が成立しなかった理由 check を表示の 1 行で返す。

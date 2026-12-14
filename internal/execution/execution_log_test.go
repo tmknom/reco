@@ -137,10 +137,10 @@ func TestExecutionLog_DesiredStateChecked(t *testing.T) {
 	}{
 		{name: "matched", confirmation: ConfirmationMatched(), next: stopConfirmed, want: common("matched", "confirmed")},
 		{
-			name: "mismatched shows the mismatched settings", confirmation: ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}), next: stopLimitReached,
+			name: "mismatched shows the mismatched settings", confirmation: ConfirmationMismatched([]MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: setting.BoolValue(false)}}), next: stopLimitReached,
 			want: with(common("mismatched", "limit_reached"), "mismatched_settings", []any{allowAutoMerge}),
 		},
-		{name: "mismatched on a single observation", confirmation: ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)}), next: stopSingleObservation,
+		{name: "mismatched on a single observation", confirmation: ConfirmationMismatched([]MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: setting.BoolValue(false)}}), next: stopSingleObservation,
 			want: with(common("mismatched", "single_observation"), "mismatched_settings", []any{allowAutoMerge})},
 		{name: "identity mismatch", confirmation: ConfirmationIdentityMismatch(), next: stopNotExplainedByDelay, want: common("identity_mismatch", "not_explained_by_delay")},
 		{

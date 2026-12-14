@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -17,10 +18,13 @@ import (
 //trace:checks FR-012
 func TestConfirmationMismatched(t *testing.T) {
 	t.Run("mismatch carries the mismatched settings in the given order", func(t *testing.T) {
-		units := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)}
-		got := ConfirmationMismatched(units)
-		if got.outcome != DesiredStateMismatched || !slices.Equal(got.mismatched, units) {
-			t.Errorf("ConfirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, DesiredStateMismatched, units)
+		mismatched := []MismatchedSetting{
+			{Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge), Observed: setting.BoolValue(false)},
+			{Unit: setting.RepositorySettingUnit(setting.AllowMergeCommit), Observed: setting.BoolValue(true)},
+		}
+		got := ConfirmationMismatched(mismatched)
+		if got.outcome != DesiredStateMismatched || !reflect.DeepEqual(got.mismatched, mismatched) {
+			t.Errorf("ConfirmationMismatched() = %v, %v, want %v, %v", got.outcome, got.mismatched, DesiredStateMismatched, mismatched)
 		}
 	})
 
@@ -37,22 +41,17 @@ func TestConfirmationMismatched(t *testing.T) {
 // TestDesiredStateConfirmation_Readers は、区別ごとに伴うものだけを読めることを確かめる。
 func TestDesiredStateConfirmation_Readers(t *testing.T) {
 	unit := setting.RepositorySettingUnit(setting.AllowedActions)
-	mismatched := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge)}
+	mismatched := []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)}
 	failure := OperationFailure{err: observation.ErrUnexpectedResponse}
 	reason := observation.UpperSettingState(setting.ActionsEnabled)
-
-	t.Run("mismatch returns the mismatched settings", func(t *testing.T) {
-		got := ConfirmationMismatched(mismatched)
-		if got.Outcome() != DesiredStateMismatched || !slices.Equal(got.Mismatched(), mismatched) {
-			t.Errorf("Outcome(), Mismatched() = %v, %v, want %v, %v", got.Outcome(), got.Mismatched(), DesiredStateMismatched, mismatched)
-		}
+	confirmation := ConfirmationMismatched([]MismatchedSetting{
+		{Unit: mismatched[0], Observed: setting.BoolValue(false)},
+		{Unit: mismatched[1], Observed: setting.BoolValue(true)},
 	})
 
-	t.Run("mutating the returned mismatched settings does not change the confirmation", func(t *testing.T) {
-		got := ConfirmationMismatched(slices.Clone(mismatched))
-		got.Mismatched()[0] = setting.RepositorySettingUnit(setting.AllowedActions)
-		if !slices.Equal(got.Mismatched(), mismatched) {
-			t.Errorf("Mismatched() after mutating a returned slice = %v, want %v", got.Mismatched(), mismatched)
+	t.Run("mismatch returns the mismatched settings", func(t *testing.T) {
+		if confirmation.Outcome() != DesiredStateMismatched || !slices.Equal(confirmation.Mismatched(), mismatched) {
+			t.Errorf("Outcome(), Mismatched() = %v, %v, want %v, %v", confirmation.Outcome(), confirmation.Mismatched(), DesiredStateMismatched, mismatched)
 		}
 	})
 
@@ -599,14 +598,14 @@ func TestConfirmDesiredState_EnvironmentCreationWithAbsentVariable(t *testing.T)
 			if got.outcome != tc.want {
 				t.Errorf("confirmDesiredState() = %v, want %v", got.outcome, tc.want)
 			}
-			if !slices.Equal(got.mismatched, tc.wantMismatched) {
-				t.Errorf("confirmDesiredState() mismatched settings = %v, want %v", got.mismatched, tc.wantMismatched)
+			if !slices.Equal(got.Mismatched(), tc.wantMismatched) {
+				t.Errorf("confirmDesiredState() mismatched settings = %v, want %v", got.Mismatched(), tc.wantMismatched)
 			}
 		})
 	}
 }
 
-// TestMismatchedManagedSettings は、期待状態のうち、期待値と異なる値を観測した管理設定を、期待状態の並びで返すことを確かめる。
+// TestMismatchedManagedSettings は、期待状態のうち、期待値と異なる値を観測した管理設定を、更新後の観測値とともに期待状態の並びで返すことを確かめる。
 //
 //trace:checks FR-012 FR-013
 func TestMismatchedManagedSettings(t *testing.T) {
@@ -617,16 +616,19 @@ func TestMismatchedManagedSettings(t *testing.T) {
 		name     string
 		change   changeplan.LogicalChange
 		observed observation.Result
-		want     []setting.Unit
+		want     []MismatchedSetting
 	}{
 		{name: "all matching settings return none", change: mergeMethodSwapChange(t), observed: general(true, false), want: nil},
 		{
-			name: "only the differing one of the bundled settings is returned", change: mergeMethodSwapChange(t), observed: general(true, true),
-			want: []setting.Unit{setting.RepositorySettingUnit(setting.AllowMergeCommit)},
+			name: "only the differing one of the bundled settings is returned with its observed value", change: mergeMethodSwapChange(t), observed: general(true, true),
+			want: []MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowMergeCommit), Observed: setting.BoolValue(true)}},
 		},
 		{
 			name: "both differing settings are returned in the order of the desired state", change: mergeMethodSwapChange(t), observed: general(false, true),
-			want: []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)},
+			want: []MismatchedSetting{
+				{Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge), Observed: setting.BoolValue(false)},
+				{Unit: setting.RepositorySettingUnit(setting.AllowMergeCommit), Observed: setting.BoolValue(true)},
+			},
 		},
 		{
 			// 値を確認できていない設定を、期待値と異なるとは示さないため
@@ -634,12 +636,12 @@ func TestMismatchedManagedSettings(t *testing.T) {
 			observed: observationtest.ResultOf(
 				observationtest.RepositoryID(1), observationtest.ActionsAllowing(observation.Observed(setting.AllowedActionsAll), observation.Observed(false)),
 			),
-			want: []setting.Unit{setting.RepositorySettingUnit(setting.AllowedActions)},
+			want: []MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll)}},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := mismatchedManagedSettings(tc.change, tc.observed); !slices.Equal(got, tc.want) {
+			if got := mismatchedManagedSettings(tc.change, tc.observed); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("mismatchedManagedSettings() = %v, want %v", got, tc.want)
 			}
 		})
