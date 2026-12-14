@@ -56,10 +56,10 @@ func decodeEnvironmentSecret(data json.RawMessage) (observation.EnvironmentSecre
 		return observation.EnvironmentSecret{}, err
 	}
 	if *p.Name == "" {
-		return observation.EnvironmentSecret{}, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
+		return observation.EnvironmentSecret{}, unsupportedValueError("name")
 	}
 	if *p.UpdatedAt == "" {
-		return observation.EnvironmentSecret{}, fmt.Errorf("%w: unsupported value: updated_at", observation.ErrUnexpectedResponse)
+		return observation.EnvironmentSecret{}, unsupportedValueError("updated_at")
 	}
 	return observation.EnvironmentSecret{Name: *p.Name, UpdatedAt: *p.UpdatedAt}, nil
 }

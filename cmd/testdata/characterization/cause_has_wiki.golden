@@ -63,7 +63,7 @@ Applying changes...
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded; Desired state: does not match; Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set has_wiki to false or remove it from the configuration file"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded | Desired state: does not match | Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set has_wiki to false or remove it from the configuration file"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -129,7 +129,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded; Desired state: does not match; Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set has_wiki to false or remove it from the configuration file"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.has_wiki failed: Update request: succeeded | Desired state: does not match | Possible cause: wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set has_wiki to false or remove it from the configuration file"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

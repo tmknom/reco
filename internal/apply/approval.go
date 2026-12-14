@@ -56,7 +56,7 @@ func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approva
 		if errors.Is(err, execution.ErrInterruptedBeforeApproval) {
 			return notApprovedRecord(approval.Interrupted, ctx.Err()), execution.ApprovedChangePlan{}, nil
 		}
-		return approvalRecord{}, execution.ApprovedChangePlan{}, fmt.Errorf("apply cancelled: %w; no changes made", err)
+		return approvalRecord{}, execution.ApprovedChangePlan{}, cancelledError(err)
 	}
 	return approvalRecord{result: approval.Approved}, approved, nil
 }
@@ -70,12 +70,18 @@ func notRequestedRecord(err error) approvalRecord {
 func notApprovedRecord(reason approval.NotApprovedReason, cause error) approvalRecord {
 	switch reason {
 	case approval.Declined, approval.TerminalUnavailable, approval.Interrupted:
-		return approvalRecord{result: approval.NotApproved, reason: reason, err: fmt.Errorf("apply cancelled: %w; no changes made", cause)}
+		return approvalRecord{result: approval.NotApproved, reason: reason, err: cancelledError(cause)}
 	}
 	return invariant.UnhandledCase[approvalRecord](reason)
 }
 
 // changePlanWriteError は、変更計画を書けなかった error err を、承認プロンプトと通知の書き込みの失敗と同じく、操作と更新を開始しなかったことを添えた提示の失敗にする。
 func changePlanWriteError(err error) error {
-	return fmt.Errorf("apply cancelled: %w; no changes made", &PresentationError{Err: fmt.Errorf("write change plan: %w", err)})
+	return cancelledError(&PresentationError{Err: fmt.Errorf("write change plan: %w", err)})
+}
+
+// cancelledError は、更新を開始せずに止めたことを、原因 cause の前に示す error にする。
+// 原因を末尾に置くのは、原因が次にすることを含むとき、それをエラーの末尾に残すため。
+func cancelledError(cause error) error {
+	return fmt.Errorf("apply cancelled, no changes made: %w", cause)
 }

@@ -59,7 +59,7 @@ Applying changes...
     Precondition: not confirmed (read failed)
 --- stderr ---
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403)"}
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403): the role of the token owner or the permissions of the token may be insufficient; use a token of an account with the Admin role on the repository"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -119,7 +119,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403)"}
+{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403): the role of the token owner or the permissions of the token may be insufficient; use a token of an account with the Admin role on the repository"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

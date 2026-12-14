@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -65,8 +66,8 @@ func TestLoadTargets(t *testing.T) {
 		if !errors.Is(err, ErrInvalidInput) {
 			t.Fatalf("LoadTargets() error = %v, want %v", err, ErrInvalidInput)
 		}
-		if want := "repository owner/other is not declared"; err.Error() != want {
-			t.Errorf("LoadTargets() error = %q, want %q", err.Error(), want)
+		if !strings.Contains(err.Error(), "repository owner/other is not declared") {
+			t.Errorf("LoadTargets() error = %q, want it to name the undeclared repository", err.Error())
 		}
 	})
 }
@@ -117,9 +118,13 @@ func TestSelectTargets(t *testing.T) {
 		d := configuration.Declaration{Repositories: []configuration.RepositoryDeclaration{first, second}}
 		sel := mustReference(t, "owner/other")
 		_, err := selectTargets(d, &sel)
-		want := "repository owner/other is not declared"
-		if err == nil || err.Error() != want {
-			t.Errorf("selectTargets() error = %v, want %q", err, want)
+		if err == nil {
+			t.Fatal("selectTargets() error = nil, want an error")
+		}
+		for _, want := range []string{"owner/other", "plan and apply take only declared repositories", "reco show"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("selectTargets() error = %q, want it to contain %q", err.Error(), want)
+			}
 		}
 	})
 }

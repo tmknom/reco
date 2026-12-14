@@ -187,6 +187,9 @@ func notApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		return unchangeableConditionText(c)
 	case changeplan.NotApplicableUnverifiable, changeplan.NotApplicableDeletedValueUnshowable:
 		reason, _ := a.UnverifiableReason()
+		if declaresResourceAbsent(s) {
+			return unverifiableAbsenceText(s.Unit.Key(), reason)
+		}
 		return unverifiableValueText(s.Unit.Key(), reason)
 	case changeplan.NotApplicableResumedValueMayDiffer:
 		e, _ := a.ResumedBy()
@@ -206,6 +209,13 @@ func notApplicableReasonText(s changeplan.SettingPlan, a changeplan.Applicabilit
 		return referenceAbsentText(s, a.ReferenceTarget(), a.AbsentNames())
 	}
 	return invariant.UnhandledCase[string](a.Reason())
+}
+
+// declaresResourceAbsent は、変更予定 s が、存在しないことを宣言した Environment か Ruleset そのものかを返す。
+// 照合結果は見ない。名前の同一性を判定できず存在を確かめられない変更予定も含めるため。
+func declaresResourceAbsent(s changeplan.SettingPlan) bool {
+	key := s.Unit.Key()
+	return (key == setting.EnvironmentResource || key == setting.RulesetResource) && s.Desired.Equal(setting.Absent())
 }
 
 // unresolvedConditionText は、変更予定 s の上位の設定の状態の取得条件 c が成り立たない理由を、上位の設定ごとの文で返す。
@@ -258,25 +268,11 @@ func otherVisibility(v repository.Visibility) repository.Visibility {
 // unverifiableValueText は、管理の単位の形 key の現在の値か、削除で失われる値を、値を確かめられない理由 reason で確かめられない理由を返す。
 // Environment と Ruleset そのものは、名前の同一性と解釈しない部分を理由にでき、宣言の名前ごと外させる。文を持たない組は止まる。
 func unverifiableValueText(key setting.Key, reason observation.UnverifiableReason) string {
+	if clause, ok := resourceUnverifiableClause(key, reason); ok {
+		return clause + "; remove this " + resourceNoun(key) + " from the configuration"
+	}
 	switch reason {
-	case observation.UnverifiableExistenceUnknown:
-		if key == setting.RulesetResource {
-			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration"
-		}
-		if key.HasEnvironmentName() {
-			return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration"
-		}
-	case observation.UnverifiableUninterpretedParts:
-		if key == setting.EnvironmentResource {
-			return "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
-		}
-		if key == setting.RulesetResource {
-			return "the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration"
-		}
 	case observation.UnverifiableUnknownValue:
-		if key == setting.EnvironmentResource {
-			return "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
-		}
 		// 知らない値になる応答が一つに限られる設定は、汎用の文言の代わりに GitHub が返したものと設定画面での確かめ方を示す (Security の設計)
 		if n, ok := settingdef.All().UnknownValueNotationOf(key); ok {
 			name := key.DeclaredKeyName()
@@ -284,12 +280,64 @@ func unverifiableValueText(key setting.Key, reason observation.UnverifiableReaso
 		}
 		return "GitHub returned a value that reco does not know; remove " + removalKeyName(key) + " from the configuration"
 	case observation.UnverifiableNotReturned:
-		if key == setting.EnvironmentResource {
-			return "GitHub did not return a value of the environment; remove this environment from the configuration"
-		}
 		return "GitHub did not return the value; remove " + removalKeyName(key) + " from the configuration"
+	case observation.UnverifiableUninterpretedParts, observation.UnverifiableExistenceUnknown:
+		// Environment と Ruleset 以外は、名前の同一性と解釈しない部分を理由にできず、文を持たない
 	}
 	return invariant.Violated[string]("changeplanview: %s has no text for the unverifiable reason %v", key, reason)
+}
+
+// unverifiableAbsenceText は、存在しないことを宣言した Environment か Ruleset そのもの (管理の単位の形 key) の、失われる値か存在を、値を確かめられない理由 reason で確かめられない理由を返す。
+// GitHub 上で消す操作と設定ファイルの直しの両方を示す理由は、表示仕様の Applicability にある。
+// 文を持たない組 (Ruleset の観測が作らない、知らない値と返らなかった値) は止まる。
+func unverifiableAbsenceText(key setting.Key, reason observation.UnverifiableReason) string {
+	clause, ok := resourceUnverifiableClause(key, reason)
+	if !ok {
+		return invariant.Violated[string]("changeplanview: %s declared absent has no text for the unverifiable reason %v", key, reason)
+	}
+	deletion := "to delete it"
+	if reason == observation.UnverifiableExistenceUnknown {
+		deletion = "if it exists"
+	}
+	return clause + "; " + deletion + ", delete it in the repository settings on GitHub, then remove this " + resourceNoun(key) + " from the configuration"
+}
+
+// resourceUnverifiableClause は、Environment と Ruleset の管理の単位の形 key の値を、値を確かめられない理由 reason で確かめられない理由を、直し方を含まない節で返す。
+// 文を持たない組は false を返す。
+func resourceUnverifiableClause(key setting.Key, reason observation.UnverifiableReason) (string, bool) {
+	switch reason {
+	case observation.UnverifiableExistenceUnknown:
+		if key == setting.RulesetResource {
+			return "a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters", true
+		}
+		if key.HasEnvironmentName() {
+			return "an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters", true
+		}
+	case observation.UnverifiableUninterpretedParts:
+		if key == setting.EnvironmentResource {
+			return "the environment on GitHub has protection rules that reco does not interpret", true
+		}
+		if key == setting.RulesetResource {
+			return "the ruleset on GitHub contains parts that reco does not interpret", true
+		}
+	case observation.UnverifiableUnknownValue:
+		if key == setting.EnvironmentResource {
+			return "the environment on GitHub has a value that reco does not know", true
+		}
+	case observation.UnverifiableNotReturned:
+		if key == setting.EnvironmentResource {
+			return "GitHub did not return a value of the environment", true
+		}
+	}
+	return "", false
+}
+
+// resourceNoun は、Ruleset の管理の単位の形 key には ruleset を、Environment の中の設定を含むそれ以外には environment を返す。
+func resourceNoun(key setting.Key) string {
+	if key == setting.RulesetResource {
+		return "ruleset"
+	}
+	return "environment"
 }
 
 // resumedValueText は、戻る副作用 e の受ける設定の効力が戻り得て、宣言した値を確かめられない理由を、起こす設定と受ける設定の組ごとの文で返す。

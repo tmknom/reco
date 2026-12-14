@@ -452,13 +452,31 @@ func TestObserveReturnsFailure(t *testing.T) {
 		scope    observation.Scope
 		wantKind error
 		wantMsg  string
+		// wantNextStep と absentNextStep は、文言の末尾の次にすることと、付かない次にすること。
+		wantNextStep   string
+		absentNextStep string
 	}{
 		{
-			name:     "repository fetch failure",
-			routes:   map[string]githubtest.Response{"GET " + repositoryPath: {Status: http.StatusNotFound}},
-			scope:    observation.ScopeOf(nil),
-			wantKind: observation.ErrNotFound,
-			wantMsg:  "fetch repository owner/repo: not found or not accessible (HTTP 404)",
+			name:           "repository fetch failure says to check the name and the account",
+			routes:         map[string]githubtest.Response{"GET " + repositoryPath: {Status: http.StatusNotFound}},
+			scope:          observation.ScopeOf(nil),
+			wantKind:       observation.ErrNotFound,
+			wantMsg:        "fetch repository owner/repo: not found or not accessible (HTTP 404): ",
+			wantNextStep:   repositoryNotFoundNextStep,
+			absentNextStep: permissionNextStep,
+		},
+		{
+			// リポジトリを読めたあとの 404 は名前の綴りでは起きないため、綴りの案内を付けない
+			name: "not found after the repository fetch says only that permissions may be insufficient",
+			routes: map[string]githubtest.Response{
+				"GET " + repositoryPath:          githubtest.OK(repositoryBody),
+				"GET " + workflowPermissionsPath: {Status: http.StatusNotFound},
+			},
+			scope:          observation.ScopeOf(nil).WithAreas(setting.AreaWorkflowPermissions),
+			wantKind:       observation.ErrNotFound,
+			wantMsg:        "fetch workflow permissions owner/repo: not found or not accessible (HTTP 404): ",
+			wantNextStep:   permissionNextStep,
+			absentNextStep: repositoryNotFoundNextStep,
 		},
 	}
 	for _, tc := range cases {
@@ -478,8 +496,11 @@ func TestObserveReturnsFailure(t *testing.T) {
 			if !errors.Is(err, tc.wantKind) {
 				t.Errorf("Observe() error = %v, want %v", err, tc.wantKind)
 			}
-			if err.Error() != tc.wantMsg {
-				t.Errorf("Observe() error message = %q, want %q", err.Error(), tc.wantMsg)
+			if !strings.HasPrefix(err.Error(), tc.wantMsg) {
+				t.Errorf("Observe() error message = %q, want it to start with %q", err.Error(), tc.wantMsg)
+			}
+			if !strings.HasSuffix(err.Error(), tc.wantNextStep) || strings.Contains(err.Error(), tc.absentNextStep) {
+				t.Errorf("Observe() error message = %q, want it to end with %q and not to contain %q", err.Error(), tc.wantNextStep, tc.absentNextStep)
 			}
 		})
 	}

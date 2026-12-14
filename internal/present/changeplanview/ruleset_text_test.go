@@ -573,8 +573,18 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: "  rulesets.legacy: (uninterpreted parts) -> absent\n" +
-				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
+				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this ruleset from the configuration)\n" +
 				"      rule type: \"workflows\"\n",
+		},
+		{
+			name: "declared absence of a ruleset whose existence is unknown shows the state -> absent and the reason to delete it if it exists",
+			s: changeplan.SettingPlan{
+				Unit: rulesetUnit(t, "legacy"), Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown),
+				Desired:  setting.Absent(),
+				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
+			},
+			want: "  rulesets.legacy: (existence unknown) -> absent\n" +
+				"    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; if it exists, delete it in the repository settings on GitHub, then remove this ruleset from the configuration)\n",
 		},
 	}
 	for _, tc := range cases {

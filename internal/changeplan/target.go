@@ -83,7 +83,7 @@ func selectTargets(d configuration.Declaration, selection *repository.Reference)
 		return r.Reference.EqualFold(*selection)
 	})
 	if i < 0 {
-		return nil, fmt.Errorf("repository %s is not declared", selection)
+		return nil, fmt.Errorf("repository %s is not declared in the configuration file; plan and apply take only declared repositories; run reco show to see its current settings", selection)
 	}
 	return d.Repositories[i : i+1], nil
 }

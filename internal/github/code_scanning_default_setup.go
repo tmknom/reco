@@ -127,7 +127,7 @@ func languagesObservation(raw json.RawMessage) (observation.SettingObservation[[
 	languages := make([]string, len(items))
 	for i, language := range items {
 		if language == nil {
-			return observation.SettingObservation[[]string]{}, fmt.Errorf("%w: unsupported value: languages", observation.ErrUnexpectedResponse)
+			return observation.SettingObservation[[]string]{}, unsupportedValueError("languages")
 		}
 		languages[i] = *language
 	}

@@ -105,7 +105,7 @@ func decodeVariable(data json.RawMessage) (observation.Variable, error) {
 		return observation.Variable{}, err
 	}
 	if *p.Name == "" {
-		return observation.Variable{}, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
+		return observation.Variable{}, unsupportedValueError("name")
 	}
 	return observation.Variable{Name: *p.Name, Value: *p.Value}, nil
 }

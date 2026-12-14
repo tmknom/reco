@@ -42,7 +42,7 @@ func decodeRulesetSummaries(items []json.RawMessage) ([]rulesetSummary, error) {
 			return nil, err
 		}
 		if *p.Name == "" {
-			return nil, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
+			return nil, unsupportedValueError("name")
 		}
 		key := simpleFoldKey(*p.Name)
 		if _, duplicate := seen[key]; duplicate {
@@ -177,7 +177,7 @@ func decodeRefNamePatterns(raw json.RawMessage, path string) ([]string, []observ
 	patterns := make([]string, len(values))
 	for i, v := range values {
 		if v == nil {
-			return nil, nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, path)
+			return nil, nil, unsupportedValueError(path)
 		}
 		patterns[i] = *v
 	}
@@ -241,7 +241,7 @@ func decodeBypassActorID(actorType setting.BypassActorType, raw json.RawMessage)
 	switch actorType {
 	case setting.BypassActorDeployKey:
 		if !isAbsent(raw) {
-			return 0, nil, fmt.Errorf("%w: unsupported value: bypass_actors.actor_id", observation.ErrUnexpectedResponse)
+			return 0, nil, unsupportedValueError("bypass_actors.actor_id")
 		}
 		return 0, nil, nil
 	case setting.BypassActorRepositoryRole, setting.BypassActorUser, setting.BypassActorIntegration:
@@ -480,7 +480,7 @@ func decodeRequiredDeploymentsRule(parameters map[string]json.RawMessage) (setti
 	environments := make([]string, len(names))
 	for i, name := range names {
 		if name == nil {
-			return setting.RulesetRule{}, nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, environmentsPath)
+			return setting.RulesetRule{}, nil, unsupportedValueError(environmentsPath)
 		}
 		environments[i] = *name
 	}
@@ -622,7 +622,7 @@ func decodeObject(raw json.RawMessage, path string) (map[string]json.RawMessage,
 		return nil, fmt.Errorf("%w: %s: %w", observation.ErrUnexpectedResponse, path, err)
 	}
 	if fields == nil {
-		return nil, fmt.Errorf("%w: unsupported value: %s", observation.ErrUnexpectedResponse, path)
+		return nil, unsupportedValueError(path)
 	}
 	return fields, nil
 }

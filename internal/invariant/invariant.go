@@ -11,6 +11,12 @@ import (
 	"runtime/debug"
 )
 
+// BugReportURL は、reco の不具合を報告する先の URL。
+const BugReportURL = "https://github.com/tmknom/reco/issues"
+
+// bugReportRequest は、スタックより前に置く。利用者はエラーの1行目だけを読むことが多いため。
+const bugReportRequest = "this is a bug in reco; report it at " + BugReportURL + " with this whole error"
+
 // UnhandledCase は、定数を列挙する switch のどの case にも当たらない値 value で止まる。
 // Go は列挙の値の集合を閉じられないため、lint の exhaustive が case の足し忘れを検出し、この関数が定義にない値を検出する。
 // この関数で終える switch には default を置かない。lint の設定 (default-signifies-exhaustive) では、default が exhaustive の検査を止めるため。
@@ -37,10 +43,10 @@ func Catch(f func()) (err error) {
 		}
 		stack := debug.Stack()
 		if cause, ok := r.(error); ok {
-			err = fmt.Errorf("internal error: %w\n%s", cause, stack)
+			err = fmt.Errorf("internal error: %w; %s\n%s", cause, bugReportRequest, stack)
 			return
 		}
-		err = fmt.Errorf("internal error: %v\n%s", r, stack)
+		err = fmt.Errorf("internal error: %v; %s\n%s", r, bugReportRequest, stack)
 	}()
 	f()
 	return nil

@@ -89,7 +89,7 @@ Applying changes...
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded; Desired state: does not match; Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -183,7 +183,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded; Desired state: does not match; Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

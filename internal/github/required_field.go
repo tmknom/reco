@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 )
+
+const unsupportedValueNextStep = "this is unlikely to be caused by insufficient permissions; if it persists, report it at " + invariant.BugReportURL
 
 type requiredField struct {
 	key  string
@@ -73,11 +76,13 @@ func decodeRequired[T any](raw json.RawMessage, path string) (T, error) {
 }
 
 // missingOrNullError は、欠けた項目 missing と null の項目 null を報告する取得契約に適合しない応答の error を返す。どちらもなければ nil を返す。
-// 文言を分ける理由は GitHub API 通信の設計の取得契約にある。欠落を先に並べるのは、利用者が直せる権限の不足を先に示すため。
+// 文言を分ける理由と添える次にすることは GitHub API 通信の設計の取得契約にある。欠落を先に並べるのは、利用者が直せる権限の不足を先に示すため。
 func missingOrNullError(missing, null []string) error {
 	var reasons []string
+	nextStep := unsupportedValueNextStep
 	if len(missing) > 0 {
 		reasons = append(reasons, "missing fields: "+strings.Join(missing, ", "))
+		nextStep = permissionNextStep
 	}
 	if len(null) > 0 {
 		reasons = append(reasons, "unsupported value: "+strings.Join(null, ", "))
@@ -85,7 +90,12 @@ func missingOrNullError(missing, null []string) error {
 	if len(reasons) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: %s", observation.ErrUnexpectedResponse, strings.Join(reasons, "; "))
+	return fmt.Errorf("%w: %s: %s", observation.ErrUnexpectedResponse, strings.Join(reasons, "; "), nextStep)
+}
+
+// unsupportedValueError は、reco が受け付けない値を返した項目 path の、取得契約に適合しない応答の error を返す。
+func unsupportedValueError(path string) error {
+	return missingOrNullError(nil, []string{path})
 }
 
 // isAbsent は、キーの欠落か null の値かを返す。欠落した値は nil、null の値は "null" の RawMessage になる。

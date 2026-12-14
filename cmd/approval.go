@@ -21,7 +21,7 @@ const autoApprovalNotice = "Changes automatically approved (--auto-approve).\n"
 // requestApproval は、利用者に対話承認を求め、承認されたときだけ nil を返す。
 func requestApproval(ctx context.Context, in io.Reader, interactive bool, prompt io.Writer) error {
 	if !interactive {
-		return &apply.NotApprovedError{Reason: approval.TerminalUnavailable, Err: errors.New("approval not available: standard input is not a terminal")}
+		return &apply.NotApprovedError{Reason: approval.TerminalUnavailable, Err: errors.New("approval not available: standard input is not a terminal; run reco apply in a terminal, or pass --auto-approve to approve the plan without a prompt")}
 	}
 	if _, err := io.WriteString(prompt, approvalPrompt); err != nil {
 		return &apply.PresentationError{Err: fmt.Errorf("write approval prompt: %w", err)}

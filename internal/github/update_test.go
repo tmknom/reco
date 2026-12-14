@@ -3,6 +3,7 @@ package github
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -270,5 +271,26 @@ func TestUpdate_StopsBeforeSending(t *testing.T) {
 				_, _ = c.Update(t.Context(), mustReference(t, "owner/repo"), tc.endpoint, tc.values, tc.destination)
 			})
 		})
+	}
+}
+
+// TestUpdate_NotFoundHasNoReadNextStep は、更新要求の 404 のエラーが、読み取りの 404 の次にすることを含まないことを確かめる。
+//
+//trace:checks FR-013
+func TestUpdate_NotFoundHasNoReadNextStep(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	values := []settingdef.SentValue{sendSetting(setting.DeleteBranchOnMerge, setting.BoolValue(true))}
+
+	_, err := c.Update(t.Context(), mustReference(t, "owner/repo"), repositorySettingEndpoint(setting.DeleteBranchOnMerge), values, UpdateDestination{})
+
+	if !errors.Is(err, observation.ErrNotFound) {
+		t.Fatalf("Update() error = %v, want %v", err, observation.ErrNotFound)
+	}
+	for _, step := range []string{repositoryNotFoundNextStep, permissionNextStep} {
+		if strings.Contains(err.Error(), step) {
+			t.Errorf("error = %q, must not carry the next step of a read %q", err, step)
+		}
 	}
 }

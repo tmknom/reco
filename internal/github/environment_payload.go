@@ -45,7 +45,7 @@ func decodeEnvironment(data json.RawMessage) (observation.Environment, error) {
 		return observation.Environment{}, err
 	}
 	if *p.Name == "" {
-		return observation.Environment{}, fmt.Errorf("%w: unsupported value: name", observation.ErrUnexpectedResponse)
+		return observation.Environment{}, unsupportedValueError("name")
 	}
 	mode, err := decodeDeploymentBranchPolicyMode(p.DeploymentBranchPolicy)
 	if err != nil {
@@ -104,7 +104,7 @@ func decodeReturnedDeploymentBranchPolicyMode(raw json.RawMessage) (setting.Depl
 	case !*p.ProtectedBranches && *p.CustomBranchPolicies:
 		return setting.DeploymentBranchPolicySelected, nil
 	}
-	return "", fmt.Errorf("%w: unsupported value: deployment_branch_policy", observation.ErrUnexpectedResponse)
+	return "", unsupportedValueError("deployment_branch_policy")
 }
 
 // protectionRulePayload は欠落と null を検出するため、type をポインタで受け、公式の仕様が省略を許す値を json.RawMessage で受ける。
@@ -228,7 +228,7 @@ func decodeRequiredReviewers(rule protectionRulePayload) (observation.SettingObs
 	var unread unreadElements
 	for i, r := range elements {
 		if r == nil {
-			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, fmt.Errorf("%w: unsupported value: protection_rules.reviewers", observation.ErrUnexpectedResponse)
+			return observation.SettingObservation[setting.ReviewerSet]{}, observation.SettingObservation[bool]{}, unsupportedValueError("protection_rules.reviewers")
 		}
 		typeName, typeReturned, err := optionalValue[string]("protection_rules.reviewers.type", r.Type)
 		if err != nil {
@@ -336,7 +336,7 @@ func decodeDeploymentPattern(data json.RawMessage) (observation.SettingObservati
 		return observation.SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: %w", observation.ErrUnexpectedResponse, err)
 	}
 	if p == nil {
-		return observation.SettingObservation[deploymentPatternWithID]{}, fmt.Errorf("%w: unsupported value: branch_policies", observation.ErrUnexpectedResponse)
+		return observation.SettingObservation[deploymentPatternWithID]{}, unsupportedValueError("branch_policies")
 	}
 	id, idReturned, err := optionalValue[int64]("id", p.ID)
 	if err != nil {

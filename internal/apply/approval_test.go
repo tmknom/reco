@@ -62,7 +62,7 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 
 			got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, tc.changes...))
 
-			want := "apply cancelled: write change plan: " + errWrite.Error() + "; no changes made"
+			want := "apply cancelled, no changes made: write change plan: " + errWrite.Error()
 			if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || err.Error() != want {
 				t.Errorf("obtainApproval() error = %v, want a *PresentationError %q wrapping %v", err, want, errWrite)
 			}
@@ -136,7 +136,7 @@ func TestObtainApproval_Asked(t *testing.T) {
 				return &NotApprovedError{Reason: approval.Declined, Err: errDetail}
 			},
 			want: approval.NotApproved, wantReason: approval.Declined,
-			wantErr: "apply cancelled: approval declined; no changes made", wantErrIs: errDetail,
+			wantErr: "apply cancelled, no changes made: approval declined", wantErrIs: errDetail,
 		},
 		{
 			name: "wrapped terminal-unavailable approval is not approved with its reason",
@@ -144,7 +144,7 @@ func TestObtainApproval_Asked(t *testing.T) {
 				return fmt.Errorf("wrapped: %w", &NotApprovedError{Reason: approval.TerminalUnavailable, Err: errDetail})
 			},
 			want: approval.NotApproved, wantReason: approval.TerminalUnavailable,
-			wantErr: "apply cancelled: wrapped: approval declined; no changes made", wantErrIs: errDetail,
+			wantErr: "apply cancelled, no changes made: wrapped: approval declined", wantErrIs: errDetail,
 		},
 		{
 			name: "interruption after the approval is not approved as interrupted",
@@ -153,14 +153,14 @@ func TestObtainApproval_Asked(t *testing.T) {
 				return nil
 			},
 			want: approval.NotApproved, wantReason: approval.Interrupted,
-			wantErr: "apply cancelled: context canceled; no changes made", wantErrIs: context.Canceled,
+			wantErr: "apply cancelled, no changes made: context canceled", wantErrIs: context.Canceled,
 		},
 		{
 			name: "presentation failure from the approval is returned without an approval result",
 			approve: func(context.Context, context.CancelFunc) error {
 				return &PresentationError{Err: errPresentation}
 			},
-			wantReturnErr: "apply cancelled: write approval prompt: broken pipe; no changes made",
+			wantReturnErr: "apply cancelled, no changes made: write approval prompt: broken pipe",
 		},
 	}
 	for _, tc := range cases {
@@ -225,7 +225,7 @@ func TestObtainApproval_UnexpectedApprovalError(t *testing.T) {
 
 	got, _, err := obtainApproval(context.Background(), cfg, newPlan(t, allowAutoMergeMismatch()))
 
-	if !errors.Is(err, errUnexpected) || err.Error() != "apply cancelled: open the terminal: no such device; no changes made" {
+	if !errors.Is(err, errUnexpected) || err.Error() != "apply cancelled, no changes made: open the terminal: no such device" {
 		t.Errorf("obtainApproval() error = %v, want the unexpected error with no changes made", err)
 	}
 	if _, ok := errors.AsType[*PresentationError](err); ok {

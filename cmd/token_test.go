@@ -49,19 +49,25 @@ func TestSelectToken(t *testing.T) {
 
 //trace:checks FR-003
 func TestSelectToken_GitHubCLIFailure(t *testing.T) {
+	ghError := newGitHubCLIError(githubCLIFailed, "exit status 1", nil)
 	githubCLIToken := func(context.Context) (string, error) {
-		return "", errGitHubCLIFailed
+		return "", ghError
 	}
 	got, _, err := selectToken(t.Context(), fakeGetenv(nil), githubCLIToken)
-	if !errors.Is(err, errGitHubCLIFailed) {
-		t.Fatalf("selectToken() = %q, %v, want errGitHubCLIFailed", got, err)
+	if !errors.Is(err, ghError) {
+		t.Fatalf("selectToken() = %q, %v, want the error of gh", got, err)
 	}
 	// 失敗結果の分類が、文言ではなく値で認証情報の取得不能と判別できること
 	if !errors.Is(err, errNoToken) {
 		t.Errorf("selectToken() error = %v, want errNoToken", err)
 	}
-	if want := "no token: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: "; !strings.HasPrefix(err.Error(), want) {
+	if want := "no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh auth token failed (exit status 1)"; !strings.HasPrefix(err.Error(), want) {
 		t.Errorf("selectToken() error = %q, want prefix %q", err, want)
+	}
+	// 次にすることがエラーの末尾にある
+	_, nextStep := githubCLIText(githubCLIFailed)
+	if !strings.HasSuffix(err.Error(), "; "+nextStep) {
+		t.Errorf("selectToken() error = %q, want it to end with the next step %q", err, nextStep)
 	}
 }
 
@@ -207,7 +213,7 @@ func TestExecute_DoesNotRunGitHubCLI(t *testing.T) {
 			deps := testDependencies(opts)
 			deps.githubCLIToken = func(context.Context) (string, error) {
 				t.Error("gh was run, want it not to run")
-				return "", errGitHubCLIFailed
+				return "", newGitHubCLIError(githubCLIFailed, "", nil)
 			}
 			runExecuteWith(t, Environment{Getenv: fakeGetenv(tc.env)}, deps, tc.args...)
 		})
@@ -226,7 +232,7 @@ func TestExecute_InvalidInputDoesNotRunGitHubCLI(t *testing.T) {
 			deps := testDependencies(nil)
 			deps.githubCLIToken = func(context.Context) (string, error) {
 				t.Error("gh was run, want it not to run")
-				return "", errGitHubCLIFailed
+				return "", newGitHubCLIError(githubCLIFailed, "", nil)
 			}
 
 			code, stdout, _ := runExecuteWith(t, Environment{WorkDir: workDir, Getenv: fakeGetenv(nil)}, deps, command, "--format", "json")

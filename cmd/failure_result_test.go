@@ -95,7 +95,7 @@ func TestFailureDetail(t *testing.T) {
 	}{
 		{
 			name:        "gh failure during an interrupt is interrupted, not credentials unavailable",
-			err:         fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, errGitHubCLIFailed),
+			err:         fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, newGitHubCLIError(githubCLIFailed, "", nil)),
 			interrupted: true,
 			want:        jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeInterrupted},
 		},
@@ -107,7 +107,7 @@ func TestFailureDetail(t *testing.T) {
 		},
 		{
 			name: "missing token is credentials unavailable without a repository",
-			err:  fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, errGitHubCLINotFound),
+			err:  fmt.Errorf("%w: set GH_TOKEN: %w", errNoToken, newGitHubCLIError(githubCLINotFound, "", nil)),
 			want: jsonresult.ErrorDetail{Code: jsonresult.ErrorCodeCredentialsUnavailable},
 		},
 		{

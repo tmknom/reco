@@ -26,6 +26,16 @@ type possibleCauseWording struct {
 	nextStep    string
 }
 
+// identityMismatchText は、リポジトリ ID が承認したリポジトリと違うことを示す文。
+// identityMismatchCauseText は、その可能性と次にすること。表示仕様は Precondition と not confirmed の行に同じことを示すと定める。
+const (
+	identityMismatchText      = "repository ID differs from the approved repository"
+	identityMismatchCauseText = "; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again"
+)
+
+// detailSeparator は、changeError が理由の行をつなぐ区切り。理由は CLI 仕様の出力先とエラーにある。
+const detailSeparator = " | "
+
 // WriteReport は、選択したすべての対象リポジトリの変更結果を、宣言順に表示仕様の apply の形式で書く。
 // 注記は、先に完了した対象リポジトリの変更も GitHub に残るため、すべての対象リポジトリの記録から判定する。
 // 対象リポジトリの変更結果の組み立てが reco の不具合で止まったら、その対象リポジトリだけを内部エラーの行にし、
@@ -59,10 +69,11 @@ func WriteReport(w io.Writer, records []execution.RepositoryRecord) error {
 }
 
 // changeInternalErrorLine と reportInternalErrorLine は、reco の不具合で論理的な設定変更の実行が止まったことと、
-// 対象リポジトリの変更結果を組み立てられなかったことを示す理由の行。不具合の内容は error が示す。
+// 対象リポジトリの変更結果を組み立てられなかったことを示す理由の行。不具合の内容は error が示し、利用者にはその全体を添えた報告を求める。
 const (
-	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details"
-	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details"
+	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details" + bugReportRequest
+	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details" + bugReportRequest
+	bugReportRequest        = "; report this bug at " + invariant.BugReportURL + " with the whole error output"
 )
 
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
@@ -127,7 +138,7 @@ func changeError(record execution.ChangeRecord, target repository.Reference) err
 	if cause := errors.Join(record.Cause(), record.InternalError()); cause != nil {
 		return fmt.Errorf("change %s %s: %w", changeLabel(record.Change()), resultLabel(result), cause)
 	}
-	return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.Change()), resultLabel(result), strings.Join(details(record), "; "))
+	return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.Change()), resultLabel(result), strings.Join(details(record), detailSeparator))
 }
 
 // changeLabel は、変更結果で論理的な設定変更を示す名前を返す。変える管理設定の名前を、期待状態の並びで " + " でつなぐ。
@@ -408,7 +419,7 @@ func preconditionText(change changeplan.LogicalChange, index int, check executio
 	case execution.PreconditionUnconfirmed:
 		return "Precondition: " + observationFailureText(check.OperationFailure())
 	case execution.PreconditionIdentityMismatch:
-		return "Precondition: repository ID differs from the approved repository"
+		return "Precondition: " + identityMismatchText + identityMismatchCauseText
 	case execution.PreconditionCurrentValueChanged:
 		switch {
 		case changed.Key() == setting.EnvironmentResource && expectsEnvironmentCreatedInRun(change.Operations[index]):
@@ -479,7 +490,7 @@ func confirmationText(record execution.ChangeRecord) string {
 	case execution.DesiredStateObservationFailed:
 		return observationFailureText(confirmation.OperationFailure())
 	case execution.DesiredStateIdentityMismatch:
-		return "not confirmed (repository ID changed)"
+		return "not confirmed (" + identityMismatchText + ")" + identityMismatchCauseText
 	case execution.DesiredStateUnavailable:
 		unit, reason := confirmation.UnavailableSetting()
 		return unavailableConfirmationText(confirmation.FailureKind(), unit, reason)
@@ -556,9 +567,9 @@ func notConfirmedText(unit setting.Unit, reason observation.UnavailableReason) s
 		case observation.UnverifiableExistenceUnknown:
 			switch {
 			case unit.Key() == setting.RulesetResource:
-				return "not confirmed (ruleset existence unknown)"
+				return existenceUnknownText("a", "ruleset")
 			case unit.Key().HasEnvironmentName():
-				return "not confirmed (environment existence unknown)"
+				return existenceUnknownText("an", "environment")
 			}
 		case observation.UnverifiableUninterpretedParts:
 			if unit.Key() == setting.RulesetResource {
@@ -573,6 +584,12 @@ func notConfirmedText(unit setting.Unit, reason observation.UnavailableReason) s
 		// 取得条件による観測不能は効いていないことが確定するため、確かめられなかった確認失敗にならない
 	}
 	return invariant.Violated[string]("executionview: no not-confirmed text for unavailable reason %v of %s", reason, unit.String())
+}
+
+// existenceUnknownText は、GitHub に宣言した名前と比べられない名前の kind (ruleset か environment) があり、その存在を確かめられない確認失敗の表示を返す。
+// article は kind に付ける不定冠詞 (a か an)。
+func existenceUnknownText(article, kind string) string {
+	return "not confirmed (" + article + " " + kind + " on GitHub has a name that reco cannot compare with the declared one, such as one with non-ASCII characters, so reco cannot tell whether this " + kind + " exists)"
 }
 
 func writeDetails(b *strings.Builder, indent string, lines []string) {

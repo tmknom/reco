@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
@@ -52,7 +52,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "uninterpreted_parts",
-            "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
+            "message": "the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -115,7 +115,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
@@ -166,7 +166,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "uninterpreted_parts",
-            "message": "the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration"
+            "message": "the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -218,7 +218,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
