@@ -12,17 +12,20 @@ const configurationSchemaPath = "../../docs/spec/configuration.schema.json"
 // repositoryHead は、repositories[] の要素の中身だけを書いた例を、設定ファイル全体にするために前に足す行。
 const repositoryHead = "repositories:\n  - name: owner/repo\n"
 
-// repositoryPointer と generalPointer は、Schema の中の repositories[] の要素と general のマッピングの位置 (JSON Pointer)。
+// repositoryPointer と、それに続く定数は、Schema の中の repositories[] の要素と、その下の領域のマッピングの位置 (JSON Pointer)。
 const (
 	repositoryPointer = "/properties/repositories/items"
 	generalPointer    = repositoryPointer + "/properties/general"
+	actionsPointer    = repositoryPointer + "/properties/actions"
+	securityPointer   = repositoryPointer + "/properties/security"
 )
+
+// conditionalKeywords は、値にスキーマを持ち、if のスキーマに値が従うかで、else のスキーマを当てるかを決めるキーワード。
+var conditionalKeywords = []string{"if", "else"}
 
 // unconstrainedProperties は、Schema をまだ書いていないため、名前だけを properties に置いて値を制約しないプロパティ。
 var unconstrainedProperties = []string{
-	repositoryPointer + "/properties/actions",
 	repositoryPointer + "/properties/environments",
-	repositoryPointer + "/properties/security",
 	repositoryPointer + "/properties/rulesets",
 }
 
@@ -40,7 +43,7 @@ func schemaDocument(t *testing.T) map[string]any {
 	return doc
 }
 
-// schemaNodes は、doc の根と、properties と items をたどって届くスキーマを、JSON Pointer ごとに返す。
+// schemaNodes は、doc の根と、properties、items、conditionalKeywords をたどって届くスキーマを、JSON Pointer ごとに返す。
 // ほかのキーワードの下はたどらない。そうしたキーワードは、既知のキーワードの一覧にないためテストが失敗する。
 func schemaNodes(doc map[string]any) map[string]map[string]any {
 	nodes := map[string]map[string]any{}
@@ -56,6 +59,11 @@ func schemaNodes(doc map[string]any) map[string]map[string]any {
 		}
 		if items, ok := node["items"].(map[string]any); ok {
 			walk(pointer+"/items", items)
+		}
+		for _, keyword := range conditionalKeywords {
+			if subschema, ok := node[keyword].(map[string]any); ok {
+				walk(pointer+"/"+keyword, subschema)
+			}
 		}
 	}
 	walk("", doc)
