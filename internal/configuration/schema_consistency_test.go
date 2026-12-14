@@ -21,10 +21,14 @@ import (
 
 // knownKeywords は、Schema が使ってよいキーワード。書かないキーワード ($id、エディター固有のもの) は設定ファイルのインターフェイス設計方針が定める。
 // 綴りを誤ったキーワードは、メタスキーマも検証のライブラリも拒否せずに無視するため、一覧と比べて見つける。
-var knownKeywords = []string{
-	"$schema", "title", "description", "type", "properties", "required", "additionalProperties",
-	"items", "minItems", "maxItems", "uniqueItems", "minProperties", "minLength", "pattern", "enum",
-}
+// 値を拒否するキーワードは、確かめるテストごとの一覧から組み立て、どのテストも確かめないキーワードを足せないようにする。
+var knownKeywords = slices.Concat(
+	// 値を拒否しないキーワード。if と else は、下のスキーマのキーワードが値を拒否する
+	[]string{"$schema", "title", "description", "properties", "items", "if", "else"},
+	// キーごとの例と代表的な誤り (type、additionalProperties)、入力検証の値との比較 (enum) が確かめるキーワード
+	[]string{"type", "additionalProperties", "enum"},
+	constraintKeywords,
+)
 
 func TestConfigurationSchema_UsesDraft07AndKnownKeywords(t *testing.T) {
 	doc := schemaDocument(t)
@@ -92,6 +96,18 @@ var keyProbes = map[string]string{
 	generalPointer:    repositoryHead + "    general:\n      undefined_key: true\n",
 	generalPointer + "/properties/squash_merge_commit": repositoryHead + "    general:\n      squash_merge_commit:\n        undefined_key: true\n",
 	generalPointer + "/properties/merge_commit":        repositoryHead + "    general:\n      merge_commit:\n        undefined_key: true\n",
+	actionsPointer: repositoryHead + "    actions:\n      undefined_key: true\n",
+	actionsPointer + "/properties/permissions":                             repositoryHead + "    actions:\n      permissions:\n        undefined_key: true\n",
+	actionsPointer + "/properties/permissions/properties/selected_actions": repositoryHead + "    actions:\n      permissions:\n        allowed_actions: selected\n        selected_actions:\n          undefined_key: true\n",
+	actionsPointer + "/properties/workflow_permissions":                    repositoryHead + "    actions:\n      workflow_permissions:\n        undefined_key: true\n",
+	actionsPointer + "/properties/access":                                  repositoryHead + "    actions:\n      access:\n        undefined_key: true\n",
+	actionsPointer + "/properties/fork_pr_contributor_approval":            repositoryHead + "    actions:\n      fork_pr_contributor_approval:\n        undefined_key: true\n",
+	actionsPointer + "/properties/fork_pr_workflows_private_repos":         repositoryHead + "    actions:\n      fork_pr_workflows_private_repos:\n        undefined_key: true\n",
+	actionsPointer + "/properties/artifact_and_log_retention":              repositoryHead + "    actions:\n      artifact_and_log_retention:\n        undefined_key: true\n",
+	actionsPointer + "/properties/oidc_subject":                            repositoryHead + "    actions:\n      oidc_subject:\n        undefined_key: true\n",
+	actionsPointer + "/properties/variables/items":                         repositoryHead + "    actions:\n      variables:\n        - undefined_key: true\n",
+	securityPointer: repositoryHead + "    security:\n      undefined_key: true\n",
+	securityPointer + "/properties/code_scanning_default_setup": repositoryHead + "    security:\n      code_scanning_default_setup:\n        undefined_key: true\n",
 }
 
 func TestConfigurationSchema_KeysMatchValidation(t *testing.T) {
@@ -123,7 +139,8 @@ func TestConfigurationSchema_KeysMatchValidation(t *testing.T) {
 func TestConfigurationSchema_UnconstrainedPropertiesAreListed(t *testing.T) {
 	nodes := schemaNodes(schemaDocument(t))
 	for pointer, node := range nodes {
-		if _, typed := node["type"]; typed {
+		// if と else の下のスキーマは、その位置の値の型を決めない
+		if _, typed := node["type"]; typed || slices.Contains(conditionalKeywords, path.Base(pointer)) {
 			continue
 		}
 		switch {
@@ -148,12 +165,22 @@ func TestConfigurationSchema_UnconstrainedPropertiesAreListed(t *testing.T) {
 func TestConfigurationSchema_EnumerationsMatchValidation(t *testing.T) {
 	squashMergeCommit := generalPointer + "/properties/squash_merge_commit/properties/"
 	mergeCommit := generalPointer + "/properties/merge_commit/properties/"
+	defaultSetup := securityPointer + "/properties/code_scanning_default_setup/properties/"
 	want := map[string][]string{
-		squashMergeCommit + "title":                                 stringsOf(setting.SquashMergeCommitTitles()),
-		squashMergeCommit + "message":                               stringsOf(setting.SquashMergeCommitMessages()),
-		mergeCommit + "title":                                       stringsOf(setting.MergeCommitTitles()),
-		mergeCommit + "message":                                     stringsOf(setting.MergeCommitMessages()),
-		generalPointer + "/properties/pull_request_creation_policy": stringsOf(setting.PullRequestCreationPolicies()),
+		squashMergeCommit + "title":                                           stringsOf(setting.SquashMergeCommitTitles()),
+		squashMergeCommit + "message":                                         stringsOf(setting.SquashMergeCommitMessages()),
+		mergeCommit + "title":                                                 stringsOf(setting.MergeCommitTitles()),
+		mergeCommit + "message":                                               stringsOf(setting.MergeCommitMessages()),
+		generalPointer + "/properties/pull_request_creation_policy":           stringsOf(setting.PullRequestCreationPolicies()),
+		actionsPointer + "/properties/permissions/properties/allowed_actions": stringsOf(setting.AllowedActionsPolicies()),
+		actionsPointer + "/properties/workflow_permissions/properties/default_workflow_permissions": stringsOf(setting.PermissionLevels()),
+		actionsPointer + "/properties/access/properties/access_level":                               stringsOf(acceptedValues(setting.AccessLevels(), declarableAccessLevel)),
+		actionsPointer + "/properties/fork_pr_contributor_approval/properties/approval_policy":      stringsOf(setting.ForkPullRequestApprovalPolicies()),
+		// 存在しないことの宣言は declaredAbsence が文字列の absent との一致で読み、setting に一覧を持たない
+		actionsPointer + "/properties/variables/items/properties/state": {"absent"},
+		defaultSetup + "state":        stringsOf(setting.CodeScanningDefaultSetupStates()),
+		defaultSetup + "query_suite":  stringsOf(setting.CodeScanningQuerySuites()),
+		defaultSetup + "threat_model": stringsOf(setting.CodeScanningThreatModels()),
 	}
 	nodes := schemaNodes(schemaDocument(t))
 	for pointer, node := range nodes {
