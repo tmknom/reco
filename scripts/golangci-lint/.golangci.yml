@@ -264,7 +264,7 @@ linters:
             - "!${base-path}/internal/jsonoutputtest/**"
           deny:
             - pkg: github.com/google/jsonschema-go
-              desc: only tests validate JSON output against the schema
+              desc: only tests validate JSON output and configuration files against their JSON Schemas
         declaration-without-observation:
           list-mode: lax
           files:
