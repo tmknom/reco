@@ -74,6 +74,21 @@ func TestFileLoad(t *testing.T) {
 		}
 	})
 
+	t.Run("file starting with a schema comment is read as the same declaration", func(t *testing.T) {
+		const comment = "# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/v0.4.2/docs/spec/configuration.schema.json\n"
+		got, err := load(comment + minimal)
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		want, err := load(minimal)
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Load() = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("invalid document is rejected with the user path and with no declaration", func(t *testing.T) {
 		got, err := load("")
 		if err == nil || !strings.HasPrefix(err.Error(), wantPrefix) {

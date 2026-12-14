@@ -6,6 +6,9 @@ on:
       - "**.go"
       - go.mod
       - go.sum
+      # Go のテストが読む Go のコードの外のファイル (テスト戦略の「Go のテストが読むファイルと CI の起動条件」)
+      - docs/spec/*.schema.json
+      - "**/testdata/**"
       - scripts/coverage/**
       - scripts/golangci-lint/**
       - .github/workflows/go.yml
