@@ -1,0 +1,16 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      variables:
+        - name: GO_VERSION
+          value: "1.27"
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/variables --
+200
+@variables
+-- POST /repos/owner/repo/actions/variables --
+409
+{"message": "Already exists - Variable already exists", "status": "409"}

@@ -14,9 +14,11 @@ type UpdatePrerequisite struct {
 	response        UnsatisfiedResponse
 	// anticipated は、応答が拒否でない前提が持つ、更新直前に前提の設定が取っていると見込む値。
 	anticipated setting.Value
+	// rejectionStatus は、応答が拒否の前提が持つ、拒否の応答の HTTP ステータス。
+	rejectionStatus int
 }
 
-// RequiredState は、前提の設定に求める状態で、値か、担当者が一人以上いることのどちらか。更新の前提と設定の依存関係が使う。
+// RequiredState は、設定の値に求める状態で、値か、担当者が一人以上いることのどちらか。
 type RequiredState struct {
 	value     setting.Value
 	reviewers bool
@@ -36,9 +38,9 @@ const (
 	ResponseAcceptedChangingPrerequisite
 )
 
-// RejectedWithout は、前提の設定 prerequisite が状態 required でないと GitHub が dependent の更新を拒否する、更新の前提を返す。
-func RejectedWithout(dependent, prerequisite setting.Key, required RequiredState) UpdatePrerequisite {
-	return UpdatePrerequisite{dependent: dependent, prerequisite: prerequisite, required: required, response: ResponseRejected}
+// RejectedWithout は、前提の設定 prerequisite が状態 required でないと GitHub が dependent の更新をステータス status の応答で拒否する、更新の前提を返す。
+func RejectedWithout(dependent, prerequisite setting.Key, required RequiredState, status int) UpdatePrerequisite {
+	return UpdatePrerequisite{dependent: dependent, prerequisite: prerequisite, required: required, response: ResponseRejected, rejectionStatus: status}
 }
 
 // UnchangedWithout は、前提の設定 prerequisite が値 value でないと、GitHub が dependent の更新に成功を応答して値を変えない、更新の前提を返す。
@@ -82,6 +84,11 @@ func (p UpdatePrerequisite) AppliesTo(desired setting.Value) bool {
 	return p.onlyWhenDesired == nil || desired.Equal(*p.onlyWhenDesired)
 }
 
+// RejectsWith は、前提を満たさない更新を GitHub がステータス status の応答で拒否するかを返す。
+func (p UpdatePrerequisite) RejectsWith(status int) bool {
+	return p.response == ResponseRejected && status == p.rejectionStatus
+}
+
 // AnticipatedPrerequisite は、応答が拒否でない前提で、更新直前に前提の設定が取っていると見込む値と真を返す。応答が拒否なら偽を返す。
 // 拒否なら、承認のあとに前提が崩れても GitHub が値を変えないため、変更前提で確かめる必要がない。
 func (p UpdatePrerequisite) AnticipatedPrerequisite() (setting.Value, bool) {
@@ -91,17 +98,17 @@ func (p UpdatePrerequisite) AnticipatedPrerequisite() (setting.Value, bool) {
 	return p.anticipated, true
 }
 
-// RequiresValue は、前提の設定が値 v であることを求める状態を返す。更新の前提と設定の依存関係が使う。
+// RequiresValue は、設定の値が v であることを求める状態を返す。
 func RequiresValue(v setting.Value) RequiredState {
 	return RequiredState{value: v}
 }
 
-// RequiresReviewers は、前提の設定 (担当者の集合) に担当者が一人以上いることを求める状態を返す。
+// RequiresReviewers は、設定の値 (担当者の集合) に担当者が一人以上いることを求める状態を返す。
 func RequiresReviewers() RequiredState {
 	return RequiredState{reviewers: true}
 }
 
-// SatisfiedBy は、前提の設定の値 v が、この求める状態を満たすかを返す。
+// SatisfiedBy は、設定の値 v が、この求める状態を満たすかを返す。
 func (r RequiredState) SatisfiedBy(v setting.Value) bool {
 	if r.reviewers {
 		return !v.ReviewerSet().HasNoReviewers()

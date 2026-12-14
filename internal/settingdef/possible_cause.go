@@ -1,16 +1,5 @@
 package settingdef
 
-import "github.com/tmknom/reco/internal/setting"
-
-// PossibleCause は原因の候補の事実で、更新操作がすべて成功したあと期待状態と一致しなかった管理設定のうち、期待値が desired のものに、
-// 種類の原因の候補を添えること。候補は GitHub の応答が示さない原因の推測で、対象のリポジトリが候補の条件に当たるかは確かめない (アーキテクチャ設計の更新操作の結果と期待状態の確認)。
-// フィールドを公開しないのは、条件の期待値を持たない事実を作らせないため。
-type PossibleCause struct {
-	setting setting.Key
-	kind    PossibleCauseKind
-	desired setting.Value
-}
-
 // PossibleCauseKind は、原因の候補の種類。GitHub の事実に基づく原因を表し、文言は表示が決める。
 type PossibleCauseKind int
 
@@ -25,29 +14,45 @@ const (
 	// CauseProcessingNotFinished は、受け付けたあとの GitHub の処理が終わっておらず、取得に値を反映していないこと。
 	// この種類は事実に持たず、更新エンドポイントの契約の ProcessedAfterAcceptance から導く。
 	CauseProcessingNotFinished
+	// CauseNoEligibleReviewer は、送った担当者のどれも担当者にできず、GitHub が担当者の更新を拒否したこと。
+	CauseNoEligibleReviewer
+	// CauseProtectionRuleUnavailableOnPlan は、所有者の料金プランが非公開リポジトリの担当者と待機時間を許さず、GitHub が外す更新も拒否したこと。
+	CauseProtectionRuleUnavailableOnPlan
+	// CauseAdminBypassHandlingChanged は、GitHub が、REST API のドキュメントに記載のない can_admins_bypass の扱いを変えたこと。
+	CauseAdminBypassHandlingChanged
+	// CauseVariableNameTaken は、同じ名前 (大文字小文字だけが違う名前を含む) の変数が、更新直前の観測のあとに作られたこと。
+	CauseVariableNameTaken
+	// CauseVariableLimitReached は、作成する変数の値の大きさか、変数の数が、GitHub の上限を超えたこと。
+	CauseVariableLimitReached
+	// CauseVariableValueTooLarge は、変数の値の大きさが GitHub の上限を超えたこと。
+	CauseVariableValueTooLarge
+	// CauseOIDCClaimKeyNotAccepted は、include_claim_keys に GitHub が受け付けない key があること。
+	CauseOIDCClaimKeyNotAccepted
+	// CauseDefaultSetupLanguageNotAccepted は、languages に GitHub の綴りでない言語か、リポジトリにない言語があること。
+	CauseDefaultSetupLanguageNotAccepted
+	// CauseDefaultSetupNeedsActions は、GitHub Actions が無効で、GitHub が Default setup を構成しないこと。
+	CauseDefaultSetupNeedsActions
+	// CauseDefaultSetupRunInProgress は、別の構成の検証の実行が進んでいて、GitHub が違う構成を拒否したこと。
+	CauseDefaultSetupRunInProgress
+	// CauseRulesetNameTaken は、同じ名前 (大文字小文字だけが違う名前を含む) の Ruleset が、更新直前の観測のあとに作られたこと。
+	CauseRulesetNameTaken
+	// CauseRulesetValueNotAccepted は、宣言した Ruleset の値 (Bypass の主体、App、Environment など) を GitHub が受け付けないこと。
+	CauseRulesetValueNotAccepted
+	// CausePrerequisiteNotSatisfied は、承認のあとに前提の設定が求める状態でなくなり、GitHub が依存する設定の更新を拒否したこと。
+	// この種類は事実に持たず、拒否で応える更新の前提から導く。
+	CausePrerequisiteNotSatisfied
+	// CauseDestinationRemoved は、更新の宛先か、宛先が属するリポジトリリソースが、更新直前の観測のあとに消されたこと。
+	// この種類は事実に持たず、更新エンドポイントの契約の RejectsMissingDestination から導く。
+	CauseDestinationRemoved
 )
 
 // PossibleCauseKinds は、すべての原因の候補の種類を宣言の並びで返す。種類を別の形式 (表示の文言) にも持つとき、足し忘れをテストで検出するために使う。
 func PossibleCauseKinds() []PossibleCauseKind {
-	return []PossibleCauseKind{CauseAutoMergeUnavailable, CauseWikiUnavailable, CauseEnvironmentCreatedByWorkflow, CauseProcessingNotFinished}
-}
-
-// CauseWhen は、key の期待値が desired のときに、種類 kind の原因の候補を添える事実を返す。
-func CauseWhen(key setting.Key, kind PossibleCauseKind, desired setting.Value) PossibleCause {
-	return PossibleCause{setting: key, kind: kind, desired: desired}
-}
-
-// Setting は、候補を添える設定を返す。
-func (c PossibleCause) Setting() setting.Key {
-	return c.setting
-}
-
-// Kind は、原因の候補の種類を返す。
-func (c PossibleCause) Kind() PossibleCauseKind {
-	return c.kind
-}
-
-// Applies は、期待値 desired の管理設定に、この候補を添えるかを返す。
-func (c PossibleCause) Applies(desired setting.Value) bool {
-	return desired.Equal(c.desired)
+	return []PossibleCauseKind{
+		CauseAutoMergeUnavailable, CauseWikiUnavailable, CauseEnvironmentCreatedByWorkflow, CauseProcessingNotFinished,
+		CauseNoEligibleReviewer, CauseProtectionRuleUnavailableOnPlan, CauseAdminBypassHandlingChanged,
+		CauseVariableNameTaken, CauseVariableLimitReached, CauseVariableValueTooLarge, CauseOIDCClaimKeyNotAccepted,
+		CauseDefaultSetupLanguageNotAccepted, CauseDefaultSetupNeedsActions, CauseDefaultSetupRunInProgress,
+		CauseRulesetNameTaken, CauseRulesetValueNotAccepted, CausePrerequisiteNotSatisfied, CauseDestinationRemoved,
+	}
 }

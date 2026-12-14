@@ -288,7 +288,7 @@ func TestJudgeApplicability_PreventSelfReview(t *testing.T) {
 	}
 	noReviewers := newReconciledSetting(reviewersUnit, reviewerWithoutPrevention.Setting(reviewersUnit), setting.ReviewerSetValue(setting.ReviewerSetOf(nil)))
 	creation := reconciledSetting{Unit: setting.EnvironmentUnit(production), Observed: observation.Observed(setting.Absent()), Desired: setting.Present(), Result: Mismatch}
-	notApplicable := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()))
+	notApplicable := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), 422))
 	cases := []struct {
 		name     string
 		observed observation.Result
@@ -342,7 +342,7 @@ func TestJudgeApplicability_DependabotSecurityUpdates(t *testing.T) {
 			observationtest.Setting(setting.DependabotAlerts, setting.BoolValue(false)),
 			observationtest.Setting(setting.DependabotSecurityUpdates, setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 		)
-		want := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))))
+		want := NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true)), 422))
 		if got, _ := judge(in, []reconciledSetting{in}, observed, settingdef.All()).Applicability(); !reflect.DeepEqual(got, want) {
 			t.Errorf("judge().Applicability() = %+v, want %+v", got, want)
 		}
@@ -704,7 +704,7 @@ func TestNotApplicableReasons(t *testing.T) {
 // テスト用の事実は、Wiki の更新が、Issues が有効であることを前提とする。
 func TestPrerequisiteApplicability(t *testing.T) {
 	enabled, disabled := setting.BoolValue(true), setting.BoolValue(false)
-	rejected := settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, settingdef.RequiresValue(enabled))
+	rejected := settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, settingdef.RequiresValue(enabled), 422)
 	unchanged := settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, enabled)
 	changed := settingdef.PrerequisiteChangedWithout(setting.HasWiki, setting.HasIssues, enabled)
 	wiki := newReconciledSetting(setting.RepositorySettingUnit(setting.HasWiki), observation.Observed(disabled), enabled)
@@ -776,7 +776,7 @@ func TestPrerequisiteApplicability(t *testing.T) {
 	// 観測結果は取得条件の事実を持つ設定にだけその理由を付けるため、前提の設定を公開範囲の取得条件を持つ設定にする
 	t.Run("prerequisite unavailable for a retrieval condition panics", func(t *testing.T) {
 		observed := observationtest.ResultOf(observationtest.Unavailable(setting.SecretScanningEnabled, observation.RepositoryVisibility(repository.VisibilityPrivate)))
-		rejectedBySecretScanning := settingdef.RejectedWithout(setting.HasWiki, setting.SecretScanningEnabled, settingdef.RequiresValue(enabled))
+		rejectedBySecretScanning := settingdef.RejectedWithout(setting.HasWiki, setting.SecretScanningEnabled, settingdef.RequiresValue(enabled), 422)
 		defer func() {
 			if recover() == nil {
 				t.Error("prerequisiteApplicability() did not panic")
@@ -791,7 +791,7 @@ func TestPrerequisiteApplicability(t *testing.T) {
 // テスト用の事実は、デプロイの待機時間の更新が、担当者が一人以上いることを前提とする。
 func TestPrerequisiteApplicability_InEnvironment(t *testing.T) {
 	production, staging := mustEnvironmentName(t, "production"), mustEnvironmentName(t, "staging")
-	prerequisite := settingdef.RejectedWithout(setting.EnvironmentWaitTimer, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())
+	prerequisite := settingdef.RejectedWithout(setting.EnvironmentWaitTimer, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), 422)
 	user1 := setting.Reviewer{Type: setting.ReviewerUser, ID: 1}
 	withReviewer := observationtest.ResultOf(observationtest.Environments(
 		observation.Environment{ID: 7, Name: "production", Protection: protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false)},
@@ -841,7 +841,7 @@ func TestPrerequisiteApplicability_InEnvironment(t *testing.T) {
 	// ほかの変更が値を決めても、決めるのが前提の設定でなければ、前提は前提の設定の観測値と期待値で判断する。
 	// テスト用の事実は、自己承認の禁止の更新が管理者による迂回の有効を前提とする。値を決めるのは担当者を外す変更で、前提の設定ではない
 	t.Run("value decided by a change of a setting other than the prerequisite is judged by the prerequisite", func(t *testing.T) {
-		adminBypass := settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentAdminBypass, settingdef.RequiresValue(setting.BoolValue(true)))
+		adminBypass := settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentAdminBypass, settingdef.RequiresValue(setting.BoolValue(true)), 422)
 		observed := observationtest.ResultOf(observationtest.Environments(observation.Environment{
 			ID: 7, Name: "production", Protection: protectedByRule(setting.RequiredReviewers{Reviewers: []setting.Reviewer{user1}}, false),
 		}))

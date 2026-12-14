@@ -44,8 +44,10 @@ func TestDescribeUpdateOutcome(t *testing.T) {
 		err         error
 		want        UpdateOutcome
 		wantUnknown bool
+		// wantRejected は、0 なら error が拒否の応答のステータスを持たないと期待する。
+		wantRejected int
 	}{
-		{name: "403 is rejected without the unknown outcome", status: 403, err: observation.ErrForbidden, want: UpdateRejected},
+		{name: "403 is rejected without the unknown outcome", status: 403, err: observation.ErrForbidden, want: UpdateRejected, wantRejected: 403},
 		{name: "500 is unknown and says so", status: 500, err: observation.ErrUnexpectedResponse, want: UpdateUnknown, wantUnknown: true},
 	}
 	for _, tc := range cases {
@@ -59,6 +61,13 @@ func TestDescribeUpdateOutcome(t *testing.T) {
 			}
 			if got := strings.Contains(err.Error(), "update outcome unknown"); got != tc.wantUnknown {
 				t.Errorf("error = %q, states unknown outcome = %v, want %v", err, got, tc.wantUnknown)
+			}
+			var rejection *UpdateRejection
+			if got := errors.As(err, &rejection); got != (tc.wantRejected != 0) || (got && rejection.Status != tc.wantRejected) {
+				t.Errorf("error = %q, carries rejection = %v (%+v), want status %d", err, got, rejection, tc.wantRejected)
+			}
+			if tc.wantRejected != 0 && err.Error() != "update workflow permissions owner/repo: "+tc.err.Error() {
+				t.Errorf("error = %q, want the status to add nothing to the message", err)
 			}
 		})
 	}

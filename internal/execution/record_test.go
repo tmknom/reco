@@ -3,8 +3,11 @@ package execution
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tmknom/reco/internal/github"
@@ -313,7 +316,7 @@ func intsOf[T ~int](values []T) []int {
 func TestRecordReaders(t *testing.T) {
 	target := mustReference(t, "owner/repo")
 	change := allowAutoMergeChange()
-	failure := OperationFailure{err: observation.ErrForbidden, interrupted: true}
+	failure := OperationFailure{err: &github.UpdateRejection{Status: http.StatusForbidden, Err: observation.ErrForbidden}, interrupted: true}
 	operation := NewOperationRecord(HeldPrecondition(), github.UpdateRejected, failure)
 	confirmation := ConfirmationMatched()
 	outside := []UnexpectedOutsideChange{boolOutsideChange(setting.DeleteBranchOnMerge, false, true)}
@@ -369,5 +372,39 @@ func TestRecordReaders(t *testing.T) {
 		if got := operation.updateFailure; !errors.Is(got.Err(), failure.err) || !got.Interrupted() {
 			t.Errorf("update failure = %v, %t, want %v, true", got.Err(), got.Interrupted(), failure.err)
 		}
+	})
+}
+
+// TestNewOperationRecord_RejectionStatus は、拒否の記録が更新要求の失敗から応答のステータスを持ち、拒否でない記録は持たないことを確かめる。
+func TestNewOperationRecord_RejectionStatus(t *testing.T) {
+	cases := []struct {
+		name    string
+		update  github.UpdateOutcome
+		failure OperationFailure
+		want    int
+	}{
+		{
+			name:    "rejected update keeps the status of the wrapped rejection",
+			update:  github.UpdateRejected,
+			failure: OperationFailure{err: fmt.Errorf("update owner/repo: %w", &github.UpdateRejection{Status: http.StatusConflict, Err: observation.ErrConflict})},
+			want:    http.StatusConflict,
+		},
+		{name: "unknown outcome has no rejection status", update: github.UpdateUnknown, failure: OperationFailure{err: observation.ErrUnexpectedResponse}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewOperationRecord(HeldPrecondition(), tc.update, tc.failure).rejectionStatus; got != tc.want {
+				t.Errorf("rejectionStatus = %d, want %d", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("rejected update without the response status panics", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "no response status") {
+				t.Errorf("NewOperationRecord() recovered %v, want a violation of the response status", r)
+			}
+		}()
+		NewOperationRecord(HeldPrecondition(), github.UpdateRejected, OperationFailure{err: observation.ErrUnprocessable})
 	})
 }

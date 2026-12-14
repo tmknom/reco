@@ -169,7 +169,7 @@ func TestGroupedChange_DefaultSetup(t *testing.T) {
 // テスト用の事実は、Issues のあとに Wiki を送り、Wiki の更新は Issues が有効であることを前提とする。
 func TestFollowerOf(t *testing.T) {
 	definitions := settingdef.Definitions{
-		UpdatePrerequisites: []settingdef.UpdatePrerequisite{settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, settingdef.RequiresValue(setting.BoolValue(true)))},
+		UpdatePrerequisites: []settingdef.UpdatePrerequisite{settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, settingdef.RequiresValue(setting.BoolValue(true)), 422)},
 		ChangeGroupings:     []settingdef.ChangeGrouping{{Members: []setting.Key{setting.HasIssues, setting.HasWiki}, Requests: settingdef.GroupedInSequentialRequests}},
 	}
 	plan := func(key setting.Key, desired bool, judgment Judgment) SettingPlan {

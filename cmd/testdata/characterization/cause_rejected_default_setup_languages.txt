@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    security:
+      code_scanning_default_setup:
+        state: configured
+        languages:
+          - actions
+          - python
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/code-scanning/default-setup --
+200
+@default_setup_configured
+-- PATCH /repos/owner/repo/code-scanning/default-setup --
+422
+{"message": "Code scanning default setup cannot be updated because the repository is not in the required state", "status": "422"}

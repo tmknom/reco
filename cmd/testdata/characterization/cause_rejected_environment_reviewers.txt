@@ -1,0 +1,17 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    environments:
+      - name: production
+        reviewers:
+          - type: User
+            id: 583231
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/environments --
+200
+@environments {"total_count": 1, "environments": [{"id": 100, "name": "production", "can_admins_bypass": true, "protection_rules": [], "deployment_branch_policy": null}]}
+-- PUT /repos/owner/repo/environments/production --
+422
+{"message": "Failed to create the environment protection rule. Required reviewers must have at least one reviewer.", "status": "422"}

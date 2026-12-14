@@ -1,6 +1,8 @@
 package settingdef
 
 import (
+	"net/http"
+
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -12,7 +14,7 @@ func security() Definitions {
 	prerequisites := []UpdatePrerequisite{
 		// GitHub は、Dependabot alerts が無効のあいだ、Dependabot security updates の更新を向きによらず 422 で拒否する。
 		// Security の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
-		RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, RequiresValue(enabled)),
+		RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, RequiresValue(enabled), http.StatusUnprocessableEntity),
 		// GitHub は、Secret scanning が無効のあいだ、push protection を有効にする更新に 200 を返して値を変えない。無効にする向きは確かめていない。
 		// Security の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled),
@@ -37,7 +39,7 @@ func security() Definitions {
 		retrievals = append(retrievals, DiscardedOutside(lower.key, setting.DefaultSetupState, RequiresValue(configured), lower.discarded))
 		// GitHub は、未構成のリポジトリへの3設定だけの更新を 422 で拒否し、何も変えない。
 		// Security の設計の適用可能性と副作用。GitHub Code scanning API 仕様で、実際の動作で確かめた
-		prerequisites = append(prerequisites, RejectedWithout(lower.key, setting.DefaultSetupState, RequiresValue(configured)))
+		prerequisites = append(prerequisites, RejectedWithout(lower.key, setting.DefaultSetupState, RequiresValue(configured), http.StatusUnprocessableEntity))
 	}
 	disabled := setting.BoolValue(false)
 	return Definitions{
@@ -84,6 +86,14 @@ func security() Definitions {
 			wholeValueContract(EndpointDependabotSecurityUpdates, setting.DependabotSecurityUpdates),
 			wholeValueContract(EndpointPrivateVulnerabilityReporting, setting.PrivateVulnerabilityReportingEnabled),
 			defaultSetupContract(processed),
+		},
+		// GitHub は、Default setup の更新を、言語が受け付けられないときと Actions が無効のときに 422 で、別の構成の検証の実行中に 409 で拒否する。
+		// Actions の有効状態は更新の前提ではない (無効のあいだ Default setup は未構成に見える) ため、拒否の候補の事実として持つ。
+		// Security の設計の更新方式。GitHub Code scanning API 仕様で、実際の動作で確かめた
+		RejectionCauses: []RejectionCause{
+			RejectedBecause(EndpointCodeScanningDefaultSetup, http.StatusUnprocessableEntity, CauseDefaultSetupLanguageNotAccepted).OnlyWhenSending(setting.DefaultSetupLanguages),
+			RejectedBecause(EndpointCodeScanningDefaultSetup, http.StatusUnprocessableEntity, CauseDefaultSetupNeedsActions),
+			RejectedBecause(EndpointCodeScanningDefaultSetup, http.StatusConflict, CauseDefaultSetupRunInProgress),
 		},
 	}
 }

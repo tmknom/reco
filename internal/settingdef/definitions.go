@@ -24,7 +24,8 @@ type Definitions struct {
 	TransitionNotes         []TransitionNote
 	UnknownValueNotations   []UnknownValueNotation
 	UpdateEndpointContracts []UpdateEndpointContract
-	PossibleCauses          []PossibleCause
+	MismatchCauses          []MismatchCause
+	RejectionCauses         []RejectionCause
 }
 
 // All は、すべての設定の事実を返す。
@@ -47,7 +48,8 @@ func All() Definitions {
 		d.TransitionNotes = append(d.TransitionNotes, part.TransitionNotes...)
 		d.UnknownValueNotations = append(d.UnknownValueNotations, part.UnknownValueNotations...)
 		d.UpdateEndpointContracts = append(d.UpdateEndpointContracts, part.UpdateEndpointContracts...)
-		d.PossibleCauses = append(d.PossibleCauses, part.PossibleCauses...)
+		d.MismatchCauses = append(d.MismatchCauses, part.MismatchCauses...)
+		d.RejectionCauses = append(d.RejectionCauses, part.RejectionCauses...)
 	}
 	return d
 }
@@ -244,11 +246,23 @@ func (d Definitions) UnknownValueNotationOf(key setting.Key) (UnknownValueNotati
 	return UnknownValueNotation{}, false
 }
 
-// PossibleCausesOf は、key に添える原因の候補の事実を、事実の並びで返す。なければ nil を返す。
-func (d Definitions) PossibleCausesOf(key setting.Key) []PossibleCause {
-	var found []PossibleCause
-	for _, c := range d.PossibleCauses {
+// MismatchCausesOf は、key に添える不一致の候補の事実を、事実の並びで返す。なければ nil を返す。
+func (d Definitions) MismatchCausesOf(key setting.Key) []MismatchCause {
+	var found []MismatchCause
+	for _, c := range d.MismatchCauses {
 		if c.setting == key {
+			found = append(found, c)
+		}
+	}
+	return found
+}
+
+// RejectionCausesAt は、e の種類の更新エンドポイントへの拒否の候補の事実を、事実の並びで返す。なければ nil を返す。
+// 更新エンドポイントの種類を読める package を限るため、種類ではなく更新エンドポイントで引く。
+func (d Definitions) RejectionCausesAt(e UpdateEndpoint) []RejectionCause {
+	var found []RejectionCause
+	for _, c := range d.RejectionCauses {
+		if c.endpoint == e.kind {
 			found = append(found, c)
 		}
 	}

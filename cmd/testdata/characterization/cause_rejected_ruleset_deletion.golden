@@ -1,0 +1,198 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: rejected
+    Desired state: not checked
+    Possible cause: the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; run reco plan to see the current state
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: delete ruleset \"protect-main\" owner/repo: not found or not accessible (HTTP 404)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+DELETE /repos/owner/repo/rulesets/42
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "rulesets",
+          "ruleset": "protect-main",
+          "current": {
+            "existence": "present",
+            "value": {
+              "target": "branch",
+              "enforcement": "active",
+              "conditions": {
+                "ref_name": {
+                  "include": [
+                    "~DEFAULT_BRANCH"
+                  ],
+                  "exclude": []
+                }
+              },
+              "bypass_actors": [],
+              "rules": [
+                {
+                  "type": "deletion"
+                }
+              ]
+            }
+          },
+          "desired": {
+            "existence": "absent"
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "rulesets",
+              "ruleset": "protect-main"
+            }
+          ],
+          "result": "failed",
+          "reason": "update_rejected",
+          "cause": "not_found"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  rulesets.protect-main: present -> absent
+    target: branch
+    enforcement: active
+    include: ["~DEFAULT_BRANCH"]
+    exclude: []
+    bypass_actors: []
+    rules: [deletion]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: delete ruleset \"protect-main\" owner/repo: not found or not accessible (HTTP 404)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+GET /repos/owner/repo
+GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
+GET /repos/owner/repo/rulesets/42
+DELETE /repos/owner/repo/rulesets/42

@@ -160,7 +160,7 @@ func details(record execution.ChangeRecord) []string {
 	if record.InternalError() != nil {
 		lines = append(lines, changeInternalErrorLine)
 	}
-	if cause, ok := record.PossibleCause(); ok {
+	for _, cause := range record.PossibleCauses() {
 		lines = append(lines, "Possible cause: "+possibleCauseText(cause))
 	}
 	for _, c := range record.UnexpectedOutsideChanges() {
@@ -282,6 +282,42 @@ func possibleCauseText(kind settingdef.PossibleCauseKind) string {
 		return "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name"
 	case settingdef.CauseProcessingNotFinished:
 		return "GitHub may not have finished the code scanning default setup run, after which it applies the change"
+	case settingdef.CauseNoEligibleReviewer:
+		return "the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again"
+	case settingdef.CauseProtectionRuleUnavailableOnPlan:
+		return "the plan of the repository owner may not allow required reviewers or wait timers on private repositories, " +
+			"where GitHub rejects even an update that removes them; if so, remove this setting of the environment from the configuration file"
+	case settingdef.CauseAdminBypassHandlingChanged:
+		return "GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list; " +
+			"remove can_admins_bypass from the configuration file and set it in the environment settings on GitHub"
+	case settingdef.CauseVariableNameTaken:
+		return "a variable of the same name, ignoring case, may have been created after reco read the variables just before the update; run reco plan to see the current value"
+	case settingdef.CauseVariableLimitReached:
+		return "the value may exceed 48,000 bytes, or the variables may have reached the limit of GitHub (500 for a repository, 100 for an environment); " +
+			"shorten the value or remove unneeded variables on GitHub, then apply again"
+	case settingdef.CauseVariableValueTooLarge:
+		return "the value may exceed 48,000 bytes, the limit of GitHub; shorten the value and apply again"
+	case settingdef.CauseOIDCClaimKeyNotAccepted:
+		return "include_claim_keys may contain a key that GitHub does not accept, such as a key with uppercase letters or one that GitHub does not define; correct the keys and apply again"
+	case settingdef.CauseDefaultSetupLanguageNotAccepted:
+		return "languages may contain a name that GitHub does not use or a language that the repository does not contain; correct languages and apply again"
+	case settingdef.CauseDefaultSetupNeedsActions:
+		return "GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup; enable GitHub Actions, then run reco plan and apply again"
+	case settingdef.CauseDefaultSetupRunInProgress:
+		return "another default setup configuration may still be running, during which GitHub rejects a different configuration; " +
+			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan and apply again"
+	case settingdef.CauseRulesetNameTaken:
+		return "a ruleset of the same name, ignoring case, may have been created after reco read the rulesets just before the update; " +
+			"run reco plan, which then no longer shows this ruleset as a creation"
+	case settingdef.CauseRulesetValueNotAccepted:
+		return "GitHub may not accept a declared value, such as a bypass actor, the integration_id of an app not installed on the repository, " +
+			"or a required deployment environment that no longer exists; correct the value and apply again"
+	case settingdef.CausePrerequisiteNotSatisfied:
+		return "a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored; " +
+			"run reco plan to see whether the change can still be applied"
+	case settingdef.CauseDestinationRemoved:
+		return "the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; " +
+			"run reco plan to see the current state"
 	}
 	return invariant.UnhandledCase[string](kind)
 }

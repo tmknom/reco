@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      oidc_subject:
+        use_default: false
+        include_claim_keys:
+          - repo
+          - undefined_key
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/oidc/customization/sub --
+200
+@oidc_subject
+-- PUT /repos/owner/repo/actions/oidc/customization/sub --
+400
+{"message": "Invalid claim key: undefined_key", "status": "400"}

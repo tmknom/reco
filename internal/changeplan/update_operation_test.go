@@ -90,7 +90,7 @@ func TestOperationOf(t *testing.T) {
 	definitions := settingdef.Definitions{
 		UpdatePrerequisites: []settingdef.UpdatePrerequisite{
 			settingdef.UnchangedWithout(setting.HasWiki, setting.HasIssues, enabled).OnlyWhenDesired(enabled),
-			settingdef.RejectedWithout(setting.HasWiki, setting.HasProjects, settingdef.RequiresValue(enabled)),
+			settingdef.RejectedWithout(setting.HasWiki, setting.HasProjects, settingdef.RequiresValue(enabled), 422),
 		},
 		UpdateEndpointContracts: contracts,
 	}

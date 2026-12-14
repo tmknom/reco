@@ -1,6 +1,9 @@
 package execution
 
 import (
+	"fmt"
+	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
@@ -11,26 +14,15 @@ import (
 	"github.com/tmknom/reco/internal/settingdef"
 )
 
-// TestChangeRecord_PossibleCause は、原因の候補を添える設定と条件を確かめる。更新操作の成否が不明なときに添えないことは表示仕様に従う。
+// TestChangeRecord_PossibleCauses_Mismatch は、更新操作がすべて成功したあとの不一致に原因の候補を添える設定と条件を確かめる。
+// 更新操作の成否が不明なときに添えないことは表示仕様に従う。
 //
 //trace:checks FR-013
-func TestChangeRecord_PossibleCause(t *testing.T) {
+func TestChangeRecord_PossibleCauses_Mismatch(t *testing.T) {
 	succeeded := []OperationRecord{{precondition: HeldPrecondition(), update: github.UpdateSucceeded}}
 	// mismatchedRecord は、change の期待状態がすべて一致しなかった記録。
 	mismatchedRecord := func(change changeplan.LogicalChange, operations ...OperationRecord) ChangeRecord {
 		return ChangeRecord{change: change, operations: operations, confirmation: ConfirmationMismatched(change.Units())}
-	}
-	// defaultSetupChange は、keys の Default setup の設定を一つの更新操作でまとめて送る論理的な設定変更。期待値は不一致の判定に使わないため、どれも状態の値にする。
-	defaultSetupChange := func(keys ...setting.Key) changeplan.LogicalChange {
-		var desired []configuration.ManagedSetting
-		for _, key := range keys {
-			desired = append(desired, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)})
-		}
-		var sent []settingdef.SentValue
-		for _, s := range desired {
-			sent = append(sent, settingdef.SendValue(s.Unit, s.Desired))
-		}
-		return changeplan.LogicalChange{ManagedSettings: desired, Operations: []changeplan.UpdateOperation{{Endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultSetupState), SentValues: sent}}}
 	}
 	defaultSetupMismatch := func(mismatched setting.Key) ChangeRecord {
 		return ChangeRecord{
@@ -127,10 +119,165 @@ func TestChangeRecord_PossibleCause(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := tc.record.PossibleCause()
-			if got != tc.want || ok != tc.wantOK {
-				t.Errorf("PossibleCause() = %v, %t, want %v, %t", got, ok, tc.want, tc.wantOK)
+			var want []settingdef.PossibleCauseKind
+			if tc.wantOK {
+				want = []settingdef.PossibleCauseKind{tc.want}
+			}
+			if got := tc.record.PossibleCauses(); !slices.Equal(got, want) {
+				t.Errorf("PossibleCauses() = %v, want %v", got, want)
 			}
 		})
 	}
+}
+
+// TestChangeRecord_PossibleCauses_Rejection は、拒否された更新操作の候補を、拒否された更新操作とその応答から導くつなぎ目を確かめる。
+// どの候補を添えるかの規則は rejectionCauses のテストが確かめる。
+//
+//trace:checks FR-013
+func TestChangeRecord_PossibleCauses_Rejection(t *testing.T) {
+	rejectedWith := func(status int, kind error) OperationRecord {
+		return NewOperationRecord(HeldPrecondition(), github.UpdateRejected, OperationFailure{err: fmt.Errorf("update owner/repo: %w", &github.UpdateRejection{Status: status, Err: kind})})
+	}
+	// wikiThenLanguages は、Wiki を有効にする更新操作のあとに Default setup の言語だけを送る更新操作を続ける論理的な設定変更。
+	// 後続の拒否の候補が、先行する更新操作ではなく後続の更新操作から導かれることを確かめるために使う。
+	wikiThenLanguages := changeplan.LogicalChange{Operations: []changeplan.UpdateOperation{
+		{
+			Endpoint:   settingdef.All().UpdateEndpointOf(setting.HasWiki),
+			SentValues: []settingdef.SentValue{settingdef.SendValue(setting.RepositorySettingUnit(setting.HasWiki), setting.BoolValue(true))},
+		},
+		defaultSetupChange(setting.DefaultSetupLanguages).Operations[0],
+	}}
+	cases := []struct {
+		name   string
+		record ChangeRecord
+		want   []settingdef.PossibleCauseKind
+	}{
+		{
+			name: "second rejected update has the causes of its own operation",
+			record: ChangeRecord{
+				change:     wikiThenLanguages,
+				operations: []OperationRecord{started(github.UpdateSucceeded), rejectedWith(http.StatusUnprocessableEntity, observation.ErrUnprocessable)},
+			},
+			want: []settingdef.PossibleCauseKind{
+				settingdef.CauseDefaultSetupLanguageNotAccepted, settingdef.CauseDefaultSetupNeedsActions, settingdef.CausePrerequisiteNotSatisfied,
+			},
+		},
+		{
+			// ポリシーを selected にする先行する更新操作が成功しているため、後続の拒否を前提の設定の変化では説明しない
+			name: "prerequisite set by the preceding successful update is not a cause",
+			record: ChangeRecord{
+				change:     toSelectedChange(),
+				operations: []OperationRecord{started(github.UpdateSucceeded), rejectedWith(http.StatusConflict, observation.ErrConflict)},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.record.PossibleCauses(); !slices.Equal(got, tc.want) {
+				t.Errorf("PossibleCauses() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRejectionCauses は、拒否された更新操作に添える原因の候補の規則を、テスト用の事実で確かめる。
+func TestRejectionCauses(t *testing.T) {
+	configuredValue := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
+	configured := settingdef.RequiresValue(configuredValue)
+	notConfigured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured)
+	unprocessable := http.StatusUnprocessableEntity
+	d := settingdef.Definitions{
+		RejectionCauses: []settingdef.RejectionCause{
+			settingdef.RejectedBecause(settingdef.EndpointCodeScanningDefaultSetup, unprocessable, settingdef.CauseDefaultSetupNeedsActions),
+			settingdef.RejectedBecause(settingdef.EndpointCodeScanningDefaultSetup, unprocessable, settingdef.CauseDefaultSetupLanguageNotAccepted).OnlyWhenSending(setting.DefaultSetupLanguages),
+			settingdef.RejectedBecause(settingdef.EndpointEnvironment, unprocessable, settingdef.CauseNoEligibleReviewer),
+		},
+		UpdatePrerequisites: []settingdef.UpdatePrerequisite{
+			settingdef.RejectedWithout(setting.DefaultSetupLanguages, setting.DefaultSetupState, configured, unprocessable),
+			settingdef.RejectedWithout(setting.DefaultSetupQuerySuite, setting.DefaultSetupState, configured, unprocessable),
+			// defaultSetupChange は構成済みの値を送るため、この前提が要る遷移には当たらない
+			settingdef.RejectedWithout(setting.DefaultSetupThreatModel, setting.DefaultSetupState, configured, unprocessable).OnlyWhenDesired(notConfigured),
+			settingdef.UnchangedWithout(setting.DefaultSetupState, setting.DefaultSetupLanguages, configuredValue),
+			// 個別パターンの送る値は値を持たないため、この前提が要る遷移かを判定できない
+			settingdef.RejectedWithout(setting.EnvironmentDeploymentBranchPolicy, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), unprocessable),
+		},
+		UpdateEndpointContracts: []settingdef.UpdateEndpointContract{
+			{Endpoint: settingdef.EndpointCodeScanningDefaultSetup, RejectsMissingDestination: true},
+			{Endpoint: settingdef.EndpointEnvironment},
+			{Endpoint: settingdef.EndpointDeploymentPatternAddition},
+		},
+	}
+	production := mustEnvironmentName(t, "production")
+	pattern := changeplan.UpdateOperation{
+		Endpoint:   settingdef.DeploymentPatternAdditionEndpoint(production),
+		SentValues: []settingdef.SentValue{settingdef.SendDeploymentPattern(setting.EnvironmentSettingUnit(setting.EnvironmentDeploymentBranchPolicy, production), setting.DeploymentPattern{})},
+	}
+	defaultSetup := func(keys ...setting.Key) changeplan.UpdateOperation {
+		return defaultSetupChange(keys...).Operations[0]
+	}
+	environment := changeplan.UpdateOperation{Endpoint: settingdef.EnvironmentEndpoint(production)}
+	cases := []struct {
+		name      string
+		operation changeplan.UpdateOperation
+		// preceding は、拒否された更新操作より前に成功した、同じ論理的な設定変更の更新操作。
+		preceding []changeplan.UpdateOperation
+		status    int
+		want      []settingdef.PossibleCauseKind
+	}{
+		{
+			name: "facts come in their order, then the prerequisite not sent in the same request", operation: defaultSetup(setting.DefaultSetupLanguages), status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions, settingdef.CauseDefaultSetupLanguageNotAccepted, settingdef.CausePrerequisiteNotSatisfied},
+		},
+		{
+			name: "prerequisite sent in the same request is not a cause", operation: defaultSetup(setting.DefaultSetupState, setting.DefaultSetupLanguages), status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions, settingdef.CauseDefaultSetupLanguageNotAccepted},
+		},
+		{
+			name: "prerequisite sent by a preceding successful update is not a cause", operation: defaultSetup(setting.DefaultSetupLanguages),
+			preceding: []changeplan.UpdateOperation{defaultSetup(setting.DefaultSetupState)}, status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions, settingdef.CauseDefaultSetupLanguageNotAccepted},
+		},
+		{
+			name: "two settings with the same prerequisite add its cause once", operation: defaultSetup(setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite), status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions, settingdef.CauseDefaultSetupLanguageNotAccepted, settingdef.CausePrerequisiteNotSatisfied},
+		},
+		{
+			name: "prerequisite for another desired value is not a cause", operation: defaultSetup(setting.DefaultSetupThreatModel), status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions},
+		},
+		{
+			name: "prerequisite answered by an unchanged success is not a cause", operation: defaultSetup(setting.DefaultSetupState), status: unprocessable,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDefaultSetupNeedsActions},
+		},
+		{
+			name: "404 to an endpoint rejecting a missing destination has the removed destination cause", operation: defaultSetup(setting.DefaultSetupThreatModel), status: http.StatusNotFound,
+			want: []settingdef.PossibleCauseKind{settingdef.CauseDestinationRemoved},
+		},
+		{
+			name: "404 to an endpoint not rejecting a missing destination has no cause", operation: environment, status: http.StatusNotFound,
+		},
+		{
+			name: "deployment pattern without a value is not judged by a prerequisite", operation: pattern, status: unprocessable,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rejectionCauses(append(slices.Clone(tc.preceding), tc.operation), tc.status, d); !slices.Equal(got, tc.want) {
+				t.Errorf("rejectionCauses() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// defaultSetupChange は、keys の Default setup の設定を一つの更新操作でまとめて送る論理的な設定変更。期待値は候補の判定に使わないため、どれも構成済みの状態の値にする。
+func defaultSetupChange(keys ...setting.Key) changeplan.LogicalChange {
+	var desired []configuration.ManagedSetting
+	for _, key := range keys {
+		desired = append(desired, configuration.ManagedSetting{Unit: setting.RepositorySettingUnit(key), Desired: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)})
+	}
+	var sent []settingdef.SentValue
+	for _, s := range desired {
+		sent = append(sent, settingdef.SendValue(s.Unit, s.Desired))
+	}
+	return changeplan.LogicalChange{ManagedSettings: desired, Operations: []changeplan.UpdateOperation{{Endpoint: settingdef.All().UpdateEndpointOf(setting.DefaultSetupState), SentValues: sent}}}
 }

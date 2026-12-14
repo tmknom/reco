@@ -28,6 +28,9 @@ type UpdateEndpointContract struct {
 	// Deletes は、この更新エンドポイントが宛先のリポジトリリソースを削除すること。削除の更新操作はリポジトリリソースそのものに存在しないことを送り、
 	// ほかの更新操作は存在しないことを送らない。
 	Deletes bool
+	// RejectsMissingDestination は、宛先のリポジトリリソースか、宛先が属するリポジトリリソースがなければ、GitHub がこの更新エンドポイントへの更新要求を 404 で拒否すること。
+	// 宛先が更新直前の観測のあとに消された可能性を、原因の候補として導くために持つ。
+	RejectsMissingDestination bool
 }
 
 // ObservedSetting は、更新エンドポイントの契約の中の、reco が観測する一つの設定の形と、その値のうち観測する部分。
@@ -176,8 +179,15 @@ func resourceContract(endpoint UpdateEndpointKind, key setting.Key) UpdateEndpoi
 }
 
 // resourceDeletionContract は、リポジトリリソースそのものの形 key だけを受け付け、それを削除する更新エンドポイント endpoint の契約を返す。
+// 削除の宛先は既存のリポジトリリソースのため、宛先がなければ拒否する。
 func resourceDeletionContract(endpoint UpdateEndpointKind, key setting.Key) UpdateEndpointContract {
-	c := resourceContract(endpoint, key)
+	c := rejectingMissingDestination(resourceContract(endpoint, key))
 	c.Deletes = true
+	return c
+}
+
+// rejectingMissingDestination は、契約 c を、宛先がなければ拒否する契約にして返す。
+func rejectingMissingDestination(c UpdateEndpointContract) UpdateEndpointContract {
+	c.RejectsMissingDestination = true
 	return c
 }
