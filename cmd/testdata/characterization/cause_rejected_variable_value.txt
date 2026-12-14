@@ -1,0 +1,16 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    actions:
+      variables:
+        - name: GO_VERSION
+          value: "1.27"
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/actions/variables --
+200
+@variables {"total_count": 1, "variables": [{"name": "GO_VERSION", "value": "1.26"}]}
+-- PATCH /repos/owner/repo/actions/variables/GO_VERSION --
+422
+{"message": "Value is too large.", "status": "422"}

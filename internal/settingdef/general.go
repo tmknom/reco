@@ -1,6 +1,10 @@
 package settingdef
 
-import "github.com/tmknom/reco/internal/setting"
+import (
+	"net/http"
+
+	"github.com/tmknom/reco/internal/setting"
+)
 
 // MergeMethodsConstraint は、マージ方式の組み合わせの制約を返す。メンバーは YAML 設定仕様の表の並びの3つのマージ方式である。
 // GitHub は、3つのマージ方式をすべて無効にする更新を 422 で拒否し、どのマージ方式の値も変えない。
@@ -18,8 +22,8 @@ func general() Definitions {
 		// GitHub は、対応するマージ方式が無効のあいだ、マージメッセージの更新を 422 で拒否して値を変えない。
 		// General の設計の適用可能性と副作用。GitHub リポジトリ API 仕様で、実際の動作で確かめた
 		UpdatePrerequisites: []UpdatePrerequisite{
-			RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, RequiresValue(enabled)),
-			RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, RequiresValue(enabled)),
+			RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, RequiresValue(enabled), http.StatusUnprocessableEntity),
+			RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, RequiresValue(enabled), http.StatusUnprocessableEntity),
 		},
 		CombinationConstraints: []CombinationConstraint{MergeMethodsConstraint()},
 		// GitHub は、存在しないブランチの名前を送る更新を 422 で拒否して値を変えない。reco はブランチを作らない。
@@ -33,9 +37,9 @@ func general() Definitions {
 		ChangeGroupings: []ChangeGrouping{{Members: MergeMethodsConstraint().Members, Requests: GroupedInOneRequest}},
 		// GitHub Free の非公開リポジトリでは、GitHub は Auto-merge と Wiki を有効にする更新に 200 を返しても値を変えない。無効にする更新の不一致はこの原因で説明できない。
 		// General の設計の更新方式。GitHub リポジトリ API 仕様で、実際の動作で確かめた
-		PossibleCauses: []PossibleCause{
-			CauseWhen(setting.AllowAutoMerge, CauseAutoMergeUnavailable, enabled),
-			CauseWhen(setting.HasWiki, CauseWikiUnavailable, enabled),
+		MismatchCauses: []MismatchCause{
+			MismatchedBecause(setting.AllowAutoMerge, CauseAutoMergeUnavailable, enabled),
+			MismatchedBecause(setting.HasWiki, CauseWikiUnavailable, enabled),
 		},
 		UpdateEndpointContracts: []UpdateEndpointContract{
 			// PATCH /repos/{owner}/{repo} は、変える設定だけを送る要求で、送らなかった General の設定を変えない。

@@ -7,6 +7,7 @@ import (
 
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -64,6 +65,9 @@ type OperationRecord struct {
 	update github.UpdateOutcome
 	// updateFailure は、更新要求の失敗。成功のときと、送っている途中で reco の不具合で止まったときはゼロ値である。
 	updateFailure OperationFailure
+	// rejectionStatus は、拒否された更新操作の、拒否の応答の HTTP ステータス。拒否でなければ 0 である。
+	// 原因の候補を選ぶために、記録を作るときに更新要求の失敗から一度だけ読む。
+	rejectionStatus int
 }
 
 // ChangeResult は、論理的な設定変更の変更結果。
@@ -153,7 +157,21 @@ func (f OperationFailure) Interrupted() bool {
 
 // NewOperationRecord は、変更前提の確認結果 precondition と、開始したときの更新操作の結果 update と更新要求の失敗 updateFailure から、更新操作の記録を組み立てる。
 func NewOperationRecord(precondition PreconditionCheck, update github.UpdateOutcome, updateFailure OperationFailure) OperationRecord {
-	return OperationRecord{precondition: precondition, update: update, updateFailure: updateFailure}
+	record := OperationRecord{precondition: precondition, update: update, updateFailure: updateFailure}
+	if update == github.UpdateRejected {
+		record.rejectionStatus = rejectionStatusOf(updateFailure.err)
+	}
+	return record
+}
+
+// rejectionStatusOf は、拒否された更新操作の error err が持つ応答のステータスを返す。
+// GitHub Access は拒否の error に必ずステータスを持たせるため、持たない error は不変条件の破れとして止まる。
+func rejectionStatusOf(err error) int {
+	var rejection *github.UpdateRejection
+	if !errors.As(err, &rejection) {
+		return invariant.Violated[int]("execution: rejected update error %v has no response status", err)
+	}
+	return rejection.Status
 }
 
 // Precondition は、変更前提の確認結果を返す。

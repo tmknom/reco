@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -171,7 +172,7 @@ func TestResultBeforeExecution(t *testing.T) {
 func TestLogicalChangeJSONOf(t *testing.T) {
 	single := allowAutoMergeChange()
 	allowAutoMerge := []observationview.Identifier{observationview.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
-	errForbidden := fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)
+	errForbidden := fmt.Errorf("update owner/repo: %w", &github.UpdateRejection{Status: http.StatusForbidden, Err: observation.ErrForbidden})
 	rejected := recordOf(single, startedFailing(github.UpdateRejected, failureOf(errForbidden)))
 	mismatched := mismatchedRecord(single, started(github.UpdateSucceeded))
 	target := mustReference(t, "owner/repo")
@@ -219,7 +220,8 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	}
 
 	t.Run("failed request of no known kind panics", func(t *testing.T) {
-		record := recordOf(single, startedFailing(github.UpdateRejected, failureOf(errors.New("update owner/repo: broken"))))
+		// 拒否の記録は応答のステータスを持つため、失敗の種類だけを欠いた形にする
+		record := recordOf(single, startedFailing(github.UpdateRejected, failureOf(&github.UpdateRejection{Status: http.StatusBadRequest, Err: errors.New("update owner/repo: broken")})))
 		defer func() {
 			if recover() == nil {
 				t.Error("logicalChangeJSONOf() did not panic")
@@ -235,7 +237,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 //trace:checks FR-013
 func TestExecutedRepositories(t *testing.T) {
 	single := allowAutoMergeChange()
-	rejected := recordOf(single, startedFailing(github.UpdateRejected, failureOf(fmt.Errorf("update: %w", observation.ErrForbidden))))
+	rejected := recordOf(single, rejectedWith(http.StatusForbidden, observation.ErrForbidden))
 	// 更新操作が成功したのに期待状態を確かめていない記録は、完了でないのに完了を妨げた事実がなく、実行が作らない
 	broken := uncheckedRecord(single)
 	plans := func(names ...string) []changeplanview.RepositoryPlan {
@@ -314,7 +316,7 @@ func TestResultAfterExecution(t *testing.T) {
 		{name: "all completed is succeeded without an error", record: completedRecord(allowAutoMergeChange()), wantStatus: jsonresult.StatusSucceeded},
 		{
 			name:       "a change not completed is not_completed with its error",
-			record:     recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(fmt.Errorf("update owner/repo: %w", observation.ErrForbidden)))),
+			record:     recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			wantStatus: jsonresult.StatusNotCompleted, wantErr: "change general.allow_auto_merge failed",
 		},
 		{name: "a result that cannot be built is not_completed with the internal error", record: broken, wantStatus: jsonresult.StatusNotCompleted, wantErr: "build the change result of owner/repo"},

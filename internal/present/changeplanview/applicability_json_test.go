@@ -2,6 +2,7 @@ package changeplanview
 
 import (
 	"fmt"
+	"net/http"
 	"reflect"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestApplicabilityOf(t *testing.T) {
 			s: changeplan.SettingPlan{
 				Unit: setting.RepositorySettingUnit(setting.DependabotSecurityUpdates), Observed: observation.Observed(setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)),
 				Desired: setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnsatisfiedPrerequisite(
-					settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true))),
+					settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, settingdef.RequiresValue(setting.BoolValue(true)), http.StatusUnprocessableEntity),
 				)),
 			},
 			want: func(s changeplan.SettingPlan) map[string]any {
@@ -91,7 +92,7 @@ func TestNotApplicableReason(t *testing.T) {
 	}
 	// unsatisfied は、dependent の更新が prerequisite の有効を前提とし、それが成り立たないことによる適用不能。
 	unsatisfied := func(dependent, prerequisite setting.Key) changeplan.Applicability {
-		return changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(dependent, prerequisite, settingdef.RequiresValue(enabled)))
+		return changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(dependent, prerequisite, settingdef.RequiresValue(enabled), http.StatusUnprocessableEntity))
 	}
 	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
 	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
@@ -120,7 +121,7 @@ func TestNotApplicableReason(t *testing.T) {
 		},
 		{
 			name: "no reviewers is an unsatisfied prerequisite in the environment of the planned change", s: preventSelfReview,
-			a:    changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers())),
+			a:    changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), http.StatusUnprocessableEntity)),
 			want: "prerequisite_not_satisfied", wantRelated: `[{"key": "environments.reviewers", "environment": "production"}]`,
 		},
 		{

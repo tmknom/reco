@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,7 +173,7 @@ func TestChangeError(t *testing.T) {
 	})
 
 	t.Run("failed wraps the cause without repeating the target it names", func(t *testing.T) {
-		cause := fmt.Errorf("update repository owner/repo: %w", observation.ErrForbidden)
+		cause := fmt.Errorf("update repository owner/repo: %w", &github.UpdateRejection{Status: http.StatusForbidden, Err: observation.ErrForbidden})
 		record := recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(cause)))
 		err := changeError(record, target)
 		if !errors.Is(err, observation.ErrForbidden) {
@@ -206,6 +207,29 @@ func TestPossibleCauseText(t *testing.T) {
 		settingdef.CauseWikiUnavailable:              "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it",
 		settingdef.CauseEnvironmentCreatedByWorkflow: "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name",
 		settingdef.CauseProcessingNotFinished:        "GitHub may not have finished the code scanning default setup run, after which it applies the change",
+		settingdef.CauseNoEligibleReviewer:           "the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again",
+		settingdef.CauseProtectionRuleUnavailableOnPlan: "the plan of the repository owner may not allow required reviewers or wait timers on private repositories, " +
+			"where GitHub rejects even an update that removes them; if so, remove this setting of the environment from the configuration file",
+		settingdef.CauseAdminBypassHandlingChanged: "GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list; " +
+			"remove can_admins_bypass from the configuration file and set it in the environment settings on GitHub",
+		settingdef.CauseVariableNameTaken: "a variable of the same name, ignoring case, may have been created after reco read the variables just before the update; run reco plan to see the current value",
+		settingdef.CauseVariableLimitReached: "the value may exceed 48,000 bytes, or the variables may have reached the limit of GitHub (500 for a repository, 100 for an environment); " +
+			"shorten the value or remove unneeded variables on GitHub, then apply again",
+		settingdef.CauseVariableValueTooLarge:   "the value may exceed 48,000 bytes, the limit of GitHub; shorten the value and apply again",
+		settingdef.CauseOIDCClaimKeyNotAccepted: "include_claim_keys may contain a key that GitHub does not accept, such as a key with uppercase letters or one that GitHub does not define; correct the keys and apply again",
+		settingdef.CauseDefaultSetupLanguageNotAccepted: "languages may contain a name that GitHub does not use or a language that the repository does not contain; " +
+			"correct languages and apply again",
+		settingdef.CauseDefaultSetupNeedsActions: "GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup; enable GitHub Actions, then run reco plan and apply again",
+		settingdef.CauseDefaultSetupRunInProgress: "another default setup configuration may still be running, during which GitHub rejects a different configuration; " +
+			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan and apply again",
+		settingdef.CauseRulesetNameTaken: "a ruleset of the same name, ignoring case, may have been created after reco read the rulesets just before the update; " +
+			"run reco plan, which then no longer shows this ruleset as a creation",
+		settingdef.CauseRulesetValueNotAccepted: "GitHub may not accept a declared value, such as a bypass actor, the integration_id of an app not installed on the repository, " +
+			"or a required deployment environment that no longer exists; correct the value and apply again",
+		settingdef.CausePrerequisiteNotSatisfied: "a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored; " +
+			"run reco plan to see whether the change can still be applied",
+		settingdef.CauseDestinationRemoved: "the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; " +
+			"run reco plan to see the current state",
 	}
 	for _, kind := range settingdef.PossibleCauseKinds() {
 		t.Run(fmt.Sprintf("kind %d has its text", kind), func(t *testing.T) {
@@ -352,8 +376,15 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "rejected update has no note",
-			record: recordOf(change, startedFailing(github.UpdateRejected, failureOf(observation.ErrForbidden))),
+			record: recordOf(change, rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			want:   "  owner/repo: failed\n    Update request: rejected\n    Desired state: not checked\n",
+		},
+		{
+			name:   "rejected update shows each possible cause on its own line in order",
+			record: recordOf(rulesetCreationChange(t, "protect"), rejectedWith(http.StatusUnprocessableEntity, observation.ErrUnprocessable)),
+			want: "  owner/repo: failed\n    Update request: rejected\n    Desired state: not checked\n" +
+				"    Possible cause: " + possibleCauseText(settingdef.CauseRulesetNameTaken) + "\n" +
+				"    Possible cause: " + possibleCauseText(settingdef.CauseRulesetValueNotAccepted) + "\n",
 		},
 		{
 			name:   "unknown outcome with a matching state",
@@ -443,12 +474,12 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "rejected first update shows the second not started without a precondition and without a note",
-			record: toSelectedRecord(execution.DesiredStateConfirmation{}, started(github.UpdateRejected)),
+			record: toSelectedRecord(execution.DesiredStateConfirmation{}, rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			want:   "  owner/repo: failed\n" + updateRequestRows("rejected", "not started") + "    Desired state: not checked\n",
 		},
 		{
 			name:   "rejected second update after the first succeeded has the rollback note",
-			record: toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), started(github.UpdateRejected)),
+			record: toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "rejected") +
 				"    Desired state: does not match (actions.permissions.selected_actions)\n\n" + rollbackNote,
 		},
@@ -517,7 +548,7 @@ func TestWriteReport_MultipleChanges(t *testing.T) {
 			name: "complete then failed shows each setting without a repository result and the rollback note",
 			records: []execution.ChangeRecord{
 				completedRecord(deleteBranchOnMergeChange()),
-				recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(observation.ErrForbidden))),
+				recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			},
 			want: "  owner/repo\n" +
 				"    general.delete_branch_on_merge: completed\n" +
@@ -573,7 +604,7 @@ func TestWriteReport_MultipleChanges(t *testing.T) {
 			name: "change of two updates is shown as one change named by both settings",
 			records: []execution.ChangeRecord{
 				completedRecord(allowAutoMergeChange()),
-				toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), started(github.UpdateRejected)),
+				toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 				stoppedRecord(defaultWorkflowPermissionsChange()),
 			},
 			want: "  owner/repo\n" +
@@ -589,7 +620,7 @@ func TestWriteReport_MultipleChanges(t *testing.T) {
 		{
 			name: "change of two updates stopped by a preceding change shows the stop reason and no note after a rejection only",
 			records: []execution.ChangeRecord{
-				recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(observation.ErrForbidden))),
+				recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 				stoppedRecord(toSelectedChange()),
 			},
 			want: "  owner/repo\n" +
@@ -620,7 +651,7 @@ func TestWriteReport_Repositories(t *testing.T) {
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 	const stoppedByRepository = "    Stopped: a preceding repository did not complete\n"
 	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), started(github.UpdateSucceeded))
-	rejected := recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(observation.ErrForbidden)))
+	rejected := recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden))
 	valueChanged := recordOf(allowAutoMergeChange(), notStarted(execution.ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))))
 	stoppedAutoMerge := stoppedRecord(allowAutoMergeChange())
 	stoppedBranch := stoppedRecord(deleteBranchOnMergeChange())
@@ -675,7 +706,7 @@ func TestWriteReport_Repositories(t *testing.T) {
 		{
 			name: "stop by a preceding change and by a preceding repository are worded differently",
 			records: []execution.RepositoryRecord{
-				repositoryOf(a, recordOf(deleteBranchOnMergeChange(), started(github.UpdateRejected)), stoppedAutoMerge),
+				repositoryOf(a, recordOf(deleteBranchOnMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden)), stoppedAutoMerge),
 				repositoryOf(b, stoppedAutoMerge),
 			},
 			want: "  example/project-a\n" +
@@ -790,7 +821,7 @@ func TestWriteReport_InternalError(t *testing.T) {
 //trace:checks FR-013 INV-005
 func TestRepositoriesError(t *testing.T) {
 	first, second, third := mustReference(t, "owner/first"), mustReference(t, "owner/second"), mustReference(t, "owner/third")
-	rejected := recordOf(allowAutoMergeChange(), startedFailing(github.UpdateRejected, failureOf(observation.ErrForbidden)))
+	rejected := recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden))
 	valueChanged := recordOf(allowAutoMergeChange(), notStarted(execution.ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))))
 
 	t.Run("complete and no change needed have no error", func(t *testing.T) {
@@ -963,7 +994,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			records: []execution.ChangeRecord{confirmedRecord(
 				deploymentPatternsChange(t, "production", approvedAll, selectedPolicy(main, release, version)),
 				execution.ConfirmationMismatched([]setting.Unit{policy}),
-				succeeded, succeeded, started(github.UpdateRejected))},
+				succeeded, succeeded, rejectedWith(http.StatusForbidden, observation.ErrForbidden))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (environments.production.deployment_branch_policy): succeeded\n" +
 				"    Update request (patterns to add [branch \"main\"]): succeeded\n" +
@@ -1062,7 +1093,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 func TestWriteReport_RepositoryVariables(t *testing.T) {
 	records := []execution.ChangeRecord{
 		completedRecord(variableCreationChange(t, "GO_VERSION", "s3cr3t-created")),
-		recordOf(variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), startedFailing(github.UpdateRejected, failureOf(observation.ErrUnprocessable))),
+		recordOf(variableValueChange(t, "NODE_VERSION", "s3cr3t-before", "s3cr3t-after"), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 		stoppedRecord(variableCreationChange(t, "RUBY_VERSION", "s3cr3t-stopped")),
 	}
 	var out bytes.Buffer
@@ -1116,7 +1147,7 @@ func TestWriteReport_EnvironmentVariables(t *testing.T) {
 		{
 			name: "variables after a rejected creation of their environment are not attempted",
 			records: []execution.ChangeRecord{
-				recordOf(creationChange(t, "staging"), startedFailing(github.UpdateRejected, failureOf(observation.ErrUnprocessable))),
+				recordOf(creationChange(t, "staging"), rejectedWith(http.StatusUnprocessableEntity, observation.ErrUnprocessable)),
 				stoppedRecord(createdEnvironmentVariableChange(t, "staging", "REGION", "ap-northeast-1")),
 				stoppedRecord(createdEnvironmentVariableChange(t, "staging", "DEBUG", "true")),
 			},

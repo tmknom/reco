@@ -1,6 +1,8 @@
 package settingdef
 
 import (
+	"net/http"
+
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 )
@@ -56,7 +58,7 @@ func actions() Definitions {
 			PrerequisiteChangedWithout(setting.SHAPinningRequired, setting.ActionsEnabled, setting.BoolValue(true)),
 			// GitHub は、ポリシーが selected でないあいだ、選択方式の許可条件の更新を 409 で拒否する。
 			// Actions の設計の論理的な設定変更と更新操作。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
-			RejectedWithout(setting.SelectedActions, setting.AllowedActions, RequiresValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected))),
+			RejectedWithout(setting.SelectedActions, setting.AllowedActions, RequiresValue(setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)), http.StatusConflict),
 		},
 		// GitHub は、同じ読み取りが返す上限を超える保持日数の更新を拒否して値を変えない。
 		// Actions の設計の適用可能性と副作用。GitHub Actions 権限 API 仕様で、実際の動作で確かめた
@@ -81,10 +83,21 @@ func actions() Definitions {
 			// Actions の設計の更新方式。GitHub Actions OIDC API 仕様で、実際の動作で確かめた
 			wholeValueContract(EndpointOIDCSubject, setting.OIDCSubject),
 			// 変数の作成 (POST)、値の変更 (PATCH)、削除 (DELETE) は変数ごとに別の更新エンドポイントで、ほかの変数を変えない。削除の DELETE は、名前の変数を削除する。
+			// 値の変更は、宛先の変数がなければ 404 で拒否する。
 			// Actions の設計の更新方式。GitHub Actions 変数 API 仕様で、実際の動作で確かめた
 			resourceContract(EndpointRepositoryVariableCreation, setting.RepositoryVariable),
-			resourceContract(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable),
+			rejectingMissingDestination(resourceContract(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable)),
 			resourceDeletionContract(EndpointRepositoryVariableDeletion, setting.RepositoryVariable),
+		},
+		RejectionCauses: []RejectionCause{
+			// GitHub は、同じ名前の変数の作成を 409 で、上限を超える値を 422 で拒否する。変数の数の上限を超えたときの応答は確かめておらず、推測として作成の 422 に含める。
+			// Actions の設計の更新方式。GitHub Actions 変数 API 仕様で、実際の動作で確かめた
+			RejectedBecause(EndpointRepositoryVariableCreation, http.StatusConflict, CauseVariableNameTaken),
+			RejectedBecause(EndpointRepositoryVariableCreation, http.StatusUnprocessableEntity, CauseVariableLimitReached),
+			RejectedBecause(EndpointRepositoryVariableValueUpdate, http.StatusUnprocessableEntity, CauseVariableValueTooLarge),
+			// GitHub は、受け付けない key を 400 で拒否する。reco は key の形式だけを確かめる。
+			// Actions の設計の更新方式。GitHub Actions OIDC API 仕様で、実際の動作で確かめた
+			RejectedBecause(EndpointOIDCSubject, http.StatusBadRequest, CauseOIDCClaimKeyNotAccepted),
 		},
 	}
 }

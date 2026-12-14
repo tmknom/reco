@@ -1,0 +1,18 @@
+-- reco.yaml --
+repositories:
+  - name: owner/repo
+    rulesets:
+      - name: protect-main
+        state: absent
+-- GET /repos/owner/repo --
+200
+@repository
+-- GET /repos/owner/repo/rulesets --
+200
+[{"id": 42, "name": "protect-main"}]
+-- GET /repos/owner/repo/rulesets/42 --
+200
+@ruleset
+-- DELETE /repos/owner/repo/rulesets/42 --
+404
+{"message": "Not Found", "status": "404"}

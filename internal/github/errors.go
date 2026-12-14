@@ -7,6 +7,22 @@ import (
 	"github.com/tmknom/reco/internal/observation"
 )
 
+// UpdateRejection は、GitHub が更新要求を拒否した更新操作の失敗で、応答の HTTP ステータスを持つ。
+type UpdateRejection struct {
+	Status int
+	Err    error
+}
+
+// Error は、包んだ error の文言を返す。
+func (r *UpdateRejection) Error() string {
+	return r.Err.Error()
+}
+
+// Unwrap は、包んだ error を返す。
+func (r *UpdateRejection) Unwrap() error {
+	return r.Err
+}
+
 // classifyFailure は、要求の正常応答以外の応答を失敗の種類に変換する。
 // Location などのヘッダーと応答本文は、秘密情報を含み得るため文言に入れない。
 func classifyFailure(status int, header http.Header) error {

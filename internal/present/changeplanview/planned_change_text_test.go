@@ -2,6 +2,7 @@ package changeplanview
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/tmknom/reco/internal/changeplan"
@@ -17,12 +18,12 @@ import (
 func TestPlannedChangeText(t *testing.T) {
 	enabled := setting.BoolValue(true)
 	requiresEnabled := settingdef.RequiresValue(enabled)
-	noReviewers := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()))
-	alertsDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, requiresEnabled))
+	noReviewers := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), http.StatusUnprocessableEntity))
+	alertsDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.DependabotSecurityUpdates, setting.DependabotAlerts, requiresEnabled, http.StatusUnprocessableEntity))
 	secretScanning := settingdef.UnchangedWithout(setting.RepositoryPushProtection, setting.SecretScanningEnabled, enabled).OnlyWhenDesired(enabled)
 	mergeMethods := settingdef.CombinationConstraint{Members: []setting.Key{setting.AllowSquashMerge, setting.AllowMergeCommit, setting.AllowRebaseMerge}}
-	mergeCommitDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, requiresEnabled))
-	squashMergeDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, requiresEnabled))
+	mergeCommitDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.MergeCommit, setting.AllowMergeCommit, requiresEnabled, http.StatusUnprocessableEntity))
+	squashMergeDisabled := changeplan.NotApplicableUnsatisfiedPrerequisite(settingdef.RejectedWithout(setting.SquashMergeCommit, setting.AllowSquashMerge, requiresEnabled, http.StatusUnprocessableEntity))
 	criteria := setting.SelectedActionsCriteria{GitHubOwnedAllowed: true, VerifiedAllowed: true, PatternsAllowed: []string{"example/*"}}
 	policy := setting.AllowedActionsPolicyValue
 	disabled := observation.Unavailable[setting.Value](observation.UpperSettingState(setting.ActionsEnabled))

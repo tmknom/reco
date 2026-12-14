@@ -1,6 +1,7 @@
 package settingdef
 
 import (
+	"net/http"
 	"reflect"
 	"slices"
 	"testing"
@@ -37,7 +38,7 @@ func testDefinitions() Definitions {
 		UnknownValueNotations: []UnknownValueNotation{{Setting: setting.Homepage, Notation: "enabled: false with paused: true"}},
 		Dependencies:          []Dependency{{Prerequisite: setting.HasIssues, Dependent: setting.HasWiki, DisabledDependent: disabled, DisabledKind: SideEffectPushProtectionDisabled}},
 		UpdatePrerequisites: []UpdatePrerequisite{
-			RejectedWithout(setting.HasWiki, setting.HasIssues, RequiresValue(enabled)),
+			RejectedWithout(setting.HasWiki, setting.HasIssues, RequiresValue(enabled), http.StatusUnprocessableEntity),
 			UnchangedWithout(setting.HasWiki, setting.HasProjects, enabled),
 		},
 		CombinationConstraints: []CombinationConstraint{{Members: []setting.Key{setting.HasIssues, setting.HasProjects}}},
@@ -358,8 +359,13 @@ func TestAll_KeysAreManagementUnits(t *testing.T) {
 	for _, n := range d.UnknownValueNotations {
 		keys = append(keys, n.Setting)
 	}
-	for _, c := range d.PossibleCauses {
+	for _, c := range d.MismatchCauses {
 		keys = append(keys, c.Setting())
+	}
+	for _, c := range d.RejectionCauses {
+		if c.sending != nil {
+			keys = append(keys, *c.sending)
+		}
 	}
 	for _, c := range d.UpdateEndpointContracts {
 		keys = append(keys, c.Accepts...)
@@ -434,7 +440,7 @@ func TestAll_SettingsUnderDefaultSetupStateRequireConfigured(t *testing.T) {
 	configured := setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupConfigured)
 	for _, key := range d.LowerSettingsOf(setting.DefaultSetupState) {
 		if !slices.ContainsFunc(d.PrerequisitesOf(key), func(p UpdatePrerequisite) bool {
-			return p.Prerequisite() == setting.DefaultSetupState && p.Required().SatisfiedBy(configured)
+			return p.Prerequisite() == setting.DefaultSetupState && p.Required().SatisfiedBy(configured) && p.RejectsWith(http.StatusUnprocessableEntity)
 		}) {
 			t.Errorf("%s has no update prerequisite on the configured default setup", key)
 		}
@@ -449,20 +455,21 @@ func TestAll_UpdatePrerequisites(t *testing.T) {
 		dependent    setting.Key
 		prerequisite setting.Key
 		response     UnsatisfiedResponse
+		rejectedWith int
 		satisfiedBy  setting.Value
 		appliesTo    []setting.Value
 		notAppliesTo []setting.Value
 	}{
-		{dependent: setting.SquashMergeCommit, prerequisite: setting.AllowSquashMerge, response: ResponseRejected, satisfiedBy: enabled},
-		{dependent: setting.MergeCommit, prerequisite: setting.AllowMergeCommit, response: ResponseRejected, satisfiedBy: enabled},
+		{dependent: setting.SquashMergeCommit, prerequisite: setting.AllowSquashMerge, response: ResponseRejected, rejectedWith: http.StatusUnprocessableEntity, satisfiedBy: enabled},
+		{dependent: setting.MergeCommit, prerequisite: setting.AllowMergeCommit, response: ResponseRejected, rejectedWith: http.StatusUnprocessableEntity, satisfiedBy: enabled},
 		{dependent: setting.SHAPinningRequired, prerequisite: setting.ActionsEnabled, response: ResponseAcceptedChangingPrerequisite, satisfiedBy: enabled, appliesTo: []setting.Value{enabled, disabled}},
-		{dependent: setting.SelectedActions, prerequisite: setting.AllowedActions, response: ResponseRejected, satisfiedBy: setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)},
+		{dependent: setting.SelectedActions, prerequisite: setting.AllowedActions, response: ResponseRejected, rejectedWith: http.StatusConflict, satisfiedBy: setting.AllowedActionsPolicyValue(setting.AllowedActionsSelected)},
 		{
-			dependent: setting.EnvironmentPreventSelfReview, prerequisite: setting.EnvironmentReviewerSet, response: ResponseRejected,
+			dependent: setting.EnvironmentPreventSelfReview, prerequisite: setting.EnvironmentReviewerSet, response: ResponseRejected, rejectedWith: http.StatusUnprocessableEntity,
 			satisfiedBy: setting.ReviewerSetValue(setting.ReviewerSetOf([]setting.Reviewer{{Type: setting.ReviewerUser, ID: 1}})), appliesTo: []setting.Value{enabled, disabled},
 		},
 		{
-			dependent: setting.DependabotSecurityUpdates, prerequisite: setting.DependabotAlerts, response: ResponseRejected, satisfiedBy: enabled,
+			dependent: setting.DependabotSecurityUpdates, prerequisite: setting.DependabotAlerts, response: ResponseRejected, rejectedWith: http.StatusUnprocessableEntity, satisfiedBy: enabled,
 			appliesTo: []setting.Value{setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesEnabled), setting.DependabotSecurityUpdatesValue(setting.DependabotSecurityUpdatesDisabled)},
 		},
 		{dependent: setting.RepositoryPushProtection, prerequisite: setting.SecretScanningEnabled, response: ResponseAcceptedUnchanged, satisfiedBy: enabled, appliesTo: []setting.Value{enabled}, notAppliesTo: []setting.Value{disabled}},
@@ -477,6 +484,9 @@ func TestAll_UpdatePrerequisites(t *testing.T) {
 			p := got[0]
 			if p.Prerequisite() != tc.prerequisite || p.Response() != tc.response || !p.Required().SatisfiedBy(tc.satisfiedBy) {
 				t.Errorf("prerequisite of %s = %+v, want %s with response %d satisfied by %v", tc.dependent, p, tc.prerequisite, tc.response, tc.satisfiedBy)
+			}
+			if tc.rejectedWith != 0 && !p.RejectsWith(tc.rejectedWith) {
+				t.Errorf("prerequisite of %s does not reject with %d", tc.dependent, tc.rejectedWith)
 			}
 			for _, v := range tc.appliesTo {
 				if !p.AppliesTo(v) {
@@ -938,8 +948,12 @@ func TestAll_UpdateEndpointContractFacts(t *testing.T) {
 	pattern := func(endpoint UpdateEndpointKind, sends SentPart) UpdateEndpointContract {
 		return UpdateEndpointContract{
 			Endpoint: endpoint, Accepts: []setting.Key{setting.EnvironmentDeploymentBranchPolicy},
-			Observed: wholeValues(setting.EnvironmentDeploymentBranchPolicy), Sends: sends,
+			Observed: wholeValues(setting.EnvironmentDeploymentBranchPolicy), Sends: sends, RejectsMissingDestination: true,
 		}
+	}
+	rejectingMissing := func(c UpdateEndpointContract) UpdateEndpointContract {
+		c.RejectsMissingDestination = true
+		return c
 	}
 	cases := []struct {
 		name string
@@ -1007,19 +1021,20 @@ func TestAll_UpdateEndpointContractFacts(t *testing.T) {
 				Sends: SentWholeValue,
 			},
 		},
-		{name: "environment deletion endpoint deletes and observes nothing", want: deletion(EndpointEnvironmentDeletion, setting.EnvironmentResource)},
+		{name: "environment deletion endpoint deletes, observes nothing and rejects a missing destination", want: rejectingMissing(deletion(EndpointEnvironmentDeletion, setting.EnvironmentResource))},
 		// 個別パターンを一つずつ加えるか取り除くため、送る部分は要素である。
-		{name: "deployment pattern addition endpoint sends an element to add", want: pattern(EndpointDeploymentPatternAddition, SentElementToAdd)},
-		{name: "deployment pattern removal endpoint sends an element to remove", want: pattern(EndpointDeploymentPatternRemoval, SentElementToRemove)},
+		{name: "deployment pattern addition endpoint sends an element to add and rejects a missing destination", want: pattern(EndpointDeploymentPatternAddition, SentElementToAdd)},
+		{name: "deployment pattern removal endpoint sends an element to remove and rejects a missing destination", want: pattern(EndpointDeploymentPatternRemoval, SentElementToRemove)},
+		// 作成の宛先はリポジトリのコレクションのため、リポジトリリソースが消されたことでは拒否されない。Environment Variable の作成だけは、属する Environment を宛先に持つ。
 		{name: "repository variable creation endpoint observes nothing", want: resource(EndpointRepositoryVariableCreation, setting.RepositoryVariable)},
-		{name: "repository variable value update endpoint observes nothing", want: resource(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable)},
-		{name: "repository variable deletion endpoint deletes and observes nothing", want: deletion(EndpointRepositoryVariableDeletion, setting.RepositoryVariable)},
-		{name: "environment variable creation endpoint observes nothing", want: resource(EndpointEnvironmentVariableCreation, setting.EnvironmentVariable)},
-		{name: "environment variable value update endpoint observes nothing", want: resource(EndpointEnvironmentVariableValueUpdate, setting.EnvironmentVariable)},
-		{name: "environment variable deletion endpoint deletes and observes nothing", want: deletion(EndpointEnvironmentVariableDeletion, setting.EnvironmentVariable)},
+		{name: "repository variable value update endpoint observes nothing and rejects a missing destination", want: rejectingMissing(resource(EndpointRepositoryVariableValueUpdate, setting.RepositoryVariable))},
+		{name: "repository variable deletion endpoint deletes, observes nothing and rejects a missing destination", want: rejectingMissing(deletion(EndpointRepositoryVariableDeletion, setting.RepositoryVariable))},
+		{name: "environment variable creation endpoint observes nothing and rejects a missing destination", want: rejectingMissing(resource(EndpointEnvironmentVariableCreation, setting.EnvironmentVariable))},
+		{name: "environment variable value update endpoint observes nothing and rejects a missing destination", want: rejectingMissing(resource(EndpointEnvironmentVariableValueUpdate, setting.EnvironmentVariable))},
+		{name: "environment variable deletion endpoint deletes, observes nothing and rejects a missing destination", want: rejectingMissing(deletion(EndpointEnvironmentVariableDeletion, setting.EnvironmentVariable))},
 		{name: "ruleset creation endpoint observes nothing", want: resource(EndpointRulesetCreation, setting.RulesetResource)},
-		{name: "ruleset value update endpoint observes nothing", want: resource(EndpointRulesetValueUpdate, setting.RulesetResource)},
-		{name: "ruleset deletion endpoint deletes and observes nothing", want: deletion(EndpointRulesetDeletion, setting.RulesetResource)},
+		{name: "ruleset value update endpoint observes nothing and rejects a missing destination", want: rejectingMissing(resource(EndpointRulesetValueUpdate, setting.RulesetResource))},
+		{name: "ruleset deletion endpoint deletes, observes nothing and rejects a missing destination", want: rejectingMissing(deletion(EndpointRulesetDeletion, setting.RulesetResource))},
 	}
 	d := All()
 	for _, tc := range cases {
@@ -1077,6 +1092,123 @@ func TestAll_GroupedInOneRequestSharesEndpoint(t *testing.T) {
 			if !d.UpdateEndpointOf(member).Same(d.UpdateEndpointOf(g.Members[0])) {
 				t.Errorf("%s is not accepted by the update endpoint of %s", member, g.Members[0])
 			}
+		}
+	}
+}
+
+func TestDefinitions_MismatchCausesOf(t *testing.T) {
+	d := Definitions{MismatchCauses: []MismatchCause{
+		MismatchedBecause(setting.HasWiki, CauseWikiUnavailable, setting.BoolValue(true)),
+		MismatchedBecause(setting.HasWiki, CauseAutoMergeUnavailable, setting.BoolValue(false)),
+		MismatchedBecause(setting.AllowAutoMerge, CauseAutoMergeUnavailable, setting.BoolValue(true)),
+	}}
+	if got := d.MismatchCausesOf(setting.HasWiki); len(got) != 2 || got[0].Kind() != CauseWikiUnavailable || got[1].Kind() != CauseAutoMergeUnavailable {
+		t.Errorf("MismatchCausesOf(%s) = %+v, want the two causes in order", setting.HasWiki, got)
+	}
+	if got := d.MismatchCausesOf(setting.HasIssues); got != nil {
+		t.Errorf("MismatchCausesOf(%s) = %+v, want nil", setting.HasIssues, got)
+	}
+}
+
+func TestDefinitions_RejectionCausesAt(t *testing.T) {
+	d := Definitions{RejectionCauses: []RejectionCause{
+		RejectedBecause(EndpointEnvironment, http.StatusUnprocessableEntity, CauseNoEligibleReviewer),
+		RejectedBecause(EndpointOIDCSubject, http.StatusBadRequest, CauseOIDCClaimKeyNotAccepted),
+		RejectedBecause(EndpointEnvironment, http.StatusUnprocessableEntity, CauseAdminBypassHandlingChanged),
+	}}
+	got := d.RejectionCausesAt(EnvironmentEndpoint(mustEnvironmentName(t, "staging")))
+	if len(got) != 2 || got[0].Kind() != CauseNoEligibleReviewer || got[1].Kind() != CauseAdminBypassHandlingChanged {
+		t.Errorf("RejectionCausesAt(environment) = %+v, want the two causes of the environment endpoint in order", got)
+	}
+	if got := d.RejectionCausesAt(UpdateEndpoint{kind: EndpointRetention}); got != nil {
+		t.Errorf("RejectionCausesAt(retention) = %+v, want nil", got)
+	}
+}
+
+// TestAll_MismatchCauses は、不一致の候補の事実が、General の設計、Environments の設計の更新方式が挙げる候補と一致することを確かめる。
+// Default setup の構成の検証が終わっていない候補は、更新エンドポイントの契約の受け付けたあとも処理を続ける設定から導くため、事実に含めない。
+func TestAll_MismatchCauses(t *testing.T) {
+	type fact struct {
+		setting setting.Key
+		kind    PossibleCauseKind
+	}
+	var got []fact
+	for _, c := range All().MismatchCauses {
+		got = append(got, fact{setting: c.Setting(), kind: c.Kind()})
+	}
+	want := []fact{
+		{setting: setting.AllowAutoMerge, kind: CauseAutoMergeUnavailable},
+		{setting: setting.HasWiki, kind: CauseWikiUnavailable},
+		{setting: setting.EnvironmentResource, kind: CauseEnvironmentCreatedByWorkflow},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("All().MismatchCauses = %+v, want %+v", got, want)
+	}
+	d := All()
+	for _, tc := range []struct {
+		key     setting.Key
+		desired setting.Value
+	}{
+		{key: setting.AllowAutoMerge, desired: setting.BoolValue(true)},
+		{key: setting.HasWiki, desired: setting.BoolValue(true)},
+		{key: setting.EnvironmentResource, desired: setting.Absent()},
+	} {
+		if causes := d.MismatchCausesOf(tc.key); len(causes) != 1 || !causes[0].Applies(tc.desired) {
+			t.Errorf("MismatchCausesOf(%s) = %+v, want one cause applying to %v", tc.key, causes, tc.desired)
+		}
+	}
+	for _, tc := range []struct {
+		key     setting.Key
+		desired setting.Value
+	}{
+		{key: setting.AllowAutoMerge, desired: setting.BoolValue(false)},
+		{key: setting.HasWiki, desired: setting.BoolValue(false)},
+		{key: setting.EnvironmentResource, desired: setting.Present()},
+	} {
+		if causes := d.MismatchCausesOf(tc.key); len(causes) != 1 || causes[0].Applies(tc.desired) {
+			t.Errorf("MismatchCausesOf(%s) = %+v, want one cause not applying to %v", tc.key, causes, tc.desired)
+		}
+	}
+}
+
+// TestAll_RejectionCauses は、拒否の候補の事実が、Environments、Actions、Security、Rulesets の設計の更新方式が挙げる候補と一致することを確かめる。
+// 前提の設定が求める状態でないことと、宛先が消されたことの候補は、更新の前提と更新エンドポイントの契約から導くため、事実に含めない。
+func TestAll_RejectionCauses(t *testing.T) {
+	conflict, unprocessable := http.StatusConflict, http.StatusUnprocessableEntity
+	want := []RejectionCause{
+		RejectedBecause(EndpointRepositoryVariableCreation, conflict, CauseVariableNameTaken),
+		RejectedBecause(EndpointRepositoryVariableCreation, unprocessable, CauseVariableLimitReached),
+		RejectedBecause(EndpointRepositoryVariableValueUpdate, unprocessable, CauseVariableValueTooLarge),
+		RejectedBecause(EndpointOIDCSubject, http.StatusBadRequest, CauseOIDCClaimKeyNotAccepted),
+		RejectedBecause(EndpointEnvironment, unprocessable, CauseNoEligibleReviewer).OnlyWhenSendingState(setting.EnvironmentReviewerSet, RequiresReviewers()),
+		RejectedBecause(EndpointEnvironment, unprocessable, CauseProtectionRuleUnavailableOnPlan).OnlyWhenSending(setting.EnvironmentReviewerSet),
+		RejectedBecause(EndpointEnvironment, unprocessable, CauseProtectionRuleUnavailableOnPlan).OnlyWhenSending(setting.EnvironmentWaitTimer),
+		RejectedBecause(EndpointEnvironment, unprocessable, CauseAdminBypassHandlingChanged).OnlyWhenSending(setting.EnvironmentAdminBypass),
+		RejectedBecause(EndpointEnvironmentVariableCreation, conflict, CauseVariableNameTaken),
+		RejectedBecause(EndpointEnvironmentVariableCreation, unprocessable, CauseVariableLimitReached),
+		RejectedBecause(EndpointEnvironmentVariableValueUpdate, unprocessable, CauseVariableValueTooLarge),
+		RejectedBecause(EndpointCodeScanningDefaultSetup, unprocessable, CauseDefaultSetupLanguageNotAccepted).OnlyWhenSending(setting.DefaultSetupLanguages),
+		RejectedBecause(EndpointCodeScanningDefaultSetup, unprocessable, CauseDefaultSetupNeedsActions),
+		RejectedBecause(EndpointCodeScanningDefaultSetup, conflict, CauseDefaultSetupRunInProgress),
+		RejectedBecause(EndpointRulesetCreation, unprocessable, CauseRulesetNameTaken),
+		RejectedBecause(EndpointRulesetCreation, unprocessable, CauseRulesetValueNotAccepted),
+		RejectedBecause(EndpointRulesetValueUpdate, unprocessable, CauseRulesetValueNotAccepted),
+	}
+	if got := All().RejectionCauses; !reflect.DeepEqual(got, want) {
+		t.Errorf("All().RejectionCauses = %+v, want %+v", got, want)
+	}
+}
+
+// TestAll_RejectionCauseSendsAcceptedSetting は、拒否の候補の事実が条件にする送る設定を、その更新エンドポイントが受け付けることを確かめる。
+// 受け付けない設定を条件にすると、その候補はどの拒否にも添えられない。
+func TestAll_RejectionCauseSendsAcceptedSetting(t *testing.T) {
+	d := All()
+	for _, c := range d.RejectionCauses {
+		if c.sending == nil {
+			continue
+		}
+		if accepts := d.ContractOf(UpdateEndpoint{kind: c.endpoint}).Accepts; !slices.Contains(accepts, *c.sending) {
+			t.Errorf("cause %d of update endpoint %d sends %s, which the endpoint does not accept", c.kind, c.endpoint, *c.sending)
 		}
 	}
 }

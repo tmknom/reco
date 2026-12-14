@@ -1,0 +1,149 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.languages: ["actions", "javascript-typescript"] -> ["actions", "python"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.languages",
+          "current": {
+            "value": [
+              "actions",
+              "javascript-typescript"
+            ]
+          },
+          "desired": {
+            "value": [
+              "actions",
+              "python"
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.languages: ["actions", "javascript-typescript"] -> ["actions", "python"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: rejected
+    Desired state: not checked
+    Possible cause: languages may contain a name that GitHub does not use or a language that the repository does not contain; correct languages and apply again
+    Possible cause: GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup; enable GitHub Actions, then run reco plan and apply again
+    Possible cause: a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored; run reco plan to see whether the change can still be applied
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"languages":["actions","python"]}
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "security.code_scanning_default_setup.languages",
+          "current": {
+            "value": [
+              "actions",
+              "javascript-typescript"
+            ]
+          },
+          "desired": {
+            "value": [
+              "actions",
+              "python"
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "security.code_scanning_default_setup.languages"
+            }
+          ],
+          "result": "failed",
+          "reason": "update_rejected",
+          "cause": "unprocessable"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  security.code_scanning_default_setup.languages: ["actions", "javascript-typescript"] -> ["actions", "python"]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+GET /repos/owner/repo
+GET /repos/owner/repo/code-scanning/default-setup
+PATCH /repos/owner/repo/code-scanning/default-setup {"languages":["actions","python"]}

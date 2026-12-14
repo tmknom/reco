@@ -26,6 +26,7 @@
 > 次は、reco の開発者が `repo` scope を持つ personal access token (classic) で実際の動作を確認した事項です（公開リポジトリで確認）。
 >
 > - `custom_branch_policies` が `true` でないとき：`deployment_branch_policy` が `null` のときも `protected_branches: true` のときも、一覧、取得、作成はどれも `404` を返した。本文は `message` が `Not Found` の Basic Error だった。作成の `404` のあと、Environment の `deployment_branch_policy` は変わっていなかった
+> - 存在しない Environment：存在しない名前の Environment への作成は `404` を返した。本文は `message` が `Not Found` の Basic Error で、`documentation_url` は作成の節だった。その名前の Environment は作られなかった
 > - 名前に `/` を含む Environment：`%2F` にエンコードした Environment の名前で、一覧と作成ができた
 > - 名前に `..` と `/` を含む Environment：`reco-check-a/../staging` を `reco-check-a%2F..%2Fstaging` にエンコードした一覧、作成、削除は、その名前の Environment のパターンにだけ作用した。同じリポジトリの `staging` の Environment のパターンは変わらず、この経路で `staging` のパターンの `id` を削除すると `404` を返した
 

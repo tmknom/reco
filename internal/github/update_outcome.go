@@ -20,11 +20,13 @@ const (
 // describeUpdateOutcome は更新操作の結果を判定し、失敗と成否不明の error に operation と対象を添える。
 func describeUpdateOutcome(operation string, reference repository.Reference, status int, err error) (UpdateOutcome, error) {
 	outcome := updateOutcomeOf(status, err)
-	if outcome == UpdateSucceeded {
+	switch outcome {
+	case UpdateSucceeded:
 		return outcome, nil
-	}
-	if outcome == UpdateUnknown {
+	case UpdateUnknown:
 		err = fmt.Errorf("update outcome unknown: %w", err)
+	case UpdateRejected:
+		err = &UpdateRejection{Status: status, Err: err}
 	}
 	return outcome, fmt.Errorf("%s %s: %w", operation, reference, err)
 }

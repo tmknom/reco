@@ -60,6 +60,12 @@ func startedFailing(update github.UpdateOutcome, failure execution.OperationFail
 	return execution.NewOperationRecord(execution.HeldPrecondition(), update, failure)
 }
 
+// rejectedWith は、変更前提が成立して開始し、GitHub がステータス status の応答で拒否した更新操作の記録。kind は応答を分類した失敗の種類である。
+// GitHub Access と同じく、拒否の error は応答のステータスを持つ。
+func rejectedWith(status int, kind error) execution.OperationRecord {
+	return startedFailing(github.UpdateRejected, failureOf(&github.UpdateRejection{Status: status, Err: kind}))
+}
+
 // notStarted は、変更前提の確認結果 check が成立でなく、開始しなかった更新操作の記録。
 func notStarted(check execution.PreconditionCheck) execution.OperationRecord {
 	return execution.NewOperationRecord(check, 0, execution.OperationFailure{})

@@ -17,10 +17,10 @@ func TestExecutionOrder(t *testing.T) {
 	definitions := settingdef.Definitions{
 		Dependencies: []settingdef.Dependency{{Prerequisite: setting.DeleteBranchOnMerge, Dependent: setting.AllowUpdateBranch, DisabledDependent: setting.BoolValue(false)}},
 		UpdatePrerequisites: []settingdef.UpdatePrerequisite{
-			settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, enabled),
-			settingdef.RejectedWithout(setting.WebCommitSignoffRequired, setting.HasIssues, enabled),
-			settingdef.RejectedWithout(setting.HasPullRequests, setting.HasProjects, enabled),
-			settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers()),
+			settingdef.RejectedWithout(setting.HasWiki, setting.HasIssues, enabled, 422),
+			settingdef.RejectedWithout(setting.WebCommitSignoffRequired, setting.HasIssues, enabled, 422),
+			settingdef.RejectedWithout(setting.HasPullRequests, setting.HasProjects, enabled, 422),
+			settingdef.RejectedWithout(setting.EnvironmentPreventSelfReview, setting.EnvironmentReviewerSet, settingdef.RequiresReviewers(), 422),
 			settingdef.UnchangedWithout(setting.IsTemplate, setting.HasIssues, setting.BoolValue(true)).OnlyWhenDesired(setting.BoolValue(true)),
 		},
 		ChangeGroupings: []settingdef.ChangeGrouping{{Members: []setting.Key{setting.HasIssues, setting.HasProjects}, Requests: settingdef.GroupedInOneRequest}},
