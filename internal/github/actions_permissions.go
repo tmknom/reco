@@ -133,7 +133,7 @@ func decodeSelectedActions(data []byte) (observation.SettingObservation[setting.
 	patterns := make([]string, len(elements))
 	for i, pattern := range elements {
 		if pattern == nil {
-			return observation.SettingObservation[setting.SelectedActionsCriteria]{}, fmt.Errorf("%w: unsupported value: patterns_allowed", observation.ErrUnexpectedResponse)
+			return observation.SettingObservation[setting.SelectedActionsCriteria]{}, unsupportedValueError("patterns_allowed")
 		}
 		patterns[i] = *pattern
 	}

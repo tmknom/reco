@@ -205,7 +205,7 @@ func testDependencies(opts []github.Option) dependencies {
 		after:         elapsedAtOnce,
 		githubOptions: opts,
 		githubCLIToken: func(context.Context) (string, error) {
-			return "", errGitHubCLINotFound
+			return "", newGitHubCLIError(githubCLINotFound, "", nil)
 		},
 	}
 }

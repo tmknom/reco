@@ -14,10 +14,19 @@ import (
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/execution"
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
 	"github.com/tmknom/reco/internal/repository"
 	"github.com/tmknom/reco/internal/setting"
 	"github.com/tmknom/reco/internal/settingdef"
+)
+
+const (
+	// wantIdentityMismatchCause は、リポジトリ ID の不一致の行が末尾に添える、入れ替わった可能性と次にすること。
+	wantIdentityMismatchCause = "; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again"
+	// wantEnvironmentExistenceUnknown と wantRulesetExistenceUnknown は、存在を判定できない確認失敗の文。
+	wantEnvironmentExistenceUnknown = "not confirmed (an environment on GitHub has a name that reco cannot compare with the declared one, such as one with non-ASCII characters, so reco cannot tell whether this environment exists)"
+	wantRulesetExistenceUnknown     = "not confirmed (a ruleset on GitHub has a name that reco cannot compare with the declared one, such as one with non-ASCII characters, so reco cannot tell whether this ruleset exists)"
 )
 
 //trace:checks QR-002
@@ -37,8 +46,8 @@ func TestUnavailableConfirmationText(t *testing.T) {
 		{name: "private repository is not in effect", unit: ruleset, reason: observation.RepositoryVisibility(repository.VisibilityPrivate), want: "not in effect (the repository is private)"},
 		{name: "default setup not configured is not in effect", unit: setting.RepositorySettingUnit(setting.DefaultSetupQuerySuite), reason: observation.UpperSettingState(setting.DefaultSetupState), want: "not in effect (default setup not configured)"},
 		// 判定できない名前と解釈しない部分は、宣言が効いていないのではなく reco が確かめられなかったことを表すため、not in effect と示さない
-		{name: "environment existence unknown is not confirmed as environment existence", unit: variable, reason: observation.UnverifiableExistenceUnknown, want: "not confirmed (environment existence unknown)"},
-		{name: "ruleset existence unknown is not confirmed as ruleset existence", unit: ruleset, reason: observation.UnverifiableExistenceUnknown, want: "not confirmed (ruleset existence unknown)"},
+		{name: "environment existence unknown is not confirmed as environment existence", unit: variable, reason: observation.UnverifiableExistenceUnknown, want: wantEnvironmentExistenceUnknown},
+		{name: "ruleset existence unknown is not confirmed as ruleset existence", unit: ruleset, reason: observation.UnverifiableExistenceUnknown, want: wantRulesetExistenceUnknown},
 		{name: "uninterpreted parts are not confirmed", unit: ruleset, reason: observation.UnverifiableUninterpretedParts, want: "not confirmed (the ruleset contains parts that reco does not interpret)"},
 		// 知らない値も、宣言が効いていないのではなく reco が確かめられなかったことを表す
 		{name: "unknown value is not confirmed whatever the setting", unit: setting.RepositorySettingUnit(setting.AllowedActions), reason: observation.UnverifiableUnknownValue, want: "not confirmed (GitHub returned a value that reco does not know)"},
@@ -184,6 +193,29 @@ func TestChangeError(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), string(setting.AllowAutoMerge)) {
 			t.Errorf("changeError() = %v, want it to name %q", err, setting.AllowAutoMerge)
+		}
+	})
+
+	t.Run("detail lines are separated by a bar so that a possible cause keeps its own semicolons", func(t *testing.T) {
+		record := mismatchedRecord(allowAutoMergeChange(), setting.BoolValue(false), started(github.UpdateSucceeded))
+		err := changeError(record, target)
+		if err == nil {
+			t.Fatal("changeError() = nil, want an error")
+		}
+		_, detailText, found := strings.Cut(err.Error(), "failed: ")
+		if !found {
+			t.Fatalf("changeError() = %q, want the result label before the details", err)
+		}
+		// 区切りは CLI 仕様が定める ` | ` で、定数の写しではなく仕様の値で確かめる
+		parts := strings.Split(detailText, " | ")
+		if len(parts) != 3 {
+			t.Fatalf("details = %q, want 3 parts split by %q (update request, desired state, possible cause)", detailText, " | ")
+		}
+		if want := "Possible cause: " + possibleCauseText(settingdef.CauseAutoMergeUnavailable); parts[2] != want {
+			t.Errorf("details[2] = %q, want %q", parts[2], want)
+		}
+		if !strings.Contains(parts[2], "; ") {
+			t.Errorf("details[2] = %q, want it to contain a semicolon of its own", parts[2])
 		}
 	})
 
@@ -365,7 +397,7 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		{
 			name:   "not attempted because the repository ID differs",
 			record: recordOf(change, notStarted(execution.IdentityMismatchedPrecondition())),
-			want:   "  owner/repo: not attempted\n    Precondition: repository ID differs from the approved repository\n",
+			want:   "  owner/repo: not attempted\n    Precondition: repository ID differs from the approved repository" + wantIdentityMismatchCause + "\n",
 		},
 		{
 			name:   "not attempted because the current value changed",
@@ -417,7 +449,7 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		{
 			name:   "success with a changed repository ID",
 			record: confirmedRecord(change, execution.ConfirmationIdentityMismatch(), started(github.UpdateSucceeded)),
-			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (repository ID changed)\n\n" +
+			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (repository ID differs from the approved repository)" + wantIdentityMismatchCause + "\n\n" +
 				rollbackNote,
 		},
 		{
@@ -590,7 +622,7 @@ func TestWriteReport_MultipleChanges(t *testing.T) {
 			name:    "precondition failure then stopped has no note because no update started",
 			records: []execution.ChangeRecord{recordOf(deleteBranchOnMergeChange(), notStarted(execution.IdentityMismatchedPrecondition())), stopped},
 			want: "  owner/repo\n" +
-				"    general.delete_branch_on_merge: not attempted\n      Precondition: repository ID differs from the approved repository\n" +
+				"    general.delete_branch_on_merge: not attempted\n      Precondition: repository ID differs from the approved repository" + wantIdentityMismatchCause + "\n" +
 				"    general.allow_auto_merge: not attempted\n      Stopped: a preceding change did not complete\n",
 		},
 		{
@@ -782,7 +814,8 @@ func TestWriteReport_Repositories(t *testing.T) {
 //trace:checks INV-005
 func TestWriteReport_InternalError(t *testing.T) {
 	a, b := mustReference(t, "example/project-a"), mustReference(t, "example/project-b")
-	const stoppedLine = "    Internal error: reco stopped this change because of a bug in reco; the error output shows the details\n"
+	const reportRequest = "; report this bug at " + invariant.BugReportURL + " with the whole error output"
+	const stoppedLine = "    Internal error: reco stopped this change because of a bug in reco; the error output shows the details" + reportRequest + "\n"
 	internal := errors.New("internal error: broken")
 
 	t.Run("internal error before any update is not attempted without a stopped line", func(t *testing.T) {
@@ -822,7 +855,7 @@ func TestWriteReport_InternalError(t *testing.T) {
 			t.Errorf("WriteReport() error = %v, want an error naming %s", err, b)
 		}
 		want := "  example/project-a: completed\n" +
-			"  example/project-b\n    Internal error: reco could not show this result because of a bug in reco; the error output shows the details\n\n" +
+			"  example/project-b\n    Internal error: reco could not show this result because of a bug in reco; the error output shows the details" + reportRequest + "\n\n" +
 			"Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 		if out.String() != want {
 			t.Errorf("WriteReport() wrote %q, want %q", out.String(), want)
@@ -973,7 +1006,7 @@ func TestWriteReport_Environments(t *testing.T) {
 		{
 			name:    "creation whose existence cannot be determined after the update is not confirmed",
 			records: []execution.ChangeRecord{confirmedRecord(creation, execution.ConfirmationUnavailable(creation.ManagedSettings[0].Unit, observation.UnverifiableExistenceUnknown, creation.ManagedSettings[0].Desired), succeeded)},
-			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: not confirmed (environment existence unknown)\n\n" + rollbackNote,
+			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: " + wantEnvironmentExistenceUnknown + "\n\n" + rollbackNote,
 		},
 		{
 			name:    "creation absent after the update does not match",

@@ -36,7 +36,7 @@ func selectToken(ctx context.Context, getenv func(string) string, githubCLIToken
 		return "", "", err
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("%w: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: %w", errNoToken, err)
+		return "", "", fmt.Errorf("%w: GH_TOKEN and GITHUB_TOKEN are empty, and %w", errNoToken, err)
 	}
 	return token, "gh", nil
 }

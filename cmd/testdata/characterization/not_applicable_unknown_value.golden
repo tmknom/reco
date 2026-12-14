@@ -7,7 +7,7 @@ Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
     Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
   security.dependabot_security_updates: (unknown value) -> true
     Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
 
@@ -64,7 +64,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "unknown_value",
-            "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
+            "message": "the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -110,7 +110,7 @@ Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
     Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
   security.dependabot_security_updates: (unknown value) -> true
     Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
 
@@ -171,7 +171,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "unknown_value",
-            "message": "the environment on GitHub has a value that reco does not know; remove this environment from the configuration"
+            "message": "the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -205,7 +205,7 @@ Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
     Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; remove this environment from the configuration)
+    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
   security.dependabot_security_updates: (unknown value) -> true
     Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
 

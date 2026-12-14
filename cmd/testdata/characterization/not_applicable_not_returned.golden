@@ -9,7 +9,7 @@ Repository: owner/repo
     -> ["cli"]
     Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+    Applicability: not applicable (GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -63,7 +63,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "not_returned",
-            "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
+            "message": "GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -91,7 +91,7 @@ Repository: owner/repo
     -> ["cli"]
     Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+    Applicability: not applicable (GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -149,7 +149,7 @@ exit code: 1
           "applicability": {
             "state": "not_applicable",
             "reason": "not_returned",
-            "message": "GitHub did not return a value of the environment; remove this environment from the configuration"
+            "message": "GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration"
           },
           "side_effects": [],
           "notes": [],
@@ -168,7 +168,7 @@ Repository: owner/repo
     -> ["cli"]
     Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)
   environments.production: present -> absent
-    Applicability: not applicable (GitHub did not return a value of the environment; remove this environment from the configuration)
+    Applicability: not applicable (GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1

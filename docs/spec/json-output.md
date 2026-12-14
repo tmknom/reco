@@ -163,7 +163,7 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
     "code": "observation_failed",
     "cause": "not_found",
     "repository": "example/missing",
-    "message": "fetch repository example/missing: not found or not accessible (HTTP 404)"
+    "message": "fetch repository example/missing: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh"
   }
 }
 ```

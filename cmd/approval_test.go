@@ -170,7 +170,7 @@ func TestApprovalError_NotApprovedReason(t *testing.T) {
 			approve: func(t *testing.T) error {
 				return requestApproval(context.Background(), unreadableReader{t}, false, io.Discard)
 			},
-			wantNotApproved: true, wantReason: approval.TerminalUnavailable, wantErr: "approval not available: standard input is not a terminal",
+			wantNotApproved: true, wantReason: approval.TerminalUnavailable, wantErr: "approval not available: standard input is not a terminal; run reco apply in a terminal, or pass --auto-approve to approve the plan without a prompt",
 		},
 		{
 			name: "n line is declined",

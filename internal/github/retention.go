@@ -50,7 +50,7 @@ func decodeRetention(data []byte) (retention, error) {
 		return retention{}, err
 	}
 	if *p.MaximumAllowedDays < 1 {
-		return retention{}, fmt.Errorf("%w: unsupported value: maximum_allowed_days", observation.ErrUnexpectedResponse)
+		return retention{}, unsupportedValueError("maximum_allowed_days")
 	}
 	return retention{Days: *p.Days, MaximumAllowedDays: *p.MaximumAllowedDays}, nil
 }

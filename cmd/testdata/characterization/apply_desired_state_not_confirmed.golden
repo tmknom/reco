@@ -64,7 +64,7 @@ Applying changes...
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded; Desired state: not confirmed (GitHub returned a value that reco does not know)"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded | Desired state: not confirmed (GitHub returned a value that reco does not know)"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow
@@ -128,7 +128,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded; Desired state: not confirmed (GitHub returned a value that reco does not know)"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.workflow_permissions.default_workflow_permissions failed: Update request: succeeded | Desired state: not confirmed (GitHub returned a value that reco does not know)"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow

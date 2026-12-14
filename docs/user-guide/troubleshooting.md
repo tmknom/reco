@@ -2,10 +2,10 @@
 
 ## エラーの見方
 
-reco のエラーは、標準エラー出力に JSON の1行で出ます。`error` の値が、多くの場合、reco が何をしようとして、どのリポジトリで、なぜ止まったかを示します。
+reco のエラーは、標準エラー出力に JSON の1行で出ます。`error` の値が、多くの場合、reco が何をしようとして、どのリポジトリで、なぜ止まったかを示し、末尾に次にすることを示します。
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: authentication failed (HTTP 401)"}
+{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: authentication failed (HTTP 401): the token may be invalid or expired; set a new token in GH_TOKEN or GITHUB_TOKEN, or log in again with gh auth login if the token comes from gh"}
 ```
 
 この例では、`example/project-a` の設定を読み取ろうとして、認証に失敗しています。エラーで止まったときは、`apply` が更新を始めたあとでなければ、GitHub の設定は何も変わっていません。
@@ -21,22 +21,18 @@ reco --log-level debug plan 2> reco-debug.log
 ## トークンがない、認証に失敗する
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"no token: set GH_TOKEN or GITHUB_TOKEN, or log in to github.com with gh: gh not found in PATH"}
+{"time":"...","level":"ERROR","msg":"command failed","error":"no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN"}
 ```
 
-`no token` で始まるエラーは、`GH_TOKEN` と `GITHUB_TOKEN` が空で、`gh` からもトークンを得られなかったときに出ます。`gh auth login` で github.com にログインするか、`GH_TOKEN` にトークンを渡します。コンテナイメージには `gh` がないため、`GH_TOKEN` を渡して `-e GH_TOKEN` も付けます。
-
-`gh` からトークンを得られなかった理由は、エラーの末尾に出ます。`gh` が書いたエラーは、トークンを含み得るため表示しません。末尾が `gh auth token failed` なら、`gh auth status --hostname github.com` を実行して、github.com にログインしているかを確かめます。reco が `gh` を使う条件は [Authentication](authentication.md) にあります。
-
-`authentication failed (HTTP 401)` が出るときは、使ったトークンが無効です。`gh` のトークンなら `gh auth login` でログインし直し、環境変数で渡したトークンなら取り直します。
+コンテナイメージには `gh` がないため、`GH_TOKEN` を渡し、`docker run` に `-e GH_TOKEN` も付けます。reco がトークンを選ぶ順と `gh` を使う条件は [Authentication](authentication.md) にあります。
 
 ## 権限が足りない
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: not found or not accessible (HTTP 404)"}
+{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh"}
 ```
 
-`HTTP 404`、`HTTP 403`、`missing fields` のどれかを含むエラーは、トークンの持ち主（`gh` にログインしたアカウント）がそのリポジトリで十分なロールを持っていないときや、トークンの権限が足りないときに出ます。そのリポジトリで Admin ロールを持つアカウントのトークンを使います。`gh` のトークンを使っているなら、`gh auth status` で、github.com のアクティブなアカウントを確かめます。`HTTP 404` は、リポジトリの名前の綴りを誤ったときにも出ます。
+`HTTP 404`、`HTTP 403`、`missing fields` のどれかを含むエラーは、多くの場合、トークンの持ち主（`gh` にログインしたアカウント）がそのリポジトリで Admin ロールを持っていないときに出ます。reco が動作を確かめたのは、Admin ロールを持つアカウントのトークンを使う場合です。
 
 ## `Plan cannot be applied.` と表示された
 
@@ -89,7 +85,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 ## reco の不具合で止まった
 
-エラーの行の `error` が `internal error:` で始まるか、`apply` の結果に `Internal error:` の行があるときは、reco の不具合です。エラーの行の全体（不具合の場所を示すスタックを含む）を添えて不具合を報告します。
+エラーの行の `error` が `internal error:` で始まるか、`apply` の結果に `Internal error:` の行があるときは、reco の不具合です。報告先と報告の仕方は、エラーの行と `Internal error:` の行が示します。
 
 `show`、`plan`、承認する前の `apply` では、GitHub の設定を変えていません。`apply` で承認したあと（`--auto-approve` を含む）に出たときは、変更を始めていることがあるため、`plan` でどこまで反映されたかを確かめます。
 

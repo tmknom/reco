@@ -269,7 +269,7 @@ GitHub Access は、認証付きリクエストの送信先を GitHub.com の RE
 
 リダイレクト先への認証情報の漏えいや意図しない更新を防ぐため、追従可否の例外判定は設けません。エラーの診断には、認証情報や秘密情報を含む URL、ヘッダー、本文の無条件な出力を使用しません。リポジトリの同一性は、リダイレクト先の URL ではなく GitHub から確認したリポジトリ ID によって扱います。
 
-GitHub への要求の診断ログ（[CLI 仕様](../spec/cli.md) 5.2節）は、GitHub Access が出します。CLI がロガーと時計を組み立て、GitHub Access の省略できる設定として、Plan、Apply、Show が GitHub Access に渡す設定に足します。Plan、Apply、Show は要求のログを知りません。要求のログが出す URL は reco が組み立てた送信先の URL で、リダイレクト先の URL ではないため、秘密情報を含む URL を診断に出さない上の段落の方針と両立します（[GitHub API 通信の設計](github-access.md) 6章）。認証情報の取得元のログは、トークンを選ぶ CLI が出します。
+GitHub への要求の診断ログ（[CLI 仕様](../spec/cli.md) 5.2節）は、GitHub Access が出します。CLI がロガーと時計を組み立て、GitHub Access の省略できる設定として、Plan、Apply、Show が GitHub Access に渡す設定に足します。Plan、Apply、Show は要求のログを知りません。要求のログが出す URL は reco が組み立てた送信先の URL で、リダイレクト先の URL ではないため、秘密情報を含む URL を診断に出さない上の段落の方針と両立します（[GitHub API 通信の設計](github-access.md) 7章）。認証情報の取得元のログは、トークンを選ぶ CLI が出します。
 
 `apply` の実行の過程の診断ログは、Change Execution が出します（[変更の実行の設計](execution.md) 6章）。CLI は、要求のログに渡すのと同じロガーを Apply の入力に渡し、Apply はそれを Change Execution に渡します。ロガーを GitHub Access から取り出して渡す形にしないのは、GitHub Access が変更の実行のための部品を運ぶことになり、依存の向きに反するためです。Plan と Show はロガーを受け取りません。計画の判断は理由とともに結果が示すため、Change Planning と Result Presentation は診断ログを出しません。
 

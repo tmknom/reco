@@ -7,6 +7,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,34 +78,34 @@ func TestGitHubCLIToken_Failure(t *testing.T) {
 		// setup は、PATH と作業ディレクトリを整え、gh の置かれた状態を作る。
 		setup   func(t *testing.T)
 		timeout time.Duration
-		want    error
+		want    githubCLIFailure
 	}{
 		{
-			name:  "gh not in PATH returns errGitHubCLINotFound",
+			name:  "gh not in PATH is githubCLINotFound",
 			setup: func(t *testing.T) { t.Setenv("PATH", t.TempDir()) },
-			want:  errGitHubCLINotFound,
+			want:  githubCLINotFound,
 		},
 		{
-			name:  "gh found through a relative PATH entry returns errGitHubCLIInCurrentDirectory",
+			name:  "gh found through a relative PATH entry is githubCLINotRun",
 			setup: installFakeGitHubCLIInCurrentDirectory,
-			want:  errGitHubCLIInCurrentDirectory,
+			want:  githubCLINotRun,
 		},
 		{
 			// GODEBUG=execerrdot=0 は exec.LookPath に exec.ErrDot を返させないため、パスの形でも確かめる必要がある
-			name: "gh found through a relative PATH entry with execerrdot=0 returns errGitHubCLIInCurrentDirectory",
+			name: "gh found through a relative PATH entry with execerrdot=0 is githubCLINotRun",
 			setup: func(t *testing.T) {
 				installFakeGitHubCLIInCurrentDirectory(t)
 				t.Setenv("GODEBUG", "execerrdot=0")
 			},
-			want: errGitHubCLIInCurrentDirectory,
+			want: githubCLINotRun,
 		},
 		{
-			name:  "nonzero exit returns errGitHubCLIFailed",
+			name:  "nonzero exit is githubCLIFailed",
 			setup: func(t *testing.T) { installFakeGitHubCLI(t, "printf 'token\\n'\nexit 1\n") },
-			want:  errGitHubCLIFailed,
+			want:  githubCLIFailed,
 		},
 		{
-			name: "gh that cannot be started returns errGitHubCLIFailed",
+			name: "gh that cannot be started is githubCLIFailed",
 			setup: func(t *testing.T) {
 				dir := t.TempDir()
 				// 実行の許可はあるが、実行ファイルの形式でも #! のスクリプトでもないため、起動に失敗する
@@ -113,21 +114,21 @@ func TestGitHubCLIToken_Failure(t *testing.T) {
 				}
 				t.Setenv("PATH", dir)
 			},
-			want: errGitHubCLIFailed,
+			want: githubCLIFailed,
 		},
 		{
-			name:    "gh running beyond the timeout returns errGitHubCLITimeout",
+			name:    "gh running beyond the timeout is githubCLIUnresponsive",
 			setup:   func(t *testing.T) { installFakeGitHubCLI(t, "exec /bin/sleep 30\n") },
 			timeout: 100 * time.Millisecond,
-			want:    errGitHubCLITimeout,
+			want:    githubCLIUnresponsive,
 		},
 		{
 			// パイプの容量を超える出力でも、gh が書き込みで止まらずに終わることも確かめる
-			name: "output beyond the limit returns errGitHubCLIInvalidOutput",
+			name: "output beyond the limit is githubCLIInvalidOutput",
 			setup: func(t *testing.T) {
 				installFakeGitHubCLI(t, "i=0\nwhile [ $i -lt 2000 ]; do printf '0123456789012345678901234567890123456789'; i=$((i+1)); done\n")
 			},
-			want: errGitHubCLIInvalidOutput,
+			want: githubCLIInvalidOutput,
 		},
 	}
 	for _, tc := range cases {
@@ -138,11 +139,93 @@ func TestGitHubCLIToken_Failure(t *testing.T) {
 				timeout = time.Minute
 			}
 			got, err := githubCLI{timeout: timeout}.token(t.Context())
-			if !errors.Is(err, tc.want) {
-				t.Errorf("token() = %q, %v, want %v", got, err, tc.want)
+			cliErr, ok := errors.AsType[*githubCLIError](err)
+			if !ok || cliErr.failure != tc.want {
+				t.Errorf("token() = %q, %v, want a *githubCLIError of failure %v", got, err, tc.want)
 			}
 		})
 	}
+}
+
+// 起動できない gh の error は、起動の失敗を包み、原因を errors.Is で調べられる。
+//
+//trace:checks FR-003
+func TestGitHubCLIToken_StartFailureWrapsCause(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte{0x00, 0x01, 0x02, 0x03}, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	_, err := githubCLI{timeout: time.Minute}.token(t.Context())
+	if _, ok := errors.AsType[*fs.PathError](err); !ok {
+		t.Errorf("token() error = %v, want it to wrap the cause of the failed start", err)
+	}
+}
+
+// 分類の文は何が起きたかを、次にすることは利用者が試すことを示し、分類ごとに内容が異なる。
+//
+//trace:checks FR-003
+func TestGitHubCLIText(t *testing.T) {
+	cases := []struct {
+		failure       githubCLIFailure
+		wantStatement string
+		wantNextStep  []string
+	}{
+		{failure: githubCLINotFound, wantStatement: "gh not found in PATH", wantNextStep: []string{"gh auth login", "GH_TOKEN"}},
+		{failure: githubCLINotRun, wantStatement: "gh found relative to the current directory was not run", wantNextStep: []string{"PATH", "GH_TOKEN"}},
+		{failure: githubCLIFailed, wantStatement: "gh auth token failed", wantNextStep: []string{"gh auth status --hostname github.com", "GH_TOKEN"}},
+		{failure: githubCLIUnresponsive, wantStatement: "gh did not respond in time", wantNextStep: []string{"keychain", "GH_TOKEN"}},
+		{failure: githubCLIInvalidOutput, wantStatement: "gh output is not a token", wantNextStep: []string{"PATH", "GH_TOKEN"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.wantStatement, func(t *testing.T) {
+			statement, nextStep := githubCLIText(tc.failure)
+			if statement != tc.wantStatement {
+				t.Errorf("got statement %q, want %q", statement, tc.wantStatement)
+			}
+			for _, want := range tc.wantNextStep {
+				if !strings.Contains(nextStep, want) {
+					t.Errorf("got next step %q, want it to contain %q", nextStep, want)
+				}
+			}
+		})
+	}
+}
+
+//trace:checks FR-003
+func TestNewGitHubCLIError(t *testing.T) {
+	statement, nextStep := githubCLIText(githubCLIFailed)
+	cases := []struct {
+		name   string
+		detail string
+		want   string
+	}{
+		{name: "detail follows the statement in parentheses", detail: "exit status 1", want: statement + " (exit status 1); " + nextStep},
+		{name: "no detail leaves the statement as is", want: statement + "; " + nextStep},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("start failure")
+			err := newGitHubCLIError(githubCLIFailed, tc.detail, cause)
+			if err.Error() != tc.want {
+				t.Errorf("Error() = %q, want %q", err.Error(), tc.want)
+			}
+			if err.failure != githubCLIFailed || !errors.Is(err, cause) {
+				t.Errorf("got %+v, want the failure githubCLIFailed wrapping %v", err, cause)
+			}
+		})
+	}
+}
+
+// 定義にない分類は、Error の呼び出しではなく error を作る時点で止まる。Error の中で止まると fmt が拾い、文言に埋めるため。
+func TestNewGitHubCLIError_UndefinedFailurePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("newGitHubCLIError() did not panic")
+		}
+	}()
+	_ = newGitHubCLIError(0, "", nil)
 }
 
 //trace:checks FR-003
@@ -171,8 +254,8 @@ func TestParseGitHubCLIToken(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := parseGitHubCLIToken([]byte(tc.output))
 			if tc.wantErr {
-				if !errors.Is(err, errGitHubCLIInvalidOutput) {
-					t.Errorf("parseGitHubCLIToken() = %q, %v, want errGitHubCLIInvalidOutput", got, err)
+				if cliErr, ok := errors.AsType[*githubCLIError](err); !ok || cliErr.failure != githubCLIInvalidOutput {
+					t.Errorf("parseGitHubCLIToken() = %q, %v, want githubCLIInvalidOutput", got, err)
 				}
 				return
 			}
@@ -210,8 +293,12 @@ func TestGitHubCLIToken_TimeoutWithChildHoldingStdout(t *testing.T) {
 	start := time.Now()
 	// 短すぎる上限では、スクリプトが残るプロセスを起こす前に止まり、確かめたい状態にならない
 	_, err := githubCLI{timeout: time.Second}.token(t.Context())
-	if !errors.Is(err, errGitHubCLITimeout) {
-		t.Errorf("token() error = %v, want errGitHubCLITimeout", err)
+	if cliErr, ok := errors.AsType[*githubCLIError](err); !ok || cliErr.failure != githubCLIUnresponsive {
+		t.Errorf("token() error = %v, want githubCLIUnresponsive", err)
+	}
+	// 待った時間を示し、利用者が上限を読めるようにする
+	if !strings.Contains(err.Error(), "(1s)") {
+		t.Errorf("token() error = %v, want it to show the time limit", err)
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("token() returned after %v, want it not to wait for the process holding stdout", elapsed)
@@ -226,7 +313,7 @@ func TestGitHubCLIToken_Interrupted(t *testing.T) {
 
 	start := time.Now()
 	_, err := githubCLI{timeout: time.Minute}.token(ctx)
-	if !errors.Is(err, context.Canceled) || errors.Is(err, errGitHubCLITimeout) {
+	if _, isCLIError := errors.AsType[*githubCLIError](err); !errors.Is(err, context.Canceled) || isCLIError {
 		t.Errorf("token() error = %v, want context.Canceled", err)
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {

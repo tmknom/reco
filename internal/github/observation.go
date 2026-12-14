@@ -26,11 +26,13 @@ func (c *Client) Observe(ctx context.Context, reference repository.Reference, sc
 	return o, nil
 }
 
-func (c *Client) observe(ctx context.Context, reference repository.Reference, scope observation.Scope) (observation.Result, error) {
+func (c *Client) observe(ctx context.Context, reference repository.Reference, scope observation.Scope) (_ observation.Result, err error) {
 	decoded, attributes, err := c.observeRepository(ctx, reference)
 	if err != nil {
-		return observation.Result{}, fmt.Errorf("fetch repository %s: %w", reference, err)
+		return observation.Result{}, fmt.Errorf("fetch repository %s: %w", reference, withNotFoundNextStep(err, repositoryNotFoundNextStep))
 	}
+	// リポジトリを読めたあとの読み取りの 404 には、綴りでなく権限の案内を添える (GitHub API 通信の設計の失敗のエラーが示す次にすること)
+	defer func() { err = withNotFoundNextStep(err, permissionNextStep) }()
 	// 取得は成功しているため fetch の失敗としては示さない
 	if attributes.archived {
 		return observation.Result{}, fmt.Errorf("repository %s: %w", reference, observation.ErrArchivedRepository)

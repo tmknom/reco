@@ -904,6 +904,13 @@ func TestNotApplicableReasonText_WithoutTextPanics(t *testing.T) {
 			return unchangeableConditionText(settingdef.RetrievalInVisibility{Setting: setting.HasWiki, UnavailableIn: repository.VisibilityPrivate})
 		}},
 		{name: "undefined visibility", text: func() string { return visibilityText(0) }},
+		// Ruleset の観測は知らない値と返らなかった値の理由を作らないため、存在しないことを宣言した Ruleset にこの文はない
+		{name: "ruleset declared absent with an unknown value", text: func() string {
+			return unverifiableAbsenceText(setting.RulesetResource, observation.UnverifiableUnknownValue)
+		}},
+		{name: "ruleset declared absent with a value not returned", text: func() string {
+			return unverifiableAbsenceText(setting.RulesetResource, observation.UnverifiableNotReturned)
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -978,7 +985,16 @@ func TestNotApplicableReasonText_EveryFactHasText(t *testing.T) {
 	}
 	// 値を確かめられない理由は設定によらないため、名前の同一性と解釈しない部分を持ち得るリポジトリリソースそのものと、ほかの設定の代表で確かめる
 	parts := []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}}
-	for _, unit := range []setting.Unit{rulesetUnit(t, "protect"), setting.EnvironmentUnit(mustEnvironmentName(t, "production")), setting.RepositorySettingUnit(setting.AllowAutoMerge)} {
+	// 期待値は、存在しないことの宣言とそれ以外の両方で確かめる。削除だけが別の文を持つため
+	for _, target := range []struct {
+		unit    setting.Unit
+		desired map[string]setting.Value
+	}{
+		{rulesetUnit(t, "protect"), map[string]setting.Value{"present": setting.RulesetValue(setting.Ruleset{}), "absent": setting.Absent()}},
+		{setting.EnvironmentUnit(mustEnvironmentName(t, "production")), map[string]setting.Value{"present": setting.Present(), "absent": setting.Absent()}},
+		{setting.RepositorySettingUnit(setting.AllowAutoMerge), map[string]setting.Value{"enabled": setting.BoolValue(true)}},
+	} {
+		unit := target.unit
 		for _, reason := range observation.UnverifiableReasons() {
 			if unit.Key() == setting.AllowAutoMerge && (reason == observation.UnverifiableExistenceUnknown || reason == observation.UnverifiableUninterpretedParts) {
 				continue
@@ -987,10 +1003,16 @@ func TestNotApplicableReasonText_EveryFactHasText(t *testing.T) {
 			if reason == observation.UnverifiableUninterpretedParts {
 				withParts = parts
 			}
-			cases = append(cases, textCase{
-				name: fmt.Sprintf("unverifiable value of %s for %v", unit.String(), reason),
-				s:    changeplan.SettingPlan{Unit: unit, Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(reason, withParts))},
-			})
+			for name, desired := range target.desired {
+				// Ruleset の観測は知らない値と返らなかった値の理由を作らない。存在しないことの宣言の文はこの組を持たず止まる
+				if unit.Key() == setting.RulesetResource && name == "absent" && (reason == observation.UnverifiableUnknownValue || reason == observation.UnverifiableNotReturned) {
+					continue
+				}
+				cases = append(cases, textCase{
+					name: fmt.Sprintf("unverifiable value of %s to %s for %v", unit.String(), name, reason),
+					s:    changeplan.SettingPlan{Unit: unit, Desired: desired, Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(reason, withParts))},
+				})
+			}
 		}
 	}
 	for _, p := range definitions.UpdatePrerequisites {
@@ -1321,6 +1343,15 @@ func TestPlannedChangeText_EnvironmentVariables(t *testing.T) {
 			name: "variable of an environment whose existence is unknown shows the state and why it is not applicable",
 			s:    existenceUnknown,
 			want: "  environments.production.variables.REGION: (existence unknown) -> \"ap-northeast-1\"\n" +
+				"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n",
+		},
+		{
+			name: "declared absence of a variable in an environment whose existence is unknown keeps the text without the deletion of the environment",
+			s: changeplan.SettingPlan{
+				Unit: unit, Observed: observation.Unavailable[setting.Value](observation.UnverifiableExistenceUnknown), Desired: setting.Absent(),
+				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
+			},
+			want: "  environments.production.variables.REGION: (existence unknown) -> absent\n" +
 				"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n",
 		},
 	}
