@@ -118,7 +118,7 @@ Repositories completed: 1
 
 承認は端末でだけ受け付けます。パイプで `y` を流し込んだときのように、標準入力が端末でないときは、変更計画を表示したあと、設定を変えずにエラーで終わります。
 
-CI のように端末のない環境で使うときは、`--auto-approve` を付けます。reco は承認を求めず、`Changes automatically approved (--auto-approve).` の行を標準エラー出力に出して、そのまま設定を変えます。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#承認した内容だけを変える) を読みます。
+CI のように端末のない環境で使うときは、`--auto-approve` を付けます。reco は承認を求めず、`Changes automatically approved (--auto-approve).` の行を標準エラー出力に出して、そのまま設定を変えます。削除を含め、適用できる変更はすべて人が読む前に実行されるため、使う前に [Safety](safety.md#--auto-approve-を使うとき) を読みます。
 
 ## 終了コード
 

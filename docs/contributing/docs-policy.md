@@ -364,7 +364,7 @@ sdlc validate --config sdlc.yaml
 | 主な文書 | [Commands](../user-guide/commands.md) | コマンドごとの主な使い方と実行例、出力からは読み取れない事実、承認、終了コード、オプションの一覧 |
 | 主な文書 | [Operations](../user-guide/operations.md) | リポジトリを管理に加える、対象を絞る、並べる順序、定期的な確認、値を戻す、管理をやめる手順 |
 | 主な文書 | [Troubleshooting](../user-guide/troubleshooting.md) | 多くの読者が出会う問題（認証、権限など）の直し方と、エラーの出る場所、`apply` が止まったあとに進める手順。出力ごとの意味と直し方は、出力そのものに伝えさせる（5.3節の「エラーと失敗の出力」） |
-| 詳細文書 | [Safety](../user-guide/safety.md) | reco が設定を変えるときに安全を保つ仕組みと、reco がしないこと |
+| 詳細文書 | [Safety](../user-guide/safety.md) | reco が設定を変えるときに、どの設定でも守る決まりと、`--auto-approve` を使うときの注意。設定ごとの動作（どの設定で何が一緒に変わるか、削除の直前に何を確かめるかなど）は書かない。設定を足すたびに文書が伸び、決まりを知りたい読者が読まなくなるためである。設定ごとの動作は、変更計画の表示と Configuration に伝えさせる |
 | 詳細文書 | [Verification](../user-guide/verification.md) | `gh attestation verify` によるVerification |
 
 一つの事実をどの文書で詳しく説明するかは、この表の「書くこと」で決めます。ほかの文書は、5.3節の「重複」の範囲で短く触れるだけにします。
