@@ -60,12 +60,12 @@ Applying changes...
   owner/repo: failed
     Update request: succeeded
     Desired state: does not match
-    Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change
+    Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check
 
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -145,7 +145,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change"}
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check"}
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

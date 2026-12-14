@@ -188,7 +188,7 @@ func TestChangeError(t *testing.T) {
 	})
 
 	t.Run("failed change of two updates without a cause names both settings", func(t *testing.T) {
-		record := toSelectedMismatchRecord(setting.AllowedActions,
+		record := toSelectedMismatchRecord(allowedActionsMismatch,
 			started(github.UpdateSucceeded), notStarted(execution.ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions))))
 		err := changeError(record, target)
 		want := "actions.permissions.allowed_actions + actions.permissions.selected_actions"
@@ -203,11 +203,15 @@ func TestChangeError(t *testing.T) {
 //trace:checks FR-013
 func TestPossibleCauseText(t *testing.T) {
 	want := map[settingdef.PossibleCauseKind]string{
-		settingdef.CauseAutoMergeUnavailable:         "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it",
-		settingdef.CauseWikiUnavailable:              "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it",
-		settingdef.CauseEnvironmentCreatedByWorkflow: "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name",
-		settingdef.CauseProcessingNotFinished:        "GitHub may not have finished the code scanning default setup run, after which it applies the change",
-		settingdef.CauseNoEligibleReviewer:           "the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again",
+		settingdef.CauseAutoMergeUnavailable: "auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; " +
+			"if so, set allow_auto_merge to false or remove it from the configuration file",
+		settingdef.CauseWikiUnavailable: "wikis are not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; " +
+			"if so, set has_wiki to false or remove it from the configuration file",
+		settingdef.CauseEnvironmentCreatedByWorkflow: "a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; " +
+			"remove the references to the environment from the workflows, then run reco plan and apply again",
+		settingdef.CauseProcessingNotFinished: "GitHub may not have finished the code scanning default setup run, after which it applies the change; " +
+			"wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check",
+		settingdef.CauseNoEligibleReviewer: "the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again",
 		settingdef.CauseProtectionRuleUnavailableOnPlan: "the plan of the repository owner may not allow required reviewers or wait timers on private repositories, " +
 			"where GitHub rejects even an update that removes them; if so, remove this setting of the environment from the configuration file",
 		settingdef.CauseAdminBypassHandlingChanged: "GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list; " +
@@ -230,11 +234,21 @@ func TestPossibleCauseText(t *testing.T) {
 			"run reco plan to see whether the change can still be applied",
 		settingdef.CauseDestinationRemoved: "the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; " +
 			"run reco plan to see the current state",
+		settingdef.CauseImmutableSubjectEnforced: "GitHub may enforce the immutable subject on this repository, as it does for repositories created, renamed, or transferred after July 15, 2026, " +
+			"and keep use_immutable_subject true while accepting false; " +
+			"run reco plan to check that use_immutable_subject is still true, and if so, set it to true or remove it from the configuration file",
+		settingdef.CauseIneligibleReviewersDropped: "GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; " +
+			"run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again",
 	}
 	for _, kind := range settingdef.PossibleCauseKinds() {
 		t.Run(fmt.Sprintf("kind %d has its text", kind), func(t *testing.T) {
 			if got := possibleCauseText(kind); got != want[kind] || got == "" {
 				t.Errorf("possibleCauseText(%d) = %q, want %q", kind, got, want[kind])
+			}
+		})
+		t.Run(fmt.Sprintf("kind %d shows a possibility and a next step", kind), func(t *testing.T) {
+			if got := possibleCauseWordingOf(kind); got.possibility == "" || got.nextStep == "" {
+				t.Errorf("possibleCauseWordingOf(%d) = %+v, want both a possibility and a next step", kind, got)
 			}
 		})
 	}
@@ -416,9 +430,9 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "success with a mismatch shows the possible cause after the desired state",
-			record: mismatchedRecord(change, started(github.UpdateSucceeded)),
+			record: mismatchedRecord(change, setting.BoolValue(false), started(github.UpdateSucceeded)),
 			want: "  owner/repo: failed\n    Update request: succeeded\n    Desired state: does not match\n" +
-				"    Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it\n\n" +
+				"    Possible cause: " + possibleCauseText(settingdef.CauseAutoMergeUnavailable) + "\n\n" +
 				rollbackNote,
 		},
 		{
@@ -443,7 +457,7 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		{
 			// 完了済みの操作と未開始の操作を示す。未実行にしない
 			name: "second update not started because the policy is not the value expected after the first",
-			record: toSelectedMismatchRecord(setting.AllowedActions,
+			record: toSelectedMismatchRecord(allowedActionsMismatch,
 				started(github.UpdateSucceeded), notStarted(execution.ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowedActions)))),
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
 				"    Precondition: actions.permissions.allowed_actions is not the value expected after the preceding update\n" +
@@ -451,7 +465,7 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name: "second update not started because the read before it failed",
-			record: toSelectedRecord(execution.ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(setting.SelectedActions)}),
+			record: toSelectedRecord(execution.ConfirmationMismatched([]execution.MismatchedSetting{selectedActionsMismatch}),
 				started(github.UpdateSucceeded), unconfirmed(failureOf(observation.ErrNotFound))),
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "not started") +
 				"    Precondition: not confirmed (read failed)\n    Desired state: does not match (actions.permissions.selected_actions)\n\n" + rollbackNote,
@@ -479,13 +493,13 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "rejected second update after the first succeeded has the rollback note",
-			record: toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
+			record: toSelectedMismatchRecord(selectedActionsMismatch, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 			want: "  owner/repo: failed\n" + updateRequestRows("succeeded", "rejected") +
 				"    Desired state: does not match (actions.permissions.selected_actions)\n\n" + rollbackNote,
 		},
 		{
 			name:   "unknown first update has the retry note",
-			record: toSelectedMismatchRecord(setting.AllowedActions, started(github.UpdateUnknown)),
+			record: toSelectedMismatchRecord(allowedActionsMismatch, started(github.UpdateUnknown)),
 			want: "  owner/repo: failed\n" + updateRequestRows("unknown", "not started") + "    Desired state: does not match (actions.permissions.allowed_actions)\n\n" +
 				"Note: No automatic retry was performed. Run reco plan to see the remaining changes.\n",
 		},
@@ -497,7 +511,7 @@ func TestWriteReport_SingleChange(t *testing.T) {
 		},
 		{
 			name:   "both updates succeeded with a mismatch shows both update requests",
-			record: toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), started(github.UpdateSucceeded)),
+			record: toSelectedMismatchRecord(selectedActionsMismatch, started(github.UpdateSucceeded), started(github.UpdateSucceeded)),
 			want:   "  owner/repo: failed\n" + updateRequestRows("succeeded", "succeeded") + "    Desired state: does not match (actions.permissions.selected_actions)\n\n" + rollbackNote,
 		},
 		{
@@ -604,7 +618,7 @@ func TestWriteReport_MultipleChanges(t *testing.T) {
 			name: "change of two updates is shown as one change named by both settings",
 			records: []execution.ChangeRecord{
 				completedRecord(allowAutoMergeChange()),
-				toSelectedMismatchRecord(setting.SelectedActions, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
+				toSelectedMismatchRecord(selectedActionsMismatch, started(github.UpdateSucceeded), rejectedWith(http.StatusForbidden, observation.ErrForbidden)),
 				stoppedRecord(defaultWorkflowPermissionsChange()),
 			},
 			want: "  owner/repo\n" +
@@ -650,7 +664,7 @@ func TestWriteReport_Repositories(t *testing.T) {
 	a, b, c := mustReference(t, "example/project-a"), mustReference(t, "example/project-b"), mustReference(t, "example/project-c")
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 	const stoppedByRepository = "    Stopped: a preceding repository did not complete\n"
-	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), started(github.UpdateSucceeded))
+	mismatched := mismatchedRecord(deleteBranchOnMergeChange(), setting.BoolValue(false), started(github.UpdateSucceeded))
 	rejected := recordOf(allowAutoMergeChange(), rejectedWith(http.StatusForbidden, observation.ErrForbidden))
 	valueChanged := recordOf(allowAutoMergeChange(), notStarted(execution.ChangedPrecondition(setting.RepositorySettingUnit(setting.AllowAutoMerge))))
 	stoppedAutoMerge := stoppedRecord(allowAutoMergeChange())
@@ -883,14 +897,25 @@ func toSelectedRecord(confirmation execution.DesiredStateConfirmation, operation
 	return confirmedRecord(toSelectedChange(), confirmation, operations...)
 }
 
+// allowedActionsMismatch と selectedActionsMismatch は、toSelectedChange の期待状態の管理設定が、更新後に期待値と異なる値で観測された不一致。
+var (
+	allowedActionsMismatch = execution.MismatchedSetting{
+		Unit: setting.RepositorySettingUnit(setting.AllowedActions), Observed: setting.AllowedActionsPolicyValue(setting.AllowedActionsAll),
+	}
+	selectedActionsMismatch = execution.MismatchedSetting{
+		Unit: setting.RepositorySettingUnit(setting.SelectedActions), Observed: setting.SelectedActionsCriteriaValue(setting.SelectedActionsCriteria{}),
+	}
+)
+
 // toSelectedMismatchRecord は、toSelectedChange の更新操作の記録が operations で、期待状態のうち mismatched だけが一致しなかった記録。
-func toSelectedMismatchRecord(mismatched setting.Key, operations ...execution.OperationRecord) execution.ChangeRecord {
-	return toSelectedRecord(execution.ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(mismatched)}), operations...)
+func toSelectedMismatchRecord(mismatched execution.MismatchedSetting, operations ...execution.OperationRecord) execution.ChangeRecord {
+	return toSelectedRecord(execution.ConfirmationMismatched([]execution.MismatchedSetting{mismatched}), operations...)
 }
 
-// mismatchedRecord は、change の更新操作の記録が operations で、期待状態のどの管理設定も一致しなかった記録。
-func mismatchedRecord(change changeplan.LogicalChange, operations ...execution.OperationRecord) execution.ChangeRecord {
-	return confirmedRecord(change, execution.ConfirmationMismatched(change.Units()), operations...)
+// mismatchedRecord は、期待状態が一つの change の更新操作の記録が operations で、更新後に observed を観測して一致しなかった記録。
+func mismatchedRecord(change changeplan.LogicalChange, observed setting.Value, operations ...execution.OperationRecord) execution.ChangeRecord {
+	mismatched := []execution.MismatchedSetting{{Unit: change.ManagedSettings[0].Unit, Observed: observed}}
+	return confirmedRecord(change, execution.ConfirmationMismatched(mismatched), operations...)
 }
 
 // updateRequestRows は、toSelectedChange の2つの更新操作の結果を、リポジトリの行の下の字下げで示す行。
@@ -952,7 +977,7 @@ func TestWriteReport_Environments(t *testing.T) {
 		},
 		{
 			name:    "creation absent after the update does not match",
-			records: []execution.ChangeRecord{mismatchedRecord(creationChange(t, "production"), succeeded)},
+			records: []execution.ChangeRecord{mismatchedRecord(creationChange(t, "production"), setting.Absent(), succeeded)},
 			want:    "  owner/repo: failed\n    Update request: succeeded\n    Desired state: does not match\n\n" + rollbackNote,
 		},
 	}
@@ -982,6 +1007,9 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 	changed := func(unit setting.Unit) execution.OperationRecord {
 		return notStarted(execution.ChangedPrecondition(unit))
 	}
+	policyMismatched := execution.ConfirmationMismatched([]execution.MismatchedSetting{
+		{Unit: policy, Observed: setting.DeploymentBranchPolicyValue(setting.DeploymentBranchPolicyOf(setting.DeploymentBranchPolicyAll))},
+	})
 	rollbackNote := "Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.\n"
 
 	cases := []struct {
@@ -993,7 +1021,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			name: "addition rejected after the mode update shows each addition with a different outcome on its own line",
 			records: []execution.ChangeRecord{confirmedRecord(
 				deploymentPatternsChange(t, "production", approvedAll, selectedPolicy(main, release, version)),
-				execution.ConfirmationMismatched([]setting.Unit{policy}),
+				policyMismatched,
 				succeeded, succeeded, rejectedWith(http.StatusForbidden, observation.ErrForbidden))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (environments.production.deployment_branch_policy): succeeded\n" +
@@ -1007,7 +1035,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			records: []execution.ChangeRecord{confirmedRecord(
 				deploymentPatternsChange(t, "production",
 					selectedEnvironment(7, "production", []setting.DeploymentPattern{branchPattern("feature/*"), branchPattern("old/*")}, 11, 12), selectedPolicy(release, version)),
-				execution.ConfirmationMismatched([]setting.Unit{policy}),
+				policyMismatched,
 				succeeded, succeeded, changed(policy))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (patterns to remove [branch \"feature/*\", branch \"old/*\"]): succeeded\n" +
@@ -1021,7 +1049,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 				deploymentPatternsChange(t, "production",
 					selectedEnvironment(7, "production", []setting.DeploymentPattern{branchPattern("a"), branchPattern("b"), branchPattern("c")}, 1, 2, 3),
 					selectedPolicy(branchPattern("d"), branchPattern("e"))),
-				execution.ConfirmationMismatched([]setting.Unit{policy}),
+				policyMismatched,
 				succeeded, changed(policy))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (patterns to remove [branch \"a\"]): succeeded\n" +
@@ -1035,7 +1063,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			records: []execution.ChangeRecord{
 				completedRecord(allowAutoMergeChange()),
 				confirmedRecord(creationWithPatternsChange(t, "production", selectedPolicy(main, version)),
-					execution.ConfirmationMismatched([]setting.Unit{policy}),
+					policyMismatched,
 					succeeded, started(github.UpdateUnknown)),
 			},
 			want: "  owner/repo\n" +
@@ -1051,7 +1079,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			name: "environment not as expected before a later update after a creation names the environment",
 			records: []execution.ChangeRecord{confirmedRecord(
 				creationWithPatternsChange(t, "production", selectedPolicy(main, version)),
-				execution.ConfirmationMismatched([]setting.Unit{existence}),
+				execution.ConfirmationMismatched([]execution.MismatchedSetting{{Unit: existence, Observed: setting.Absent()}}),
 				succeeded, succeeded, changed(existence))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (environments.production): succeeded\n" +
@@ -1065,7 +1093,7 @@ func TestWriteReport_DeploymentPatterns(t *testing.T) {
 			records: []execution.ChangeRecord{confirmedRecord(
 				deploymentPatternsChange(t, "production",
 					selectedEnvironment(7, "production", []setting.DeploymentPattern{branchPattern("feature/*")}, 11), selectedPolicy(release)),
-				execution.ConfirmationMismatched([]setting.Unit{policy}),
+				policyMismatched,
 				succeeded, changed(existence))},
 			want: "  owner/repo: failed\n" +
 				"    Update request (patterns to remove [branch \"feature/*\"]): succeeded\n" +
@@ -1188,7 +1216,9 @@ func TestWriteReport_EnvironmentVariables(t *testing.T) {
 			name: "creation with a declared absence whose variable exists afterwards names the variable that does not match",
 			records: []execution.ChangeRecord{confirmedRecord(
 				environmentCreationWithAbsentVariableChange(t, "staging", "DEBUG"),
-				execution.ConfirmationMismatched([]setting.Unit{setting.EnvironmentVariableUnit(mustEnvironmentName(t, "staging"), mustVariableName(t, "DEBUG"))}),
+				execution.ConfirmationMismatched([]execution.MismatchedSetting{
+					{Unit: setting.EnvironmentVariableUnit(mustEnvironmentName(t, "staging"), mustVariableName(t, "DEBUG")), Observed: setting.VariableValue("x")},
+				}),
 				started(github.UpdateSucceeded))},
 			want: "  example/project-a: failed\n" +
 				"    Update request: succeeded\n" +
@@ -1216,18 +1246,22 @@ func TestConfirmationText_Mismatched(t *testing.T) {
 	cases := []struct {
 		name       string
 		change     changeplan.LogicalChange
-		mismatched []setting.Unit
+		mismatched []execution.MismatchedSetting
 		want       string
 	}{
 		{
 			name: "two mismatched settings of a bundle are joined in order", change: mergeMethodSwapChange(t),
-			mismatched: []setting.Unit{setting.RepositorySettingUnit(setting.AllowSquashMerge), setting.RepositorySettingUnit(setting.AllowMergeCommit)},
-			want:       "does not match (general.allow_squash_merge, general.allow_merge_commit)",
+			mismatched: []execution.MismatchedSetting{
+				{Unit: setting.RepositorySettingUnit(setting.AllowSquashMerge), Observed: setting.BoolValue(false)},
+				{Unit: setting.RepositorySettingUnit(setting.AllowMergeCommit), Observed: setting.BoolValue(true)},
+			},
+			want: "does not match (general.allow_squash_merge, general.allow_merge_commit)",
 		},
 		{
 			// 行の名前が管理設定を示すため
-			name: "mismatch of a single setting change is not named", change: allowAutoMergeChange(), mismatched: []setting.Unit{setting.RepositorySettingUnit(setting.AllowAutoMerge)},
-			want: "does not match",
+			name: "mismatch of a single setting change is not named", change: allowAutoMergeChange(),
+			mismatched: []execution.MismatchedSetting{{Unit: setting.RepositorySettingUnit(setting.AllowAutoMerge), Observed: setting.BoolValue(false)}},
+			want:       "does not match",
 		},
 	}
 	for _, tc := range cases {

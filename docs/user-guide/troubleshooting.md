@@ -87,15 +87,6 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 `apply` に `--log-level debug` を付けると、更新の前後に値を読み直して確かめるたびの記録も、標準エラー出力に出ます。結果の行は最後に確かめた内容だけを示すため、何回読み直したか、なぜ読み直しをやめたか（`reobservation`）は、この記録で確かめます。`limit_reached` でやめていたなら、GitHub の反映が、reco の読み直す上限より遅かった可能性があります。時間をおいて `plan` で確かめます。
 
-### 更新は受け付けられたが、設定ファイルのとおりにならない
-
-`Update request: succeeded` と `Desired state: does not match` が並ぶときです。`Possible cause:` の行があれば、その行が原因の候補を示します。次の設定では、`Possible cause:` の行は出ませんが、原因の候補が分かっています。
-
-| 変えた設定 | 原因の候補と、次にすること |
-|---|---|
-| `actions.oidc_subject` の `use_immutable_subject: false` | `apply` が数十秒かかってからこの結果になったときである。GitHub は、2026年7月15日より後に作られたリポジトリと、その日より後に名前を変えたか移転したリポジトリに、`use_immutable_subject: true` の形を強制する。そのようなリポジトリでは、`false` への更新を受け付けても値を `true` のまま保つことがある。`plan` で今の値が `true` のままかを確かめ、変わっていなければ、設定ファイルの `use_immutable_subject` を `true` に直すか、行を消して reco がこの値を変えないようにする |
-| Environment の `reviewers` | GitHub は、担当者にできない ID（存在しない利用者の ID など）を、担当者にできる利用者と一緒に受け取ると、更新を受け付けたうえで、担当者にできない ID を黙って除く。リポジトリへの権限を持たない利用者だけを書いたときは、担当者が1人もいない承認の設定が残る（`plan` には `[] (protection rule without reviewers)` と出る）。`plan` で今の担当者を見て除かれた利用者を特定し、その ID が正しいか、その利用者がリポジトリへの権限を持つかを確かめる。ID を直すか権限を与えてから、`apply` し直す |
-
 ## reco の不具合で止まった
 
 エラーの行の `error` が `internal error:` で始まるか、`apply` の結果に `Internal error:` の行があるときは、reco の不具合です。エラーの行の全体（不具合の場所を示すスタックを含む）を添えて不具合を報告します。
@@ -108,5 +99,3 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 - [表示仕様](../spec/output.md)：適用できない変更の表示（3.4節）、変更結果の表示と各行（4.2節、4.3節）
 - [要求定義](../spec/requirements.md)：適用できない変更をまとめて報告すること（FR-008）、変更結果の報告（FR-013）、異常のあとに更新を続けないこと（INV-005）
 - [GitHub REST API 共通仕様](../research/rest-api.md)：`404` だけでは不存在を断定できないこと
-- [GitHub Actions OIDC API 仕様](../research/actions-oidc.md)：immutable subject の強制と、`false` への更新が反映されなかった確認（2章、4章）
-- [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md)：担当者にできない ID が黙って除かれる場合と、権限を持たない利用者だけのときに残る担当者のいない承認の設定

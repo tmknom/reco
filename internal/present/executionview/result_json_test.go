@@ -174,7 +174,7 @@ func TestLogicalChangeJSONOf(t *testing.T) {
 	allowAutoMerge := []observationview.Identifier{observationview.IdentifierOf(setting.RepositorySettingUnit(setting.AllowAutoMerge))}
 	errForbidden := fmt.Errorf("update owner/repo: %w", &github.UpdateRejection{Status: http.StatusForbidden, Err: observation.ErrForbidden})
 	rejected := recordOf(single, startedFailing(github.UpdateRejected, failureOf(errForbidden)))
-	mismatched := mismatchedRecord(single, started(github.UpdateSucceeded))
+	mismatched := mismatchedRecord(single, setting.BoolValue(false), started(github.UpdateSucceeded))
 	target := mustReference(t, "owner/repo")
 
 	cases := []struct {

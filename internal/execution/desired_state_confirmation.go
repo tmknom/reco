@@ -1,8 +1,6 @@
 package execution
 
 import (
-	"slices"
-
 	"github.com/tmknom/reco/internal/changeplan"
 	"github.com/tmknom/reco/internal/invariant"
 	"github.com/tmknom/reco/internal/observation"
@@ -16,12 +14,19 @@ import (
 // 区別と伴うものを別々に持つと、伴うもののない不一致や、失敗を伴わない DesiredStateObservationFailed のような矛盾した値を作れるため、コンストラクタでだけ作る。ゼロ値は確かめていないことを表す。
 type DesiredStateConfirmation struct {
 	outcome          ConfirmationOutcome
-	mismatched       []setting.Unit
+	mismatched       []MismatchedSetting
 	unavailable      unavailableManagedSetting
 	operationFailure OperationFailure
 	// failureKind は、確認失敗 (DesiredStateObservationFailed、DesiredStateIdentityMismatch、DesiredStateUnavailable) のときだけ持つ。
 	// 区別には観測不能だった管理設定の期待値が要り、期待値は確認の時点でしか手元にないため、記録から後で導かずに確認結果に持つ。
 	failureKind ConfirmationFailureKind
+}
+
+// MismatchedSetting は、期待状態と一致しなかった管理設定と、その更新後の観測値。
+// 不一致の原因の候補は、観測値が期待値からどう外れたかで限ることがあり、観測値は確認の時点でしか手元にないため、確認結果に持つ。
+type MismatchedSetting struct {
+	Unit     setting.Unit
+	Observed setting.Value
 }
 
 // ConfirmationOutcome は、期待状態の確認結果の区別。
@@ -59,12 +64,12 @@ func ConfirmationMatched() DesiredStateConfirmation {
 	return DesiredStateConfirmation{outcome: DesiredStateMatched}
 }
 
-// ConfirmationMismatched は、一致しなかった管理設定 units を伴う不一致を返す。
-func ConfirmationMismatched(units []setting.Unit) DesiredStateConfirmation {
-	if len(units) == 0 {
+// ConfirmationMismatched は、一致しなかった管理設定とその観測値 mismatched を伴う不一致を返す。
+func ConfirmationMismatched(mismatched []MismatchedSetting) DesiredStateConfirmation {
+	if len(mismatched) == 0 {
 		return invariant.Violated[DesiredStateConfirmation]("execution: desired state does not match without a mismatched setting")
 	}
-	return DesiredStateConfirmation{outcome: DesiredStateMismatched, mismatched: units}
+	return DesiredStateConfirmation{outcome: DesiredStateMismatched, mismatched: mismatched}
 }
 
 // ConfirmationObservationFailed と ConfirmationIdentityMismatch は、値を比べずに終わった確認失敗のため、reco が確かめられなかったことにする。
@@ -98,7 +103,11 @@ func (c DesiredStateConfirmation) Outcome() ConfirmationOutcome {
 
 // Mismatched は、不一致で一致しなかった管理設定を、期待状態の並びで返す。ほかの区別では nil を返す。
 func (c DesiredStateConfirmation) Mismatched() []setting.Unit {
-	return slices.Clone(c.mismatched)
+	var units []setting.Unit
+	for _, m := range c.mismatched {
+		units = append(units, m.Unit)
+	}
+	return units
 }
 
 // UnavailableSetting は、観測不能による確認失敗で、観測不能だった管理設定とその理由を返す。ほかの区別ではゼロ値を返す。
@@ -169,13 +178,13 @@ func confirmDesiredState(approvedID repository.ID, change changeplan.LogicalChan
 	return ConfirmationMatched()
 }
 
-// mismatchedManagedSettings は、change の期待状態のうち、observed で観測値が期待値を満たさなかった管理設定を、期待状態の並びで返す。
+// mismatchedManagedSettings は、change の期待状態のうち、observed で観測値が期待値を満たさなかった管理設定を、その観測値とともに期待状態の並びで返す。
 // 比較は期待値の充足で、期待値が省略した項目を比べない。観測不能だった管理設定は含めない。
-func mismatchedManagedSettings(change changeplan.LogicalChange, observed observation.Result) []setting.Unit {
-	var mismatched []setting.Unit
+func mismatchedManagedSettings(change changeplan.LogicalChange, observed observation.Result) []MismatchedSetting {
+	var mismatched []MismatchedSetting
 	for _, managed := range change.ManagedSettings {
 		if current, ok := observed.Setting(managed.Unit).Value(); ok && !managed.Desired.SatisfiedBy(current) {
-			mismatched = append(mismatched, managed.Unit)
+			mismatched = append(mismatched, MismatchedSetting{Unit: managed.Unit, Observed: current})
 		}
 	}
 	return mismatched

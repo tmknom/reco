@@ -20,19 +20,28 @@ import (
 //trace:checks FR-013
 func TestChangeRecord_PossibleCauses_Mismatch(t *testing.T) {
 	succeeded := []OperationRecord{{precondition: HeldPrecondition(), update: github.UpdateSucceeded}}
-	// mismatchedRecord は、change の期待状態がすべて一致しなかった記録。
-	mismatchedRecord := func(change changeplan.LogicalChange, operations ...OperationRecord) ChangeRecord {
-		return ChangeRecord{change: change, operations: operations, confirmation: ConfirmationMismatched(change.Units())}
+	// mismatchedRecord は、期待状態が一つの change で、更新後に observed を観測して一致しなかった記録。
+	mismatchedRecord := func(change changeplan.LogicalChange, observed setting.Value, operations ...OperationRecord) ChangeRecord {
+		mismatched := []MismatchedSetting{{Unit: change.ManagedSettings[0].Unit, Observed: observed}}
+		return ChangeRecord{change: change, operations: operations, confirmation: ConfirmationMismatched(mismatched)}
 	}
 	defaultSetupMismatch := func(mismatched setting.Key) ChangeRecord {
 		return ChangeRecord{
-			change:       defaultSetupChange(setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel),
-			operations:   succeeded,
-			confirmation: ConfirmationMismatched([]setting.Unit{setting.RepositorySettingUnit(mismatched)}),
+			change:     defaultSetupChange(setting.DefaultSetupState, setting.DefaultSetupLanguages, setting.DefaultSetupQuerySuite, setting.DefaultSetupThreatModel),
+			operations: succeeded,
+			confirmation: ConfirmationMismatched([]MismatchedSetting{{
+				Unit: setting.RepositorySettingUnit(mismatched), Observed: setting.CodeScanningDefaultSetupStateValue(setting.CodeScanningDefaultSetupNotConfigured),
+			}}),
 		}
 	}
 	enableWiki := singleUpdate(setting.HasWiki, setting.BoolValue(true), basesOf(setting.HasWiki, setting.BoolValue(false)))
 	deletion := environmentDeletionChange(t, "production", deletableEnvironment(7, "production"))
+	on, off := true, false
+	subject := func(immutable bool) setting.Value {
+		return setting.OIDCSubjectCustomizationValue(setting.OIDCSubjectCustomization{UseDefault: true, UseImmutableSubject: &immutable})
+	}
+	mutableSubject := singleUpdate(setting.OIDCSubject, subject(off), basesOf(setting.OIDCSubject, subject(on)))
+	reviewers := reviewersChange(t, "staging", observedEnvironment(7, "staging", setting.DeploymentBranchPolicyAll), reviewerSet(1, 2))
 	cases := []struct {
 		name   string
 		record ChangeRecord
@@ -41,45 +50,45 @@ func TestChangeRecord_PossibleCauses_Mismatch(t *testing.T) {
 	}{
 		{
 			name:   "allow_auto_merge mismatch after a successful update has the auto-merge cause",
-			record: mismatchedRecord(allowAutoMergeChange(), succeeded...),
+			record: mismatchedRecord(allowAutoMergeChange(), setting.BoolValue(false), succeeded...),
 			want:   settingdef.CauseAutoMergeUnavailable, wantOK: true,
 		},
 		{
 			name:   "allow_auto_merge false mismatch has no possible cause",
-			record: mismatchedRecord(singleUpdate(setting.AllowAutoMerge, setting.BoolValue(false), basesOf(setting.AllowAutoMerge, setting.BoolValue(true))), succeeded...),
+			record: mismatchedRecord(singleUpdate(setting.AllowAutoMerge, setting.BoolValue(false), basesOf(setting.AllowAutoMerge, setting.BoolValue(true))), setting.BoolValue(true), succeeded...),
 		},
 		{
 			name:   "has_wiki true mismatch after a successful update has the wiki cause",
-			record: mismatchedRecord(enableWiki, succeeded...),
+			record: mismatchedRecord(enableWiki, setting.BoolValue(false), succeeded...),
 			want:   settingdef.CauseWikiUnavailable, wantOK: true,
 		},
 		{
 			// GitHub Free の非公開リポジトリで Wiki を利用できないことでは、false にする更新の不一致を説明できない
 			name:   "has_wiki false mismatch has no possible cause",
-			record: mismatchedRecord(singleUpdate(setting.HasWiki, setting.BoolValue(false), basesOf(setting.HasWiki, setting.BoolValue(true))), succeeded...),
+			record: mismatchedRecord(singleUpdate(setting.HasWiki, setting.BoolValue(false), basesOf(setting.HasWiki, setting.BoolValue(true))), setting.BoolValue(true), succeeded...),
 		},
 		{
 			name:   "has_issues true mismatch has no possible cause",
-			record: mismatchedRecord(singleUpdate(setting.HasIssues, setting.BoolValue(true), basesOf(setting.HasIssues, setting.BoolValue(false))), succeeded...),
+			record: mismatchedRecord(singleUpdate(setting.HasIssues, setting.BoolValue(true), basesOf(setting.HasIssues, setting.BoolValue(false))), setting.BoolValue(false), succeeded...),
 		},
 		{
 			name:   "mismatch of another setting has no possible cause",
-			record: mismatchedRecord(deleteBranchOnMergeChange(), succeeded...),
+			record: mismatchedRecord(deleteBranchOnMergeChange(), setting.BoolValue(false), succeeded...),
 		},
 		{
 			name:   "environment found after a successful deletion has the recreation cause",
-			record: mismatchedRecord(deletion, succeeded...),
+			record: mismatchedRecord(deletion, setting.Present(), succeeded...),
 			want:   settingdef.CauseEnvironmentCreatedByWorkflow, wantOK: true,
 		},
 		{
 			// ワークフローが作るのは Environment だけで、ほかのリポジトリリソースの削除の不一致は説明できない
 			name:   "ruleset found after a successful deletion has no possible cause",
-			record: mismatchedRecord(rulesetDeletionChange(t, "protect"), succeeded...),
+			record: mismatchedRecord(rulesetDeletionChange(t, "protect"), setting.Present(), succeeded...),
 		},
 		{
 			// 作成のあとに存在しないことは、ワークフローが Environment を作ることでは説明できない
 			name:   "environment creation mismatch has no possible cause",
-			record: mismatchedRecord(creationChange(t, "production"), succeeded...),
+			record: mismatchedRecord(creationChange(t, "production"), setting.Absent(), succeeded...),
 		},
 		{
 			name: "environment deletion not confirmed after a successful update has no possible cause",
@@ -109,8 +118,19 @@ func TestChangeRecord_PossibleCauses_Mismatch(t *testing.T) {
 			record: defaultSetupMismatch(setting.DefaultSetupState),
 		},
 		{
+			// 条件は観測値と期待値の組で決まるため、記録が持つ更新後の観測値と、期待状態の期待値をこの順で渡すことを確かめる
+			name:   "oidc subject kept immutable after a successful update has the enforcement cause",
+			record: mismatchedRecord(mutableSubject, subject(on), succeeded...),
+			want:   settingdef.CauseImmutableSubjectEnforced, wantOK: true,
+		},
+		{
+			name:   "reviewers dropped after a successful update have the dropped reviewers cause",
+			record: mismatchedRecord(reviewers, setting.ReviewerSetValue(reviewerSet(1)), succeeded...),
+			want:   settingdef.CauseIneligibleReviewersDropped, wantOK: true,
+		},
+		{
 			name:   "mismatch after an unknown outcome has no possible cause",
-			record: mismatchedRecord(enableWiki, OperationRecord{precondition: HeldPrecondition(), update: github.UpdateUnknown}),
+			record: mismatchedRecord(enableWiki, setting.BoolValue(false), OperationRecord{precondition: HeldPrecondition(), update: github.UpdateUnknown}),
 		},
 		{
 			name:   "unconfirmed state after a successful update has no possible cause",

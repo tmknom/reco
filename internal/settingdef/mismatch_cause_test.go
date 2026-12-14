@@ -7,19 +7,20 @@ import (
 )
 
 func TestMismatchCause_Applies(t *testing.T) {
-	cause := MismatchedBecause(setting.HasWiki, CauseWikiUnavailable, setting.BoolValue(true))
 	cases := []struct {
-		name    string
-		desired setting.Value
-		want    bool
+		name     string
+		cause    MismatchCause
+		observed setting.Value
+		desired  setting.Value
+		want     bool
 	}{
-		{name: "a cause applies to the desired value it names", desired: setting.BoolValue(true), want: true},
-		{name: "a cause does not apply to another desired value", desired: setting.BoolValue(false), want: false},
+		{name: "a cause applies to the desired value it names", cause: MismatchedBecause(setting.HasWiki, CauseWikiUnavailable, setting.BoolValue(true)), observed: setting.BoolValue(false), desired: setting.BoolValue(true), want: true},
+		{name: "a cause does not apply to another desired value", cause: MismatchedBecause(setting.HasWiki, CauseWikiUnavailable, setting.BoolValue(true)), observed: setting.BoolValue(true), desired: setting.BoolValue(false), want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := cause.Applies(tc.desired); got != tc.want {
-				t.Errorf("Applies(%v) = %v, want %v", tc.desired, got, tc.want)
+			if got := tc.cause.Applies(tc.observed, tc.desired); got != tc.want {
+				t.Errorf("Applies(%v, %v) = %v, want %v", tc.observed, tc.desired, got, tc.want)
 			}
 		})
 	}

@@ -1,0 +1,190 @@
+=== reco plan ===
+exit code: 0
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    []
+    -> [User 583231, User 999999999]
+    Reviewers to add: [User 583231, User 999999999]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco plan --format json ===
+exit code: 0
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "succeeded",
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": []
+          },
+          "desired": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              },
+              {
+                "type": "User",
+                "id": 999999999
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve ===
+exit code: 1
+--- stdout ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    []
+    -> [User 583231, User 999999999]
+    Reviewers to add: [User 583231, User 999999999]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Applying changes...
+  owner/repo: failed
+    Update request: succeeded
+    Desired state: does not match
+    Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again
+
+Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
+--- stderr ---
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production.reviewers failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/production {"reviewers":[{"id":583231,"type":"User"},{"id":999999999,"type":"User"}]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+=== reco apply --auto-approve --format json ===
+exit code: 1
+--- stdout ---
+{
+  "format_version": "v1alpha2",
+  "status": "not_completed",
+  "approval": {
+    "method": "automatic",
+    "result": "approved"
+  },
+  "repositories": [
+    {
+      "name": "owner/repo",
+      "changes": [
+        {
+          "key": "environments.reviewers",
+          "environment": "production",
+          "current": {
+            "value": []
+          },
+          "desired": {
+            "value": [
+              {
+                "type": "User",
+                "id": 583231
+              },
+              {
+                "type": "User",
+                "id": 999999999
+              }
+            ]
+          },
+          "applicability": {
+            "state": "applicable"
+          },
+          "side_effects": [],
+          "notes": [],
+          "resumed_settings": []
+        }
+      ],
+      "result": "not_completed",
+      "logical_changes": [
+        {
+          "settings": [
+            {
+              "key": "environments.reviewers",
+              "environment": "production"
+            }
+          ],
+          "result": "failed",
+          "reason": "desired_state_mismatched"
+        }
+      ]
+    }
+  ]
+}
+--- stderr ---
+Configuration: ./reco.yaml
+
+Repository: owner/repo
+  environments.production.reviewers:
+    []
+    -> [User 583231, User 999999999]
+    Reviewers to add: [User 583231, User 999999999]
+
+Plan: 1 repository to update, 1 change
+Repositories checked: 1
+
+Changes automatically approved (--auto-approve).
+{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production.reviewers failed: Update request: succeeded; Desired state: does not match; Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again"}
+--- requests ---
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+PUT /repos/owner/repo/environments/production {"reviewers":[{"id":583231,"type":"User"},{"id":999999999,"type":"User"}]}
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1
+GET /repos/owner/repo
+GET /repos/owner/repo/environments?per_page=100&page=1

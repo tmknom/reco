@@ -24,7 +24,12 @@ func environments() Definitions {
 		ParentRetrievals: parentRetrievals(setting.EnvironmentResource, append(setting.EnvironmentSettingUnits(), setting.EnvironmentVariable)),
 		// GitHub は、存在しない Environment を参照するワークフローが動くと、同じ名前の Environment を作る。削除のあとに残っていれば、その可能性がある。
 		// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、公式資料に記載がある
-		MismatchCauses: []MismatchCause{MismatchedBecause(setting.EnvironmentResource, CauseEnvironmentCreatedByWorkflow, setting.Absent())},
+		MismatchCauses: []MismatchCause{
+			MismatchedBecause(setting.EnvironmentResource, CauseEnvironmentCreatedByWorkflow, setting.Absent()),
+			// GitHub は、担当者にできない ID を、受け付けたうえで黙って除く。権限を持たない利用者だけなら、担当者のいない保護ルールを残す。
+			// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、実際の動作で確かめた
+			MismatchedBecauseWhen(setting.EnvironmentReviewerSet, CauseIneligibleReviewersDropped, declaredReviewersDropped),
+		},
 		UpdateEndpointContracts: []UpdateEndpointContract{
 			// Environment の PUT は、Environment を作り、送った方式と保護設定の項目だけを変える。個別パターンは別の更新エンドポイントのため、方式だけを観測する。
 			// Environments の設計の更新方式。GitHub デプロイ環境 API 仕様で、実際の動作で確かめた
@@ -87,4 +92,10 @@ func parentRetrievals(parent setting.Key, members []setting.Key) []RetrievalUnde
 		retrievals = append(retrievals, RetrievalUnderParent{Setting: member, Parent: parent})
 	}
 	return retrievals
+}
+
+// declaredReviewersDropped は、担当者の集合の不一致が、宣言した担当者を GitHub が除いたことで説明できるかを返す。条件は Environments の設計の更新方式が定める。
+func declaredReviewersDropped(observed, desired setting.Value) bool {
+	declared, current := desired.ReviewerSet(), observed.ReviewerSet()
+	return !declared.NotIn(current).HasNoReviewers() && current.NotIn(declared).HasNoReviewers()
 }
