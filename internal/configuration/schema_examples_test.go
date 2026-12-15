@@ -205,12 +205,12 @@ func TestConfigurationSchema_AcceptsExampleOfEveryKey(t *testing.T) {
 	doc := schemaDocument(t)
 	schema := resolvedSchema(t, doc)
 	nodes := schemaNodes(doc)
-	constrainedProperty := func(pointer string) bool {
+	keyProperty := func(pointer string) bool {
 		_, ok := nodes[pointer]
-		return ok && strings.HasSuffix(path.Dir(pointer), "/properties") && !slices.Contains(unconstrainedProperties, pointer) && !underCondition(pointer)
+		return ok && strings.HasSuffix(path.Dir(pointer), "/properties") && !underCondition(pointer)
 	}
 	for pointer := range nodes {
-		if !constrainedProperty(pointer) {
+		if !keyProperty(pointer) {
 			continue
 		}
 		t.Run("#"+pointer, func(t *testing.T) {
@@ -227,8 +227,8 @@ func TestConfigurationSchema_AcceptsExampleOfEveryKey(t *testing.T) {
 		})
 	}
 	for _, pointer := range slices.Sorted(maps.Keys(examples)) {
-		if !constrainedProperty(pointer) {
-			t.Errorf("example for #%s, which is not a constrained property in the schema", pointer)
+		if !keyProperty(pointer) {
+			t.Errorf("example for #%s, which is not a property in the schema", pointer)
 		}
 	}
 }

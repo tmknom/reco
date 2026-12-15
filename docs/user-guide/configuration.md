@@ -46,6 +46,24 @@ reco が変えるのは、設定ファイルに値を書いた設定だけです
 
 書き方に誤りがあれば、reco は GitHub にアクセスする前に、誤りの箇所と理由を示して終了します。書き方が正しくても、リポジトリの今の状態では適用できない設定があれば、`plan` が理由と直し方を示します（[Troubleshooting](troubleshooting.md#plan-cannot-be-applied-と表示された)）。書いた設定と一緒に GitHub が変えるほかの設定も、`plan` が `Side effect:` の行で示します。組み合わせの決まりを先に覚える必要はなく、書いて `plan` を実行すれば確かめられます。
 
+## エディターで補完と誤りの指摘を使う
+
+設定ファイルの先頭に次のコメントを書くと、YAML Language Server を使うエディター（Visual Studio Code の YAML 拡張など）が、キーを補完し、キーの説明を表示し、キーの綴りや値の型の誤りを指摘します。reco はこの行を読み飛ばします。
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/docs/spec/configuration.schema.json
+repositories:
+  - name: example/project-a
+    general:
+      delete_branch_on_merge: true
+```
+
+`vX.Y.Z` は、使っている reco のバージョンに書き換えます。`reco --version` が `1.2.3` と表示するなら `v1.2.3` です。バージョンが reco より古いと、エディターは新しいキーを誤りと示し、新しいと、reco が受け付けないキーを補完に出すため、reco を更新したらこの行も書き換えます。
+
+JetBrains の IDE では、同じ URL を `# $schema: <URL>` の形で書きます。
+
+エディターに指摘が出なくても、reco が拒否する書き方があります。`state: absent` を書いた要素にほかのキーを書く、一つの Ruleset に同じ `type` のルールを二つ書く、といった誤りは、`reco plan` が箇所と理由を示します。
+
 ## 目的から書き方を探す
 
 | やりたいこと | 書くキー |
@@ -514,5 +532,8 @@ GitHub 上にある Ruleset は、`reco show` の `rulesets` の表示から、�
 ## References
 
 - [YAML 設定仕様](../spec/configuration.md)：キーと値、組み合わせの規則、一覧の読み方（2.1節）、Environment の `state: absent` と一緒に書けないキー（11.6節）、Ruleset のパラメータを省略できないこと（13.5節）
+- [設定ファイルの JSON Schema](../spec/configuration.schema.json)：エディターが読む、キー、型、選べる値の定義
+- [設定ファイルのインターフェイス設計方針](../contributing/configuration-policy.md)：設定ファイルの JSON Schema の配布の方法と、Schema が表す規則と表さない規則（9章）
+- [YAML Language Server](https://github.com/redhat-developer/yaml-language-server)：先頭のコメントでの Schema の指定
 - [設定ごとの設計](../design/settings/README.md)：適用できない条件、書いた設定と一緒に変わる設定、`plan` が `Note:` を付ける変更
 - [GitHub API 仕様](../research/README.md)：公開範囲ごとに使える設定、Topics の名前が公開されること、非公開リポジトリで担当者の承認と待機時間を設定できる料金プラン、Environment の削除で変数と Secret も消えること、Ruleset が受け付けるルールと対象

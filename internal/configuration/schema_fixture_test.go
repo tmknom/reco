@@ -33,9 +33,6 @@ const (
 // conditionalKeywords は、値にスキーマを持ち、if のスキーマに値が従うかで、then か else のスキーマを当てるかを決めるキーワード。
 var conditionalKeywords = []string{"if", "then", "else"}
 
-// unconstrainedProperties は、Schema をまだ書いていないため、名前だけを properties に置いて値を制約しないプロパティ。
-var unconstrainedProperties = []string{}
-
 // schemaDocument は、設定ファイルの JSON Schema の文書を、JSON の値として返す。
 func schemaDocument(t *testing.T) map[string]any {
 	t.Helper()

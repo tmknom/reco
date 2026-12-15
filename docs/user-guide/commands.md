@@ -151,5 +151,5 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 
 - [CLI 仕様](../spec/cli.md)：コマンドとオプション、`--format` の値、承認、終了コード
 - [表示仕様](../spec/output.md)：`show`、`plan`、`apply` の表示の行と、その行が伝えること
-- [JSON Schema](../spec/json-output.schema.json)：`--format json` の JSON の形と、フィールドごとの説明
+- [JSON 出力の JSON Schema](../spec/json-output.schema.json)：`--format json` の JSON の形と、フィールドごとの説明
 - [JSON 表示仕様](../spec/json-output.md)：JSON のフィールドと列挙値の意味、値が足される列挙、`format_version` と互換性
