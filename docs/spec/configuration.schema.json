@@ -336,7 +336,132 @@
             }
           },
           "environments": {
-            "description": "Environments and their protection rules and Environment Variables."
+            "description": "The Environments to manage, one item for each name (\"Environments\" page of the repository settings), with their protection rules and Environment Variables. Environments that are not written stay unchanged. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The name of the Environment. It consists of printable ASCII characters, has no leading or trailing spaces, is at most 255 characters, and must not be \".\" or \"..\". Names that differ only in letter case are the same Environment. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "string",
+                  "pattern": "^[!-~]([ -~]*[!-~])?$",
+                  "maxLength": 255
+                },
+                "deployment_branch_policy": {
+                  "description": "Which branches and tags can deploy to the Environment (\"Deployment branches and tags\"). patterns is required when mode is selected, and cannot be written with the other modes. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "object",
+                  "required": ["mode"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "mode": {
+                      "description": "all (\"No restriction\"), protected_branches (\"Protected branches only\"), or selected (\"Selected branches and tags\"). See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                      "type": "string",
+                      "enum": ["all", "protected_branches", "selected"]
+                    },
+                    "patterns": {
+                      "description": "The whole set of name patterns of the branches and tags that can deploy when mode is selected. Patterns not written are removed, and [] allows no branch or tag. See https://docs.github.com/en/rest/deployments/branch-policies?apiVersion=2026-03-10#create-a-deployment-branch-policy",
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "object",
+                        "required": ["type", "name"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
+                            "description": "Whether the pattern matches branches or tags: branch or tag. See https://docs.github.com/en/rest/deployments/branch-policies?apiVersion=2026-03-10#create-a-deployment-branch-policy",
+                            "type": "string",
+                            "enum": ["branch", "tag"]
+                          },
+                          "name": {
+                            "description": "The name pattern of the branches or tags, such as release/*. It must not contain ASCII spaces or C0 control characters (U+0000 to U+001F), and must not have leading or trailing whitespace. See https://docs.github.com/en/rest/deployments/branch-policies?apiVersion=2026-03-10#create-a-deployment-branch-policy",
+                            "type": "string",
+                            "pattern": "^[^\u0000- ]+$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "reviewers": {
+                  "description": "The whole set of reviewers who can approve deployment jobs that use the Environment (\"Required reviewers\"), at most 6. Reviewers not written are removed, and [] removes every reviewer. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "array",
+                  "maxItems": 6,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "object",
+                    "required": ["type", "id"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "description": "The type of the reviewer: User. Team is not accepted, because it is for organization-owned repositories. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                        "type": "string",
+                        "enum": ["User"]
+                      },
+                      "id": {
+                        "description": "The GitHub ID of the user, a positive integer. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                },
+                "prevent_self_review": {
+                  "description": "Whether the user who triggered a deployment job cannot approve it (\"Prevent self-review\"). true cannot be written together with reviewers []. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "boolean"
+                },
+                "wait_timer": {
+                  "description": "The number of minutes to delay a job after it is triggered, from 0 to 43199 (\"Wait timer\"). 0 means no delay. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 43199
+                },
+                "can_admins_bypass": {
+                  "description": "Whether administrators can bypass the protection rules of the Environment (\"Allow administrators to bypass configured protection rules\"). See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment",
+                  "type": "boolean"
+                },
+                "variables": {
+                  "description": "The Environment Variables to manage, one item for each name (\"Environment variables\" of the Environment). Variables that are not written stay unchanged. See https://docs.github.com/en/rest/actions/variables?apiVersion=2026-03-10",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["name"],
+                    "if": {
+                      "required": ["state"]
+                    },
+                    "else": {
+                      "required": ["value"]
+                    },
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "The name of the Environment Variable. It consists of ASCII uppercase letters, digits, and underscores, and starts with neither a digit nor GITHUB_. See https://docs.github.com/en/rest/actions/variables?apiVersion=2026-03-10#create-an-environment-variable",
+                        "type": "string",
+                        "pattern": "^[A-Z_][A-Z0-9_]*$"
+                      },
+                      "value": {
+                        "description": "The value of the Environment Variable, which must not be empty. Quote a value that YAML reads as a number, a boolean, or a date. Required unless state is written. See https://docs.github.com/en/rest/actions/variables?apiVersion=2026-03-10#create-an-environment-variable",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "state": {
+                        "description": "Write absent to declare that the Environment Variable does not exist, which deletes it when it exists. Cannot be written together with value. See https://docs.github.com/en/rest/actions/variables?apiVersion=2026-03-10#delete-an-environment-variable",
+                        "type": "string",
+                        "enum": ["absent"]
+                      }
+                    }
+                  }
+                },
+                "state": {
+                  "description": "Write absent to declare that the Environment does not exist, which deletes it with its Environment Variables and secrets when it exists. Cannot be written together with the other keys except name. See https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#delete-an-environment",
+                  "type": "string",
+                  "enum": ["absent"]
+                }
+              }
+            }
           },
           "security": {
             "description": "Security settings, such as Dependabot, Secret scanning, and the CodeQL default setup.",
@@ -400,7 +525,314 @@
             }
           },
           "rulesets": {
-            "description": "Repository rulesets."
+            "description": "The repository rulesets to manage, one item for each name (\"Rulesets\" of the repository settings). Rulesets that are not written stay unchanged. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "if": {
+                "required": ["state"]
+              },
+              "else": {
+                "required": ["target", "enforcement", "conditions", "bypass_actors", "rules"]
+              },
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The name of the ruleset. It consists of printable ASCII characters and has no leading or trailing spaces. Names that differ only in letter case are the same ruleset. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "type": "string",
+                  "pattern": "^[!-~]([ -~]*[!-~])?$"
+                },
+                "target": {
+                  "description": "The type of ref the ruleset targets: branch or tag. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "type": "string",
+                  "enum": ["branch", "tag"]
+                },
+                "enforcement": {
+                  "description": "Whether the rules are enforced: active or disabled. evaluate is not accepted, because GitHub rejects it for repositories owned by personal accounts. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "type": "string",
+                  "enum": ["active", "disabled"]
+                },
+                "conditions": {
+                  "description": "The refs that the ruleset targets. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "type": "object",
+                  "required": ["ref_name"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref_name": {
+                      "description": "The ref name patterns to include and exclude. Write include and exclude together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                      "type": "object",
+                      "required": ["include", "exclude"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "include": {
+                          "description": "The whole set of patterns of the refs to target, and [] is the empty set. A pattern is ~DEFAULT_BRANCH, ~ALL, or starts with refs/heads/ when target is branch, and is ~ALL or starts with refs/tags/ when target is tag. A pattern must not have leading or trailing whitespace. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(~DEFAULT_BRANCH|~ALL)$|^refs/(heads|tags)/"
+                          }
+                        },
+                        "exclude": {
+                          "description": "The whole set of patterns of the refs to leave out, and [] is the empty set. A pattern follows the same rules as include. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(~DEFAULT_BRANCH|~ALL)$|^refs/(heads|tags)/"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "bypass_actors": {
+                  "description": "The whole set of actors that can bypass the ruleset, and [] allows no actor. An actor can be written only once. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["actor_type", "bypass_mode"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "actor_type": {
+                        "description": "The type of the actor: RepositoryRole, User, Integration, or DeployKey. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "type": "string",
+                        "enum": ["RepositoryRole", "User", "Integration", "DeployKey"]
+                      },
+                      "actor_id": {
+                        "description": "The ID of the actor, a positive integer. RepositoryRole accepts 2, 4, or 5, and DeployKey takes no actor_id. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "bypass_mode": {
+                        "description": "When the actor can bypass the ruleset: always, pull_request, or exempt. pull_request is only for target branch, and DeployKey accepts only always. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "type": "string",
+                        "enum": ["always", "pull_request", "exempt"]
+                      }
+                    }
+                  }
+                },
+                "rules": {
+                  "description": "The whole set of rules that the ruleset enforces, and [] enforces no rule. A rule type can be written only once. Required unless state is written. See https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["type"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "description": "The rule type. pull_request and code_scanning are only for target branch. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "type": "string",
+                        "enum": ["pull_request", "deletion", "required_status_checks", "non_fast_forward", "required_signatures", "required_linear_history", "creation", "update", "required_deployments", "code_scanning"]
+                      },
+                      "parameters": {
+                        "description": "The parameters of the rule, whose keys depend on type. Required for pull_request, required_status_checks, required_deployments, and code_scanning, and not allowed for the other types. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset"
+                      }
+                    },
+                    "allOf": [
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "pull_request" } } },
+                        "then": {
+                          "required": ["parameters"],
+                          "properties": {
+                            "parameters": {
+                              "description": "The parameters of the pull_request rule, which requires a pull request before merging. Write the seven keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "type": "object",
+                              "required": ["required_approving_review_count", "dismiss_stale_reviews_on_push", "require_code_owner_review", "require_last_push_approval", "required_review_thread_resolution", "allowed_merge_methods", "require_extra_approval_for_unattributed_changes"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "required_approving_review_count": {
+                                  "description": "The number of approving reviews required before merging, from 0 to 10. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10
+                                },
+                                "dismiss_stale_reviews_on_push": {
+                                  "description": "Whether new reviewable commits dismiss previous approvals. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                },
+                                "require_code_owner_review": {
+                                  "description": "Whether pull requests that change files with a designated code owner require their approval. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                },
+                                "require_last_push_approval": {
+                                  "description": "Whether the most recent push must be approved by someone other than the person who pushed it. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                },
+                                "required_review_thread_resolution": {
+                                  "description": "Whether all conversations on code must be resolved before merging. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                },
+                                "allowed_merge_methods": {
+                                  "description": "The set of methods that can merge pull requests: merge, squash, and rebase, at least one. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "uniqueItems": true,
+                                  "items": {
+                                    "type": "string",
+                                    "enum": ["merge", "squash", "rebase"]
+                                  }
+                                },
+                                "require_extra_approval_for_unattributed_changes": {
+                                  "description": "Whether pull requests by Copilot without a human collaborator require one more approval. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "deletion" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "required_status_checks" } } },
+                        "then": {
+                          "required": ["parameters"],
+                          "properties": {
+                            "parameters": {
+                              "description": "The parameters of the required_status_checks rule, which requires status checks to pass before updating. Write the three keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "type": "object",
+                              "required": ["required_status_checks", "strict_required_status_checks_policy", "do_not_enforce_on_create"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "required_status_checks": {
+                                  "description": "The whole set of status checks that must pass, and [] requires no check. A check with the same context and integration_id can be written only once. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "array",
+                                  "uniqueItems": true,
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["context"],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "context": {
+                                        "description": "The name of the status check, written as GitHub receives it. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "integration_id": {
+                                        "description": "The ID of the GitHub App that must provide the status check. When omitted, a status from any source is accepted. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    }
+                                  }
+                                },
+                                "strict_required_status_checks_policy": {
+                                  "description": "Whether pull requests targeting the branch must be tested with the latest code. It has no effect when no check is required. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                },
+                                "do_not_enforce_on_create": {
+                                  "description": "Whether the repository and the branch can be created even when the status checks would prohibit it. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "non_fast_forward" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "required_signatures" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "required_linear_history" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "creation" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "update" } } },
+                        "then": { "properties": { "parameters": false } }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "required_deployments" } } },
+                        "then": {
+                          "required": ["parameters"],
+                          "properties": {
+                            "parameters": {
+                              "description": "The parameters of the required_deployments rule, which requires deployments to the Environments to succeed before pushing. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "type": "object",
+                              "required": ["required_deployment_environments"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "required_deployment_environments": {
+                                  "description": "The whole set of names of the Environments that must be deployed to, and [] requires no deployment. A name follows the rules of the Environment name, and is compared case-sensitively. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "array",
+                                  "uniqueItems": true,
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[!-~]([ -~]*[!-~])?$",
+                                    "maxLength": 255
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "if": { "required": ["type"], "properties": { "type": { "const": "code_scanning" } } },
+                        "then": {
+                          "required": ["parameters"],
+                          "properties": {
+                            "parameters": {
+                              "description": "The parameters of the code_scanning rule, which requires code scanning results of the tools before updating. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "type": "object",
+                              "required": ["code_scanning_tools"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "code_scanning_tools": {
+                                  "description": "The whole set of tools whose results are required, at least one. A tool can be written only once. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["tool", "alerts_threshold", "security_alerts_threshold"],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "tool": {
+                                        "description": "The name of the code scanning tool, written as GitHub records it, such as CodeQL. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "alerts_threshold": {
+                                        "description": "The severity of alerts that blocks updating the ref: none, errors, errors_and_warnings, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "type": "string",
+                                        "enum": ["none", "errors", "errors_and_warnings", "all"]
+                                      },
+                                      "security_alerts_threshold": {
+                                        "description": "The severity of security alerts that blocks updating the ref: none, critical, high_or_higher, medium_or_higher, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "type": "string",
+                                        "enum": ["none", "critical", "high_or_higher", "medium_or_higher", "all"]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "state": {
+                  "description": "Write absent to declare that the ruleset does not exist, which deletes it when it exists. Cannot be written together with the other keys except name. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10",
+                  "type": "string",
+                  "enum": ["absent"]
+                }
+              }
+            }
           }
         }
       }
