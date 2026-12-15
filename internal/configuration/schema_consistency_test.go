@@ -160,9 +160,11 @@ func TestConfigurationSchema_KeysMatchValidation(t *testing.T) {
 	}
 }
 
-func TestConfigurationSchema_UnconstrainedPropertiesAreListed(t *testing.T) {
-	nodes := schemaNodes(schemaDocument(t))
-	for pointer, node := range nodes {
+// TestConfigurationSchema_ValuesAreTyped は、Schema がどの位置でも、値の型を一つに決めることを確かめる。
+// 型のないスキーマはどの型の値も受け付ける。キーごとの例は受け付ける値しか与えず、型の誤りを与える例は代表の数件だけのため、
+// 型の書き忘れは、多くの位置でほかのテストに見つからない。
+func TestConfigurationSchema_ValuesAreTyped(t *testing.T) {
+	for pointer, node := range schemaNodes(schemaDocument(t)) {
 		// ルールの parameters は、型と形をルール型ごとの枝が決める。要素のスキーマには、additionalProperties が見る名前だけを置く
 		if pointer == ruleParametersPointer {
 			if len(node) != 1 || node["description"] == nil {
@@ -170,24 +172,14 @@ func TestConfigurationSchema_UnconstrainedPropertiesAreListed(t *testing.T) {
 			}
 			continue
 		}
-		if _, typed := node["type"]; typed || appliedInPlace(pointer) || underCondition(pointer) {
+		if appliedInPlace(pointer) || underCondition(pointer) {
 			continue
 		}
-		switch {
-		case !slices.Contains(unconstrainedProperties, pointer):
-			t.Errorf("#%s has no type and is not listed as an unconstrained property", pointer)
-		case len(node) != 1 || node["description"] == nil:
-			t.Errorf("#%s is listed as an unconstrained property but has keywords other than description: %v", pointer, slices.Sorted(maps.Keys(node)))
+		if _, typed := node["type"].(string); !typed {
+			t.Errorf("#%s has no single type, so it accepts values of more than one type: %v", pointer, node["type"])
 		}
-	}
-	for _, pointer := range unconstrainedProperties {
-		node, ok := nodes[pointer]
-		if !ok {
-			t.Errorf("unconstrained property #%s is not in the schema", pointer)
-			continue
-		}
-		if _, typed := node["type"]; typed {
-			t.Errorf("#%s is listed as an unconstrained property but has a type; remove it from the list", pointer)
+		if _, hasItems := node["items"]; node["type"] == "array" && !hasItems {
+			t.Errorf("#%s is a sequence without items, so it accepts elements of any type", pointer)
 		}
 	}
 }

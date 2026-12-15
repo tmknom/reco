@@ -180,7 +180,7 @@ Schema が約束するのは一つで、 **reco が受け付ける設定ファ�
 | 規則 | Schema での扱い |
 |---|---|
 | マッピングのキーの集合 | 表す。すべてのマッピングに `additionalProperties: false` を付ける |
-| 値の型と `null` の拒否 | 表す。型に `null` を含めない |
+| 値の型と `null` の拒否 | 表す。すべての値に `type` を一つだけ書き、型に `null` を含めない。シーケンスには `items` を書き、要素の型も決める。ルールの要素の `parameters` だけは `type` を書かず、ルール型ごとの `then` が型を決める |
 | 許容値の一覧、整数の範囲、`state: absent` | 表す。整数の範囲は、入力検証が確かめる範囲だけを書き、リポジトリごとに決まる上限（保持する日数など）は書かない。リポジトリリソースの要素の `state` は、`absent` だけの `enum` で書く |
 | 必須のキー | 無条件に必須のキーは表す。リポジトリリソースの要素で、`state` を書かないときだけ必須になるキー（Variable の `value` など）は、`if` と `else` で表す。ほかのキーの値で必須かどうかが変わるキー（`use_default` が `false` のときの `include_claim_keys` など）は、必須にしない。Ruleset のルールの `parameters` だけは例外で、ルール型（`type` の値）ごとの `if` と `then` で、必須か書けないかを表す |
 | 空を拒否するシーケンスとマッピング、同じ要素の重複 | 表せるものは表す（`minItems`、`minProperties`、`uniqueItems`）。マッピングを要素に持つシーケンスの `uniqueItems` は、入力検証が要素の全体の一致で重複を判定するときだけ書く。一部のキーで判定する重複（Ruleset の同じ `type` のルールなど）は表さない |
@@ -191,15 +191,23 @@ Schema が約束するのは一つで、 **reco が受け付ける設定ファ�
 
 組み合わせを表さないのは、Schema と入力検証の二か所で同じ規則を保つ費用が、エディターで得られる指摘に見合わないためです。組み合わせの誤りは、`reco plan` が対象と理由を示して拒否します。
 
+Schema は、リポジトリのファイルの URL で配布します。リリースのタグを指す URL が、そのバージョンの reco に合う Schema です。
+
+```text
+https://raw.githubusercontent.com/tmknom/reco/<タグ>/docs/spec/configuration.schema.json
+```
+
+利用者は、設定ファイルの先頭のコメント（`# yaml-language-server: $schema=<URL>`。JetBrains の IDE では `# $schema: <URL>`）でこの URL を指定します。バージョンを固定しない URL を案内しないのは、Schema が未知のキーを拒否し、バージョンがずれると誤った指摘が出るためです。Schema が古いと新しいキーを誤りと示し、新しいと reco が受け付けないキーを補完に出します。
+
 Schema は次の規則で書きます。
 
-- **draft-07 で書く**：読み手はエディターで、SchemaStore の規約は IDE の対応を理由に draft-07 を勧めている。JSON 出力の [JSON Schema](../spec/json-output.schema.json)（draft 2020-12）とは読み手が違うため、draft が分かれる
-- **`$id` を書かない**：Schema はリリースのタグを指すファイルの URL で配布し、バージョンごとに URL が違う。コミットの時点のファイルに、その URL を書けない
+- **draft-07 で書く**：読み手はエディターで、SchemaStore の規約は IDE の対応を理由に draft-07 を勧めている。[JSON 出力の JSON Schema](../spec/json-output.schema.json)（draft 2020-12）とは読み手が違うため、draft が分かれる
+- **`$id` を書かない**：配布の URL はバージョンごとに違い、コミットの時点のファイルに、その URL を書けない
 - **すべてのマッピングに `additionalProperties: false` を付ける**：SchemaStore の規約は機械的に付けないよう求めるが、その理由は Schema がツールの版に遅れることにある。reco は未知のキーを拒否し、Schema はバージョンを合わせて使うため、綴りの誤りを指摘できるほうを選ぶ
 - **`description` を英語で書く**：内容は、そのキーが決めること、GitHub の設定画面の項目名、GitHub REST API のドキュメントの URL である。項目名と URL は GitHub API 仕様に書かれたものだけを使う（[ドキュメント規約](docs-policy.md) 5.6節）。英語にするのは、reco のメッセージと JSON 出力の Schema の説明が英語のためである。エディター固有のキーワード（`markdownDescription` など）は使わない
 - **`pattern` は、draft-07 の仕様が勧める書き方だけを使う**：文字、文字クラスと範囲、否定の文字クラス、量指定子、`^` と `$`、グループと選択に限り、先読み、`\s`、`\x` などのエスケープ、Unicode の性質を使わない。制御文字は、JSON の文字列のエスケープ（`\u0000` など）で書く。仕様は `pattern` を ECMA 262 の正規表現として読むよう定め、この書き方に限ることを勧めている。エディターの正規表現と、reco のテストが使う Go の正規表現は方言が違い、勧められた書き方の外では読み方が分かれ得るためである
 - **`state` を書かないときだけ必須になるキーは、`if` と `else` で表す**：要素のスキーマに `"if": {"required": ["state"]}` と、必須になるキーを挙げた `"else": {"required": [...]}` を書き、`then` は書かない。条件を `state` の値ではなくキーの有無で書くのは、入力検証が `state` を書いたかどうかで必須のキーを決め、値は `state` そのものの誤りとして別に確かめるためである。必須にしない書き方を選ばないのは、値を書き忘れた要素を Schema が拒否できなくなるためである
-- **ルールの `parameters` は、ルール型ごとの `if` と `then` で表す**：ルールの要素のスキーマの `allOf` に、ルール型ごとに一つ、`"if": {"required": ["type"], "properties": {"type": {"const": "<ルール型>"}}}` と `then` の組を書く。`parameters` を持つルール型の `then` は、`parameters` を必須にし、そのルール型のキーだけを持つマッピングを書く。持たないルール型の `then` は、`"properties": {"parameters": false}` で `parameters` を拒否する。ほかのキーの値による条件をここだけ書くのは、ルール型が `parameters` のキーの集合を決めるためである。全部のルール型のキーを一つのマッピングにまとめると、ルール型に合わないキーを未知のキーとして拒否できなくなる。`if` に `required` を書くのは、書かないと、`type` を書き忘れたルールにすべての `then` が当たるためである
+- **ルールの `parameters` は、ルール型ごとの `if` と `then` で表す**：ルールの要素のスキーマの `allOf` に、ルール型ごとに一つ、`"if": {"required": ["type"], "properties": {"type": {"const": "<ルール型>"}}}` と `then` の組を書く。`parameters` を持つルール型の `then` は、`parameters` を必須にし、そのルール型のキーだけを持つマッピングを書く。持たないルール型の `then` は、`"properties": {"parameters": false}` で `parameters` を拒否する。ほかのキーの値による条件をここだけ書くのは、ルール型が `parameters` のキーの集合を決めるためである。全部のルール型のキーを一つのマッピングにまとめると、ルール型に合わないキーを未知のキーとして拒否できなくなる。`if` に `required` を書くのは、書かないと、`type` を書き忘れたルールにすべての `then` が当たるためである。ルールの要素のスキーマの `properties` には、`parameters` を `description` だけで置く。`additionalProperties: false` は同じスキーマの `properties` だけを見るため、名前を置かないと、`then` が受け付けた `parameters` も未知のキーとして拒否される
 - **同じ形を `$ref` と `definitions` で共有しない**：Repository Variable と Environment Variable の要素のように同じ形が二か所にあっても、それぞれの位置に書く。draft-07 は `$ref` の隣のキーワードを無視するため、共有すると、位置ごとに違う `description`（何の Variable か、REST API のドキュメントの URL）を書けなくなる
 
 Schema とキーの集合、許容値が食い違えば、`internal/configuration` のテストが失敗します。

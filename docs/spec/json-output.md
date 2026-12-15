@@ -4,7 +4,7 @@
 
 本ドキュメントは、`--format json` を指定した実行（JSON モード）が stdout に書く JSON の外部契約を定めます。対象は、JSON の構造、フィールドとその有無の条件、列挙とその閉じ方、版と互換性、語彙です。`--format` のオプションと、JSON が返らない場合は [CLI 仕様](cli.md) が、`default` の表示は [表示仕様](output.md) が定めます。
 
-[JSON Schema](json-output.schema.json) は、本ドキュメントの構造を機械が検証できる形にしたものです。正本は本ドキュメントで、JSON Schema と reco の出力が食い違えばテストが失敗します。フィールドと列挙を決める原則は [JSON 出力の設計規約](../contributing/json-output-policy.md) が定めます。
+[JSON 出力の JSON Schema](json-output.schema.json) は、本ドキュメントの構造を機械が検証できる形にしたものです。正本は本ドキュメントで、JSON Schema と reco の出力が食い違えばテストが失敗します。フィールドと列挙を決める原則は [JSON 出力の設計規約](../contributing/json-output-policy.md) が定めます。
 
 `--format json` は、`show`、`plan`、`apply` のすべてが受け付けます。
 
@@ -791,7 +791,7 @@ JSON に使うフィールド名と列挙値の一覧です。語を足すとき
 - [CLI 仕様](cli.md)
 - [表示仕様](output.md)
 - [YAML 設定仕様](configuration.md)
-- [JSON Schema](json-output.schema.json)
+- [JSON 出力の JSON Schema](json-output.schema.json)
 - [JSON 出力の設計規約](../contributing/json-output-policy.md)
 - [ドメインモデル](../design/domain.md)
 - [設定ごとの設計](../design/settings/README.md)
