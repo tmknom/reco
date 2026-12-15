@@ -1074,7 +1074,7 @@ rulesets:
 | 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。変数の `value`、`general.description`、`general.homepage` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える。`general.topics` の要素では、引用符で囲めば名前の規則に合うときに限り添える |
 | `null` と値なし | どの位置でも拒否 |
 | 同一マッピング内の重複キー | 拒否。`name` と `"name"` のように表記が違っても同じキーとみなし、後勝ちで上書きしない |
-| 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`general.topics: []`、`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []` は例外として有効 |
+| 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`general.topics: []`、`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []`、`required_status_checks: []`、`required_deployment_environments: []` は例外として有効 |
 | 関連する設定の欠落・矛盾 | 拒否。必要な設定の組み合わせを示す |
 | コメント | 受理し、読み飛ばす。ファイルの先頭に書いた設定ファイルの JSON Schema の指定（`# yaml-language-server: $schema=...` など）も、ほかのコメントと同じく読み飛ばす |
 | YAML 文書数 | 1ファイルに1文書だけを許可。文書がない場合（空のファイル、コメントだけのファイル）と複数文書を拒否 |
