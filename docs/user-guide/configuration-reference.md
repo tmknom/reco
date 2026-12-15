@@ -261,20 +261,20 @@ GitHub の公式資料は、リポジトリの key を `repository` ではなく
 
 ### `rulesets[].rules`
 
-要素には `type` を書き、表で `parameters` が「必須」の `type` には `parameters` も書きます。
+要素には `type` を書き、表で `parameters` が「必須」の `type` には `parameters` も書きます。「設定画面の名前」は、GitHub の Ruleset の設定画面でのルールの名前です。
 
-| `type` | 課すルール | `parameters` | 書ける `target` |
-|---|---|---|---|
-| `creation` | `bypass_actors` に書いた主体だけが、ブランチかタグを作成できる。リポジトリの所有者も、書いていなければ作成できない | 書かない | `branch`、`tag` |
-| `update` | `bypass_actors` に書いた主体だけが、ブランチかタグを更新できる。リポジトリの所有者も、書いていなければ更新できない | 書かない | `branch`、`tag` |
-| `deletion` | ブランチかタグの削除を制限する | 書かない | `branch`、`tag` |
-| `required_linear_history` | Merge commit を Push できない | 書かない | `branch`、`tag` |
-| `required_deployments` | Environment へのデプロイの成功を必須にする | [必須](#required_deployments-の-parameters) | `branch`、`tag` |
-| `required_signatures` | 検証済みの署名のあるコミットだけを Push できる | 書かない | `branch`、`tag` |
-| `pull_request` | Pull Request を経ることを必須にする | [必須](#pull_request-の-parameters) | `branch` |
-| `required_status_checks` | ステータスチェックの成功を必須にする | [必須](#required_status_checks-の-parameters) | `branch`、`tag` |
-| `non_fast_forward` | Force push を制限する | 書かない | `branch`、`tag` |
-| `code_scanning` | Code scanning の結果を必須にする | [必須](#code_scanning-の-parameters) | `branch` |
+| `type` | 設定画面の名前 | 課すルール | `parameters` | 書ける `target` |
+|---|---|---|---|---|
+| `creation` | Restrict creations | `bypass_actors` に書いた主体だけが、ブランチかタグを作成できる。リポジトリの所有者も、書いていなければ作成できない | 書かない | `branch`、`tag` |
+| `update` | Restrict updates | `bypass_actors` に書いた主体だけが、ブランチかタグを更新できる。リポジトリの所有者も、書いていなければ更新できない | 書かない | `branch`、`tag` |
+| `deletion` | Restrict deletions | ブランチかタグの削除を制限する | 書かない | `branch`、`tag` |
+| `required_linear_history` | Require linear history | Merge commit を Push できない | 書かない | `branch`、`tag` |
+| `required_deployments` | Require deployments to succeed before merging | Environment へのデプロイの成功を必須にする | [必須](#required_deployments-の-parameters) | `branch`、`tag` |
+| `required_signatures` | Require signed commits | 検証済みの署名のあるコミットだけを Push できる | 書かない | `branch`、`tag` |
+| `pull_request` | Require a pull request before merging | Pull Request を経ることを必須にする | [必須](#pull_request-の-parameters) | `branch` |
+| `required_status_checks` | Require status checks to pass before merging | ステータスチェックの成功を必須にする | [必須](#required_status_checks-の-parameters) | `branch`、`tag` |
+| `non_fast_forward` | Block force pushes | Force push を制限する | 書かない | `branch`、`tag` |
+| `code_scanning` | Require code scanning results | Code scanning の結果を必須にする | [必須](#code_scanning-の-parameters) | `branch` |
 
 ### `required_deployments` の `parameters`
 
@@ -329,3 +329,4 @@ GitHub の公式資料は、リポジトリの key を `repository` ではなく
 - [Enable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository)：`security.private_vulnerability_reporting` に当たる操作
 - [Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)：`security.code_scanning_default_setup` の4つのキーに当たる操作と、`languages` に書ける言語の名前
 - [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset)：`rulesets` の値の意味
+- [GitHub Rules API 仕様](../research/rules.md)：ルールの設定画面の名前の出典（8.2節）

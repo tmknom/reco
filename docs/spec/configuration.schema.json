@@ -540,22 +540,22 @@
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "The name of the ruleset. It consists of printable ASCII characters and has no leading or trailing spaces. Names that differ only in letter case are the same ruleset. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "description": "The name of the ruleset (\"Ruleset name\"). It consists of printable ASCII characters and has no leading or trailing spaces. Names that differ only in letter case are the same ruleset. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                   "type": "string",
                   "pattern": "^[!-~]([ -~]*[!-~])?$"
                 },
                 "target": {
-                  "description": "The type of ref the ruleset targets: branch or tag. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "description": "The type of ref the ruleset targets: branch (\"New branch ruleset\") or tag (\"New tag ruleset\"). Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                   "type": "string",
                   "enum": ["branch", "tag"]
                 },
                 "enforcement": {
-                  "description": "Whether the rules are enforced: active or disabled. evaluate is not accepted, because GitHub rejects it for repositories owned by personal accounts. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "description": "Whether the rules are enforced: active (\"Active\") or disabled (\"Disabled\"). evaluate is not accepted, because GitHub rejects it for repositories owned by personal accounts. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                   "type": "string",
                   "enum": ["active", "disabled"]
                 },
                 "conditions": {
-                  "description": "The refs that the ruleset targets. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "description": "The refs that the ruleset targets (\"Target branches\" or \"Target tags\"). Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                   "type": "object",
                   "required": ["ref_name"],
                   "additionalProperties": false,
@@ -589,7 +589,7 @@
                   }
                 },
                 "bypass_actors": {
-                  "description": "The whole set of actors that can bypass the ruleset, and [] allows no actor. An actor can be written only once. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                  "description": "The whole set of actors that can bypass the ruleset (\"Bypass list\"), and [] allows no actor. An actor can be written only once. Required unless state is written. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -607,7 +607,7 @@
                         "minimum": 1
                       },
                       "bypass_mode": {
-                        "description": "When the actor can bypass the ruleset: always, pull_request, or exempt. pull_request is only for target branch, and DeployKey accepts only always. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "description": "When the actor can bypass the ruleset: always (\"Always allow\"), pull_request (\"For pull requests only\"), or exempt. pull_request is only for target branch, and DeployKey accepts only always. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                         "type": "string",
                         "enum": ["always", "pull_request", "exempt"]
                       }
@@ -615,7 +615,7 @@
                   }
                 },
                 "rules": {
-                  "description": "The whole set of rules that the ruleset enforces, and [] enforces no rule. A rule type can be written only once. Required unless state is written. See https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets",
+                  "description": "The whole set of rules that the ruleset enforces (\"Branch protections\" or \"Tag protections\"), and [] enforces no rule. A rule type can be written only once. Required unless state is written. See https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets",
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -623,7 +623,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "type": {
-                        "description": "The rule type. pull_request and code_scanning are only for target branch. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                        "description": "The rule type, named on the settings page as follows: creation is \"Restrict creations\", update is \"Restrict updates\", deletion is \"Restrict deletions\", required_linear_history is \"Require linear history\", required_deployments is \"Require deployments to succeed before merging\", required_signatures is \"Require signed commits\", pull_request is \"Require a pull request before merging\", required_status_checks is \"Require status checks to pass before merging\", non_fast_forward is \"Block force pushes\", and code_scanning is \"Require code scanning results\". pull_request and code_scanning are only for target branch. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                         "type": "string",
                         "enum": ["pull_request", "deletion", "required_status_checks", "non_fast_forward", "required_signatures", "required_linear_history", "creation", "update", "required_deployments", "code_scanning"]
                       },
@@ -638,7 +638,7 @@
                           "required": ["parameters"],
                           "properties": {
                             "parameters": {
-                              "description": "The parameters of the pull_request rule, which requires a pull request before merging. Write the seven keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "description": "The parameters of the pull_request rule (\"Require a pull request before merging\"), which requires a pull request before merging. Write the seven keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                               "type": "object",
                               "required": ["required_approving_review_count", "dismiss_stale_reviews_on_push", "require_code_owner_review", "require_last_push_approval", "required_review_thread_resolution", "allowed_merge_methods", "require_extra_approval_for_unattributed_changes"],
                               "additionalProperties": false,
@@ -676,7 +676,7 @@
                                   }
                                 },
                                 "require_extra_approval_for_unattributed_changes": {
-                                  "description": "Whether pull requests by Copilot without a human collaborator require one more approval. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "description": "Whether pull requests by Copilot without a human collaborator require one more approval (\"Require an additional approval for unattributed Copilot pull requests\"). See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                                   "type": "boolean"
                                 }
                               }
@@ -694,7 +694,7 @@
                           "required": ["parameters"],
                           "properties": {
                             "parameters": {
-                              "description": "The parameters of the required_status_checks rule, which requires status checks to pass before updating. Write the three keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "description": "The parameters of the required_status_checks rule (\"Require status checks to pass before merging\"), which requires status checks to pass before updating. Write the three keys together. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                               "type": "object",
                               "required": ["required_status_checks", "strict_required_status_checks_policy", "do_not_enforce_on_create"],
                               "additionalProperties": false,
@@ -722,7 +722,7 @@
                                   }
                                 },
                                 "strict_required_status_checks_policy": {
-                                  "description": "Whether pull requests targeting the branch must be tested with the latest code. It has no effect when no check is required. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "description": "Whether pull requests targeting the branch must be tested with the latest code (\"Require branches to be up to date before merging\"). It has no effect when no check is required. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                                   "type": "boolean"
                                 },
                                 "do_not_enforce_on_create": {
@@ -760,7 +760,7 @@
                           "required": ["parameters"],
                           "properties": {
                             "parameters": {
-                              "description": "The parameters of the required_deployments rule, which requires deployments to the Environments to succeed before pushing. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "description": "The parameters of the required_deployments rule (\"Require deployments to succeed before merging\"), which requires deployments to the Environments to succeed before pushing. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                               "type": "object",
                               "required": ["required_deployment_environments"],
                               "additionalProperties": false,
@@ -786,13 +786,13 @@
                           "required": ["parameters"],
                           "properties": {
                             "parameters": {
-                              "description": "The parameters of the code_scanning rule, which requires code scanning results of the tools before updating. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                              "description": "The parameters of the code_scanning rule (\"Require code scanning results\"), which requires code scanning results of the tools before updating. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                               "type": "object",
                               "required": ["code_scanning_tools"],
                               "additionalProperties": false,
                               "properties": {
                                 "code_scanning_tools": {
-                                  "description": "The whole set of tools whose results are required, at least one. A tool can be written only once. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                  "description": "The whole set of tools whose results are required (\"Required tools and alert thresholds\"), at least one. A tool can be written only once. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                                   "type": "array",
                                   "minItems": 1,
                                   "items": {
@@ -806,12 +806,12 @@
                                         "minLength": 1
                                       },
                                       "alerts_threshold": {
-                                        "description": "The severity of alerts that blocks updating the ref: none, errors, errors_and_warnings, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "description": "The severity of alerts that blocks updating the ref (\"Alerts\"): none, errors, errors_and_warnings, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                                         "type": "string",
                                         "enum": ["none", "errors", "errors_and_warnings", "all"]
                                       },
                                       "security_alerts_threshold": {
-                                        "description": "The severity of security alerts that blocks updating the ref: none, critical, high_or_higher, medium_or_higher, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
+                                        "description": "The severity of security alerts that blocks updating the ref (\"Security alerts\"): none, critical, high_or_higher, medium_or_higher, or all. See https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset",
                                         "type": "string",
                                         "enum": ["none", "critical", "high_or_higher", "medium_or_higher", "all"]
                                       }

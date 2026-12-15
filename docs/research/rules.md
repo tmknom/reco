@@ -471,3 +471,65 @@ Push の権限を持つ利用者に、対象の ref への Force push を禁じ�
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
+
+## 8. 設定画面の項目名
+
+Ruleset の設定画面の項目名は、エンドポイントのドキュメントに記載がありません。記載しているのは、Ruleset の作成の手順、Ruleset で使えるルールのドキュメント、Code scanning の結果でマージを止める手順の3つです。どれも、項目と REST API のフィールドの対応を記載していません。この章の対応は、項目の説明と、OpenAPI 記述のフィールドの説明を突き合わせて導いたものです。
+
+### 8.1 Ruleset の項目
+
+Ruleset の作成の手順は、次の項目を記載しています。
+
+| フィールド | 設定画面の項目 |
+|---|---|
+| `target` | Ruleset の一覧のページの **New ruleset** から選ぶ **New branch ruleset**（`branch`）と **New tag ruleset**（`tag`） |
+| `name` | 「Ruleset name」 |
+| `enforcement` | 強制の段階（enforcement status）の選択肢の **Active**（`active`）と **Disabled**（`disabled`） |
+| `bypass_actors` | 「Bypass list」の欄。 **Add bypass** で主体を足す |
+| `bypass_actors[].bypass_mode` | 足した主体に付く「Always allow」（`always`）と、その右のメニューで選ぶ **For pull requests only**（`pull_request`） |
+| `conditions.ref_name` | 「Target branches」か「Target tags」の欄。 **Add a target** で、含めるか除くブランチかタグを足す |
+| `rules` | 「Branch protections」か「Tag protections」の欄。選んだルールが追加の設定を持てば「Additional settings」の欄で設定する |
+
+`bypass_mode` の `exempt` に当たる項目、`actor_type` の値ごとの項目、 **Add a target** が示す選択肢の名前（`~DEFAULT_BRANCH`、`~ALL`、`include`、`exclude` に当たるもの）は、記載がありません。
+
+### 8.2 ルールの名前
+
+Ruleset で使えるルールのドキュメントは、ルールごとの見出しにルールの名前を記載しています。次の表は、reco が扱うルール型に当たる見出しを、同じドキュメントの並び順で示します。
+
+| 見出し | `type` | 突き合わせた OpenAPI 記述の説明 |
+|---|---|---|
+| Restrict creations | `creation` | Only allow users with bypass permission to create matching refs. |
+| Restrict updates | `update` | Only allow users with bypass permission to update matching refs. |
+| Restrict deletions | `deletion` | Only allow users with bypass permissions to delete matching refs. |
+| Require linear history | `required_linear_history` | Prevent merge commits from being pushed to matching refs. |
+| Require deployments to succeed before merging | `required_deployments` | Choose which environments must be successfully deployed to before refs can be pushed into a ref that matches this rule. |
+| Require signed commits | `required_signatures` | Commits pushed to matching refs must have verified signatures. |
+| Require a pull request before merging | `pull_request` | Require all commits be made to a non-target branch and submitted via a pull request before they can be merged. |
+| Require status checks to pass before merging | `required_status_checks` | Choose which status checks must pass before the ref is updated. |
+| Block force pushes | `non_fast_forward` | Prevent users with push access from force pushing to refs. |
+| Require code scanning results | `code_scanning` | Choose which tools must provide code scanning results before the reference is updated. |
+
+同じドキュメントは **Require status checks to pass before merging** をチェックボックスの名前としても記載しています。Ruleset の作成の手順は、同じルールを **Require status checks before merging** と記載しており、名前はドキュメントによって違います。Code scanning の結果でマージを止める手順は、「Branch protections」の欄で **Require code scanning results** を選ぶと記載しています。
+
+### 8.3 ルールの追加の設定
+
+| フィールド | 設定画面の項目 | 記載しているドキュメント |
+|---|---|---|
+| `pull_request` の `require_extra_approval_for_unattributed_changes` | **Require an additional approval for unattributed Copilot pull requests** | Ruleset で使えるルール |
+| `required_status_checks` の `strict_required_status_checks_policy` | **Require branches to be up to date before merging** のチェックボックス | Ruleset で使えるルール、Ruleset の作成の手順 |
+| `required_status_checks` の `do_not_enforce_on_create` | 「Do not require status checks on creation」 | GitHub Enterprise Cloud の Ruleset で使えるルール |
+| `code_scanning` の `code_scanning_tools` | 「Required tools and alert thresholds」の欄。 **Add tool** でツールを足す | Code scanning の結果でマージを止める手順 |
+| `code_scanning_tools` の要素の `alerts_threshold` | ツールの名前の隣の **Alerts** 。選択肢は「None」、「Errors」、「Errors and Warnings」、「All」 | Code scanning の結果でマージを止める手順 |
+| `code_scanning_tools` の要素の `security_alerts_threshold` | ツールの名前の隣の **Security alerts** 。選択肢は「None」、「Critical」、「High or higher」、「Medium or higher」、「All」 | Code scanning の結果でマージを止める手順 |
+
+「Do not require status checks on creation」は、GitHub Enterprise Cloud のドキュメントだけが記載しており、GitHub Free、Pro、Team のドキュメントには記載がありません。GitHub Free の設定画面にこの項目があるかは、記載がありません。REST API は、GitHub Free の個人アカウントが所有するリポジトリでも `do_not_enforce_on_create` を保存します（7.3）。
+
+`pull_request` のほかのパラメータ（承認の数、古い承認の取り消し、Code owner のレビュー、最後の Push の承認、会話の解決、マージの方法）は、Ruleset で使えるルールのドキュメントが文で説明するだけで、項目名の記載がありません。`required_status_checks` のチェックの一覧と発行元、`required_deployments` の Environment の一覧も同じです。
+
+| Relationship | Target | Target Type |
+|---|---|---|
+| `grounding` | [Creating rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) | External Document |
+| `grounding` | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+| `grounding` | [Available rules for rulesets (GitHub Enterprise Cloud)](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | External Document |
+| `grounding` | [Set code scanning merge protection](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/set-merge-protection) | External Document |
+| `grounding` | [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset) | External Document |
