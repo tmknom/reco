@@ -281,4 +281,4 @@ JSON の形は、次の順に決めます。後の段階で前の段階の誤り
 - [要求定義](../spec/requirements.md)：FR-014、QR-001、QR-002
 - [ドメインモデル](../design/domain.md)：利用者の操作の結果と出力形式
 - [表示仕様](../spec/output.md)：`default` の表示の外部契約
-- [ドキュメント規約](docs-policy.md)：文書の責務
+- [ドキュメント規約](docs-policy.md)：情報の置き場所を決める原則

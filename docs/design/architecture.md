@@ -2,7 +2,7 @@
 
 ## 1. 目的と設計方針
 
-本ドキュメントは、[要求定義](../spec/requirements.md) を実現する reco の論理構成、領域ごとの責務と依存の向き、計画から実行までの情報の流れ、GitHub API との信頼境界を定めます。概念の意味は [ドメインモデル](domain.md) が、利用者の操作は [CLI 仕様](../spec/cli.md) が、表示は [表示仕様](../spec/output.md) が、宣言の形は [YAML 設定仕様](../spec/configuration.md) が定めます。すべての設定に共通する仕組みのうち、GitHub への要求と応答の解釈の細則は [GitHub API 通信の設計](github-access.md) が、承認後の観測し直しと更新要求の間隔は [変更の実行の設計](execution.md) が、特定の設定に固有の設計は [設定ごとの設計](settings/README.md) が定めます。
+本ドキュメントは、[要求定義](../spec/requirements.md) を実現する reco の論理構成、領域ごとの責務と依存の向き、計画から実行までの情報の流れ、GitHub API との信頼境界を定めます。概念の意味は [ドメインモデル](domain.md) が、利用者の操作は [CLI 仕様](../spec/cli.md) が、表示は [表示仕様](../spec/output.md) が、宣言の形は [YAML 設定仕様](../spec/configuration.md) が定めます。すべての設定に共通する仕組みのうち、GitHub への要求と応答の解釈の細則は [GitHub API 通信の設計](github-access.md) が、承認後の観測し直しと更新要求の間隔は [変更の実行の設計](execution.md) が、特定の設定に固有の設計は [設定ごとの設計](settings/README.md) が定めます。領域か仕組みを足すときに変わる文書で、扱う設定を足しても変わらないように、全体の構造と、すべての設定が従う原則だけを書きます。
 
 設計では、次の選択を重視します。
 

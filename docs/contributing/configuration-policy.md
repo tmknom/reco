@@ -169,7 +169,7 @@ GitHub が要素ごとに作成と削除のエンドポイントを持つかは�
 6. 値を構成する項目に省略できるものを定めたなら、6.1節の二つの条件をともに満たすか。シーケンスを足したなら、6.2節のどちらの一覧かを決め、YAML 設定仕様と利用者ガイドに書いたか
 7. API の名前と異なる名前を足したなら、7章の表に由来と理由を足したか。名前を API の名前に戻したなら、表から消したか
 
-API の名前を確かめるときは [GitHub API 仕様](../research/README.md) を読み、必要な名前が書かれていなければ、公式ドキュメントか GitHub REST API の実際の動作で確かめて、GitHub API 仕様に追記してから使います（[ドキュメント規約](docs-policy.md) 1章）。公式ドキュメントに記載のないフィールドの名前を確かめられることと、そのフィールドを管理の単位として安全に扱えることは別で、後者は設定ごとに人間が決めます。由来に書く設定画面の項目名も、GitHub API 仕様に書かれたものを使います（同 5.6節）。
+API の名前を確かめるときは [GitHub API 仕様](../research/README.md) を読み、必要な名前が書かれていなければ、公式ドキュメントか GitHub REST API の実際の動作で確かめて、GitHub API 仕様に追記してから使います（[ドキュメント規約](docs-policy.md) の「GitHub の事実と reco の判断を分ける」）。公式ドキュメントに記載のないフィールドの名前を確かめられることと、そのフィールドを管理の単位として安全に扱えることは別で、後者は設定ごとに人間が決めます。由来に書く設定画面の項目名も、GitHub API 仕様に書かれたものを使います。
 
 ## 9. 設定ファイルの JSON Schema
 
@@ -204,7 +204,7 @@ Schema は次の規則で書きます。
 - **draft-07 で書く**：読み手はエディターで、SchemaStore の規約は IDE の対応を理由に draft-07 を勧めている。[JSON 出力の JSON Schema](../spec/json-output.schema.json)（draft 2020-12）とは読み手が違うため、draft が分かれる
 - **`$id` を書かない**：配布の URL はバージョンごとに違い、コミットの時点のファイルに、その URL を書けない
 - **すべてのマッピングに `additionalProperties: false` を付ける**：SchemaStore の規約は機械的に付けないよう求めるが、その理由は Schema がツールの版に遅れることにある。reco は未知のキーを拒否し、Schema はバージョンを合わせて使うため、綴りの誤りを指摘できるほうを選ぶ
-- **`description` を英語で書く**：内容は、そのキーが決めること、GitHub の設定画面の項目名、GitHub REST API のドキュメントの URL である。項目名と URL は GitHub API 仕様に書かれたものだけを使う（[ドキュメント規約](docs-policy.md) 5.6節）。英語にするのは、reco のメッセージと JSON 出力の Schema の説明が英語のためである。エディター固有のキーワード（`markdownDescription` など）は使わない
+- **`description` を英語で書く**：内容は、そのキーが決めること、GitHub の設定画面の項目名、GitHub REST API のドキュメントの URL である。項目名と URL は GitHub API 仕様に書かれたものだけを使う（[ユーザーガイドの執筆規約](user-guide-policy.md) の「出力例と設定画面の項目名」と同じ規則である）。英語にするのは、reco のメッセージと JSON 出力の Schema の説明が英語のためである。エディター固有のキーワード（`markdownDescription` など）は使わない
 - **`pattern` は、draft-07 の仕様が勧める書き方だけを使う**：文字、文字クラスと範囲、否定の文字クラス、量指定子、`^` と `$`、グループと選択に限り、先読み、`\s`、`\x` などのエスケープ、Unicode の性質を使わない。制御文字は、JSON の文字列のエスケープ（`\u0000` など）で書く。仕様は `pattern` を ECMA 262 の正規表現として読むよう定め、この書き方に限ることを勧めている。エディターの正規表現と、reco のテストが使う Go の正規表現は方言が違い、勧められた書き方の外では読み方が分かれ得るためである
 - **`state` を書かないときだけ必須になるキーは、`if` と `else` で表す**：要素のスキーマに `"if": {"required": ["state"]}` と、必須になるキーを挙げた `"else": {"required": [...]}` を書き、`then` は書かない。条件を `state` の値ではなくキーの有無で書くのは、入力検証が `state` を書いたかどうかで必須のキーを決め、値は `state` そのものの誤りとして別に確かめるためである。必須にしない書き方を選ばないのは、値を書き忘れた要素を Schema が拒否できなくなるためである
 - **ルールの `parameters` は、ルール型ごとの `if` と `then` で表す**：ルールの要素のスキーマの `allOf` に、ルール型ごとに一つ、`"if": {"required": ["type"], "properties": {"type": {"const": "<ルール型>"}}}` と `then` の組を書く。`parameters` を持つルール型の `then` は、`parameters` を必須にし、そのルール型のキーだけを持つマッピングを書く。持たないルール型の `then` は、`"properties": {"parameters": false}` で `parameters` を拒否する。ほかのキーの値による条件をここだけ書くのは、ルール型が `parameters` のキーの集合を決めるためである。全部のルール型のキーを一つのマッピングにまとめると、ルール型に合わないキーを未知のキーとして拒否できなくなる。`if` に `required` を書くのは、書かないと、`type` を書き忘れたルールにすべての `then` が当たるためである。ルールの要素のスキーマの `properties` には、`parameters` を `description` だけで置く。`additionalProperties: false` は同じスキーマの `properties` だけを見るため、名前を置かないと、`then` が受け付けた `parameters` も未知のキーとして拒否される
@@ -217,7 +217,7 @@ Schema とキーの集合、許容値が食い違えば、`internal/configuratio
 - [YAML 設定仕様](../spec/configuration.md)：キー、型、許容値の正本
 - [設定ファイルの JSON Schema](../spec/configuration.schema.json)：YAML 設定仕様のキー、型、許容値をエディター向けにしたもの
 - [Constitution](../CONSTITUTION.md)：現在の状態と変更内容の理解を優先する原則
-- [ドキュメント規約](docs-policy.md)：文書の責務と、GitHub API の事実を参照する向き
+- [ドキュメント規約](docs-policy.md)：情報の置き場所を決める原則と、GitHub API の事実を参照する向き
 - [GitHub リポジトリ API 仕様](../research/repositories.md)：`general` と `security` の API の名前
 - [GitHub Actions 権限 API 仕様](../research/actions-permissions.md)：`actions` のエンドポイントのパスとフィールド名
 - [GitHub デプロイ環境 API 仕様](../research/deployment-environments.md)：`deployment_branch_policy`、`reviewers`、保護ルールの `type`、設定画面の選択肢
