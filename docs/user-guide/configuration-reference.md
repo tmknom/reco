@@ -1,6 +1,8 @@
 # Configuration Reference
 
-設定ファイルに書けるキーと値の一覧です。目的に合わせた書き方の例は [Configuration](configuration.md) にあります。
+設定ファイルに書けるキーと値、キーに当たる GitHub の設定画面の項目の一覧です。目的に合わせた書き方の例は [Configuration](configuration.md) にあります。
+
+設定ファイルのキーの名前は、ほとんどが GitHub の REST API のフィールド名と同じです。キーの名前で GitHub の REST API のドキュメントを検索すれば、多くの場合、値の意味を確かめられます。
 
 ## 表の読み方
 
@@ -8,7 +10,8 @@
 - **名前ごとの一覧**：要素を名前で見分ける一覧。書かなかった名前のものを reco は変えず、消すには要素に `state: absent` を書く
 - **全体の一覧**：書いた一覧が、GitHub 上の一覧の全体になる一覧。書かなかった要素は `apply` で GitHub 上からなくなる。表に断りがなければ、順序は問わない
 - **公開リポジトリだけ、非公開リポジトリだけ**：その公開範囲のリポジトリにだけ書ける設定
-- **行の順**：GitHub の設定画面のページと欄ごとにまとめて並べる。[Overview](overview.md) の「管理できる設定」の表と同じ順である。Ruleset のルールは、GitHub の公式資料のルールの一覧の順に並べる
+- **設定画面の項目**：そのキーに当たる、GitHub のリポジトリの設定画面の項目。節の全体が一つの欄に当たるときは、表の前に書く
+- **行の順**：GitHub の設定画面のページと欄ごとにまとめて並べる。Ruleset のルールは、GitHub の公式資料のルールの一覧の順に並べる
 
 ## `repositories`
 
@@ -25,27 +28,27 @@
 
 ## `general`
 
-| キー | 値 | 意味 |
-|---|---|---|
-| `description` | 文字列 | リポジトリの短い説明。`""` で説明なし |
-| `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし |
-| `topics` | 文字列の、全体の一覧（20件まで） | リポジトリを分類する Topics の名前。`[]` で Topics なし。名前は小文字の英字、数字、ハイフンで書く |
-| `is_template` | `true` / `false` | リポジトリをテンプレートリポジトリにするか |
-| `default_branch` | 文字列 | デフォルトブランチにするブランチの名前。`main` のように `refs/heads/` を付けずに書く |
-| `has_issues` | `true` / `false` | Issues を使えるようにするか |
-| `has_projects` | `true` / `false` | Projects を使えるようにするか |
-| `has_wiki` | `true` / `false` | Wiki を使えるようにするか |
-| `has_pull_requests` | `true` / `false` | Pull Request を使えるようにするか。`false` のあいだは、既存の Pull Request も見られない |
-| `pull_request_creation_policy` | `all` / `collaborators_only` | Pull Request を作成できる人。`all` は全員、`collaborators_only` は共同作業者だけ |
-| `allow_merge_commit` | `true` / `false` | Pull Request を merge commit でマージできるようにするか |
-| `allow_squash_merge` | `true` / `false` | Pull Request を squash merge でマージできるようにするか |
-| `allow_rebase_merge` | `true` / `false` | Pull Request を rebase merge でマージできるようにするか |
-| `merge_commit` | [`title` と `message` の組](#squash_merge_commit-と-merge_commit) | merge commit でマージするときに、GitHub が最初に入れておくコミットメッセージの形 |
-| `squash_merge_commit` | [`title` と `message` の組](#squash_merge_commit-と-merge_commit) | squash merge でマージするときに、GitHub が最初に入れておくコミットメッセージの形 |
-| `allow_update_branch` | `true` / `false` | base ブランチより遅れた Pull Request に、ブランチの更新を常に提案するか |
-| `allow_auto_merge` | `true` / `false` | Pull Request の自動マージを許可するか |
-| `delete_branch_on_merge` | `true` / `false` | Pull Request をマージしたあと、head ブランチを自動で削除するか |
-| `web_commit_signoff_required` | `true` / `false` | GitHub の Web 画面からのコミットに、作成者のサインオフを求めるか。コミットの署名を求める設定ではない |
+| キー | 値 | 意味 | 設定画面の項目 |
+|---|---|---|---|
+| `description` | 文字列 | リポジトリの短い説明。`""` で説明なし | |
+| `homepage` | 文字列 | リポジトリのページに示す Web サイトの URL。`""` で Homepage なし | |
+| `topics` | 文字列の、全体の一覧（20件まで） | リポジトリを分類する Topics の名前。`[]` で Topics なし。名前は小文字の英字、数字、ハイフンで書く | リポジトリのページの「About」の右の歯車（「Edit repository metadata」） |
+| `is_template` | `true` / `false` | リポジトリをテンプレートリポジトリにするか | 「Settings」の「Template repository」 |
+| `default_branch` | 文字列 | デフォルトブランチにするブランチの名前。`main` のように `refs/heads/` を付けずに書く | 「Settings」の「Default branch」 |
+| `has_issues` | `true` / `false` | Issues を使えるようにするか | 「Features」の欄の「Issues」 |
+| `has_projects` | `true` / `false` | Projects を使えるようにするか | 「Features」の欄の「Projects」 |
+| `has_wiki` | `true` / `false` | Wiki を使えるようにするか | 「Features」の欄の「Wikis」 |
+| `has_pull_requests` | `true` / `false` | Pull Request を使えるようにするか。`false` のあいだは、既存の Pull Request も見られない | 「Features」の欄の「Pull requests」 |
+| `pull_request_creation_policy` | `all` / `collaborators_only` | Pull Request を作成できる人。`all` は全員、`collaborators_only` は共同作業者だけ | 「Features」の欄の「Pull requests」の下の「Collaborators only」 |
+| `allow_merge_commit` | `true` / `false` | Pull Request を merge commit でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow merge commits」 |
+| `allow_squash_merge` | `true` / `false` | Pull Request を squash merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow squash merging」 |
+| `allow_rebase_merge` | `true` / `false` | Pull Request を rebase merge でマージできるようにするか | 「General」ページの「Pull Requests」の欄の「Allow rebase merging」 |
+| `merge_commit` | [`title` と `message` の組](#squash_merge_commit-と-merge_commit) | merge commit でマージするときに、GitHub が最初に入れておくコミットメッセージの形 | 「Allow merge commits」の下の選択肢 |
+| `squash_merge_commit` | [`title` と `message` の組](#squash_merge_commit-と-merge_commit) | squash merge でマージするときに、GitHub が最初に入れておくコミットメッセージの形 | 「Allow squash merging」の下の選択肢 |
+| `allow_update_branch` | `true` / `false` | base ブランチより遅れた Pull Request に、ブランチの更新を常に提案するか | 「General」ページの「Pull Requests」の欄の「Always suggest updating pull request branches」 |
+| `allow_auto_merge` | `true` / `false` | Pull Request の自動マージを許可するか | 「General」ページの「Pull Requests」の欄の「Allow auto-merge」 |
+| `delete_branch_on_merge` | `true` / `false` | Pull Request をマージしたあと、head ブランチを自動で削除するか | 「General」ページの「Pull Requests」の欄の「Automatically delete head branches」 |
+| `web_commit_signoff_required` | `true` / `false` | GitHub の Web 画面からのコミットに、作成者のサインオフを求めるか。コミットの署名を求める設定ではない | 「Commits」の欄の「Require contributors to sign off on web-based commits」 |
 
 ### `squash_merge_commit` と `merge_commit`
 
@@ -102,15 +105,15 @@
 
 ### `actions.permissions`
 
-| キー | 値 | 意味 |
-|---|---|---|
-| `enabled` | `true` / `false` | このリポジトリで GitHub Actions を有効にするか。`false` のときは、ほかの3つのキーを書けない |
-| `allowed_actions` | `all` / `local_only` / `selected` | 実行を許可する Actions と再利用可能なワークフローの範囲。書くと Actions も有効になる |
-| `selected_actions` | 下の3つのキー（すべて必須） | `allowed_actions: selected` のときに許可するもの。`selected` のときだけ書き、そのときは必須 |
-| `selected_actions.github_owned_allowed` | `true` / `false` | GitHub が作った Actions を許可するか |
-| `selected_actions.verified_allowed` | `true` / `false` | Marketplace で認証済みの作成者が提供する Actions を許可するか |
-| `selected_actions.patterns_allowed` | 文字列の、全体の一覧 | 許可する Actions と再利用可能なワークフローのパターン。何も許可しないときは `[]` |
-| `sha_pinning_required` | `true` / `false` | Actions を完全な長さのコミット SHA に固定することを必須にするか |
+| キー | 値 | 意味 | 設定画面の項目 |
+|---|---|---|---|
+| `enabled` | `true` / `false` | このリポジトリで GitHub Actions を有効にするか。`false` のときは、ほかの3つのキーを書けない | 「Actions」の「General」ページの「Actions permissions」の欄 |
+| `allowed_actions` | `all` / `local_only` / `selected` | 実行を許可する Actions と再利用可能なワークフローの範囲。書くと Actions も有効になる | 「Actions permissions」の欄。`selected` に当たる選択肢は「Allow *OWNER*, and select non-*OWNER*, actions and reusable workflows」 |
+| `selected_actions` | 下の3つのキー（すべて必須） | `allowed_actions: selected` のときに許可するもの。`selected` のときだけ書き、そのときは必須 | |
+| `selected_actions.github_owned_allowed` | `true` / `false` | GitHub が作った Actions を許可するか | 「Allow actions created by GitHub」 |
+| `selected_actions.verified_allowed` | `true` / `false` | Marketplace で認証済みの作成者が提供する Actions を許可するか | 「Allow actions by Marketplace verified creators」 |
+| `selected_actions.patterns_allowed` | 文字列の、全体の一覧 | 許可する Actions と再利用可能なワークフローのパターン。何も許可しないときは `[]` | 「Allow or block specified actions and reusable workflows」 |
+| `sha_pinning_required` | `true` / `false` | Actions を完全な長さのコミット SHA に固定することを必須にするか | 「Actions permissions」の欄の「Require actions to be pinned to a full-length commit SHA」 |
 
 `allowed_actions` の値は、それぞれ次の範囲を許可します。
 
@@ -122,14 +125,14 @@
 
 ### `actions.workflow_permissions`
 
-| キー | 値 | 意味 |
-|---|---|---|
-| `default_workflow_permissions` | `read` / `write` | ワークフローの `GITHUB_TOKEN` に与えるデフォルト権限 |
-| `can_approve_pull_request_reviews` | `true` / `false` | GitHub Actions が Pull Request を作成し、承認することを許可するか |
+| キー | 値 | 意味 | 設定画面の項目 |
+|---|---|---|---|
+| `default_workflow_permissions` | `read` / `write` | ワークフローの `GITHUB_TOKEN` に与えるデフォルト権限 | 「Actions」の「General」ページの「Workflow permissions」の欄 |
+| `can_approve_pull_request_reviews` | `true` / `false` | GitHub Actions が Pull Request を作成し、承認することを許可するか | 「Workflow permissions」の欄の「Allow GitHub Actions to create and approve pull requests」 |
 
 ### `actions.access`
 
-非公開リポジトリだけに書けます。
+非公開リポジトリだけに書けます。GitHub の設定画面では、「Actions」の「General」ページの「Access」の欄に当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -137,7 +140,7 @@
 
 ### `actions.fork_pr_contributor_approval`
 
-公開リポジトリだけに書けます。
+公開リポジトリだけに書けます。GitHub の設定画面では、「Actions」の「General」ページの「Approval for running fork pull request workflows from contributors」の欄に当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -153,7 +156,7 @@
 
 ### `actions.fork_pr_workflows_private_repos`
 
-非公開リポジトリだけに書けます。4つのキーはすべて必須です。
+非公開リポジトリだけに書けます。4つのキーはすべて必須です。GitHub の設定画面では、「Actions」の「General」ページの「Fork pull request workflows」の欄に当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -164,11 +167,15 @@
 
 ### `actions.artifact_and_log_retention`
 
+GitHub の設定画面では、「Actions」の「General」ページの「Check, workflow run, status, artifact and log retention」の欄に当たります。
+
 | キー | 値 | 意味 |
 |---|---|---|
 | `days` | `1` 以上の整数 | チェック、ワークフローの実行、コミットのステータス、Artifact、Log を保持する日数。上限はリポジトリごとに違い、個人アカウントが所有するリポジトリでは公開で90日、非公開で400日。`reco show` が `days` の行末に示す |
 
 ### `actions.oidc_subject`
+
+ワークフローが外部のクラウドなどへの認証に使う OIDC トークンの subject の形です。GitHub の設定画面に項目はなく、GitHub の REST API の「Set the customization template for an OIDC subject claim for a repository」で設定する値に当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -194,7 +201,7 @@ GitHub の公式資料は、リポジトリの key を `repository` ではなく
 
 ### `variables`
 
-`actions.variables`（Repository Variables）と `environments[].variables`（Environment Variables）の要素は、同じキーを持ちます。
+`actions.variables`（Repository Variables）と `environments[].variables`（Environment Variables）の要素は、同じキーを持ちます。GitHub の設定画面では、Repository Variables は「Secrets and variables」の「Actions」ページの「Variables」タブに、Environment Variables は「Environments」ページの Environment の「Environment variables」の欄に当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -204,41 +211,43 @@ GitHub の公式資料は、リポジトリの key を `repository` ではなく
 
 ## `environments`
 
-| キー | 値 | 意味 |
-|---|---|---|
-| `name` | 文字列（必須） | Environment の名前 |
-| `deployment_branch_policy.mode` | `all` / `protected_branches` / `selected`（`deployment_branch_policy` を書くなら必須） | Environment へデプロイできるブランチとタグの制限。`all` は制限なし、`protected_branches` は保護ルールのあるブランチだけ、`selected` は `patterns` に一致するブランチとタグだけ |
-| `deployment_branch_policy.patterns` | 下の2つのキーを持つ要素の、全体の一覧 | デプロイを許可するブランチとタグのパターン。`mode: selected` のときだけ書き、そのときは必須。一つも許可しないときは `[]` |
-| `deployment_branch_policy.patterns[].type` | `branch` / `tag`（必須） | パターンがブランチとタグのどちらに一致するか |
-| `deployment_branch_policy.patterns[].name` | 文字列（必須） | ブランチ名またはタグ名のパターン（`release/*` など） |
-| `reviewers` | 下の2つのキーを持つ要素の、全体の一覧（6件まで） | その Environment を使うデプロイジョブの実行を承認できる担当者。担当者なしは `[]` |
-| `reviewers[].type` | `User`（必須） | 担当者の種類 |
-| `reviewers[].id` | 正の整数（必須） | 担当者の数値の ID |
-| `prevent_self_review` | `true` / `false` | デプロイジョブを起動した利用者が、担当者であっても自分のデプロイジョブを承認できないようにするか |
-| `wait_timer` | `0` から `43199` までの整数 | デプロイジョブが起動されてから実行されるまで待たせる時間（分）。`0` は待たせない |
-| `can_admins_bypass` | `true` / `false` | 管理者が、Environment の保護ルール（担当者の承認や待機時間など）を迂回してデプロイできるか |
-| `variables` | [`variables`](#variables) の要素の、名前ごとの一覧 | Environment Variables |
-| `state` | `absent` | その名前の Environment がないこと。`name` 以外のキーと同時に書けない |
+GitHub の設定画面では、「Environments」ページの Environment の一覧と、それぞれの Environment の項目に当たります。
+
+| キー | 値 | 意味 | 設定画面の項目 |
+|---|---|---|---|
+| `name` | 文字列（必須） | Environment の名前 | 「Environments」ページの Environment の一覧 |
+| `deployment_branch_policy.mode` | `all` / `protected_branches` / `selected`（`deployment_branch_policy` を書くなら必須） | Environment へデプロイできるブランチとタグの制限。`all` は制限なし、`protected_branches` は保護ルールのあるブランチだけ、`selected` は `patterns` に一致するブランチとタグだけ | 「Deployment branches」の選択肢の「No restriction」、「Protected branches only」、「Selected branches and tags」 |
+| `deployment_branch_policy.patterns` | 下の2つのキーを持つ要素の、全体の一覧 | デプロイを許可するブランチとタグのパターン。`mode: selected` のときだけ書き、そのときは必須。一つも許可しないときは `[]` | 「Selected branches and tags」で追加するパターンの一覧 |
+| `deployment_branch_policy.patterns[].type` | `branch` / `tag`（必須） | パターンがブランチとタグのどちらに一致するか | |
+| `deployment_branch_policy.patterns[].name` | 文字列（必須） | ブランチ名またはタグ名のパターン（`release/*` など） | |
+| `reviewers` | 下の2つのキーを持つ要素の、全体の一覧（6件まで） | その Environment を使うデプロイジョブの実行を承認できる担当者。担当者なしは `[]` | 「Required reviewers」 |
+| `reviewers[].type` | `User`（必須） | 担当者の種類 | |
+| `reviewers[].id` | 正の整数（必須） | 担当者の数値の ID | |
+| `prevent_self_review` | `true` / `false` | デプロイジョブを起動した利用者が、担当者であっても自分のデプロイジョブを承認できないようにするか | 「Required reviewers」の下の「Prevent self-review」 |
+| `wait_timer` | `0` から `43199` までの整数 | デプロイジョブが起動されてから実行されるまで待たせる時間（分）。`0` は待たせない | 「Wait timer」 |
+| `can_admins_bypass` | `true` / `false` | 管理者が、Environment の保護ルール（担当者の承認や待機時間など）を迂回してデプロイできるか | 「Allow administrators to bypass configured protection rules」 |
+| `variables` | [`variables`](#variables) の要素の、名前ごとの一覧 | Environment Variables | 「Environment variables」の欄 |
+| `state` | `absent` | その名前の Environment がないこと。`name` 以外のキーと同時に書けない | |
 
 ## `security`
 
 `dependabot_alerts` と `dependabot_security_updates` のほかは、公開リポジトリだけに書けます。
 
-| キー | 値 | 意味 |
-|---|---|---|
-| `dependabot_alerts` | `true` / `false` | 依存関係の脆弱性を Dependabot alerts で知らせるか |
-| `dependabot_security_updates` | `true` / `false` | 脆弱性を直す Pull Request を Dependabot security updates に作らせるか |
-| `secret_scanning` | `true` / `false` | リポジトリに push されたシークレットを Secret scanning で検出するか |
-| `secret_scanning_push_protection` | `true` / `false` | シークレットを含む push を、リポジトリの push protection で拒否するか |
-| `private_vulnerability_reporting` | `true` / `false` | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか |
-| `code_scanning_default_setup.state` | `configured` / `not-configured` | GitHub が構成を決める CodeQL の Code scanning（Default setup）を、構成済みにするか未構成にするか |
-| `code_scanning_default_setup.languages` | 言語の名前の、全体の一覧（1件以上） | Default setup が解析する言語。`actions`、`c-cpp`、`csharp`、`go`、`java-kotlin`、`javascript-typescript`、`python`、`ruby`、`swift` のように GitHub の綴りで書く |
-| `code_scanning_default_setup.query_suite` | `default` / `extended` | Default setup が使う CodeQL のクエリのまとまり（Query suite） |
-| `code_scanning_default_setup.threat_model` | `remote` / `remote_and_local` | Default setup が解析の対象にする入力の元（Threat model）。`remote_and_local` はローカルの入力（ファイル、コマンドライン引数、環境変数など）も含める |
+| キー | 値 | 意味 | 設定画面の項目 |
+|---|---|---|---|
+| `dependabot_alerts` | `true` / `false` | 依存関係の脆弱性を Dependabot alerts で知らせるか | 「Advanced Security」ページの「Dependabot alerts」の項目 |
+| `dependabot_security_updates` | `true` / `false` | 脆弱性を直す Pull Request を Dependabot security updates に作らせるか | 「Advanced Security」ページの「Dependabot security updates」の項目 |
+| `secret_scanning` | `true` / `false` | リポジトリに push されたシークレットを Secret scanning で検出するか | 「Advanced Security」ページの「Secret Protection」の項目 |
+| `secret_scanning_push_protection` | `true` / `false` | シークレットを含む push を、リポジトリの push protection で拒否するか | 「Advanced Security」ページの「Secret Protection」の欄の「Push protection」の項目 |
+| `private_vulnerability_reporting` | `true` / `false` | 見つけた脆弱性を、公開せずにメンテナーへ報告できるようにするか | 「Advanced Security」ページの「Private vulnerability reporting」の項目 |
+| `code_scanning_default_setup.state` | `configured` / `not-configured` | GitHub が構成を決める CodeQL の Code scanning（Default setup）を、構成済みにするか未構成にするか | 「Advanced Security」ページの「CodeQL analysis」の行 |
+| `code_scanning_default_setup.languages` | 言語の名前の、全体の一覧（1件以上） | Default setup が解析する言語。`actions`、`c-cpp`、`csharp`、`go`、`java-kotlin`、`javascript-typescript`、`python`、`ruby`、`swift` のように GitHub の綴りで書く | 「CodeQL analysis」の行の「View CodeQL configuration」で開く画面の「Languages」の欄 |
+| `code_scanning_default_setup.query_suite` | `default` / `extended` | Default setup が使う CodeQL のクエリのまとまり（Query suite） | 同じ画面の「Scan settings」の欄の「Query suite」の行 |
+| `code_scanning_default_setup.threat_model` | `remote` / `remote_and_local` | Default setup が解析の対象にする入力の元（Threat model）。`remote_and_local` はローカルの入力（ファイル、コマンドライン引数、環境変数など）も含める | 同じ画面の「Scan settings」の欄の「Threat model」の行 |
 
 ## `rulesets`
 
-公開リポジトリだけに書けます。`state` を書かない要素では、`state` 以外のキーはすべて必須です。
+公開リポジトリだけに書けます。`state` を書かない要素では、`state` 以外のキーはすべて必須です。GitHub の設定画面では、「Rulesets」ページに当たります。
 
 | キー | 値 | 意味 |
 |---|---|---|
@@ -316,7 +325,7 @@ GitHub の公式資料は、リポジトリの key を `repository` ではなく
 ## References
 
 - [YAML 設定仕様](../spec/configuration.md)：キーと値、必須と省略、一覧の読み方（2.1節）
-- [Overview](overview.md)：GitHub の設定画面の項目と、設定ファイルのキーの対応
+- [GitHub API 仕様](../research/README.md)：設定ファイルのキーに当たる REST API のフィールドと、GitHub の設定画面の項目名の出典
 - [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository)：`general` と、`security` の `secret_scanning`、`secret_scanning_push_protection` の値の意味
 - [REST API endpoints for GitHub Actions permissions](https://docs.github.com/en/rest/actions/permissions?apiVersion=2026-03-10)：`actions` の `permissions`、`workflow_permissions`、`access`、`fork_pr_contributor_approval`、`fork_pr_workflows_private_repos`、`artifact_and_log_retention` の値の意味
 - [Set the customization template for an OIDC subject claim for a repository](https://docs.github.com/en/rest/actions/oidc?apiVersion=2026-03-10#set-the-customization-template-for-an-oidc-subject-claim-for-a-repository)：`actions.oidc_subject` の値の意味

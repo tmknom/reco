@@ -76,10 +76,7 @@ JetBrains の IDE では、同じ URL を `# $schema: <URL>` の形で書きま�
 | [使わない機能を無効にする](#使わない機能を無効にする) | `general.has_issues` など |
 | [実行できる Actions を限る](#実行できる-actions-を限る) | `actions.permissions` |
 | [`GITHUB_TOKEN` の権限を読み取りに限る](#github_token-の権限を読み取りに限る) | `actions.workflow_permissions` |
-| [Fork からの Pull Request のワークフローを制限する](#fork-からの-pull-request-のワークフローを制限する) | `actions.fork_pr_contributor_approval`、`actions.fork_pr_workflows_private_repos` |
-| [Artifact と Log の保持期間を決める](#artifact-と-log-の保持期間を決める) | `actions.artifact_and_log_retention` |
 | [ワークフローから読む変数を管理する](#ワークフローから読む変数を管理する) | `actions.variables` |
-| [OIDC トークンの subject の形を変える](#oidc-トークンの-subject-の形を変える) | `actions.oidc_subject` |
 | [Environment を作り、デプロイできるブランチを限る](#environment-を作りデプロイできるブランチを限る) | `environments[].deployment_branch_policy` |
 | [デプロイに承認を求める](#デプロイに承認を求める) | `environments[].reviewers` など |
 | [Environment ごとに変数を持たせる](#environment-ごとに変数を持たせる) | `environments[].variables` |
@@ -220,37 +217,6 @@ GitHub Actions そのものを無効にするときは、`permissions` に `enab
 
 `default_workflow_permissions` はワークフローの `GITHUB_TOKEN` のデフォルト権限、`can_approve_pull_request_reviews` は GitHub Actions に Pull Request の作成と承認を許すかです。
 
-### Fork からの Pull Request のワークフローを制限する
-
-書くキーは、リポジトリの公開範囲で違います。公開リポジトリでは、実行に承認が要るユーザーの範囲を書きます。
-
-```yaml
-    actions:
-      fork_pr_contributor_approval:
-        approval_policy: all_external_contributors
-```
-
-非公開リポジトリでは、実行するか、何を渡すか、承認を求めるかの4つを、すべて書きます。
-
-```yaml
-    actions:
-      fork_pr_workflows_private_repos:
-        run_workflows_from_fork_pull_requests: true
-        send_write_tokens_to_workflows: false
-        send_secrets_and_variables: false
-        require_approval_for_fork_pr_workflows: true
-```
-
-### Artifact と Log の保持期間を決める
-
-```yaml
-    actions:
-      artifact_and_log_retention:
-        days: 30
-```
-
-設定できる日数の上限はリポジトリごとに違い、`reco show` が `days` の行末に示します。日数を短くしても、新しい日数が適用されるのは、変更のあとに作られる Artifact や Log だけです。
-
 ### ワークフローから読む変数を管理する
 
 ワークフローから `vars.<名前>` で読む Repository Variables を、名前ごとに並べます。
@@ -271,24 +237,6 @@ GitHub Actions そのものを無効にするときは、`permissions` に `enab
 変数を消すには、行を消すのではなく、`value` の代わりに `state: absent` を書きます。行を消しただけでは、GitHub 上の変数は残ります。
 
 値は `show` と `plan` の表示にそのまま出ます。トークンやパスワードのような秘密情報は、Variables ではなく Secrets に入れます。
-
-### OIDC トークンの subject の形を変える
-
-ワークフローが外部のクラウドなどへ認証するときに示す OIDC トークンの subject（`sub`）を、既定の形から変えます。
-
-```yaml
-    actions:
-      oidc_subject:
-        use_default: false
-        include_claim_keys:
-          - repo
-          - context
-```
-
-`include_claim_keys` は書いた順が意味を持ちます。書けるのは GitHub が受け付ける key だけで、受け付けられることを確かめた key の一覧は [Configuration Reference](configuration-reference.md#書ける-key) にあります。既定の形に戻すときは、`use_default: true` と書き、`include_claim_keys` を外します。
-
-> [!WARNING]
-> subject の形を変えると、今の subject に合わせて設定した外部の信頼の条件と一致しなくなり、ワークフローが認証できなくなることがあります。先に外部の信頼の条件を直してから `apply` してください。
 
 ## デプロイ先の Environment
 
@@ -375,7 +323,7 @@ GitHub の仕様上、GitHub Free、Pro、Team のアカウントが所有する
 > [!WARNING]
 > GitHub は、Environment と一緒に、その Environment の変数と Secret も消します。`plan` が、消える変数の名前と値、Secret の名前を `Side effect:` の行で示します。Secret の値は、消えたあとは取り戻せません。
 
-消す前に、その Environment を参照するワークフローを直します（[Operations](operations.md#管理をやめる)）。
+消す前に、その Environment を参照するワークフローを直します。参照が残ったままワークフローが動くと、GitHub は保護ルールも Secret もない Environment を同じ名前で作り、ジョブはその Environment で動きます。
 
 ## セキュリティ
 
@@ -525,7 +473,6 @@ GitHub 上にある Ruleset は、`reco show` の `rulesets` の表示から、�
 | 文字列の値が数値や真偽値に見える | `value: 1.27`、`topics: [2026]` | `"1.27"`、`"2026"` のように引用符で囲む |
 | `:` や `#` を含む値を引用符で囲まない | `description: reco: a CLI` | `"reco: a CLI"` のように引用符で囲む |
 | `*` で始まる値を引用符で囲まない | `name: *-release` | `"*-release"` のように引用符で囲む |
-| 組で書くキーの一部を書き忘れる | `selected_actions` に `patterns_allowed` がない | エラーが示す足りないキーを書き足す |
 | 一覧を空にするつもりでキーを空にする | `topics:`、`description:` | `topics: []`、`description: ""` と書く |
 | YAML のアンカー（`&`）、エイリアス（`*`）、マージキー（`<<`）を使う | `general: *defaults` | reco はサポートしていないため、リポジトリごとに値を書く |
 
@@ -536,4 +483,4 @@ GitHub 上にある Ruleset は、`reco show` の `rulesets` の表示から、�
 - [設定ファイルのインターフェイス設計方針](../contributing/configuration-policy.md)：設定ファイルの JSON Schema の配布の方法と、Schema が表す規則と表さない規則（9章）
 - [YAML Language Server](https://github.com/redhat-developer/yaml-language-server)：先頭のコメントでの Schema の指定
 - [設定ごとの設計](../design/settings/README.md)：適用できない条件、書いた設定と一緒に変わる設定、`plan` が `Note:` を付ける変更
-- [GitHub API 仕様](../research/README.md)：公開範囲ごとに使える設定、Topics の名前が公開されること、非公開リポジトリで担当者の承認と待機時間を設定できる料金プラン、Environment の削除で変数と Secret も消えること、Ruleset が受け付けるルールと対象
+- [GitHub API 仕様](../research/README.md)：公開範囲ごとに使える設定、Topics の名前が公開されること、非公開リポジトリで担当者の承認と待機時間を設定できる料金プラン、Environment の削除で変数と Secret も消えること、存在しない Environment を参照するワークフローを実行すると GitHub が Environment を作ること、Ruleset が受け付けるルールと対象
