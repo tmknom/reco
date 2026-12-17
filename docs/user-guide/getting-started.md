@@ -22,62 +22,16 @@ repositories:
       delete_branch_on_merge: false
       allow_auto_merge: false
       allow_squash_merge: true
-      allow_merge_commit: true
-      allow_rebase_merge: true
-      allow_update_branch: false
-      squash_merge_commit:
-        title: COMMIT_OR_PR_TITLE
-        message: COMMIT_MESSAGES
-      merge_commit:
-        title: MERGE_MESSAGE
-        message: PR_TITLE
-      has_issues: true
-      has_projects: true
-      has_wiki: true
-      web_commit_signoff_required: false
-      description: "Repository Configurator"
-      homepage: ""
-      topics: []
-      is_template: false
-      has_pull_requests: true
-      pull_request_creation_policy: all
-      default_branch: "main"
+      ...
     actions:
-      permissions:
-        enabled: true
-        allowed_actions: all
-        sha_pinning_required: false
-      workflow_permissions:
-        default_workflow_permissions: read
-        can_approve_pull_request_reviews: false
-      access:
-        access_level: none
-      # fork_pr_contributor_approval:
-      #   approval_policy: unavailable (the repository is private)
-      fork_pr_workflows_private_repos:
-        run_workflows_from_fork_pull_requests: false
-        send_write_tokens_to_workflows: false
-        send_secrets_and_variables: false
-        require_approval_for_fork_pr_workflows: false
-      artifact_and_log_retention:
-        days: 90 # maximum allowed: 400
-      oidc_subject:
-        use_default: true
-        use_immutable_subject: true
-      # variables: none
-    # environments: none
+      ...
     security:
       dependabot_alerts: true
       dependabot_security_updates: true
-      # secret_scanning: unavailable (the repository is private)
-      # secret_scanning_push_protection: unavailable (the repository is private)
-      # private_vulnerability_reporting: unavailable (the repository is private)
-      # code_scanning_default_setup:
-      #   state: unavailable (the repository is private)
-    # rulesets: unavailable (the repository is private)
+      ...
 ```
 
-表示は、設定ファイルと同じ構造です。ここでは、`general` の `delete_branch_on_merge`（Pull Request をマージしたあと、head ブランチを自動で削除するか）が `false` のリポジトリで、`true` に変えます。
+例は途中を `...` で省いています。表示は、設定ファイルと同じ構造です。ここでは、`general` の `delete_branch_on_merge`（Pull Request をマージしたあと、head ブランチを自動で削除するか）が `false` のリポジトリで、`true` に変えます。
 
 ## 最初の設定ファイルを書く
 

@@ -74,7 +74,7 @@ For a step-by-step first run, see [Getting Started](docs/user-guide/getting-star
 | Security | Dependabot, secret scanning, push protection, private vulnerability reporting, CodeQL default setup |
 | Rulesets | branch and tag rulesets with their rules and bypass actors |
 
-See [Overview](docs/user-guide/overview.md) for the full list.
+See [Configuration Reference](docs/user-guide/configuration-reference.md) for the full list.
 
 reco targets repositories owned by personal accounts on GitHub.com.
 Organization-owned repositories and GitHub Enterprise Server are not supported.

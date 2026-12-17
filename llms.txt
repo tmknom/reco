@@ -64,12 +64,12 @@ Find the sections that match the task below, then pick documents within them by 
 Written for reco users, not implementers. When behavior users rely on changes, check the matching document here.
 
 - [User Guide](docs/user-guide/README.md): Index of the user guide by user goal - Use when choosing which user-facing document to read or adding a new one
-- [Overview](docs/user-guide/overview.md): What reco solves and the settings it manages - Use when changing supported settings or scope, which this summary repeats
+- [Overview](docs/user-guide/overview.md): What reco solves and the areas of settings it manages - Use when adding an area of settings or changing scope, which this summary repeats
 - [Getting Started](docs/user-guide/getting-started.md): Tutorial of a first `show`, `plan`, and `apply` on one setting - Use when changing the output of `show`, `plan`, `apply`, or `No changes.` for a simple change, because the tutorial quotes it
 - [Installation](docs/user-guide/installation.md): Binaries from GitHub Releases and the GHCR image - Use when changing distribution, artifact names, or the container image
-- [Authentication](docs/user-guide/authentication.md): How reco picks a token from `GH_TOKEN`, `GITHUB_TOKEN`, or the GitHub CLI, and the repository role reco needs - Use when changing credential selection, how reco runs `gh`, or the role a setting requires
+- [Authentication](docs/user-guide/authentication.md): How reco picks a token from `GH_TOKEN`, `GITHUB_TOKEN`, or the GitHub CLI, and the repository role and token permissions reco needs - Use when changing credential selection or the role or permission a setting requires
 - [Configuration Guide](docs/user-guide/configuration.md): How to write the configuration file, by user goal, with the rules common to every setting, one example per goal, and common mistakes - Use when adding a setting many users will want an example for, or changing an example, the common rules, or how the Configuration Schema is published
-- [Configuration Reference](docs/user-guide/configuration-reference.md): Tables of every configuration key with its values and meaning - Use when adding or changing a configuration key, an allowed value, or its meaning
+- [Configuration Reference](docs/user-guide/configuration-reference.md): Tables of every configuration key with its values, meaning, and GitHub settings page item - Use when adding or changing a configuration key, an allowed value, or its meaning
 - [Command Reference](docs/user-guide/commands.md): The main usage of `show`, `plan`, and `apply` with one output example each, approval, the exit codes, and the option table - Use when changing a command, an option, approval, an exit code, or the shape of the output that its examples quote
 - [Operations](docs/user-guide/operations.md): Managing multiple repositories day to day, including running reco from scripts and CI and checking for drift on a schedule - Use when changing `--repo` selection, repository ordering, stop behavior, how management of a setting ends, or what automation should check before and after `apply`
 - [Safety Guide](docs/user-guide/safety.md): The rules reco follows for every setting to keep changes safe, in user terms, and the cautions for `--auto-approve` - Use when changing an invariant or a behavior users rely on for trust
@@ -78,7 +78,7 @@ Written for reco users, not implementers. When behavior users rely on changes, c
 
 ## Contributing
 
-- [Documentation Policy](docs/contributing/docs-policy.md): Responsibility and dependency direction of each directory, which document owns a statement, IDs and Relationships, and `sdlc validate` and `sdlc trace` - Use when creating, editing, or moving a document, declaring `//trace:checks` on a test, fixing an `sdlc validate` finding, or before changing the policy, which must be a change of its own
+- [Documentation Policy](docs/contributing/docs-policy.md): Responsibility and dependency direction of each directory, which document owns a statement, IDs and Relationships, and `sdlc validate` and `sdlc trace` - Use when creating, editing, or moving a document, declaring `//trace:checks` on a test, fixing an `sdlc validate` finding, or before changing the policy
 - [User Guide Policy](docs/contributing/user-guide-policy.md): Writing rules for the user guide and the repository README - Use when creating or editing a document under `docs/user-guide/` or the README
 - [llms.txt Policy](docs/contributing/llms-txt-policy.md): Writing rules for `llms.txt`: what an entry says and when `llms.txt` changes - Use when adding, editing, or reviewing an entry in `llms.txt`
 - [Configuration Policy](docs/contributing/configuration-policy.md): How configuration keys, values, and nesting are named, preferring GitHub REST API names, and how the Configuration Schema is written and published - Use when adding, renaming, or reviewing a configuration key or value, or when editing the Configuration Schema

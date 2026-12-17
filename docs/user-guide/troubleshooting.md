@@ -18,7 +18,7 @@ reco のエラーは、標準エラー出力に JSON の1行で出ます。`erro
 reco --log-level debug plan 2> reco-debug.log
 ```
 
-取得元の行の読み方は [Authentication](authentication.md) の「使われた取得元を確かめる」にあります。
+取得元の行の読み方は [Authentication](authentication.md) の「環境変数で渡す」にあります。
 
 ## トークンがない、認証に失敗する
 
@@ -26,7 +26,7 @@ reco --log-level debug plan 2> reco-debug.log
 {"time":"...","level":"ERROR","msg":"command failed","error":"no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN"}
 ```
 
-コンテナイメージには `gh` がないため、`GH_TOKEN` を渡し、`docker run` に `-e GH_TOKEN` も付けます。reco がトークンを選ぶ順と `gh` を使う条件は [Authentication](authentication.md) にあります。
+reco がトークンを選ぶ順と `gh` を使う条件は [Authentication](authentication.md) にあります。
 
 ## 権限が足りない
 
