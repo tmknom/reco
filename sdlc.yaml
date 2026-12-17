@@ -22,6 +22,17 @@ scan:
     - "cmd/**/*.go"
     - "internal/**/*.go"
 allowed_dependencies:
+  - from: "docs/spec/**"
+    to:
+      - "docs/spec/**"
+      - "docs/research/**"
+      - "docs/CONSTITUTION.md"
+  - from: "docs/design/**"
+    to:
+      - "docs/design/**"
+      - "docs/spec/**"
+      - "docs/research/**"
+      - "docs/CONSTITUTION.md"
   - from: "docs/research/**"
     to:
       - "docs/research/**"
