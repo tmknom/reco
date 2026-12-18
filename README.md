@@ -16,7 +16,7 @@ It reads the current settings from GitHub on every run.
 
 ## Quick start
 
-Install reco from [GitHub Releases][releases] or the container image (see [Installation](docs/user-guide/installation.md)), and log in to github.com with the GitHub CLI (`gh auth login`) or set a token in `GH_TOKEN`.
+Install reco from [GitHub Releases][releases] or the container image (see [Installation](docs/user-guide/en/installation.md)), and log in to github.com with the GitHub CLI (`gh auth login`) or set a token in `GH_TOKEN`.
 
 Declare the settings you want in `reco.yaml`:
 
@@ -62,7 +62,7 @@ Repositories completed: 1
 To write the file for an existing repository, run `reco show --repo your-name/api`.
 It prints the current settings in the same YAML structure, so you can copy the output and keep only the settings you want to manage.
 
-For a step-by-step first run, see [Getting Started](docs/user-guide/getting-started.md).
+For a step-by-step first run, see [Getting Started](docs/user-guide/en/getting-started.md).
 
 ## What you can manage
 
@@ -74,7 +74,7 @@ For a step-by-step first run, see [Getting Started](docs/user-guide/getting-star
 | Security | Dependabot, secret scanning, push protection, private vulnerability reporting, CodeQL default setup |
 | Rulesets | branch and tag rulesets with their rules and bypass actors |
 
-See [Configuration Reference](docs/user-guide/configuration-reference.md) for the full list.
+See [Configuration Reference](docs/user-guide/en/configuration-reference.md) for the full list.
 
 reco targets repositories owned by personal accounts on GitHub.com.
 Organization-owned repositories and GitHub Enterprise Server are not supported.
@@ -87,12 +87,12 @@ Organization-owned repositories and GitHub Enterprise Server are not supported.
 - Just before each update, reco checks that the setting is still what you approved, and stops if it has changed.
 - reco reports a change as completed only after reading the setting back from GitHub.
 
-See [Safety Guide](docs/user-guide/safety.md) for details.
+See [Safety](docs/user-guide/en/safety.md) for details.
 
 ## Documentation
 
-- [User Guide](docs/user-guide/README.md): what reco solves, how to install and use it, how to read its output, and what to do when something goes wrong
-- [Authentication](docs/user-guide/authentication.md): how reco picks a token, and the repository role it needs
+- [User Guide](docs/user-guide/en/README.md): what reco solves, how to install and use it, how to read its output, and what to do when something goes wrong
+- [Authentication](docs/user-guide/en/authentication.md): how reco picks a token, and the repository role it needs
 
 ## Release notes
 
