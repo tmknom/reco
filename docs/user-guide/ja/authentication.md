@@ -47,5 +47,5 @@ fine-grained personal access token を渡すときは、対象のリポジトリ
 
 ## References
 
-- [CLI 仕様](../spec/cli.md)：トークンの選び方、`gh` からの取得の条件、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧、ブランチの存在の読み取りに要る権限（3章）、診断ログに出す取得元（5.2節）
-- [GitHub API 仕様](../research/README.md)：エンドポイントごとに要る fine-grained personal access token の権限（各文書の1章）
+- [CLI 仕様](../../spec/cli.md)：トークンの選び方、`gh` からの取得の条件、reco が動作を確かめたロール、Environment の削除と Environment Secret の一覧、ブランチの存在の読み取りに要る権限（3章）、診断ログに出す取得元（5.2節）
+- [GitHub API 仕様](../../research/README.md)：エンドポイントごとに要る fine-grained personal access token の権限（各文書の1章）

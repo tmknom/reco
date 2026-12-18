@@ -324,12 +324,12 @@ GitHub の設定画面では、「Environments」ページの Environment の一
 
 ## References
 
-- [YAML 設定仕様](../spec/configuration.md)：キーと値、必須と省略、一覧の読み方（2.1節）
-- [GitHub API 仕様](../research/README.md)：設定ファイルのキーに当たる REST API のフィールドと、GitHub の設定画面の項目名の出典
+- [YAML 設定仕様](../../spec/configuration.md)：キーと値、必須と省略、一覧の読み方（2.1節）
+- [GitHub API 仕様](../../research/README.md)：設定ファイルのキーに当たる REST API のフィールドと、GitHub の設定画面の項目名の出典
 - [Update a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#update-a-repository)：`general` と、`security` の `secret_scanning`、`secret_scanning_push_protection` の値の意味
 - [REST API endpoints for GitHub Actions permissions](https://docs.github.com/en/rest/actions/permissions?apiVersion=2026-03-10)：`actions` の `permissions`、`workflow_permissions`、`access`、`fork_pr_contributor_approval`、`fork_pr_workflows_private_repos`、`artifact_and_log_retention` の値の意味
 - [Set the customization template for an OIDC subject claim for a repository](https://docs.github.com/en/rest/actions/oidc?apiVersion=2026-03-10#set-the-customization-template-for-an-oidc-subject-claim-for-a-repository)：`actions.oidc_subject` の値の意味
-- [GitHub Actions OIDC API 仕様](../research/actions-oidc.md)：`include_claim_keys` に GitHub が受け付ける key と受け付けない key（2章）
+- [GitHub Actions OIDC API 仕様](../../research/actions-oidc.md)：`include_claim_keys` に GitHub が受け付ける key と受け付けない key（2章）
 - [REST API endpoints for GitHub Actions variables](https://docs.github.com/en/rest/actions/variables?apiVersion=2026-03-10)：`actions.variables` と `environments[].variables` の名前と値の規則
 - [Create or update an environment](https://docs.github.com/en/rest/deployments/environments?apiVersion=2026-03-10#create-or-update-an-environment)：`environments` の値の意味
 - [Create a deployment branch policy](https://docs.github.com/en/rest/deployments/branch-policies?apiVersion=2026-03-10#create-a-deployment-branch-policy)：`deployment_branch_policy.patterns` の要素の `name` と `type`
@@ -338,4 +338,4 @@ GitHub の設定画面では、「Environments」ページの Environment の一
 - [Enable private vulnerability reporting for a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository)：`security.private_vulnerability_reporting` に当たる操作
 - [Update a code scanning default setup configuration](https://docs.github.com/en/rest/code-scanning/code-scanning?apiVersion=2026-03-10#update-a-code-scanning-default-setup-configuration)：`security.code_scanning_default_setup` の4つのキーに当たる操作と、`languages` に書ける言語の名前
 - [Create a repository ruleset](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10#create-a-repository-ruleset)：`rulesets` の値の意味
-- [GitHub Rules API 仕様](../research/rules.md)：ルールの設定画面の名前の出典（8.2節）
+- [GitHub Rules API 仕様](../../research/rules.md)：ルールの設定画面の名前の出典（8.2節）

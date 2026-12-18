@@ -35,5 +35,5 @@ gh attestation verify "oci://$(cat container-image.txt)" \
 
 ## References
 
-- [リリースワークフロー設計](../contributing/release.md)：`gh attestation verify` の期待値（「利用者による検証」）
+- [リリースワークフロー設計](../../contributing/release.md)：`gh attestation verify` の期待値（「利用者による検証」）
 - [reco のリリース](https://github.com/tmknom/reco/releases)：`container-image.txt` の置き場所
