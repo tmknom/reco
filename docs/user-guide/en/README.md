@@ -1,6 +1,6 @@
 # reco User Guide
 
-[日本語](../README.md)
+[日本語](../ja/README.md)
 
 reco is a CLI that declares GitHub repository settings in YAML, shows the difference from the current settings, and changes them after your approval. This guide explains how to use reco. It is written for people who own several repositories under a personal GitHub account and are reasonably familiar with the items on the repository settings page.
 

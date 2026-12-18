@@ -125,7 +125,7 @@ API が複数のフィールドの組で一つの状態を表し、組の中に 
 
 GitHub が要素ごとに作成と削除のエンドポイントを持つかは、分類の基準になりません。`deployment_branch_policy.patterns` の要素は GitHub 上で一つずつ作られますが、方式を `selected` から変えると GitHub がすべて消すため、デプロイ元制限という一つの設定の値の一部として扱い、値の一覧に分類します。
 
-要素が `name` のキーを持つかも、分類の基準になりません。`deployment_branch_policy.patterns[].name` は API のフィールド名で、値の一覧の要素のキーです。読み方の違いはキーの名前に表れないため、利用者ガイドの [Configuration Reference](../user-guide/configuration-reference.md) は、一覧ごとにどちらの読み方かを、キーの表の値の列に示します。
+要素が `name` のキーを持つかも、分類の基準になりません。`deployment_branch_policy.patterns[].name` は API のフィールド名で、値の一覧の要素のキーです。読み方の違いはキーの名前に表れないため、利用者ガイドの [Configuration Reference](../user-guide/ja/configuration-reference.md) は、一覧ごとにどちらの読み方かを、キーの表の値の列に示します。
 
 ## 7. API の名前と異なる現行のキーと値
 

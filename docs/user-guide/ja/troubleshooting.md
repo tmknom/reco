@@ -93,7 +93,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 ## References
 
-- [CLI 仕様](../spec/cli.md)：トークンの選び方と `gh` からの取得の失敗の分類（3章）、適用できない変更があるときに `apply` が止まること（4章）、エラーの形式（5章）、診断ログに出す情報と出さない情報（5.2節）
-- [表示仕様](../spec/output.md)：適用できない変更の表示（3.4節）、変更結果の表示と各行（4.2節、4.3節）
-- [要求定義](../spec/requirements.md)：適用できない変更をまとめて報告すること（FR-008）、変更結果の報告（FR-013）、異常のあとに更新を続けないこと（INV-005）
-- [GitHub REST API 共通仕様](../research/rest-api.md)：`404` だけでは不存在を断定できないこと
+- [CLI 仕様](../../spec/cli.md)：トークンの選び方と `gh` からの取得の失敗の分類（3章）、適用できない変更があるときに `apply` が止まること（4章）、エラーの形式（5章）、診断ログに出す情報と出さない情報（5.2節）
+- [表示仕様](../../spec/output.md)：適用できない変更の表示（3.4節）、変更結果の表示と各行（4.2節、4.3節）
+- [要求定義](../../spec/requirements.md)：適用できない変更をまとめて報告すること（FR-008）、変更結果の報告（FR-013）、異常のあとに更新を続けないこと（INV-005）
+- [GitHub REST API 共通仕様](../../research/rest-api.md)：`404` だけでは不存在を断定できないこと

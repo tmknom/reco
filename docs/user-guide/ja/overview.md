@@ -56,5 +56,5 @@ flowchart TB
 
 ## References
 
-- [YAML 設定仕様](../spec/configuration.md)：設定ファイルのキーと、受け付ける値（3章〜13章）
-- [CLI 仕様](../spec/cli.md)：アーカイブ済みのリポジトリでエラー終了すること（2.3節）
+- [YAML 設定仕様](../../spec/configuration.md)：設定ファイルのキーと、受け付ける値（3章〜13章）
+- [CLI 仕様](../../spec/cli.md)：アーカイブ済みのリポジトリでエラー終了すること（2.3節）

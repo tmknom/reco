@@ -478,9 +478,9 @@ GitHub 上にある Ruleset は、`reco show` の `rulesets` の表示から、�
 
 ## References
 
-- [YAML 設定仕様](../spec/configuration.md)：キーと値、組み合わせの規則、一覧の読み方（2.1節）、Environment の `state: absent` と一緒に書けないキー（11.6節）、Ruleset のパラメータを省略できないこと（13.5節）
-- [設定ファイルの JSON Schema](../spec/configuration.schema.json)：エディターが読む、キー、型、選べる値の定義
-- [設定ファイルのインターフェイス設計方針](../contributing/configuration-policy.md)：設定ファイルの JSON Schema の配布の方法と、Schema が表す規則と表さない規則（9章）
+- [YAML 設定仕様](../../spec/configuration.md)：キーと値、組み合わせの規則、一覧の読み方（2.1節）、Environment の `state: absent` と一緒に書けないキー（11.6節）、Ruleset のパラメータを省略できないこと（13.5節）
+- [設定ファイルの JSON Schema](../../spec/configuration.schema.json)：エディターが読む、キー、型、選べる値の定義
+- [設定ファイルのインターフェイス設計方針](../../contributing/configuration-policy.md)：設定ファイルの JSON Schema の配布の方法と、Schema が表す規則と表さない規則（9章）
 - [YAML Language Server](https://github.com/redhat-developer/yaml-language-server)：先頭のコメントでの Schema の指定
-- [設定ごとの設計](../design/settings/README.md)：適用できない条件、書いた設定と一緒に変わる設定、`plan` が `Note:` を付ける変更
-- [GitHub API 仕様](../research/README.md)：公開範囲ごとに使える設定、Topics の名前が公開されること、非公開リポジトリで担当者の承認と待機時間を設定できる料金プラン、Environment の削除で変数と Secret も消えること、存在しない Environment を参照するワークフローを実行すると GitHub が Environment を作ること、Ruleset が受け付けるルールと対象
+- [設定ごとの設計](../../design/settings/README.md)：適用できない条件、書いた設定と一緒に変わる設定、`plan` が `Note:` を付ける変更
+- [GitHub API 仕様](../../research/README.md)：公開範囲ごとに使える設定、Topics の名前が公開されること、非公開リポジトリで担当者の承認と待機時間を設定できる料金プラン、Environment の削除で変数と Secret も消えること、存在しない Environment を参照するワークフローを実行すると GitHub が Environment を作ること、Ruleset が受け付けるルールと対象
