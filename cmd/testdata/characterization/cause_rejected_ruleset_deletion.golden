@@ -99,6 +99,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying rulesets.protect-main...
 {"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: delete ruleset \"protect-main\" owner/repo: not found or not accessible (HTTP 404)"}
 --- requests ---
 GET /repos/owner/repo
@@ -191,6 +192,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying rulesets.protect-main...
 {"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: delete ruleset \"protect-main\" owner/repo: not found or not accessible (HTTP 404)"}
 --- requests ---
 GET /repos/owner/repo

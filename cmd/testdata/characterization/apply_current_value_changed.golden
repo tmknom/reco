@@ -66,6 +66,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.description...
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change general.description not attempted: Precondition: general.description changed since approval"}
 --- requests ---
 GET /repos/owner/repo
@@ -128,6 +129,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.description...
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change general.description not attempted: Precondition: general.description changed since approval"}
 --- requests ---
 GET /repos/owner/repo

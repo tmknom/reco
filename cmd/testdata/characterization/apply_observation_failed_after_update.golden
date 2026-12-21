@@ -65,6 +65,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.allow_auto_merge...
 {"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: fetch repository owner/repo: unexpected response (HTTP 500)"}
 --- requests ---
 GET /repos/owner/repo
@@ -128,6 +129,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.allow_auto_merge...
 {"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: fetch repository owner/repo: unexpected response (HTTP 500)"}
 --- requests ---
 GET /repos/owner/repo

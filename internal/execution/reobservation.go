@@ -61,6 +61,12 @@ func decideReobservation(result attemptResult, attempt int, delays []time.Durati
 	return invariant.UnhandledCase[reobservation](result)
 }
 
+// observationLimit は、観測し直す前に待つ時間の並び delays を使うループの、観測の回数の上限を返す。
+// 最初の観測に、待ったあとの観測が delays の数だけ続く。
+func observationLimit(delays []time.Duration) int {
+	return len(delays) + 1
+}
+
 // preconditionAttempt は、更新直前の試みの変更前提の確認結果 check と、観測が先行する更新操作の直前の状態のままか precedingNotReflected から、試みの結果を返す。
 // 先行する更新操作の直前の状態は後続の更新操作の基準を満たさないため、変更前提の成立と同時には起きない。成立を先に見る。
 func preconditionAttempt(check PreconditionCheck, precedingNotReflected bool) attemptResult {

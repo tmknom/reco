@@ -84,6 +84,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.oidc_subject...
 {"level":"ERROR","msg":"command failed","error":"change actions.oidc_subject failed: update oidc subject owner/repo: unexpected response (HTTP 400)"}
 --- requests ---
 GET /repos/owner/repo
@@ -163,6 +164,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.oidc_subject...
 {"level":"ERROR","msg":"command failed","error":"change actions.oidc_subject failed: update oidc subject owner/repo: unexpected response (HTTP 400)"}
 --- requests ---
 GET /repos/owner/repo

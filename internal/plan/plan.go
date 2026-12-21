@@ -65,7 +65,7 @@ func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
 	if err != nil {
 		return changeplan.Plan{}, err
 	}
-	observed, err := planobservation.ObserveTargets(ctx, github.New(token, cfg.GitHubOptions...), targets, cfg.Progress.ObservationStarting)
+	observed, err := planobservation.ObserveTargets(ctx, github.New(token, cfg.GitHubOptions...), targets, cfg.Progress.PlanObservationStarting)
 	if err != nil {
 		return changeplan.Plan{}, err
 	}

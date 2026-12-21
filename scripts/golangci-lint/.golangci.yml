@@ -254,9 +254,12 @@ linters:
             - "${base-path}/internal/present/progressview/**"
           allow:
             - github.com/tmknom/reco/internal/repository
+            # 前方一致で internal/settingdef まで許さないよう、完全一致にする
+            - github.com/tmknom/reco/internal/setting$
+            - github.com/tmknom/reco/internal/present/changeplanview
           deny:
             - pkg: github.com/tmknom/reco/internal
-              desc: the progress log shows only repository references and counts, so its wording depends only on the shared repository terms
+              desc: the wording of the progress log is built only from what its callers pass, so it depends only on the shared repository and setting terms and the label of a logical change, and reads no declaration, plan, observation, or execution record
         jsonresult-standalone:
           list-mode: lax
           files:

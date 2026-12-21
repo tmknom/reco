@@ -68,6 +68,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.variables.GO_VERSION...
 {"level":"ERROR","msg":"command failed","error":"change actions.variables.GO_VERSION failed: create repository variable \"GO_VERSION\" owner/repo: request conflicts with the current state (HTTP 409)"}
 --- requests ---
 GET /repos/owner/repo
@@ -135,6 +136,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.variables.GO_VERSION...
 {"level":"ERROR","msg":"command failed","error":"change actions.variables.GO_VERSION failed: create repository variable \"GO_VERSION\" owner/repo: request conflicts with the current state (HTTP 409)"}
 --- requests ---
 GET /repos/owner/repo

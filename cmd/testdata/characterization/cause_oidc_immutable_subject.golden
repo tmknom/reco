@@ -84,6 +84,12 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.oidc_subject...
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 1s (attempt 2 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 2s (attempt 3 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.oidc_subject failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may enforce the immutable subject on this repository, as it does for repositories created, renamed, or transferred after July 15, 2026, and keep use_immutable_subject true while accepting false; run reco plan to check that use_immutable_subject is still true, and if so, set it to true or remove it from the configuration file"}
 --- requests ---
 GET /repos/owner/repo
@@ -172,6 +178,12 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying actions.oidc_subject...
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 1s (attempt 2 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 2s (attempt 3 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
+owner/repo: actions.oidc_subject: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.oidc_subject failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may enforce the immutable subject on this repository, as it does for repositories created, renamed, or transferred after July 15, 2026, and keep use_immutable_subject true while accepting false; run reco plan to check that use_immutable_subject is still true, and if so, set it to true or remove it from the configuration file"}
 --- requests ---
 GET /repos/owner/repo

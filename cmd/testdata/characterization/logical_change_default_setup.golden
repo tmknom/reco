@@ -135,6 +135,7 @@ Repositories completed: 1
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying security.code_scanning_default_setup.state + security.code_scanning_default_setup.languages + security.code_scanning_default_setup.query_suite + security.code_scanning_default_setup.threat_model...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -273,6 +274,7 @@ Plan: 1 repository to update, 4 changes
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying security.code_scanning_default_setup.state + security.code_scanning_default_setup.languages + security.code_scanning_default_setup.query_suite + security.code_scanning_default_setup.threat_model...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

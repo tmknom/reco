@@ -107,6 +107,7 @@ Repositories checked: 1
 
 Apply these changes? [y/N]: y
 Applying changes...
+example/project-a: applying general.delete_branch_on_merge...
   example/project-a: completed
 
 Apply complete.
@@ -114,6 +115,8 @@ Repositories completed: 1
 ```
 
 `apply` does not use the result of a `plan` you ran earlier. It builds the plan again and shows it, and what you approve is the plan shown at that point.
+
+While a line such as `reading again in 8s (attempt 5 of 9)` is shown, reco is waiting for GitHub to reflect the change. Wait without interrupting ([Troubleshooting](troubleshooting.md#apply-seems-to-have-stopped)).
 
 If any change does not complete, reco stops without starting the remaining changes, and does not roll back the changes already applied. A change whose result is `failed` may have been partly applied on GitHub. What to do when you see `failed` or `not attempted` is in [Troubleshooting](troubleshooting.md#apply-stopped-partway).
 
@@ -156,7 +159,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 
 The specification documents below are written in Japanese.
 
-- [CLI specification](../../spec/cli.md): Commands and options, the values of `--format`, approval, and exit codes
+- [CLI specification](../../spec/cli.md): Commands and options, the values of `--format`, approval, the progress log, and exit codes
 - [Output specification](../../spec/output.md): The lines `show`, `plan`, and `apply` print, and what each line tells you
 - [JSON Output Schema](../../../schema/json-output.schema.json): The shape of the JSON that `--format json` writes, with a description of each field
 - [JSON Output specification](../../spec/json-output.md): The meaning of the JSON fields and enumeration values, enumerations that may gain values, and `format_version` and compatibility

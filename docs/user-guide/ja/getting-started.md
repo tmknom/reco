@@ -85,6 +85,7 @@ Apply these changes? [y/N]: # ⇐ y と入力する
 ```bash
 Apply these changes? [y/N]: y
 Applying changes...
+example/project-a: applying general.delete_branch_on_merge...
   example/project-a: completed
 
 Apply complete.

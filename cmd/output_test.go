@@ -6,15 +6,16 @@ import (
 	"testing"
 )
 
-// cutProgressLog は、stderr を、先頭の進行ログの行と残りに分ける。repositories には、計画時の観測を始めた対象リポジトリの名前を並びのとおりに渡す。
-// 進行ログの文言は外部契約でないため、行は位置と対象リポジトリの名前で見分ける。先頭の行が repositories と合わなければテストを止める。
-func cutProgressLog(t *testing.T, stderr string, repositories ...string) (lines []string, rest string) {
+// cutProgressLog は、stderr を、先頭の進行ログの行と残りに分ける。marks には、行ごとに、その行が示す名前を並びのとおりに渡す。
+// 計画時の観測の開始の行は対象リポジトリの名前を、承認のあとの行は対象リポジトリの名前か管理設定の名前を渡す。
+// 進行ログの文言は外部契約でないため、行は位置と、行が示す名前で見分ける。先頭の行が marks と合わなければテストを止める。
+func cutProgressLog(t *testing.T, stderr string, marks ...string) (lines []string, rest string) {
 	t.Helper()
 	rest = stderr
-	for _, repository := range repositories {
+	for _, mark := range marks {
 		line, after, ok := strings.Cut(rest, "\n")
-		if !ok || !strings.Contains(line, repository) {
-			t.Fatalf("got stderr %q, want it to start with one progress log line for each of %v", stderr, repositories)
+		if !ok || !strings.Contains(line, mark) {
+			t.Fatalf("got stderr %q, want it to start with one progress log line for each of %v", stderr, marks)
 		}
 		lines, rest = append(lines, line), after
 	}

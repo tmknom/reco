@@ -127,9 +127,24 @@ func TestObserveBeforeUpdate(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 			delays := &delayRecorder{}
 			var out bytes.Buffer
-			run := &executionRun{client: newClient(baseURL), after: delays.after, interval: updateInterval{updateStarted: true}, log: executionLog{logger: newDebugLogger(&out)}}
+			progress := &progressRecorder{}
+			run := &executionRun{
+				client: newClient(baseURL), after: delays.after, interval: updateInterval{updateStarted: true},
+				log: executionLog{logger: newDebugLogger(&out)}, progress: executionProgress{receiver: progress},
+			}
 
 			_, got := run.observeBeforeUpdate(context.Background(), newRepositoryPlan(t), tc.change, 1, scopeBeforeUpdate(tc.change), nil, createdEnvironments{})
+
+			// 観測し直す前の待機ごとに、待つ時間と、次の観測が上限の6回のうち何回目かを、進行の知らせとして渡す。更新要求の間隔は渡さない
+			var wantNotices []progressNotice
+			for i, delay := range tc.wantReobservationDelays {
+				wantNotices = append(wantNotices, progressNotice{
+					kind: waitingForPrecedingUpdateNotice, target: newRepositoryPlan(t).Target, units: tc.change.Units(), delay: delay, nextAttempt: i + 2, limit: 6,
+				})
+			}
+			if !reflect.DeepEqual(progress.notices, wantNotices) {
+				t.Errorf("progress notices = %+v, want %+v", progress.notices, wantNotices)
+			}
 
 			// 試みごとに1行を出し、最後の行が返した確認結果を示す
 			records := decodeLogLines(t, &out)
@@ -179,11 +194,20 @@ func TestObserveBeforeUpdate(t *testing.T) {
 		}
 		change := toSelectedChange()
 		var out bytes.Buffer
+		progress := &progressRecorder{}
+		run := &executionRun{
+			client: newClient(baseURL), after: interrupted, interval: updateInterval{updateStarted: true},
+			log: executionLog{logger: newDebugLogger(&out)}, progress: executionProgress{receiver: progress},
+		}
 
-		_, got := (&executionRun{client: newClient(baseURL), after: interrupted, interval: updateInterval{updateStarted: true}, log: executionLog{logger: newDebugLogger(&out)}}).observeBeforeUpdate(ctx, newRepositoryPlan(t), change, 1, scopeBeforeUpdate(change), nil, createdEnvironments{})
+		_, got := run.observeBeforeUpdate(ctx, newRepositoryPlan(t), change, 1, scopeBeforeUpdate(change), nil, createdEnvironments{})
 
 		if !slices.Equal(server.RequestLines(), readNotInUse) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), readNotInUse)
+		}
+		// 待機の知らせは待つ前に渡すため、中断した待機の分も渡している
+		if len(progress.notices) != 1 || progress.notices[0].kind != waitingForPrecedingUpdateNotice || progress.notices[0].delay != time.Second {
+			t.Errorf("progress notices = %+v, want the wait of one second that was interrupted", progress.notices)
 		}
 		// 観測しなかった2回目の試みも、中断した確認不能の行を出す
 		records := decodeLogLines(t, &out)
@@ -1678,6 +1702,116 @@ func TestExecuteChange_Log(t *testing.T) {
 	})
 }
 
+// TestExecuteChange_Progress は、論理的な設定変更の実行が、開始の知らせを一度渡し、観測し直す前の待機ごとに、
+// 待機に使う時間と、次の観測が上限のうち何回目かを渡すことを確かめる (変更の実行の設計の進行の知らせ)。
+// 開始は変更前提が成立しない論理的な設定変更にも渡し、待機は観測し直さない観測では渡さない。
+func TestExecuteChange_Progress(t *testing.T) {
+	redirect := response{status: http.StatusTemporaryRedirect, location: "https://example.com/"}
+	noContent := response{status: http.StatusNoContent}
+	before, after := okRepository(1, false, false), okRepository(1, true, false)
+	target := newRepositoryPlan(t).Target
+	starting := func(change changeplan.LogicalChange) progressNotice {
+		return progressNotice{kind: changeStartingNotice, target: target, units: change.Units()}
+	}
+	waiting := func(kind string, change changeplan.LogicalChange, delay time.Duration, nextAttempt, limit int) progressNotice {
+		return progressNotice{kind: kind, target: target, units: change.Units(), delay: delay, nextAttempt: nextAttempt, limit: limit}
+	}
+	aam := allowAutoMergeChange()
+	// 上限まで観測し直した実行は、最後の待機が示す次の観測が、上限の6回目になる
+	mismatchedSix := []progressNotice{starting(aam)}
+	for i, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second} {
+		mismatchedSix = append(mismatchedSix, waiting(waitingToConfirmDesiredStateNotice, aam, delay, i+2, 6))
+	}
+	cases := []struct {
+		name       string
+		change     changeplan.LogicalChange
+		responses  []response
+		want       []progressNotice
+		wantResult ChangeResult
+	}{
+		{
+			name:       "completed change without reading again reports only its start",
+			change:     aam,
+			responses:  []response{before, after, after},
+			want:       []progressNotice{starting(aam)},
+			wantResult: ChangeCompleted,
+		},
+		{
+			name:       "mismatch on all six reads reports each wait before reading again after the update",
+			change:     aam,
+			responses:  []response{before, after, before, before, before, before, before, before},
+			want:       mismatchedSix,
+			wantResult: ChangeFailed,
+		},
+		{
+			name:       "precondition not holding still reports the start",
+			change:     aam,
+			responses:  []response{after},
+			want:       []progressNotice{starting(aam)},
+			wantResult: ChangeNotAttempted,
+		},
+		{
+			name:       "unknown update reports no wait for the single observation",
+			change:     aam,
+			responses:  []response{before, redirect, before},
+			want:       []progressNotice{starting(aam)},
+			wantResult: ChangeFailed,
+		},
+		{
+			name:   "second update reading again once reports the start once and the wait for the preceding update",
+			change: toSelectedChange(),
+			responses: slices.Concat(
+				[]response{okRepository(1, false, false), okAllowedActions("local_only", false), noContent},
+				[]response{okRepository(1, false, false), okAllowedActions("local_only", false)},
+				[]response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(true, false), noContent},
+				[]response{okRepository(1, false, false), okAllowedActions("selected", false), okSelectedActions(false, true, "b/*", "a/*")},
+			),
+			want:       []progressNotice{starting(toSelectedChange()), waiting(waitingForPrecedingUpdateNotice, toSelectedChange(), time.Second, 2, 6)},
+			wantResult: ChangeCompleted,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			baseURL, _ := newSequenceServer(t, tc.responses...)
+			progress := &progressRecorder{}
+			run := &executionRun{client: newClient(baseURL), after: elapsedAtOnce, progress: executionProgress{receiver: progress}}
+
+			got := run.executeChange(context.Background(), newRepositoryPlan(t), tc.change, &createdEnvironments{})
+
+			if !reflect.DeepEqual(progress.notices, tc.want) {
+				t.Errorf("progress notices =\n%+v\nwant\n%+v", progress.notices, tc.want)
+			}
+			if got.Result() != tc.wantResult {
+				t.Errorf("Result() = %v, want %v", got.Result(), tc.wantResult)
+			}
+		})
+	}
+
+	t.Run("interruption while waiting to read again keeps the reported wait and the result of a run without progress", func(t *testing.T) {
+		execute := func(progress executionProgress) ChangeRecord {
+			baseURL, _ := newSequenceServer(t, before, after, before)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			interrupted := func(time.Duration) <-chan time.Time {
+				cancel()
+				return make(chan time.Time)
+			}
+			return (&executionRun{client: newClient(baseURL), after: interrupted, progress: progress}).executeChange(ctx, newRepositoryPlan(t), aam, &createdEnvironments{})
+		}
+		progress := &progressRecorder{}
+
+		got := execute(executionProgress{receiver: progress})
+
+		if want := []progressNotice{starting(aam), waiting(waitingToConfirmDesiredStateNotice, aam, time.Second, 2, 6)}; !reflect.DeepEqual(progress.notices, want) {
+			t.Errorf("progress notices = %+v, want %+v", progress.notices, want)
+		}
+		without := execute(executionProgress{})
+		if got.Result() != without.Result() || got.confirmation.outcome != without.confirmation.outcome || !got.confirmation.OperationFailure().Interrupted() {
+			t.Errorf("got result %v and confirmation %+v, want the interrupted confirmation of a run without progress: %v, %+v", got.Result(), got.confirmation, without.Result(), without.confirmation)
+		}
+	})
+}
+
 // TestExecuteChanges は、論理的な設定変更を順に実行し、完了以外の変更結果が出たら残りに要求を送らずに止める規則を確かめる。
 // 打ち切りの条件は変更結果が完了かどうかだけで、異常の種類から変更結果への対応は TestExecuteChange が確かめるため、
 // 未実行と失敗の代表だけを確かめる。
@@ -2068,7 +2202,7 @@ func TestExecuteRepositories(t *testing.T) {
 				return elapsedAtOnce(d)
 			}
 
-			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), after, nil)
+			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), after, nil, nil)
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)
@@ -2108,7 +2242,7 @@ func TestExecuteRepositories(t *testing.T) {
 			{Plan: newRepositoryPlanOf(t, "owner/third", 3), Changes: aam},
 		}
 
-		got := Execute(ctx, newClient(baseURL), approvedPlan(t, repositories), interrupted, nil)
+		got := Execute(ctx, newClient(baseURL), approvedPlan(t, repositories), interrupted, nil, nil)
 
 		if want := completesRequests(first); !slices.Equal(server.RequestLines(), want) {
 			t.Errorf("requests = %v, want %v", server.RequestLines(), want)
@@ -2143,12 +2277,12 @@ func TestExecute_Log(t *testing.T) {
 		{Plan: newRepositoryPlanOf(t, "owner/second", 2), Changes: aam},
 	}
 	baseURL, server := newSequenceServer(t, responses...)
-	withoutLog := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), elapsedAtOnce, nil)
+	withoutLog := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), elapsedAtOnce, nil, nil)
 	requestsWithoutLog := server.RequestLines()
 
 	baseURL, server = newSequenceServer(t, responses...)
 	var out bytes.Buffer
-	withLog := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), elapsedAtOnce, newDebugLogger(&out))
+	withLog := Execute(context.Background(), newClient(baseURL), approvedPlan(t, repositories), elapsedAtOnce, newDebugLogger(&out), nil)
 
 	var gotRepository []string
 	for _, record := range decodeLogLines(t, &out) {
@@ -2164,6 +2298,92 @@ func TestExecute_Log(t *testing.T) {
 		if withLog[i].Result() != withoutLog[i].Result() {
 			t.Errorf("records[%d].Result() with the logger = %v, want %v as without it", i, withLog[i].Result(), withoutLog[i].Result())
 		}
+	}
+}
+
+// TestExecute_Progress は、Execute が、実行に入った論理的な設定変更にだけ、その最初の要求と更新要求の間隔より前に開始の知らせを渡すことと、
+// 進行の知らせを受け取る側を渡さない実行と渡した実行で、送る要求と実行の記録が変わらないことを確かめる (変更の実行の設計の進行の知らせ)。
+func TestExecute_Progress(t *testing.T) {
+	forbidden := response{status: http.StatusForbidden, body: `{"message": "Forbidden"}`}
+	completes := func(id int64) []response {
+		return []response{okRepository(id, false, false), okRepository(id, true, false), okRepository(id, true, false)}
+	}
+	aam := []changeplan.LogicalChange{allowAutoMergeChange()}
+	// atNotice は、進行の知らせを受けた時点で、GitHub が受けていた要求の数と、求められていた待機の数。
+	type atNotice struct {
+		requests, waits int
+	}
+	cases := []struct {
+		name         string
+		repositories []changeplan.RepositoryChanges
+		responses    []response
+		wantTargets  []string
+		wantUnits    [][]setting.Unit
+		wantAtNotice []atNotice
+	}{
+		{
+			// 2件目の開始は、1件目の3つの要求のあと、更新要求の間隔の待機より前である
+			name: "start is reported before the first request and the interval of each change, and not for a repository without changes",
+			repositories: []changeplan.RepositoryChanges{
+				{Plan: newRepositoryPlanOf(t, "owner/first", 1), Changes: aam},
+				{Plan: newRepositoryPlanOf(t, "owner/second", 2)},
+				{Plan: newRepositoryPlanOf(t, "owner/third", 3), Changes: aam},
+			},
+			responses:    slices.Concat(completes(1), completes(3)),
+			wantTargets:  []string{"owner/first", "owner/third"},
+			wantUnits:    [][]setting.Unit{allowAutoMergeChange().Units(), allowAutoMergeChange().Units()},
+			wantAtNotice: []atNotice{{requests: 0, waits: 0}, {requests: 3, waits: 0}},
+		},
+		{
+			name: "changes and repositories stopped by a preceding failure report no start",
+			repositories: []changeplan.RepositoryChanges{
+				{Plan: newRepositoryPlanOf(t, "owner/first", 1), Changes: []changeplan.LogicalChange{deleteBranchOnMergeChange(), allowAutoMergeChange()}},
+				{Plan: newRepositoryPlanOf(t, "owner/second", 2), Changes: aam},
+			},
+			responses:    []response{okRepository(1, false, false), forbidden},
+			wantTargets:  []string{"owner/first"},
+			wantUnits:    [][]setting.Unit{deleteBranchOnMergeChange().Units()},
+			wantAtNotice: []atNotice{{requests: 0, waits: 0}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			baseURL, server := newSequenceServer(t, tc.responses...)
+			without := Execute(context.Background(), newClient(baseURL), approvedPlan(t, tc.repositories), elapsedAtOnce, nil, nil)
+			requestsWithout := server.RequestLines()
+
+			baseURL, server = newSequenceServer(t, tc.responses...)
+			delays := &delayRecorder{}
+			var gotAtNotice []atNotice
+			progress := &progressRecorder{onNotice: func() {
+				gotAtNotice = append(gotAtNotice, atNotice{requests: len(server.RequestLines()), waits: len(delays.delays)})
+			}}
+			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, tc.repositories), delays.after, nil, progress)
+
+			var gotTargets []string
+			var gotUnits [][]setting.Unit
+			for _, notice := range progress.notices {
+				if notice.kind != changeStartingNotice {
+					t.Errorf("progress notice = %+v, want only starts of changes", notice)
+				}
+				gotTargets = append(gotTargets, notice.target.String())
+				gotUnits = append(gotUnits, notice.units)
+			}
+			if !slices.Equal(gotTargets, tc.wantTargets) || !reflect.DeepEqual(gotUnits, tc.wantUnits) {
+				t.Errorf("started changes = %v %v, want %v %v", gotTargets, gotUnits, tc.wantTargets, tc.wantUnits)
+			}
+			if !slices.Equal(gotAtNotice, tc.wantAtNotice) {
+				t.Errorf("requests and waits at each start = %+v, want %+v", gotAtNotice, tc.wantAtNotice)
+			}
+			if !slices.Equal(server.RequestLines(), requestsWithout) {
+				t.Errorf("requests with progress = %v, want the same as without it %v", server.RequestLines(), requestsWithout)
+			}
+			for i := range got {
+				if got[i].Result() != without[i].Result() {
+					t.Errorf("records[%d].Result() with progress = %v, want %v as without it", i, got[i].Result(), without[i].Result())
+				}
+			}
+		})
 	}
 }
 
@@ -2201,6 +2421,13 @@ func TestExecuteChange_CodeScanningDefaultSetup(t *testing.T) {
 			wantDesired: DesiredStateMatched,
 			wantResult:  ChangeCompleted,
 		},
+		{
+			name:        "query suite not reflected on all nine reads waits through the extended re-observation and fails",
+			afterReads:  []string{"default", "default", "default", "default", "default", "default", "default", "default", "default"},
+			wantDelays:  extendedDelays,
+			wantDesired: DesiredStateMismatched,
+			wantResult:  ChangeFailed,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2212,14 +2439,26 @@ func TestExecuteChange_CodeScanningDefaultSetup(t *testing.T) {
 			}
 			baseURL, server := newSequenceServer(t, responses...)
 			delays := &delayRecorder{}
+			progress := &progressRecorder{}
+			run := &executionRun{client: newClient(baseURL), after: delays.after, progress: executionProgress{receiver: progress}}
 
-			got := (&executionRun{client: newClient(baseURL), after: delays.after}).executeChange(context.Background(), newRepositoryPlan(t), change, &createdEnvironments{})
+			got := run.executeChange(context.Background(), newRepositoryPlan(t), change, &createdEnvironments{})
 
 			if !slices.Equal(server.RequestLines(), wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), wantRequests)
 			}
 			if !slices.Equal(delays.delays, tc.wantDelays) {
 				t.Errorf("delays = %v, want %v", delays.delays, tc.wantDelays)
+			}
+			// 待機の知らせは、実際の待機と同じ時間を示し、上限は延ばした並びの9回になる
+			wantNotices := []progressNotice{{kind: changeStartingNotice, target: newRepositoryPlan(t).Target, units: change.Units()}}
+			for i, delay := range tc.wantDelays {
+				wantNotices = append(wantNotices, progressNotice{
+					kind: waitingToConfirmDesiredStateNotice, target: newRepositoryPlan(t).Target, units: change.Units(), delay: delay, nextAttempt: i + 2, limit: 9,
+				})
+			}
+			if !reflect.DeepEqual(progress.notices, wantNotices) {
+				t.Errorf("progress notices =\n%+v\nwant\n%+v", progress.notices, wantNotices)
 			}
 			if got.Operation(0).update != github.UpdateSucceeded {
 				t.Errorf("update = %v, want %v", got.Operation(0).update, github.UpdateSucceeded)
@@ -2797,7 +3036,7 @@ func TestExecuteRepositories_CreatedEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL, server := newSequenceServer(t, tc.responses...)
 
-			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, tc.repositories), elapsedAtOnce, nil)
+			got := Execute(context.Background(), newClient(baseURL), approvedPlan(t, tc.repositories), elapsedAtOnce, nil, nil)
 
 			if !slices.Equal(server.RequestLines(), tc.wantRequests) {
 				t.Errorf("requests = %v, want %v", server.RequestLines(), tc.wantRequests)

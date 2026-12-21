@@ -81,7 +81,7 @@ func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan,
 		return nil, changeplan.Plan{}, err
 	}
 	client := github.New(token, cfg.GitHubOptions...)
-	observed, err := planobservation.ObserveTargets(ctx, client, targets, cfg.Progress.ObservationStarting)
+	observed, err := planobservation.ObserveTargets(ctx, client, targets, cfg.Progress.PlanObservationStarting)
 	if err != nil {
 		return client, changeplan.Plan{}, err
 	}
@@ -100,7 +100,7 @@ func applyPlan(ctx context.Context, cfg Config, client *github.Client, p changep
 	if _, err := io.WriteString(cfg.Out, "Applying changes...\n"); err != nil {
 		return resultWriteError(err, execution.NoUpdateStarted)
 	}
-	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log)
+	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log, cfg.Progress)
 	var writeErr error
 	if err := executionview.WriteReport(cfg.Out, records); err != nil {
 		writeErr = resultWriteError(err, execution.StartedUpdatesOf(records))
@@ -122,7 +122,7 @@ func applyPlanJSON(ctx context.Context, cfg Config, method string, client *githu
 		return writeApplyResult(cfg.Out, result, outcome.err, execution.NoUpdateStarted)
 	}
 	approvalJSON := executionview.ApprovalOf(method, outcome.result, outcome.reason)
-	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log)
+	records := execution.Execute(ctx, client, approved, cfg.After, cfg.Log, cfg.Progress)
 	result, runErr := executionview.ResultAfterExecution(approvalJSON, plans, records)
 	return writeApplyResult(cfg.Out, result, runErr, execution.StartedUpdatesOf(records))
 }

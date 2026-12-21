@@ -51,6 +51,20 @@ func TestDecideReobservation(t *testing.T) {
 	})
 }
 
+// TestObservationLimit は、観測の回数の上限が、観測し直しを上限で打ち切る試みの番号と一致することを確かめる。
+// 進行の知らせが示す上限と、観測し直しの判断が食い違わないためである。
+func TestObservationLimit(t *testing.T) {
+	for _, delays := range [][]time.Duration{reobservationDelays[:], extendedReobservationDelays[:]} {
+		limit := observationLimit(delays)
+		if got := decideReobservation(attemptDelayMayExplain, limit, delays); got != stopLimitReached {
+			t.Errorf("decideReobservation() at attempt %d of %d delays = %v, want %v", limit, len(delays), got, stopLimitReached)
+		}
+		if got := decideReobservation(attemptDelayMayExplain, limit-1, delays); got != reobserveAfterDelay {
+			t.Errorf("decideReobservation() at attempt %d of %d delays = %v, want %v", limit-1, len(delays), got, reobserveAfterDelay)
+		}
+	}
+}
+
 // TestPreconditionAttempt は、更新直前の試みで、成立しなかった変更前提のうち、先行する更新操作の直前の状態のままのものだけを、反映の遅れで説明できる結果とすることを確かめる (変更の実行の設計)。
 //
 //trace:checks FR-010

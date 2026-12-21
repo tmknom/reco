@@ -67,6 +67,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying environments.production.can_admins_bypass...
 {"level":"ERROR","msg":"command failed","error":"change environments.production.can_admins_bypass failed: set can_admins_bypass of environment \"production\" owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo
@@ -133,6 +134,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying environments.production.can_admins_bypass...
 {"level":"ERROR","msg":"command failed","error":"change environments.production.can_admins_bypass failed: set can_admins_bypass of environment \"production\" owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo
