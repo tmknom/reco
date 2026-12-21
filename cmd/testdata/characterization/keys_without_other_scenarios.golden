@@ -354,6 +354,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.allow_rebase_merge...
 {"level":"ERROR","msg":"command failed","error":"change general.allow_rebase_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo
@@ -785,6 +786,7 @@ Plan: 1 repository to update, 15 changes
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.allow_rebase_merge...
 {"level":"ERROR","msg":"command failed","error":"change general.allow_rebase_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo

@@ -55,12 +55,30 @@ Plan cannot be applied.
 
 設定ファイルを直したら、`plan` で `Plan cannot be applied.` が消えたことを確かめ、`apply` を実行し直します。
 
+## `apply` が止まって見える
+
+`apply` は、更新のあとに値を読み直し、設定ファイルのとおりになったかを確かめます。GitHub が更新をすぐに反映しないあいだは、次の行を出してから待ち、読み直します。
+
+```text
+example/project-a: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
+```
+
+待つ時間は回を追って長くなり、一つの変更で最長およそ4分かかります。
+
+この行が出ているあいだは、中断せずに待ちます。待っているあいだに中断すると、その変更は確かめられないまま `failed` になり、GitHub に反映されたかを `plan` で確かめ直すことになります。
+
 ## `apply` が途中で止まった
 
 `apply` の結果に `failed` か `not attempted` があるときです。reco は、どこかの変更が完了しなかったら、残りの変更を始めずに止まります。すでに反映した変更は元に戻りません。
 
 ```text
 Applying changes...
+example/project-a: applying general.delete_branch_on_merge...
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 1s (attempt 2 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 2s (attempt 3 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
   example/project-a: failed
     Update request: succeeded
     Desired state: does not match
@@ -93,7 +111,8 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 ## References
 
-- [CLI 仕様](../../spec/cli.md)：トークンの選び方と `gh` からの取得の失敗の分類（3章）、適用できない変更があるときに `apply` が止まること（4章）、エラーの形式（5章）、診断ログに出す情報と出さない情報（5.2節）
+- [CLI 仕様](../../spec/cli.md)：トークンの選び方と `gh` からの取得の失敗の分類（3章）、適用できない変更があるときに `apply` が止まること（4章）、エラーの形式（5章）、診断ログに出す情報と出さない情報（5.2節）、待っているあいだに出る進行ログ（5.3節）
+- [変更の実行の設計](../../design/execution.md)：更新のあとに読み直す間隔と回数、待っているあいだに中断したときの扱い（2章）
 - [表示仕様](../../spec/output.md)：適用できない変更の表示（3.4節）、変更結果の表示と各行（4.2節、4.3節）
 - [要求定義](../../spec/requirements.md)：適用できない変更をまとめて報告すること（FR-008）、変更結果の報告（FR-013）、異常のあとに更新を続けないこと（INV-005）
 - [GitHub REST API 共通仕様](../../research/rest-api.md)：`404` だけでは不存在を断定できないこと

@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -888,7 +889,8 @@ func TestRun(t *testing.T) {
 	})
 }
 
-// TestRun_ProgressLog は、計画時の観測の開始が Progress に対象リポジトリごとの1行として書かれ、進行ログが出力、error、送る要求を変えないことを確かめる。
+// TestRun_ProgressLog は、計画時の観測の開始、論理的な設定変更の開始、観測し直しの待機が Progress に1行ずつ書かれ、
+// 進行ログが出力、error、送る要求を変えないことを確かめる。Run と RunJSON は同じ行を書く。
 // 進行ログには、トークン、Variable の値 (宣言した値と GitHub が返した値)、応答の Location が現れない。
 //
 //trace:checks QR-001
@@ -903,31 +905,53 @@ func TestRun_ProgressLog(t *testing.T) {
 	source := "repositories:\n" +
 		"  - name: owner/first\n    actions:\n      variables:\n        - name: NEW_VARIABLE\n          value: " + requestValueMarker + "\n" +
 		"  - name: owner/second\n    general:\n      allow_auto_merge: true\n"
-	// 宣言と GitHub の状態は一致させ、承認へ進まない実行にする。進行ログを出すのは計画時の観測だけのため
-	routes := githubtest.Routes(t, map[string]githubtest.Response{
-		"GET /repos/owner/first": githubtest.OK(githubtest.RepositoryBody{ID: 1, Admin: true}.JSON()),
-		"GET /repos/owner/first/actions/variables": githubtest.OK(githubtest.VariablesBody{TotalCount: 2, Variables: []githubtest.VariableBody{
-			{Name: "NEW_VARIABLE", Value: requestValueMarker}, {Name: "UNDECLARED", Value: responseValueMarker},
-		}}.JSON()),
-		"GET /repos/owner/second": githubtest.OK(githubtest.RepositoryBody{ID: 2, AllowAutoMerge: true, Admin: true}.JSON()),
-	})
+	undeclared := githubtest.VariableBody{Name: "UNDECLARED", Value: responseValueMarker}
+	// newHandler は、owner/first に Variable を作る実行の応答を返す。作成のあとの最初の一覧は作成前のままにし、観測し直しを一度起こす。
+	newHandler := func() http.Handler {
+		var mu sync.Mutex
+		created, listsAfterCreation := false, 0
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			w.Header().Set("Location", "https://api.github.com/repositories/1?"+locationMarker)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /repos/owner/first":
+				_, _ = w.Write([]byte(githubtest.RepositoryBody{ID: 1, Admin: true}.JSON()))
+			case "GET /repos/owner/second":
+				_, _ = w.Write([]byte(githubtest.RepositoryBody{ID: 2, AllowAutoMerge: true, Admin: true}.JSON()))
+			case "GET /repos/owner/first/actions/variables":
+				variables := []githubtest.VariableBody{undeclared}
+				if created {
+					listsAfterCreation++
+				}
+				if listsAfterCreation > 1 {
+					variables = append(variables, githubtest.VariableBody{Name: "NEW_VARIABLE", Value: requestValueMarker})
+				}
+				_, _ = w.Write([]byte(githubtest.VariablesBody{TotalCount: len(variables), Variables: variables}.JSON()))
+			case "POST /repos/owner/first/actions/variables":
+				created = true
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte("{}"))
+			default:
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		})
+	}
 	type result struct {
 		out      string
 		err      error
 		requests []string
 	}
-	run := func(t *testing.T, token func(context.Context) (string, error), progress progressview.Writer) result {
+	run := func(t *testing.T, entry func(context.Context, Config) error, token func(context.Context) (string, error), progress progressview.Writer) result {
 		t.Helper()
-		server := githubtest.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Location", "https://api.github.com/repositories/1?"+locationMarker)
-			routes.ServeHTTP(w, r)
-		}))
+		server := githubtest.NewServer(t, newHandler())
 		var out bytes.Buffer
-		err := Run(context.Background(), Config{
+		err := entry(context.Background(), Config{
 			Token:           token,
 			Configuration:   configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
 			Out:             &out,
 			PresentationOut: &out,
+			ApprovalMethod:  approval.Interactive,
 			Approve:         func(context.Context) error { return nil },
 			After:           elapsedAtOnce,
 			GitHubOptions:   []github.Option{github.WithBaseURL(server.URL())},
@@ -936,17 +960,20 @@ func TestRun_ProgressLog(t *testing.T) {
 		return result{out: out.String(), err: err, requests: server.RequestLines()}
 	}
 
-	t.Run("start of each observation is written in the declared order without secrets or values", func(t *testing.T) {
+	t.Run("Run writes the observations, the start of the change, and the wait in order without secrets or values", func(t *testing.T) {
 		var progress bytes.Buffer
 
-		got := run(t, staticToken(authorizationMarker), progressview.New(&progress))
+		got := run(t, Run, staticToken(authorizationMarker), progressview.New(&progress))
 
 		if got.err != nil {
 			t.Fatalf("Run() error = %v", got.err)
 		}
+		const variable = "actions.variables.NEW_VARIABLE"
 		lines := strings.SplitAfter(progress.String(), "\n")
-		if len(lines) != 3 || !strings.Contains(lines[0], "owner/first") || !strings.Contains(lines[1], "owner/second") || lines[2] != "" {
-			t.Errorf("got progress log %q, want one line for owner/first and then one for owner/second", progress.String())
+		if len(lines) != 5 || !strings.Contains(lines[0], "owner/first") || !strings.Contains(lines[1], "owner/second") ||
+			!strings.Contains(lines[2], "owner/first") || !strings.Contains(lines[2], variable) ||
+			!strings.Contains(lines[3], "owner/first") || !strings.Contains(lines[3], variable) || lines[4] != "" {
+			t.Errorf("got progress log %q, want the observations of owner/first and owner/second, then the start and one wait of %s", progress.String(), variable)
 		}
 		for _, mark := range []string{authorizationMarker, locationMarker, requestValueMarker, responseValueMarker} {
 			if strings.Contains(progress.String(), mark) {
@@ -955,24 +982,35 @@ func TestRun_ProgressLog(t *testing.T) {
 		}
 	})
 
+	t.Run("RunJSON writes the same progress log as Run", func(t *testing.T) {
+		var want, progress bytes.Buffer
+		run(t, Run, staticToken(authorizationMarker), progressview.New(&want))
+
+		got := run(t, RunJSON, staticToken(authorizationMarker), progressview.New(&progress))
+
+		if got.err != nil || progress.String() != want.String() || !strings.Contains(want.String(), "NEW_VARIABLE") {
+			t.Errorf("RunJSON() error = %v, progress log = %q, want no error and the same as Run %q with the start of the change", got.err, progress.String(), want.String())
+		}
+	})
+
 	t.Run("progress log does not change the output, the error, or the requests", func(t *testing.T) {
-		written := run(t, staticToken(authorizationMarker), progressview.New(&bytes.Buffer{}))
+		written := run(t, Run, staticToken(authorizationMarker), progressview.New(&bytes.Buffer{}))
 		for name, progress := range map[string]progressview.Writer{"zero value": {}, "failing writer": progressview.New(failingWriter{})} {
-			got := run(t, staticToken(authorizationMarker), progress)
+			got := run(t, Run, staticToken(authorizationMarker), progress)
 			if got.out != written.out || got.err != nil || written.err != nil || !slices.Equal(got.requests, written.requests) {
 				t.Errorf("%s: got Out %q, error %v, requests %v, want the same as with a progress log: Out %q, error %v, requests %v",
 					name, got.out, got.err, got.requests, written.out, written.err, written.requests)
 			}
 		}
-		if len(written.requests) == 0 {
-			t.Error("got no request, want the plan-time observation")
+		if !slices.Contains(written.requests, "POST /repos/owner/first/actions/variables") {
+			t.Errorf("got requests %v, want the run to reach the update", written.requests)
 		}
 	})
 
 	t.Run("token failure writes no progress log", func(t *testing.T) {
 		var progress bytes.Buffer
 
-		got := run(t, func(context.Context) (string, error) { return "", errToken }, progressview.New(&progress))
+		got := run(t, Run, func(context.Context) (string, error) { return "", errToken }, progressview.New(&progress))
 
 		if !errors.Is(got.err, errToken) || progress.Len() != 0 {
 			t.Errorf("Run() error = %v, progress log = %q, want %v and no progress log", got.err, progress.String(), errToken)

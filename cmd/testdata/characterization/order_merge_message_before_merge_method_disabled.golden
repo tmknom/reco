@@ -91,6 +91,8 @@ Repositories completed: 1
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.squash_merge_commit...
+owner/repo: applying general.allow_squash_merge...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -186,6 +188,8 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying general.squash_merge_commit...
+owner/repo: applying general.allow_squash_merge...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

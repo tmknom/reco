@@ -55,12 +55,30 @@ The reason is in the parentheses on the `Applicability:` line. The part before t
 
 After you fix the configuration file, check with `plan` that `Plan cannot be applied.` is gone, and run `apply` again.
 
+## `apply` seems to have stopped
+
+After an update, `apply` reads the value again and checks that it matches the configuration file. While GitHub does not reflect the update right away, reco shows the following line, waits, and then reads again.
+
+```text
+example/project-a: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
+```
+
+The wait gets longer each time, and one change can take up to about four minutes.
+
+While this line is shown, wait without interrupting. If you interrupt during the wait, the change ends as `failed` without being checked, and you have to check with `plan` whether GitHub applied it.
+
 ## `apply` stopped partway
 
 This is the case when the result of `apply` contains `failed` or `not attempted`. When any change does not complete, reco stops without starting the remaining changes. Changes that were already applied are not rolled back.
 
 ```text
 Applying changes...
+example/project-a: applying general.delete_branch_on_merge...
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 1s (attempt 2 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 2s (attempt 3 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
+example/project-a: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
   example/project-a: failed
     Update request: succeeded
     Desired state: does not match
@@ -95,7 +113,8 @@ In `show`, `plan`, and `apply` before approval, no setting on GitHub has been ch
 
 The documents below are written in Japanese.
 
-- [CLI specification](../../spec/cli.md): How the token is chosen and how failures to get it from `gh` are classified (chapter 3), `apply` stopping when a change is not applicable (chapter 4), the error format (chapter 5), what the diagnostic log writes and does not write (section 5.2)
+- [CLI specification](../../spec/cli.md): How the token is chosen and how failures to get it from `gh` are classified (chapter 3), `apply` stopping when a change is not applicable (chapter 4), the error format (chapter 5), what the diagnostic log writes and does not write (section 5.2), the progress log shown while waiting (section 5.3)
+- [Execution design](../../design/execution.md): The intervals and the number of times reco reads again after an update, and what happens when it is interrupted while waiting (chapter 2)
 - [Output specification](../../spec/output.md): How inapplicable changes are shown (section 3.4), how change results and their lines are shown (sections 4.2 and 4.3)
 - [Requirements](../../spec/requirements.md): Reporting inapplicable changes together (FR-008), reporting change results (FR-013), not continuing updates after a problem (INV-005)
 - [GitHub REST API Common](../../research/rest-api.md): A `404` alone does not prove that the repository does not exist

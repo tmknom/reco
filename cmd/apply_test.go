@@ -68,8 +68,14 @@ func TestApply_Approved(t *testing.T) {
 	if !strings.Contains(stdout, "owner/repo: completed") {
 		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
 	}
-	if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != approvalPrompt {
-		t.Errorf("got stderr %q, want only the approval prompt after the progress log", stderr)
+	_, rest := cutProgressLog(t, stderr, "owner/repo")
+	executed, prompted := strings.CutPrefix(rest, approvalPrompt)
+	if !prompted {
+		t.Errorf("got stderr %q, want the approval prompt after the progress log of the observation", stderr)
+	}
+	// 承認のあとの進行ログは、承認プロンプトが改行で終わらないため、同じ行に続く
+	if _, rest := cutProgressLog(t, executed, "general.allow_auto_merge"); rest != "" {
+		t.Errorf("got stderr %q, want only the start of the change after the approval prompt", stderr)
 	}
 	got := server.Requests()
 	want := []string{http.MethodGet, http.MethodGet, http.MethodPatch, http.MethodGet}
@@ -325,8 +331,13 @@ func TestApply_ApprovedMultipleRepositories(t *testing.T) {
 	if code := execute(context.Background(), []string{"apply"}, env, dependencies{after: after, githubOptions: opts}); code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr.String())
 	}
-	if _, rest := cutProgressLog(t, stderr.String(), "owner/repo", "owner/second"); rest != approvalPrompt {
-		t.Errorf("got stderr %q, want the approval prompt once after the progress log", stderr.String())
+	_, rest := cutProgressLog(t, stderr.String(), "owner/repo", "owner/second")
+	executed, prompted := strings.CutPrefix(rest, approvalPrompt)
+	if !prompted {
+		t.Errorf("got stderr %q, want the approval prompt after the progress log of the observations", stderr.String())
+	}
+	if _, rest := cutProgressLog(t, executed, "owner/repo", "owner/second"); rest != "" {
+		t.Errorf("got stderr %q, want the approval prompt once, then only the start of the change of each repository in the declared order", stderr.String())
 	}
 	for _, want := range []string{"owner/repo: completed\n  owner/second: completed\n", "Repositories completed: 2"} {
 		if !strings.Contains(stdout.String(), want) {
@@ -516,8 +527,13 @@ func TestApply_AutoApproved(t *testing.T) {
 			if code != 0 {
 				t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 			}
-			if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != autoApprovalNotice {
-				t.Errorf("got stderr %q, want only the auto-approval notice after the progress log", stderr)
+			_, rest := cutProgressLog(t, stderr, "owner/repo")
+			executed, notified := strings.CutPrefix(rest, autoApprovalNotice)
+			if !notified {
+				t.Errorf("got stderr %q, want the auto-approval notice after the progress log of the observation", stderr)
+			}
+			if _, rest := cutProgressLog(t, executed, "actions.permissions.allowed_actions"); rest != "" {
+				t.Errorf("got stderr %q, want only the start of the change after the auto-approval notice", stderr)
 			}
 			if stdout != wantStdout {
 				t.Errorf("got stdout %q, want the same as interactive approval %q", stdout, wantStdout)
@@ -643,8 +659,12 @@ func TestApply_JSON_InteractiveApproval(t *testing.T) {
 	if want := map[string]any{"method": "interactive", "result": "approved"}; !reflect.DeepEqual(result["approval"], want) {
 		t.Errorf("got approval %v, want %v", result["approval"], want)
 	}
-	if !strings.HasSuffix(stderr, approvalPrompt) {
+	_, executed, prompted := strings.Cut(stderr, approvalPrompt)
+	if !prompted {
 		t.Errorf("got stderr %q, want the change plan followed by the approval prompt", stderr)
+	}
+	if _, rest := cutProgressLog(t, executed, "actions.permissions.allowed_actions"); rest != "" {
+		t.Errorf("got stderr %q, want only the start of the change after the approval prompt", stderr)
 	}
 }
 

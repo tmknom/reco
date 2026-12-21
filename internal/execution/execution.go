@@ -31,6 +31,7 @@ type executionRun struct {
 	after    func(time.Duration) <-chan time.Time
 	interval updateInterval
 	log      executionLog
+	progress executionProgress
 }
 
 // verifiedUpdate は、更新直前の観測 observed で変更前提が成立した更新操作 operation。
@@ -46,8 +47,9 @@ type verifiedUpdate struct {
 // change だけを持つ記録 (先行する異常による停止) を並べる。変更不要の対象リポジトリは、停止のあとでも記録を持たないまま並ぶ。
 // 戻り値は plan の対象リポジトリと同じ長さ、同じ並びになる。after は時間の経過を知らせ、更新要求の間隔と、更新が反映されるのを待つために使う。
 // log には実行の過程のログを出す。nil なら出さず、ほかは変わらない。
-func Execute(ctx context.Context, client *github.Client, plan ApprovedChangePlan, after func(time.Duration) <-chan time.Time, log *slog.Logger) []RepositoryRecord {
-	run := &executionRun{client: client, after: after, log: executionLog{logger: log}}
+// progress には進行の知らせを渡す。nil なら渡さず、ほかは変わらない。
+func Execute(ctx context.Context, client *github.Client, plan ApprovedChangePlan, after func(time.Duration) <-chan time.Time, log *slog.Logger, progress progressReceiver) []RepositoryRecord {
+	run := &executionRun{client: client, after: after, log: executionLog{logger: log}, progress: executionProgress{receiver: progress}}
 	records := make([]RepositoryRecord, len(plan.repositories))
 	stopped := false
 	for i, r := range plan.repositories {
@@ -100,6 +102,8 @@ func (e *executionRun) executeChange(ctx context.Context, r changeplan.Repositor
 // INV-005 のため、先行する更新操作が成功したときだけ後続の更新操作の変更前提を確かめる。
 func (e *executionRun) runChange(ctx context.Context, r changeplan.RepositoryPlan, created *createdEnvironments, record *ChangeRecord) {
 	change := record.change
+	// 開始は、最初の更新操作の更新直前の観測が待つ更新要求の間隔より前に渡す (変更の実行の設計の進行の知らせ)。
+	e.progress.changeStarting(r.Target, change)
 	scope := scopeBeforeUpdate(change)
 	// before[i] は change.Operations[i] の直前の観測。変更対象外の設定の更新前の値と、作成した Environment の ID の基準を与える。
 	var before []observation.Result
@@ -176,7 +180,9 @@ func (e *executionRun) observeBeforeUpdate(ctx context.Context, r changeplan.Rep
 		if next != reobserveAfterDelay {
 			return observed, check
 		}
-		if err := waitFor(ctx, e.after, reobservationDelays[attempt-1]); err != nil {
+		delay := reobservationDelays[attempt-1]
+		e.progress.waitingForPrecedingUpdate(r.Target, change, delay, attempt+1, observationLimit(reobservationDelays[:]))
+		if err := waitFor(ctx, e.after, delay); err != nil {
 			return unobserved(attempt+1, fmt.Errorf("wait before reading %s again before the next update: %w", r.Target, err))
 		}
 	}
@@ -203,7 +209,9 @@ func (e *executionRun) observeAfterUpdate(ctx context.Context, r changeplan.Repo
 		if next != reobserveAfterDelay {
 			return observed, confirmation
 		}
-		if err := waitFor(ctx, e.after, retryDelays[attempt-1]); err != nil {
+		delay := retryDelays[attempt-1]
+		e.progress.waitingToConfirmDesiredState(r.Target, change, delay, attempt+1, observationLimit(retryDelays))
+		if err := waitFor(ctx, e.after, delay); err != nil {
 			return unobserved(attempt+1, fmt.Errorf("wait before reading %s again after the update: %w", r.Target, err))
 		}
 	}

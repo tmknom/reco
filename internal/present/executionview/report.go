@@ -97,7 +97,7 @@ func writeRepositoryReport(b *strings.Builder, r execution.RepositoryRecord) {
 		}
 		fmt.Fprintf(b, "  %s\n", r.Target())
 		for _, record := range changes {
-			fmt.Fprintf(b, "    %s: %s\n", changeLabel(record.Change()), resultLabel(record.Result()))
+			fmt.Fprintf(b, "    %s: %s\n", changeplanview.LogicalChangeLabel(record.Change().Units()), resultLabel(record.Result()))
 			if record.Result() != execution.ChangeCompleted {
 				writeDetails(b, "      ", details(record))
 			}
@@ -135,20 +135,11 @@ func RepositoriesError(records []execution.RepositoryRecord) error {
 // cause の文言は対象名と失敗した操作を含むため、設定と変更結果だけを前置する。cause がなければ対象名と理由を書く。
 func changeError(record execution.ChangeRecord, target repository.Reference) error {
 	result := record.Result()
+	label := changeplanview.LogicalChangeLabel(record.Change().Units())
 	if cause := errors.Join(record.Cause(), record.InternalError()); cause != nil {
-		return fmt.Errorf("change %s %s: %w", changeLabel(record.Change()), resultLabel(result), cause)
+		return fmt.Errorf("change %s %s: %w", label, resultLabel(result), cause)
 	}
-	return fmt.Errorf("%s: change %s %s: %s", target, changeLabel(record.Change()), resultLabel(result), strings.Join(details(record), detailSeparator))
-}
-
-// changeLabel は、変更結果で論理的な設定変更を示す名前を返す。変える管理設定の名前を、期待状態の並びで " + " でつなぐ。
-func changeLabel(change changeplan.LogicalChange) string {
-	units := change.Units()
-	names := make([]string, len(units))
-	for i, unit := range units {
-		names[i] = unit.String()
-	}
-	return strings.Join(names, " + ")
+	return fmt.Errorf("%s: change %s %s: %s", target, label, resultLabel(result), strings.Join(details(record), detailSeparator))
 }
 
 func resultLabel(r execution.ChangeResult) string {

@@ -74,6 +74,7 @@ Applying changes...
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying security.code_scanning_default_setup.languages...
 {"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo
@@ -144,6 +145,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying security.code_scanning_default_setup.languages...
 {"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)"}
 --- requests ---
 GET /repos/owner/repo

@@ -155,7 +155,7 @@ func logicalChangeJSONOf(r execution.RepositoryRecord, i int) logicalChangeJSON 
 	if failure := event.RequestFailure(); failure != nil {
 		cause, ok := jsonresult.CauseOf(failure)
 		if !ok {
-			return invariant.Violated[logicalChangeJSON]("executionview: change %s failed a request of no known kind: %v", changeLabel(record.Change()), failure)
+			return invariant.Violated[logicalChangeJSON]("executionview: change %s failed a request of no known kind: %v", changeplanview.LogicalChangeLabel(record.Change().Units()), failure)
 		}
 		change.Cause = cause
 	}

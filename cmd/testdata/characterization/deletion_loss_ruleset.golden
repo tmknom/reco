@@ -123,6 +123,7 @@ Repositories completed: 1
 --- stderr ---
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
+owner/repo: applying rulesets.protect-main...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -238,6 +239,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
+owner/repo: applying rulesets.protect-main...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

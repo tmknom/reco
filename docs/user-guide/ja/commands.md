@@ -107,6 +107,7 @@ Repositories checked: 1
 
 Apply these changes? [y/N]: y
 Applying changes...
+example/project-a: applying general.delete_branch_on_merge...
   example/project-a: completed
 
 Apply complete.
@@ -114,6 +115,8 @@ Repositories completed: 1
 ```
 
 `apply` は、先に実行した `plan` の結果を使わず、変更計画を作り直して表示します。承認するのは、このとき表示された内容です。
+
+`reading again in 8s (attempt 5 of 9)` のような行が出ているあいだは、reco が GitHub の反映を待っています。中断せずに待ちます（[Troubleshooting](troubleshooting.md#apply-が止まって見える)）。
 
 どこかの変更が完了しなかったら、reco は残りの変更を始めずに止まり、すでに反映した変更は元に戻しません。結果が `failed` の変更は、GitHub に一部が反映されている可能性があります。`failed` や `not attempted` が出たときにすることは [Troubleshooting](troubleshooting.md#apply-が途中で止まった) にあります。
 
@@ -154,7 +157,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 
 ## References
 
-- [CLI 仕様](../../spec/cli.md)：コマンドとオプション、`--format` の値、承認、終了コード
+- [CLI 仕様](../../spec/cli.md)：コマンドとオプション、`--format` の値、承認、進行ログ、終了コード
 - [表示仕様](../../spec/output.md)：`show`、`plan`、`apply` の表示の行と、その行が伝えること
 - [JSON 出力の JSON Schema](../../../schema/json-output.schema.json)：`--format json` の JSON の形と、フィールドごとの説明
 - [JSON 表示仕様](../../spec/json-output.md)：JSON のフィールドと列挙値の意味、値が足される列挙、`format_version` と互換性
