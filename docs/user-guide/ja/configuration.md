@@ -48,7 +48,7 @@ reco が変えるのは、設定ファイルに値を書いた設定だけです
 
 ## エディターで補完と誤りの指摘を使う
 
-設定ファイルの先頭に次のコメントを書くと、YAML Language Server を使うエディター（Visual Studio Code の YAML 拡張など）が、キーを補完し、キーの説明を表示し、キーの綴りや値の型の誤りを指摘します。reco はこの行を読み飛ばします。
+設定ファイルの先頭に次のコメントを書くと、YAML Language Server を使うエディター（Zed や、Visual Studio Code の YAML 拡張など）が、キーを補完し、キーの説明を表示し、キーの綴りや値の型の誤りを指摘します。reco はこの行を読み飛ばします。
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/schema/configuration.schema.json
@@ -59,8 +59,6 @@ repositories:
 ```
 
 `vX.Y.Z` は、使っている reco のバージョンに書き換えます。`reco --version` が `1.2.3` と表示するなら `v1.2.3` です。バージョンが reco より古いと、エディターは新しいキーを誤りと示し、新しいと、reco が受け付けないキーを補完に出すため、reco を更新したらこの行も書き換えます。
-
-JetBrains の IDE では、同じ URL を `# $schema: <URL>` の形で書きます。
 
 エディターに指摘が出なくても、reco が拒否する書き方があります。`state: absent` を書いた要素にほかのキーを書く、一つの Ruleset に同じ `type` のルールを二つ書く、といった誤りは、`reco plan` が箇所と理由を示します。
 
