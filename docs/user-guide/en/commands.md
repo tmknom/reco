@@ -140,8 +140,8 @@ To use reco where there is no terminal, such as in CI, add `--auto-approve`. rec
 
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--format FORMAT]
-reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--format FORMAT]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--no-progress] [--format FORMAT]
+reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--no-progress] [--format FORMAT]
 ```
 
 | Option | Commands | Meaning | When omitted |
@@ -150,6 +150,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--config PATH` | `plan`, `apply` | Path of the configuration file to read | `./reco.yaml` |
 | `--auto-approve` | `apply` | Changes the settings without asking for approval ([Approval](#approval)) | Asks for approval |
 | `--detailed-exitcode` | `plan` | Ends with exit code `2` when there are settings to change ([Exit codes](#exit-codes)) | Ends with `0` even when there are settings to change |
+| `--no-progress` | `plan`, `apply` | Does not write to standard error the lines that show progress during the run, such as the `Reading` lines and the lines shown while waiting ([Run from scripts and CI](operations.md#run-from-scripts-and-ci)) | Writes them |
 | `--format FORMAT` | All | Output format, `default` or `json`. With `json`, the result is written to standard output as a single JSON document. Uppercase is not accepted | `default` |
 | `--log-level LEVEL` | All | Level of the diagnostic log (`debug`, `info`, `warn`, `error`, and so on). Add `debug` when you investigate the cause of an error ([Troubleshooting](troubleshooting.md#how-to-read-errors)) | `error` (nothing but errors is written) |
 | `--help` (`-h`) | All | Shows the usage | |

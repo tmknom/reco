@@ -4,10 +4,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/tmknom/reco/internal/present/progressview"
 )
 
 // TestCharacterization_JSONAgreesWithDefault は、同じ場面を default と json で実行した記録が、同じ終了コードと要求を持ち、同じ結論を示すことを確かめる。
@@ -137,6 +140,79 @@ func TestCharacterization_DebugLogLevel(t *testing.T) {
 				if scenario.interrupt == "" && !slices.Equal(logged, received) ||
 					scenario.interrupt != "" && (len(logged) < len(received) || !slices.Equal(logged[:len(received)], received)) {
 					t.Errorf("reco %s: got request logs for %v, want one for each received request %v", command, logged, received)
+				}
+			}
+		})
+	}
+}
+
+// recordedWrite は、writeRecorder が受けた書き込みの一つ。
+type recordedWrite struct {
+	text string
+	// fromProgressLog は、書き込みの呼び出し元に、進行ログの文言の package の関数があったかを示す。
+	fromProgressLog bool
+}
+
+type writeRecorder struct {
+	writes []recordedWrite
+}
+
+func (r *writeRecorder) Write(p []byte) (int, error) {
+	// package のパスを型から取り、package を移したときに見分けが黙って外れないようにする
+	progressLog := reflect.TypeFor[progressview.Writer]().PkgPath() + "."
+	pcs := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	write := recordedWrite{text: string(p)}
+	for {
+		frame, more := frames.Next()
+		if strings.HasPrefix(frame.Function, progressLog) {
+			write.fromProgressLog = true
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	r.writes = append(r.writes, write)
+	return len(p), nil
+}
+
+// TestCharacterization_NoProgress は、すべての場面を --no-progress で実行し、進行ログだけが止まることを確かめる。確かめる性質はテスト戦略の特性テストの検査が定める。
+func TestCharacterization_NoProgress(t *testing.T) {
+	for _, name := range goldenNames(t) {
+		t.Run(name, func(t *testing.T) {
+			scenario := readCharacterizationScenario(t, filepath.Join(characterizationDir, name+".txt"))
+			golden := goldenRuns(t, name)
+			for i, args := range characterizationRuns {
+				shownArgs := append(slices.Clone(args), "--no-progress=false")
+				var recorder writeRecorder
+				code, stdout, requests, host := executeCharacterization(t, scenario, make([]bool, len(scenario.sections)), shownArgs, &recorder)
+				var all, withoutProgressLog strings.Builder
+				progressLogs := 0
+				for _, write := range recorder.writes {
+					all.WriteString(write.text)
+					if write.fromProgressLog {
+						progressLogs++
+						continue
+					}
+					withoutProgressLog.WriteString(write.text)
+				}
+				output := formatCharacterizationRun(shownArgs, code, stdout, all.String(), requests, host)
+				shown := readGoldenRun(shownArgs, output[goldenRunHeader.FindStringIndex(output)[1]:])
+				if shown.exitCode != golden[i].exitCode || shown.stdout != golden[i].stdout || shown.stderr != golden[i].stderr || !slices.Equal(shown.requests, golden[i].requests) {
+					t.Errorf("reco %s: got\n%s\nwant the same as reco %s", strings.Join(shownArgs, " "), output, strings.Join(args, " "))
+					continue
+				}
+				// CLI 仕様のとおり、観測の最初の読み取り要求の前に進行ログが出る。見分けが外れたまま、何も除かない比較で通ることを防ぐ
+				if len(requests) > 0 && progressLogs == 0 {
+					t.Errorf("reco %s: got no write from the progress log, want at least one before the requests %v", strings.Join(shownArgs, " "), requests)
+					continue
+				}
+
+				suppressedArgs := append(slices.Clone(args), "--no-progress")
+				got := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), suppressedArgs)
+				if want := formatCharacterizationRun(suppressedArgs, code, stdout, withoutProgressLog.String(), requests, host); got != want {
+					t.Errorf("reco %s: got\n%s\nwant the run without the option less the progress log\n%s", strings.Join(suppressedArgs, " "), got, want)
 				}
 			}
 		})

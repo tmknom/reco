@@ -74,6 +74,8 @@ reco apply --auto-approve --format json >result.json 2>apply.log
 
 `--auto-approve` は、適用できる変更を人が読む前にすべて実行します。使う前に [Safety](safety.md#--auto-approve-を使うとき) を読みます。
 
+`Reading` の行のような途中経過の行をログに残したくないときは、`plan` と `apply` に `--no-progress` を付けます。付けた `apply` は、GitHub の反映を待つあいだ、一つの変更で最長およそ4分、何も出しません（[Troubleshooting](troubleshooting.md#apply-が止まって見える)）。端末で見ながら実行するときは付けません。
+
 成否は、終了コードと JSON の両方で確かめます。終了コードが `0` なのは、JSON の `status` が `succeeded` のときだけです。オプションの誤りや、標準出力に書けなかったときなど、JSON が出ないこともあるため、標準出力が一つの JSON として読めることも確かめます。
 
 `status` が `succeeded` でなかったときは、`plan` を実行して、残っている変更を確かめてから次の手を決めます。`logical_changes` に `failed` があれば、GitHub に変更が残っている可能性があります。reco は変更を元に戻すことも、送り直すこともしません。

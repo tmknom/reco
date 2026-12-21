@@ -28,6 +28,8 @@ func TestExecute_Success(t *testing.T) {
 		{name: "show --help shows show usage without --repo", args: []string{"show", "--help"}, stdout: "reco show"},
 		{name: "plan --help shows plan usage with the default --config", args: []string{"plan", "--help"}, stdout: "(default ./reco.yaml)"},
 		{name: "apply --help shows apply usage", args: []string{"apply", "--help"}, stdout: "reco apply"},
+		{name: "plan --help shows --no-progress", args: []string{"plan", "--help"}, stdout: "--no-progress"},
+		{name: "apply --help shows --no-progress", args: []string{"apply", "--help"}, stdout: "--no-progress"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

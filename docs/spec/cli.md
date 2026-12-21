@@ -11,8 +11,8 @@
 reco は次のコマンドを提供します。
 
 ```text
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--format FORMAT]
-reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--format FORMAT]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--no-progress] [--format FORMAT]
+reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--no-progress] [--format FORMAT]
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 ```
 
@@ -33,6 +33,7 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 | `--log-level LEVEL` | 全コマンド | `error`。`debug`、`info`、`warn`、`error` など、Go の `log/slog` が解釈できる値 |
 | `--auto-approve` | `apply` | 省略時は対話承認。指定すると自動承認（4章）。`--auto-approve=false` は省略と同じ |
 | `--detailed-exitcode` | `plan` | 省略時は、変更予定の有無で終了コードを分けない。指定すると、適用可能な変更予定があるときに `2` を返す（6章）。`--detailed-exitcode=false` は省略と同じ |
+| `--no-progress` | `plan`、`apply` | 省略時は進行ログ（5.3節）を表示する。指定すると表示しない。`--no-progress=false` は省略と同じ |
 | `--format FORMAT` | 全コマンド | `default`。`default`（人が読む表示）か `json`（機械可読な結果。5章）。大文字小文字を区別する |
 
 `--format` は出力形式だけを選び、設定宣言の読み込み、対象の選択、観測の範囲、認証情報の選択、適用可能性の判断、承認の要否と受け付け方、送る更新要求、終了コードを変えません（[要求定義](requirements.md) の FR-014）。短縮形と別名はなく、端末かどうかで形式を切り替えません。一回の実行に一つだけ指定できます。
@@ -41,11 +42,13 @@ reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
 
 `--detailed-exitcode` も、コマンドラインだけで指定でき、短縮形と別名はありません。設定のずれを定期的に確かめるスクリプトが、出力を解析せずに、変更予定がないことと、適用可能な変更予定があることを分岐できるようにするためのオプションです。名前と値は Terraform の `plan -detailed-exitcode` と同じにしています。
 
+`--no-progress` も、コマンドラインだけで指定でき、短縮形と別名はありません。指定した実行は、待っているあいだ何も表示しないため、利用者がその実行について選んだときだけ進行ログを止めます。変えるのは進行ログを表示するかどうかだけで、設定宣言の読み込み、対象の選択、観測、計画、承認の要否と受け付け方、送る要求、stdout、終了コードを変えません。stderr のほかの出力（エラーの1行、警告、承認プロンプト、自動承認の通知、JSON モードの変更計画、診断ログ）も止めません。
+
 `--log-level` はコマンド名の前後に指定できます。ログレベルは診断ログ（5.2節）の出力を制御するものであり、コマンドの結果、承認に必要な情報、エラー理由を省略するためには使用しません。進行ログ（5.3節）は診断ログではなく、`--log-level` の値によらず表示します。
 
 `--help` (`-h`) は `reco` と各コマンドに、`--version` (`-v`) はコマンドを伴わない `reco` に指定でき、使い方またはバージョンを表示して終了します。コマンドを指定せずに `reco` だけを実行した場合も使い方を表示します。これらと `help`、`completion` コマンドの細かな振る舞いは、`--version` の出力を除いて本仕様で規定しません。`--version` は、ビルド時に埋め込んだバージョンだけを1行で表示し、埋め込まれていなければ `dev` を表示します。リリースの工程が、この出力をタグのバージョンと完全一致で照合するためです。
 
-未定義のコマンド・オプション、不要な位置引数、値のないオプション、不正なオプション値（`--format` の `JSON`、`yaml`、空文字列などを含む）は、処理の開始前にエラーとします。`--repo` は一回の実行に一つだけ指定できます。`show` には `--config` を指定できません。指定した設定ファイルが存在しない、または読み取れない場合もエラーとします。
+未定義のコマンド・オプション、不要な位置引数、値のないオプション、不正なオプション値（`--format` の `JSON`、`yaml`、空文字列などを含む）は、処理の開始前にエラーとします。`--repo` は一回の実行に一つだけ指定できます。`show` には `--config` と `--no-progress` を指定できません。指定した設定ファイルが存在しない、または読み取れない場合もエラーとします。
 
 ### 2.3 リポジトリ指定と対象選択
 
@@ -287,7 +290,7 @@ example/project-a: security.code_scanning_default_setup.query_suite: desired sta
 example/project-a: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 2s (attempt 3 of 9)
 ```
 
-進行ログは、改行で終わる素の文字列の1行です。指定がなくても表示し、`--log-level` と `--format` の値によらず、stderr が端末かどうかでも変えません。JSON モードでも stderr へ表示し、stdout は一つの JSON オブジェクトのままです。進行ログを表示するかどうかと、書けたかどうかで、観測、計画、承認、実行の結果、送る要求、終了コードは変わりません。
+進行ログは、改行で終わる素の文字列の1行です。`--no-progress`（2.2節）を指定しない実行で表示し、`--log-level` と `--format` の値によらず、stderr が端末かどうかでも変えません。JSON モードでも stderr へ表示し、stdout は一つの JSON オブジェクトのままです。進行ログを表示するかどうかと、書けたかどうかで、観測、計画、承認、実行の結果、送る要求、終了コードは変わりません。
 
 設定ファイルの読み込み、入力検証、`--repo` による対象の選択、認証情報の取得に失敗した実行は、観測を始めないため、進行ログを表示しません。観測操作に失敗したら、残りの対象リポジトリの進行ログは表示しません。
 
@@ -308,7 +311,7 @@ example/project-a: security.code_scanning_default_setup.query_suite: desired sta
 | 設定の値、宣言したブランチの名前、要求と応答の本文 | Variable の値などを含む。診断ログと同じ扱いにする（5.2節） |
 | URL、HTTP のステータス、応答ヘッダー | 要求ごとの記録は診断ログが示す |
 
-診断ログとは、次のように役割が違います。`--log-level debug` を指定した実行は、両方を表示します。
+診断ログとは、次のように役割が違います。`--log-level debug` を指定した実行は、両方を表示します。`--no-progress` も指定した実行は、進行ログを表示せず、診断ログを表示します。
 
 | | 進行ログ | 診断ログ |
 |---|---|---|
@@ -316,9 +319,9 @@ example/project-a: security.code_scanning_default_setup.query_suite: desired sta
 | 表示する時点 | これから行うことの前 | 起きたことのあと |
 | 観測し直しについて示すこと | これから待つ秒数、次の観測が何回目か、上限 | 試みごとの確認結果、観測し直すか、打ち切った理由 |
 | 形 | 素の文字列 | JSON の1行 |
-| 表示の条件 | 指定がなくても表示する | `--log-level debug` |
+| 表示の条件 | `--no-progress` を指定しない実行 | `--log-level debug` |
 
-外部契約にするのは、進行ログの種類、表示する時点、出力先、指定がなくても表示すること、出さない情報です。文言と表記は、エラーの1行の `error` の文言と同じく外部契約にしません。
+外部契約にするのは、進行ログの種類、表示する時点、出力先、指定がなくても表示すること、`--no-progress` で止まること、出さない情報です。文言と表記は、エラーの1行の `error` の文言と同じく外部契約にしません。
 
 | Relationship | Target | Target Type |
 |---|---|---|

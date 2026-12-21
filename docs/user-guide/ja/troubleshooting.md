@@ -63,7 +63,7 @@ Plan cannot be applied.
 example/project-a: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
 ```
 
-待つ時間は回を追って長くなり、一つの変更で最長およそ4分かかります。
+待つ時間は回を追って長くなり、一つの変更で最長およそ4分かかります。`--no-progress` を付けた `apply` は、この行を出さずに待ちます。
 
 この行が出ているあいだは、中断せずに待ちます。待っているあいだに中断すると、その変更は確かめられないまま `failed` になり、GitHub に反映されたかを `plan` で確かめ直すことになります。
 
