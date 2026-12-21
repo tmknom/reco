@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/plan"
+	"github.com/tmknom/reco/internal/present/progressview"
 )
 
 func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
@@ -31,6 +32,7 @@ func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Com
 					Out:                       out,
 					GitHubOptions:             githubClientOptions(log, deps),
 					DistinguishPlannedChanges: detailedExitCode,
+					Progress:                  progressview.New(c.ErrOrStderr()),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),

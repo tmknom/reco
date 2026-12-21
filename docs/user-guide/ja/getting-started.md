@@ -50,6 +50,7 @@ repositories:
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -67,6 +68,7 @@ Repositories checked: 1
 
 ```bash
 $ reco apply
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -97,6 +99,7 @@ Repositories completed: 1
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 No changes.
 Repositories checked: 1
 ```

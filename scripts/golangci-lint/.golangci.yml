@@ -168,6 +168,8 @@ linters:
               desc: show does not use the configuration declaration, reconciliation, or change plan
             - pkg: github.com/tmknom/reco/internal/present/executionview
               desc: show does not use the configuration declaration, reconciliation, or change plan
+            - pkg: github.com/tmknom/reco/internal/present/progressview
+              desc: show does not write the progress log
         # 表示の変更が文脈に及ばないよう、結果の提示に依存してよいのは利用者の操作と結果の提示自身に限る (cmd は internal の外)
         present-from-contexts:
           list-mode: lax
@@ -246,6 +248,15 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal
               desc: show uses the presentation of observations, so it depends only on shared terms and observations, not on the configuration declaration, the change plan, or the execution
+        progressview-standalone:
+          list-mode: lax
+          files:
+            - "${base-path}/internal/present/progressview/**"
+          allow:
+            - github.com/tmknom/reco/internal/repository
+          deny:
+            - pkg: github.com/tmknom/reco/internal
+              desc: the progress log shows only repository references and counts, so its wording depends only on the shared repository terms
         jsonresult-standalone:
           list-mode: lax
           files:

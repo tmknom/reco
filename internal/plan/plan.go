@@ -11,6 +11,7 @@ import (
 	"github.com/tmknom/reco/internal/github"
 	"github.com/tmknom/reco/internal/planobservation"
 	"github.com/tmknom/reco/internal/present/changeplanview"
+	"github.com/tmknom/reco/internal/present/progressview"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -26,6 +27,8 @@ type Config struct {
 	GitHubOptions []github.Option
 	// DistinguishPlannedChanges は、変更予定のある変更計画を書き終えたとき、ErrPlannedChanges を返して変更予定のない変更計画と区別するか。
 	DistinguishPlannedChanges bool
+	// Progress は、進行ログの書き手。ゼロ値なら出さず、ほかは変わらない。
+	Progress progressview.Writer
 }
 
 // Run は変更計画を生成し、Out に書く。GitHub の設定は更新しない。
@@ -62,7 +65,7 @@ func generate(ctx context.Context, cfg Config) (changeplan.Plan, error) {
 	if err != nil {
 		return changeplan.Plan{}, err
 	}
-	observed, err := planobservation.ObserveTargets(ctx, github.New(token, cfg.GitHubOptions...), targets)
+	observed, err := planobservation.ObserveTargets(ctx, github.New(token, cfg.GitHubOptions...), targets, cfg.Progress.ObservationStarting)
 	if err != nil {
 		return changeplan.Plan{}, err
 	}

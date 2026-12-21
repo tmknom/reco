@@ -48,6 +48,7 @@ reco plan --config PATH        # ./reco.yaml 以外の設定ファイルを読�
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -61,6 +62,8 @@ Plan: 1 repository to update, 3 changes
 Repositories checked: 1
 ```
 
+先頭の `Reading` の行は、reco がそのリポジトリの設定を GitHub から読み始めたことを示します。変更計画とは別に、標準エラー出力に出ます。
+
 `->` の左が GitHub の今の値、右が設定ファイルに書いた値です。比べるのは設定ファイルに書いた設定だけで、書いていない設定が変わっていても変更計画には出ません。
 
 `Side effect:` のように変更の下に字下げされた行は、その変更に伴って GitHub 上で起きることを示します。承認すると、その内容も含めて実行されます。
@@ -71,6 +74,7 @@ Repositories checked: 1
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -92,6 +96,7 @@ Plan cannot be applied.
 
 ```bash
 $ reco apply
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a

@@ -50,6 +50,7 @@ Use `plan` to show the plan, which compares the configuration file with the curr
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -67,6 +68,7 @@ When you run `apply`, it shows a plan in the same form as `plan` and asks for ap
 
 ```bash
 $ reco apply
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -97,6 +99,7 @@ Run `plan` again.
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 No changes.
 Repositories checked: 1
 ```

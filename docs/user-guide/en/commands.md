@@ -48,6 +48,7 @@ reco plan --config PATH        # read a configuration file other than ./reco.yam
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -61,6 +62,8 @@ Plan: 1 repository to update, 3 changes
 Repositories checked: 1
 ```
 
+The `Reading` line at the top shows that reco has started reading the settings of that repository from GitHub. It is written to standard error, separately from the plan.
+
 The left of `->` is the current value on GitHub, and the right is the value written in the configuration file. reco compares only the settings written in the configuration file, so a setting you did not write does not appear in the plan even if it has changed.
 
 Lines indented under a change, such as `Side effect:`, show what happens on GitHub along with that change. When you approve, they are carried out as part of the plan.
@@ -71,6 +74,7 @@ A change that cannot be made in the repository's current state gets an `Applicab
 
 ```bash
 $ reco plan
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a
@@ -92,6 +96,7 @@ Shows the plan and asks for approval, then changes the settings once you approve
 
 ```bash
 $ reco apply
+Reading example/project-a (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: example/project-a

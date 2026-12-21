@@ -9,6 +9,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
@@ -44,6 +45,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
@@ -64,6 +66,7 @@ Applying changes...
     Desired state: not checked
     Possible cause: the value may exceed 48,000 bytes, or the variables may have reached the limit of GitHub (500 for a repository, 100 for an environment); shorten the value or remove unneeded variables on GitHub, then apply again
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"change actions.variables.GO_VERSION failed: create repository variable \"GO_VERSION\" owner/repo: request not processable (HTTP 422)"}
 --- requests ---
@@ -122,6 +125,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

@@ -17,6 +17,7 @@ import (
 	"github.com/tmknom/reco/internal/present/changeplanview"
 	"github.com/tmknom/reco/internal/present/executionview"
 	"github.com/tmknom/reco/internal/present/jsonresult"
+	"github.com/tmknom/reco/internal/present/progressview"
 	"github.com/tmknom/reco/internal/repository"
 )
 
@@ -43,6 +44,8 @@ type Config struct {
 	GitHubOptions []github.Option
 	// Log は、承認のあとの実行の過程の診断ログを出す先。nil なら出さず、ほかは変わらない。
 	Log *slog.Logger
+	// Progress は、進行ログの書き手。ゼロ値なら出さず、ほかは変わらない。
+	Progress progressview.Writer
 }
 
 // Run は変更計画を生成して PresentationOut に提示し、承認されたときだけ GitHub の設定を更新して、変更結果を Out に書く。
@@ -78,7 +81,7 @@ func generate(ctx context.Context, cfg Config) (*github.Client, changeplan.Plan,
 		return nil, changeplan.Plan{}, err
 	}
 	client := github.New(token, cfg.GitHubOptions...)
-	observed, err := planobservation.ObserveTargets(ctx, client, targets)
+	observed, err := planobservation.ObserveTargets(ctx, client, targets, cfg.Progress.ObservationStarting)
 	if err != nil {
 		return client, changeplan.Plan{}, err
 	}

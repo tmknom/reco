@@ -39,6 +39,9 @@ When a setting is changed on the GitHub settings page or elsewhere, the configur
 
 ```text
 $ reco plan
+Reading example/project-a (1 of 3)...
+Reading example/project-b (2 of 3)...
+Reading example/project-c (3 of 3)...
 No changes.
 Repositories checked: 3
 ```
@@ -63,7 +66,7 @@ When you archive a repository you are done with, archive it on the GitHub settin
 
 ## Run from scripts and CI
 
-To change settings where there is no terminal, such as in CI, add `--auto-approve` and `--format json`. The result is written to standard output as a single JSON document, and the plan for people to read is written to standard error.
+To change settings where there is no terminal, such as in CI, add `--auto-approve` and `--format json`. The result is written to standard output as a single JSON document, and the plan for people to read is written to standard error. Standard error also carries the `Reading` lines, which show the repository reco has started reading.
 
 ```bash
 reco apply --auto-approve --format json >result.json 2>apply.log

@@ -12,6 +12,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -51,6 +52,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -75,6 +77,7 @@ Applying changes...
     Possible cause: the declared reviewers may include no one who can review deployments, such as only IDs of users that do not exist; correct the IDs and apply again
     Possible cause: the plan of the repository owner may not allow required reviewers or wait timers on private repositories, where GitHub rejects even an update that removes them; if so, remove this setting of the environment from the configuration file
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"change environments.production.reviewers failed: set required reviewers of environment \"production\" owner/repo: request not processable (HTTP 422)"}
 --- requests ---
@@ -137,6 +140,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

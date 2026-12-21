@@ -19,6 +19,7 @@ import (
 	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 	"github.com/tmknom/reco/internal/observation"
+	"github.com/tmknom/reco/internal/present/progressview"
 	"github.com/tmknom/reco/internal/setting"
 )
 
@@ -391,6 +392,94 @@ func TestRunJSON(t *testing.T) {
 		}
 		if out.Len() != 0 {
 			t.Errorf("got Out %q, want empty", out.String())
+		}
+	})
+}
+
+// TestRun_ProgressLog は、計画時の観測の開始が Progress に対象リポジトリごとの1行として書かれ、進行ログが変更計画、error、送る要求を変えないことを確かめる。
+// 進行ログには、トークン、Variable の値 (宣言した値と GitHub が返した値)、応答の Location が現れない。
+//
+//trace:checks QR-001
+func TestRun_ProgressLog(t *testing.T) {
+	// 秘密情報の目印は、ほかに現れない文字列にし、進行ログに現れたら漏れとして検出する
+	const (
+		authorizationMarker = "marker-token-5f2c"
+		locationMarker      = "marker-location-9a1e"
+		requestValueMarker  = "marker-request-value-8c4f"
+		responseValueMarker = "marker-response-value-1b6d"
+	)
+	source := "repositories:\n" +
+		"  - name: owner/first\n    actions:\n      variables:\n        - name: NEW_VARIABLE\n          value: " + requestValueMarker + "\n" +
+		"  - name: owner/second\n    general:\n      allow_auto_merge: true\n"
+	routes := githubtest.Routes(t, map[string]githubtest.Response{
+		"GET /repos/owner/first": githubtest.OK(githubtest.RepositoryBody{ID: 1, Admin: true}.JSON()),
+		"GET /repos/owner/first/actions/variables": githubtest.OK(githubtest.VariablesBody{
+			TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "UNDECLARED", Value: responseValueMarker}},
+		}.JSON()),
+		"GET /repos/owner/second": githubtest.OK(githubtest.RepositoryBody{ID: 2}.JSON()),
+	})
+	type result struct {
+		out      string
+		err      error
+		requests []string
+	}
+	run := func(t *testing.T, token func(context.Context) (string, error), progress progressview.Writer) result {
+		t.Helper()
+		server := githubtest.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "https://api.github.com/repositories/1?"+locationMarker)
+			routes.ServeHTTP(w, r)
+		}))
+		var out bytes.Buffer
+		err := Run(context.Background(), Config{
+			Token:         token,
+			Configuration: configuration.File{Dir: fstest.MapFS{"reco.yaml": {Data: []byte(source)}}, Name: "reco.yaml", Path: "./reco.yaml"},
+			Out:           &out,
+			GitHubOptions: []github.Option{github.WithBaseURL(server.URL())},
+			Progress:      progress,
+		})
+		return result{out: out.String(), err: err, requests: server.RequestLines()}
+	}
+
+	t.Run("start of each observation is written in the declared order without secrets or values", func(t *testing.T) {
+		var progress bytes.Buffer
+
+		got := run(t, staticToken(authorizationMarker), progressview.New(&progress))
+
+		if got.err != nil {
+			t.Fatalf("Run() error = %v", got.err)
+		}
+		lines := strings.SplitAfter(progress.String(), "\n")
+		if len(lines) != 3 || !strings.Contains(lines[0], "owner/first") || !strings.Contains(lines[1], "owner/second") || lines[2] != "" {
+			t.Errorf("got progress log %q, want one line for owner/first and then one for owner/second", progress.String())
+		}
+		for _, mark := range []string{authorizationMarker, locationMarker, requestValueMarker, responseValueMarker} {
+			if strings.Contains(progress.String(), mark) {
+				t.Errorf("got progress log containing %q, want none", mark)
+			}
+		}
+	})
+
+	t.Run("progress log does not change the change plan, the error, or the requests", func(t *testing.T) {
+		written := run(t, staticToken(authorizationMarker), progressview.New(&bytes.Buffer{}))
+		for name, progress := range map[string]progressview.Writer{"zero value": {}, "failing writer": progressview.New(failingWriter{})} {
+			got := run(t, staticToken(authorizationMarker), progress)
+			if got.out != written.out || got.err != nil || written.err != nil || !slices.Equal(got.requests, written.requests) {
+				t.Errorf("%s: got Out %q, error %v, requests %v, want the same as with a progress log: Out %q, error %v, requests %v",
+					name, got.out, got.err, got.requests, written.out, written.err, written.requests)
+			}
+		}
+		if len(written.requests) == 0 {
+			t.Error("got no request, want the plan-time observation")
+		}
+	})
+
+	t.Run("token failure writes no progress log", func(t *testing.T) {
+		var progress bytes.Buffer
+
+		got := run(t, func(context.Context) (string, error) { return "", errToken }, progressview.New(&progress))
+
+		if !errors.Is(got.err, errToken) || progress.Len() != 0 {
+			t.Errorf("Run() error = %v, progress log = %q, want %v and no progress log", got.err, progress.String(), errToken)
 		}
 	})
 }

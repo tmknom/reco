@@ -12,6 +12,8 @@ Repository: owner/second
 Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
 --- stderr ---
+Reading owner/repo (1 of 2)...
+Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -65,6 +67,8 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 2)...
+Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -89,6 +93,8 @@ Applying changes...
   owner/second: not attempted
     Stopped: a preceding repository did not complete
 --- stderr ---
+Reading owner/repo (1 of 2)...
+Reading owner/second (2 of 2)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
 --- requests ---
@@ -175,6 +181,8 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 2)...
+Reading owner/second (2 of 2)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo
