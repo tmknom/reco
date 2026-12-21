@@ -9,6 +9,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -43,6 +44,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -63,6 +65,7 @@ Applying changes...
     Desired state: not checked
     Possible cause: GitHub may have changed how it handles can_admins_bypass, which its REST API documentation does not list; remove can_admins_bypass from the configuration file and set it in the environment settings on GitHub
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"change environments.production.can_admins_bypass failed: set can_admins_bypass of environment \"production\" owner/repo: request not processable (HTTP 422)"}
 --- requests ---
@@ -120,6 +123,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

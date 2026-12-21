@@ -34,6 +34,8 @@ Run `reco plan` to see where GitHub differs from the file. Nothing is changed.
 
 ```console
 $ reco plan
+Reading your-name/api (1 of 2)...
+Reading your-name/website (2 of 2)...
 Configuration: ./reco.yaml
 
 Repository: your-name/api

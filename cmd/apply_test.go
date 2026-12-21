@@ -40,8 +40,8 @@ func TestApply_NoChanges(t *testing.T) {
 	if !strings.Contains(stdout, "No changes.") {
 		t.Errorf("got stdout %q, want No changes.", stdout)
 	}
-	if stderr != "" {
-		t.Errorf("got stderr %q, want no approval prompt", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/second"); rest != "" {
+		t.Errorf("got stderr %q, want no approval prompt after the progress log", stderr)
 	}
 	got := server.Requests()
 	if len(got) != 1 || got[0].Method != http.MethodGet || got[0].Path != "/repos/owner/second" {
@@ -68,8 +68,8 @@ func TestApply_Approved(t *testing.T) {
 	if !strings.Contains(stdout, "owner/repo: completed") {
 		t.Errorf("got stdout %q, want owner/repo: completed", stdout)
 	}
-	if stderr != approvalPrompt {
-		t.Errorf("got stderr %q, want only the approval prompt", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != approvalPrompt {
+		t.Errorf("got stderr %q, want only the approval prompt after the progress log", stderr)
 	}
 	got := server.Requests()
 	want := []string{http.MethodGet, http.MethodGet, http.MethodPatch, http.MethodGet}
@@ -169,9 +169,10 @@ func TestApply_NotApproved(t *testing.T) {
 			if !strings.Contains(stdout, "general.allow_auto_merge: false -> true") {
 				t.Errorf("got stdout %q, want the change plan", stdout)
 			}
-			log, ok := strings.CutPrefix(stderr, tc.wantPrompt)
+			_, rest := cutProgressLog(t, stderr, "owner/repo")
+			log, ok := strings.CutPrefix(rest, tc.wantPrompt)
 			if !ok {
-				t.Errorf("got stderr %q, want it to start with %q", stderr, tc.wantPrompt)
+				t.Errorf("got stderr %q, want %q after the progress log", stderr, tc.wantPrompt)
 			}
 			records := errorRecords(t, log)
 			if len(records) != 1 || records[0]["msg"] != "command failed" {
@@ -324,8 +325,8 @@ func TestApply_ApprovedMultipleRepositories(t *testing.T) {
 	if code := execute(context.Background(), []string{"apply"}, env, dependencies{after: after, githubOptions: opts}); code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr.String())
 	}
-	if stderr.String() != approvalPrompt {
-		t.Errorf("got stderr %q, want the approval prompt once", stderr.String())
+	if _, rest := cutProgressLog(t, stderr.String(), "owner/repo", "owner/second"); rest != approvalPrompt {
+		t.Errorf("got stderr %q, want the approval prompt once after the progress log", stderr.String())
 	}
 	for _, want := range []string{"owner/repo: completed\n  owner/second: completed\n", "Repositories completed: 2"} {
 		if !strings.Contains(stdout.String(), want) {
@@ -377,7 +378,8 @@ func TestApply_SecondObservationFailureFailsBeforeApproval(t *testing.T) {
 	if strings.Contains(stderr, approvalPrompt) {
 		t.Errorf("got stderr with the approval prompt, want none")
 	}
-	if records := errorRecords(t, stderr); len(records) != 1 || records[0]["msg"] != "command failed" {
+	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
+	if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
 		t.Errorf("got ERROR records %v, want one command failed record", records)
 	}
 	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet, http.MethodGet}) {
@@ -401,8 +403,8 @@ func TestApply_NoChangesForAllRepositories(t *testing.T) {
 	if want := "No changes.\nRepositories checked: 2\n"; stdout != want {
 		t.Errorf("got stdout %q, want %q", stdout, want)
 	}
-	if stderr != "" {
-		t.Errorf("got stderr %q, want no approval prompt", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second"); rest != "" {
+		t.Errorf("got stderr %q, want no approval prompt after the progress log", stderr)
 	}
 	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet, http.MethodGet}) {
 		t.Errorf("got requests %v, want the two observation GETs only", got)
@@ -416,12 +418,14 @@ func TestApply_FailsBeforeApproval(t *testing.T) {
 		args   []string
 		getenv map[string]string
 		status int
+		// observed は、計画時の観測を始める対象リポジトリ。観測を始めない実行は、進行ログの行も出さない。
+		observed []string
 	}{
 		{name: "empty --config", args: []string{"apply", "--config", ""}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
 		{name: "positional argument", args: []string{"apply", "extra"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
 		{name: "--detailed-exitcode is not defined for apply", args: []string{"apply", "--detailed-exitcode"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusOK},
 		{name: "token missing", args: []string{"apply"}, getenv: map[string]string{}, status: http.StatusOK},
-		{name: "observation failure", args: []string{"apply"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusUnauthorized},
+		{name: "observation failure", args: []string{"apply"}, getenv: map[string]string{"GH_TOKEN": ghEnvValue}, status: http.StatusUnauthorized, observed: []string{"owner/repo"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+" fails without asking for approval", func(t *testing.T) {
@@ -437,7 +441,8 @@ func TestApply_FailsBeforeApproval(t *testing.T) {
 			if strings.Contains(stdout+stderr, approvalPrompt) {
 				t.Errorf("got output with the approval prompt, want none")
 			}
-			if records := errorRecords(t, stderr); len(records) != 1 || records[0]["msg"] != "command failed" {
+			_, rest := cutProgressLog(t, stderr, tc.observed...)
+			if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
 				t.Errorf("got error records %v, want one command failed", records)
 			}
 			if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
@@ -511,8 +516,8 @@ func TestApply_AutoApproved(t *testing.T) {
 			if code != 0 {
 				t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 			}
-			if stderr != autoApprovalNotice {
-				t.Errorf("got stderr %q, want only the auto-approval notice", stderr)
+			if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != autoApprovalNotice {
+				t.Errorf("got stderr %q, want only the auto-approval notice after the progress log", stderr)
 			}
 			if stdout != wantStdout {
 				t.Errorf("got stdout %q, want the same as interactive approval %q", stdout, wantStdout)
@@ -544,8 +549,8 @@ func TestApply_AutoApproveNoChanges(t *testing.T) {
 	if !strings.Contains(stdout, "No changes.") {
 		t.Errorf("got stdout %q, want No changes.", stdout)
 	}
-	if stderr != "" {
-		t.Errorf("got stderr %q, want no auto-approval notice", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != "" {
+		t.Errorf("got stderr %q, want no auto-approval notice after the progress log", stderr)
 	}
 	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet}) {
 		t.Errorf("got requests %v, want the observation GET only", got)

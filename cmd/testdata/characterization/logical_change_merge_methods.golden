@@ -10,6 +10,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -57,6 +58,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -77,6 +79,7 @@ Applying changes...
 Apply complete.
 Repositories completed: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 --- requests ---
 GET /repos/owner/repo
@@ -146,6 +149,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

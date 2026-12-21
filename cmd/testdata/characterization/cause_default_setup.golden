@@ -9,6 +9,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -42,6 +43,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -64,6 +66,7 @@ Applying changes...
 
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check"}
 --- requests ---
@@ -136,6 +139,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

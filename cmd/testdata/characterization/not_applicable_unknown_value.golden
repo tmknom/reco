@@ -16,6 +16,7 @@ Repositories checked: 1
 
 Plan cannot be applied.
 --- stderr ---
+Reading owner/repo (1 of 1)...
 {"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable"}
 --- requests ---
 GET /repos/owner/repo
@@ -92,6 +93,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 {"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable"}
 --- requests ---
 GET /repos/owner/repo
@@ -119,6 +121,7 @@ Repositories checked: 1
 
 Plan cannot be applied.
 --- stderr ---
+Reading owner/repo (1 of 1)...
 {"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.workflow_permissions.default_workflow_permissions is not applicable; owner/repo: environments.production is not applicable; owner/repo: security.dependabot_security_updates is not applicable; no changes made"}
 --- requests ---
 GET /repos/owner/repo
@@ -199,6 +202,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

@@ -9,6 +9,7 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/approval"
+	"github.com/tmknom/reco/internal/present/progressview"
 )
 
 func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
@@ -47,6 +48,7 @@ func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Co
 					After:           deps.after,
 					GitHubOptions:   githubClientOptions(log, deps),
 					Log:             log,
+					Progress:        progressview.New(c.ErrOrStderr()),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),

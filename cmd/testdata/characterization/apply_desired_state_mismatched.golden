@@ -9,6 +9,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -41,6 +42,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -61,6 +63,7 @@ Applying changes...
 
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"owner/repo: change general.delete_branch_on_merge failed: Update request: succeeded | Desired state: does not match"}
 --- requests ---
@@ -119,6 +122,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

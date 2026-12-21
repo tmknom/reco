@@ -15,6 +15,7 @@ Repository: owner/repo
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -68,6 +69,7 @@ exit code: 0
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -95,6 +97,7 @@ Applying changes...
     Desired state: not checked
     Possible cause: the target of this update, or the environment it belongs to, may have been deleted after reco read it just before the update; run reco plan to see the current state
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 {"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: delete ruleset \"protect-main\" owner/repo: not found or not accessible (HTTP 404)"}
 --- requests ---
@@ -172,6 +175,7 @@ exit code: 1
   ]
 }
 --- stderr ---
+Reading owner/repo (1 of 1)...
 Configuration: ./reco.yaml
 
 Repository: owner/repo

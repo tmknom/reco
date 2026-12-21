@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,8 @@ type planCase struct {
 	name   string
 	src    string
 	routes map[string]githubtest.Response
+	// observed は、計画時の観測を始める対象リポジトリ。stderr の先頭に、その進行ログの行が出る。
+	observed []string
 }
 
 //trace:checks FR-002 FR-003 FR-007 QR-001
@@ -27,12 +30,14 @@ func TestPlan_Success(t *testing.T) {
 		configName string
 		src        string
 		args       []string
-		wantPaths  []string
+		// wantObserved は、計画時の観測を始める対象リポジトリ。
+		wantObserved []string
+		wantPaths    []string
 	}{
-		{name: "omitted --config reads reco.yaml in the working directory", configName: "reco.yaml", src: declaredRepository, args: []string{"plan"}, wantPaths: []string{"/repos/owner/repo"}},
-		{name: "relative --config is resolved against the working directory", configName: "sub/custom.yaml", src: declaredRepository, args: []string{"plan", "--config", "sub/custom.yaml"}, wantPaths: []string{"/repos/owner/repo"}},
-		{name: "--repo selects one of the declared repositories", configName: "reco.yaml", src: declaredTwoRepositories, args: []string{"plan", "--repo", "owner/second"}, wantPaths: []string{"/repos/owner/second"}},
-		{name: "omitted --repo observes all declared repositories in the declared order", configName: "reco.yaml", src: declaredTwoRepositories, args: []string{"plan"}, wantPaths: []string{"/repos/owner/repo", "/repos/owner/second"}},
+		{name: "omitted --config reads reco.yaml in the working directory", configName: "reco.yaml", src: declaredRepository, args: []string{"plan"}, wantObserved: []string{"owner/repo"}, wantPaths: []string{"/repos/owner/repo"}},
+		{name: "relative --config is resolved against the working directory", configName: "sub/custom.yaml", src: declaredRepository, args: []string{"plan", "--config", "sub/custom.yaml"}, wantObserved: []string{"owner/repo"}, wantPaths: []string{"/repos/owner/repo"}},
+		{name: "--repo selects one of the declared repositories", configName: "reco.yaml", src: declaredTwoRepositories, args: []string{"plan", "--repo", "owner/second"}, wantObserved: []string{"owner/second"}, wantPaths: []string{"/repos/owner/second"}},
+		{name: "omitted --repo observes all declared repositories in the declared order", configName: "reco.yaml", src: declaredTwoRepositories, args: []string{"plan"}, wantObserved: []string{"owner/repo", "owner/second"}, wantPaths: []string{"/repos/owner/repo", "/repos/owner/second"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,8 +52,8 @@ func TestPlan_Success(t *testing.T) {
 			if !strings.Contains(stdout, "general.allow_auto_merge: false -> true") {
 				t.Errorf("got stdout %q, want the change plan", stdout)
 			}
-			if stderr != "" {
-				t.Errorf("got stderr %q, want empty", stderr)
+			if _, rest := cutProgressLog(t, stderr, tc.wantObserved...); rest != "" {
+				t.Errorf("got stderr %q, want only the progress log line of each observed repository", stderr)
 			}
 			// plan は GitHub の設定を更新しないため、受け取る要求は観測の GET だけになる
 			got := server.Requests()
@@ -91,8 +96,8 @@ func TestPlan_ActionsPermissions(t *testing.T) {
 			t.Errorf("got stdout %q, want it to contain %q", stdout, want)
 		}
 	}
-	if stderr != "" {
-		t.Errorf("got stderr %q, want empty", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != "" {
+		t.Errorf("got stderr %q, want only the progress log line", stderr)
 	}
 	wantPaths := []string{
 		"/repos/owner/repo", "/repos/owner/repo/actions/permissions", "/repos/owner/repo/actions/permissions/selected-actions", "/repos/owner/repo/code-scanning/default-setup",
@@ -126,7 +131,8 @@ func TestPlan_NotApplicable(t *testing.T) {
 	if !strings.Contains(stdout, "Repository: owner/repo\n") {
 		t.Errorf("got stdout %q, want the change plan", stdout)
 	}
-	if records := errorRecords(t, stderr); len(records) != 1 || records[0]["msg"] != "command failed" {
+	_, rest := cutProgressLog(t, stderr, "owner/repo")
+	if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
 		t.Errorf("got ERROR records %v, want one command failed", records)
 	}
 	if strings.Contains(stdout, `"level"`) {
@@ -237,7 +243,8 @@ func TestPlan_ObservationFailure(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
+	_, rest := cutProgressLog(t, stderr, "owner/repo")
+	records := errorRecords(t, rest)
 	if len(records) != 1 || records[0]["msg"] != "command failed" {
 		t.Fatalf("got ERROR records %v, want one command failed record", records)
 	}
@@ -268,8 +275,11 @@ func TestPlan_FormatDefaultIsUnchanged(t *testing.T) {
 			if code != omittedCode || stdout != omittedStdout {
 				t.Errorf("--format default got (%d, %q), want the same as the omitted option (%d, %q)", code, stdout, omittedCode, omittedStdout)
 			}
+			progress, rest := cutProgressLog(t, stderr, tc.observed...)
+			omittedProgress, omittedRest := cutProgressLog(t, omittedStderr, tc.observed...)
 			// stderr のエラーの記録は時刻を持つため、時刻を除いて比べる
-			if got, want := withoutTime(errorRecords(t, stderr)), withoutTime(errorRecords(t, omittedStderr)); !reflect.DeepEqual(got, want) || strings.Count(stderr, "\n") != strings.Count(omittedStderr, "\n") {
+			if got, want := withoutTime(errorRecords(t, rest)), withoutTime(errorRecords(t, omittedRest)); !reflect.DeepEqual(got, want) ||
+				!slices.Equal(progress, omittedProgress) || strings.Count(rest, "\n") != strings.Count(omittedRest, "\n") {
 				t.Errorf("--format default got stderr %q, want the same as the omitted option %q", stderr, omittedStderr)
 			}
 		})
@@ -303,8 +313,8 @@ func TestPlan_DetailedExitCode(t *testing.T) {
 				if code != want {
 					t.Errorf("got exit code %d, want %d (stderr %q)", code, want, stderr)
 				}
-				if want != 1 && stderr != "" {
-					t.Errorf("got stderr %q, want empty", stderr)
+				if _, rest := cutProgressLog(t, stderr, tc.observed...); want != 1 && rest != "" {
+					t.Errorf("got stderr %q, want no error line after the progress log", stderr)
 				}
 				if falseCode, _, _ := runExecute(t, env, opts, "plan", "--detailed-exitcode=false", "--format", format); falseCode != omittedCode {
 					t.Errorf("--detailed-exitcode=false got exit code %d, want %d of the omitted option", falseCode, omittedCode)
@@ -325,8 +335,8 @@ func TestPlan_JSON_Success(t *testing.T) {
 	if code != 0 {
 		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr)
 	}
-	if stderr != "" {
-		t.Errorf("got stderr %q, want empty", stderr)
+	if _, rest := cutProgressLog(t, stderr, "owner/repo"); rest != "" {
+		t.Errorf("got stderr %q, want only the progress log line", stderr)
 	}
 	result := decodeSingleJSONObject(t, stdout)
 	if err := jsonoutputtest.Strict(t, schemaPath, nil).Validate(result); err != nil {
@@ -367,7 +377,9 @@ func TestPlan_JSON_NotApplicable(t *testing.T) {
 	if result["status"] != "not_applicable" {
 		t.Errorf("got status %v, want not_applicable", result["status"])
 	}
-	records, defaultRecords := errorRecords(t, stderr), errorRecords(t, defaultStderr)
+	_, rest := cutProgressLog(t, stderr, notApplicable.observed...)
+	_, defaultRest := cutProgressLog(t, defaultStderr, notApplicable.observed...)
+	records, defaultRecords := errorRecords(t, rest), errorRecords(t, defaultRest)
 	if len(records) != 1 || len(defaultRecords) != 1 || records[0]["error"] != defaultRecords[0]["error"] {
 		t.Errorf("got ERROR records %v, want the one record of the default format %v", records, defaultRecords)
 	}
@@ -395,7 +407,8 @@ func TestPlan_JSON_ObservationFailure(t *testing.T) {
 	if _, ok := result["repositories"]; ok {
 		t.Errorf("got %v, want no change plan of the repository observed before the failure", result)
 	}
-	records := errorRecords(t, stderr)
+	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
+	records := errorRecords(t, rest)
 	if len(records) != 1 {
 		t.Fatalf("got ERROR records %v, want one", records)
 	}
@@ -491,7 +504,9 @@ func TestPlan_SecondObservationFailure(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
+	// 進行ログの行も、観測を始めた2件ぶんだけ出る。3件目の行が出れば、エラーの記録として読めずに失敗する
+	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
+	records := errorRecords(t, rest)
 	if len(records) != 1 || records[0]["msg"] != "command failed" {
 		t.Fatalf("got ERROR records %v, want one command failed record", records)
 	}
@@ -508,9 +523,10 @@ func TestPlan_SecondObservationFailure(t *testing.T) {
 func planCases() []planCase {
 	return []planCase{
 		{
-			name:   "no changes",
-			src:    declaredRepository,
-			routes: map[string]githubtest.Response{"GET /repos/owner/repo": {Status: http.StatusOK, Body: repositoryBody}},
+			name:     "no changes",
+			src:      declaredRepository,
+			routes:   map[string]githubtest.Response{"GET /repos/owner/repo": {Status: http.StatusOK, Body: repositoryBody}},
+			observed: []string{"owner/repo"},
 		},
 		{
 			name: "two repositories, the first without changes",
@@ -519,6 +535,7 @@ func planCases() []planCase {
 				"GET /repos/owner/repo":   {Status: http.StatusOK, Body: repositoryBody},
 				"GET /repos/owner/second": {Status: http.StatusOK, Body: mismatchedRepositoryBody},
 			},
+			observed: []string{"owner/repo", "owner/second"},
 		},
 		{
 			name: "a change that is not applicable and one that is",
@@ -527,6 +544,7 @@ func planCases() []planCase {
 				"GET /repos/owner/repo":                     {Status: http.StatusOK, Body: mismatchedRepositoryBody},
 				"GET /repos/owner/repo/actions/permissions": {Status: http.StatusOK, Body: githubtest.ActionsDisabledBody},
 			},
+			observed: []string{"owner/repo"},
 		},
 	}
 }

@@ -39,6 +39,9 @@ GitHub の設定画面などで設定が変えられると、設定ファイル�
 
 ```text
 $ reco plan
+Reading example/project-a (1 of 3)...
+Reading example/project-b (2 of 3)...
+Reading example/project-c (3 of 3)...
 No changes.
 Repositories checked: 3
 ```
@@ -63,7 +66,7 @@ Environment、変数、Ruleset も、要素を消しただけでは GitHub 上�
 
 ## スクリプトや CI から実行する
 
-CI のように端末のない環境から設定を変えるときは、`--auto-approve` と `--format json` を付けます。結果は標準出力に一つの JSON で出て、人が読む変更計画は標準エラー出力に出ます。
+CI のように端末のない環境から設定を変えるときは、`--auto-approve` と `--format json` を付けます。結果は標準出力に一つの JSON で出て、人が読む変更計画は標準エラー出力に出ます。標準エラー出力には、reco が読み始めたリポジトリを示す `Reading` の行も出ます。
 
 ```bash
 reco apply --auto-approve --format json >result.json 2>apply.log
