@@ -13,7 +13,7 @@ import (
 )
 
 // schemaPath は、公開する JSON Schema。テストは package のディレクトリで動くため、そこからの相対パスで読む。
-const schemaPath = "../../../docs/spec/json-output.schema.json"
+const schemaPath = "../../../schema/json-output.schema.json"
 
 // TestSchema_EnumerationsMatchGo は、apply の列挙のすべての値の JSON の語が、スキーマの既知の値と一致することを確かめる。
 // 列挙かスキーマの片方だけに値を足すか、二つの値を同じ語に写したら失敗させる。

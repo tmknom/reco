@@ -346,7 +346,7 @@ func TestApplyPlan(t *testing.T) {
 }
 
 // schemaPath は、公開する JSON Schema。テストは package のディレクトリで動くため、そこからの相対パスで読む。
-const schemaPath = "../../docs/spec/json-output.schema.json"
+const schemaPath = "../../schema/json-output.schema.json"
 
 // TestApplyPlanJSON は、JSON モードの流れのつなぎ目を確かめる。変更計画を PresentationOut に提示してから承認を求め、
 // Out には機械可読な結果を一度だけ書き、承認が成立する前に結果を作れなければ Out に何も書かない。

@@ -51,7 +51,7 @@ reco が変えるのは、設定ファイルに値を書いた設定だけです
 設定ファイルの先頭に次のコメントを書くと、YAML Language Server を使うエディター（Visual Studio Code の YAML 拡張など）が、キーを補完し、キーの説明を表示し、キーの綴りや値の型の誤りを指摘します。reco はこの行を読み飛ばします。
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/docs/spec/configuration.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/schema/configuration.schema.json
 repositories:
   - name: example/project-a
     general:
@@ -479,7 +479,7 @@ GitHub 上にある Ruleset は、`reco show` の `rulesets` の表示から、�
 ## References
 
 - [YAML 設定仕様](../../spec/configuration.md)：キーと値、組み合わせの規則、一覧の読み方（2.1節）、Environment の `state: absent` と一緒に書けないキー（11.6節）、Ruleset のパラメータを省略できないこと（13.5節）
-- [設定ファイルの JSON Schema](../../spec/configuration.schema.json)：エディターが読む、キー、型、選べる値の定義
+- [設定ファイルの JSON Schema](../../../schema/configuration.schema.json)：エディターが読む、キー、型、選べる値の定義
 - [設定ファイルのインターフェイス設計方針](../../contributing/configuration-policy.md)：設定ファイルの JSON Schema の配布の方法と、Schema が表す規則と表さない規則（9章）
 - [YAML Language Server](https://github.com/redhat-developer/yaml-language-server)：先頭のコメントでの Schema の指定
 - [設定ごとの設計](../../design/settings/README.md)：適用できない条件、書いた設定と一緒に変わる設定、`plan` が `Note:` を付ける変更

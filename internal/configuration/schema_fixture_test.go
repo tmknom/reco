@@ -13,7 +13,7 @@ import (
 )
 
 // configurationSchemaPath は、設定ファイルの JSON Schema。テストは package のディレクトリで動くため、そこからの相対パスで読む。
-const configurationSchemaPath = "../../docs/spec/configuration.schema.json"
+const configurationSchemaPath = "../../schema/configuration.schema.json"
 
 // repositoryHead は、repositories[] の要素の中身だけを書いた例を、設定ファイル全体にするために前に足す行。
 const repositoryHead = "repositories:\n  - name: owner/repo\n"
