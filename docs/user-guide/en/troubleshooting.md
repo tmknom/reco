@@ -63,7 +63,7 @@ After an update, `apply` reads the value again and checks that it matches the co
 example/project-a: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
 ```
 
-The wait gets longer each time, and one change can take up to about four minutes.
+The wait gets longer each time, and one change can take up to about four minutes. With `--no-progress`, `apply` waits without showing this line.
 
 While this line is shown, wait without interrupting. If you interrupt during the wait, the change ends as `failed` without being checked, and you have to check with `plan` whether GitHub applied it.
 

@@ -8,13 +8,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tmknom/reco/internal/plan"
-	"github.com/tmknom/reco/internal/present/progressview"
 )
 
 func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var format formatFlag
 	var detailedExitCode bool
+	var noProgress noProgressFlag
 	config := newConfigFlag()
 	c := &cobra.Command{
 		Use:   "plan",
@@ -32,7 +32,7 @@ func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Com
 					Out:                       out,
 					GitHubOptions:             githubClientOptions(log, deps),
 					DistinguishPlannedChanges: detailedExitCode,
-					Progress:                  progressview.New(c.ErrOrStderr()),
+					Progress:                  noProgress.writer(c.ErrOrStderr()),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
@@ -44,5 +44,6 @@ func newPlanCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Com
 	c.Flags().Var(&repo, "repo", "declared repository to plan")
 	c.Flags().Var(&format, "format", "output format: default or json")
 	c.Flags().BoolVar(&detailedExitCode, "detailed-exitcode", false, "exit with 2 when the plan has changes that can be applied")
+	noProgress.register(c)
 	return c
 }

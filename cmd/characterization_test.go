@@ -382,12 +382,19 @@ func goldenNames(t *testing.T) []string {
 // 実行ごとに stub を立て直し、応答の並びを最初から使う。
 func runCharacterization(t *testing.T, scenario characterizationScenario, used []bool, args []string) string {
 	t.Helper()
+	var stderr bytes.Buffer
+	code, stdout, requests, host := executeCharacterization(t, scenario, used, args, &stderr)
+	return formatCharacterizationRun(args, code, stdout, stderr.String(), requests, host)
+}
+
+// executeCharacterization は、場面を args で一度実行し、stderr を stderr に書かせて、終了コード、stdout、stub が受けた要求、stub の接続先 host を返す。
+func executeCharacterization(t *testing.T, scenario characterizationScenario, used []bool, args []string, stderr io.Writer) (code int, stdout string, requests []string, host string) {
+	t.Helper()
 	workDir := t.TempDir()
 	writeConfig(t, workDir, "reco.yaml", scenario.config)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var mu sync.Mutex
-	var requests []string
 	record := func(line string) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -396,22 +403,27 @@ func runCharacterization(t *testing.T, scenario characterizationScenario, used [
 	// 要求の本文を読む前に記録する必要があるため、本文を読んでから handler を呼ぶ githubtest.Server を使わない
 	server := httptest.NewServer(scenario.handler(t, cancel, used, record))
 	defer server.Close()
-	host := server.Listener.Addr().String()
+	host = server.Listener.Addr().String()
 
-	var stdout, stderr bytes.Buffer
+	var out bytes.Buffer
 	env := Environment{
-		Stdout: &stdout, Stderr: &stderr, Stdin: unreadableReader{t}, WorkDir: workDir,
+		Stdout: &out, Stderr: stderr, Stdin: unreadableReader{t}, WorkDir: workDir,
 		Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}),
 	}
-	code := execute(ctx, args, env, testDependencies([]github.Option{github.WithBaseURL(&url.URL{Scheme: "http", Host: host})}))
+	code = execute(ctx, args, env, testDependencies([]github.Option{github.WithBaseURL(&url.URL{Scheme: "http", Host: host})}))
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "=== reco %s ===\nexit code: %d\n", strings.Join(args, " "), code)
-	writeCharacterizationOutput(&b, "stdout", normalizeCharacterizationOutput(stdout.String(), host))
-	writeCharacterizationOutput(&b, "stderr", normalizeCharacterizationOutput(stderr.String(), host))
-	b.WriteString("--- requests ---\n")
 	mu.Lock()
 	defer mu.Unlock()
+	return code, out.String(), slices.Clone(requests), host
+}
+
+// formatCharacterizationRun は、args の実行の終了コード、stdout、stderr、stub が受けた要求を golden の1節にする。
+func formatCharacterizationRun(args []string, code int, stdout, stderr string, requests []string, host string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "=== reco %s ===\nexit code: %d\n", strings.Join(args, " "), code)
+	writeCharacterizationOutput(&b, "stdout", normalizeCharacterizationOutput(stdout, host))
+	writeCharacterizationOutput(&b, "stderr", normalizeCharacterizationOutput(stderr, host))
+	b.WriteString("--- requests ---\n")
 	for _, line := range requests {
 		b.WriteString(line + "\n")
 	}

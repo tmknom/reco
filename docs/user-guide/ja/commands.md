@@ -140,8 +140,8 @@ CI のように端末のない環境で使うときは、`--auto-approve` を付
 
 ```bash
 reco [--log-level LEVEL] show  --repo OWNER/REPO [--format FORMAT]
-reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--format FORMAT]
-reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--format FORMAT]
+reco [--log-level LEVEL] plan  [--config PATH] [--repo OWNER/REPO] [--detailed-exitcode] [--no-progress] [--format FORMAT]
+reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-approve] [--no-progress] [--format FORMAT]
 ```
 
 | オプション | 使えるコマンド | 意味 | 省略したとき |
@@ -150,6 +150,7 @@ reco [--log-level LEVEL] apply [--config PATH] [--repo OWNER/REPO] [--auto-appro
 | `--config PATH` | `plan`、`apply` | 読む設定ファイルのパス | `./reco.yaml` |
 | `--auto-approve` | `apply` | 承認を求めずに設定を変える（[承認](#承認)） | 承認を求める |
 | `--detailed-exitcode` | `plan` | 変える予定の設定があれば、終了コード `2` で終わる（[終了コード](#終了コード)） | 変える予定があっても `0` で終わる |
+| `--no-progress` | `plan`、`apply` | `Reading` の行や待っているあいだの行など、実行の途中経過を示す行を標準エラー出力に出さない（[スクリプトや CI から実行する](operations.md#スクリプトや-ci-から実行する)） | 出す |
 | `--format FORMAT` | すべて | 出力の形。`default` か `json`。`json` では、結果を一つの JSON にして標準出力に書く。大文字では書けない | `default` |
 | `--log-level LEVEL` | すべて | 診断ログを出すレベル（`debug`、`info`、`warn`、`error` など）。エラーの原因を調べるときに `debug` を付ける（[Troubleshooting](troubleshooting.md#エラーの見方)） | `error`（エラーのほかは出さない） |
 | `--help`（`-h`） | すべて | 使い方を表示する | |

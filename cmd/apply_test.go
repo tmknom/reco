@@ -94,6 +94,28 @@ func TestApply_Approved(t *testing.T) {
 	}
 }
 
+// TestApply_NoProgressKeepsApprovalPrompt は、--no-progress を付けた対話承認の apply が、承認プロンプトを止めずに承認を受け、stderr にほかを書かないことを確かめる。
+func TestApply_NoProgressKeepsApprovalPrompt(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	_, opts := newGitHubServer(t, githubtest.Sequence(t,
+		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
+		githubtest.Response{Status: http.StatusOK, Body: mismatchedRepositoryBody},
+		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
+		githubtest.Response{Status: http.StatusOK, Body: appliedRepositoryBody},
+	))
+
+	env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: strings.NewReader("y\n"), StdinIsTerminal: true}
+	code, stdout, stderr := runExecute(t, env, opts, "apply", "--no-progress")
+
+	if code != 0 || !strings.Contains(stdout, "owner/repo: completed") {
+		t.Errorf("got exit code %d, stdout %q, want 0 and owner/repo: completed", code, stdout)
+	}
+	if stderr != approvalPrompt {
+		t.Errorf("got stderr %q, want only the approval prompt %q", stderr, approvalPrompt)
+	}
+}
+
 // TestApply_ApprovedWithTwoUpdates は、cmd が組み立てた待機の関数と認証情報が、二つの更新要求を送る承認済みの実行まで届くことを確かめる。
 // 応答の数は観測し直しを求めない数だけ渡すため、待機が更新要求の間隔の一回だけであることは、待機が apply に届いていることを示す。
 // 要求の並びは変更の実行の規則で、ここでは確かめない。stub は応答を届いた順に返すため、準備の応答の並びは要求の並びに従う。

@@ -65,6 +65,35 @@ func TestExecute_ProgressLog(t *testing.T) {
 	}
 }
 
+// TestExecute_NoProgressWithDebugLogLevel は、--no-progress が、--log-level debug の診断ログを止めずに、進行ログだけを止めることを確かめる。
+func TestExecute_NoProgressWithDebugLogLevel(t *testing.T) {
+	run := func(t *testing.T, args ...string) (debug []map[string]any, rest string) {
+		t.Helper()
+		workDir := t.TempDir()
+		writeConfig(t, workDir, "reco.yaml", declaredTwoRepositories)
+		_, opts := newGitHubServer(t, githubtest.OK(repositoryBody))
+		code, _, stderr := runExecute(t, Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}, opts, args...)
+		if code != 0 {
+			t.Fatalf("got exit code %d, want 0 (stderr %q)", code, stderr)
+		}
+		return splitDebugRecords(stderr)
+	}
+
+	wantDebug, shown := run(t, "--log-level", "debug", "plan")
+	if len(wantDebug) == 0 || shown == "" {
+		t.Fatalf("got %d DEBUG records and the other stderr %q, want both the diagnostic log and the progress log", len(wantDebug), shown)
+	}
+
+	debug, rest := run(t, "--log-level", "debug", "plan", "--no-progress")
+
+	if len(debug) != len(wantDebug) {
+		t.Errorf("got %d DEBUG records, want %d of the run without --no-progress", len(debug), len(wantDebug))
+	}
+	if rest != "" {
+		t.Errorf("got stderr other than DEBUG records %q, want none", rest)
+	}
+}
+
 // TestExecute_ProgressLogWriteFailure は、stderr に書けなくても、終了コード、stdout、送る要求が変わらないことを確かめる。
 func TestExecute_ProgressLogWriteFailure(t *testing.T) {
 	run := func(t *testing.T, stderr io.Writer) (code int, stdout string, requests []string) {

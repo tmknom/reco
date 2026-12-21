@@ -74,6 +74,8 @@ reco apply --auto-approve --format json >result.json 2>apply.log
 
 `--auto-approve` runs every applicable change before a person reads it. Read [Safety](safety.md#when-you-use---auto-approve) before you use it.
 
+If you do not want progress lines such as the `Reading` lines in the log, add `--no-progress` to `plan` and `apply`. With it, `apply` writes nothing while it waits for GitHub to reflect an update, which can take up to about four minutes for one change ([Troubleshooting](troubleshooting.md#apply-seems-to-have-stopped)). Do not add it when you watch the run in a terminal.
+
 Check success by both the exit code and the JSON. The exit code is `0` only when `status` in the JSON is `succeeded`. JSON may not be written at all, for example when an option is wrong or standard output cannot be written to, so also check that standard output parses as a single JSON document.
 
 When `status` is not `succeeded`, run `plan` to see the remaining changes before you decide what to do next. If `logical_changes` contains `failed`, a change may remain on GitHub. reco neither rolls back changes nor sends them again.

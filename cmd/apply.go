@@ -9,13 +9,13 @@ import (
 
 	"github.com/tmknom/reco/internal/apply"
 	"github.com/tmknom/reco/internal/approval"
-	"github.com/tmknom/reco/internal/present/progressview"
 )
 
 func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Command {
 	var repo repoFlag
 	var autoApprove bool
 	var format formatFlag
+	var noProgress noProgressFlag
 	config := newConfigFlag()
 	c := &cobra.Command{
 		Use:   "apply",
@@ -48,7 +48,7 @@ func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Co
 					After:           deps.after,
 					GitHubOptions:   githubClientOptions(log, deps),
 					Log:             log,
-					Progress:        progressview.New(c.ErrOrStderr()),
+					Progress:        noProgress.writer(c.ErrOrStderr()),
 				})
 			}
 			return runInFormat(c.Context(), format.format(), c.OutOrStdout(),
@@ -64,6 +64,7 @@ func newApplyCmd(env Environment, log *slog.Logger, deps dependencies) *cobra.Co
 	c.Flags().Var(config, "config", "path to the configuration file")
 	c.Flags().Var(&repo, "repo", "declared repository to apply")
 	c.Flags().BoolVar(&autoApprove, "auto-approve", false, "approve the change plan automatically without prompting")
+	noProgress.register(c)
 	c.Flags().Var(&format, "format", "output format: default or json")
 	return c
 }
