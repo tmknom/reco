@@ -75,7 +75,7 @@ func TestFileLoad(t *testing.T) {
 	})
 
 	t.Run("file starting with a schema comment is read as the same declaration", func(t *testing.T) {
-		const comment = "# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/v0.4.2/docs/spec/configuration.schema.json\n"
+		const comment = "# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/schema/configuration.schema.json\n"
 		got, err := load(comment + minimal)
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
