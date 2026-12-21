@@ -96,7 +96,7 @@ func TestRun(t *testing.T) {
 	}
 }
 
-const schemaPath = "../../docs/spec/json-output.schema.json"
+const schemaPath = "../../schema/json-output.schema.json"
 
 //trace:checks FR-004 FR-014 QR-002
 func TestRunJSON(t *testing.T) {

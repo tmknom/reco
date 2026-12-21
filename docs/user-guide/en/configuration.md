@@ -51,7 +51,7 @@ If the file is written incorrectly, reco shows where the mistake is and why, and
 When you write the following comment at the top of the configuration file, editors that use YAML Language Server (such as the YAML extension for Visual Studio Code) complete keys, show key descriptions, and point out misspelled keys and values of the wrong type. reco skips this line.
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/docs/spec/configuration.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/schema/configuration.schema.json
 repositories:
   - name: example/project-a
     general:
@@ -481,7 +481,7 @@ When the configuration file has a mistake, reco shows where it is (line and colu
 The documents in this repository listed below are written in Japanese.
 
 - [Configuration specification](../../spec/configuration.md): Keys and values, the rules for combinations, how lists are read (section 2.1), the keys that cannot be written together with `state: absent` on an environment (section 11.6), ruleset parameters not being omittable (section 13.5)
-- [Configuration Schema](../../spec/configuration.schema.json): The definitions of keys, types, and allowed values that editors read
+- [Configuration Schema](../../../schema/configuration.schema.json): The definitions of keys, types, and allowed values that editors read
 - [Configuration Policy](../../contributing/configuration-policy.md): How the Configuration Schema is published, and which rules the schema expresses and which it does not (chapter 9)
 - [YAML Language Server](https://github.com/redhat-developer/yaml-language-server): Specifying a schema with a comment at the top of the file
 - [Settings Design](../../design/settings/README.md): The conditions under which a setting is not applicable, the settings that change along with a setting you wrote, and the changes to which `plan` adds `Note:`

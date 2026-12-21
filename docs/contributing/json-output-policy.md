@@ -256,6 +256,7 @@ JSON は、利用者の概念（リポジトリ、設定、変更、結果、エ
 
 JSON Schema は、次の規則で書きます。
 
+- **draft 2020-12 で書く**：読み手は出力を検証するプログラムで、エディターではない。下の規則が使う `unevaluatedProperties` と、`$ref` の隣に書くキーワードは、draft-07 では使えない。[設定ファイルの JSON Schema](../../schema/configuration.schema.json)（draft-07）とは読み手が違うため、draft が分かれる
 - **公開するスキーマは、版を上げない変更を拒否しない**：未知のフィールドを拒否せず（`additionalProperties: false` と `unevaluatedProperties: false` を書かない）、開いた列挙は既知の値の `enum` と `true` を `anyOf` で並べて、知らない値も受け入れる。受け手が古いスキーマで新しい出力を検証しても失敗しないようにするためである。閉じた列挙は `enum` だけで書く
 - **reco 自身のテストは、厳しい読み方で検証する**：`"type": "object"` を持つすべてのスキーマに `unevaluatedProperties: false` を足し、開いた列挙の `anyOf` から `true` を除いてから検証する。`additionalProperties: false` は同じスキーマの `properties` しか見ないため、断片を `allOf` で並べる形と `if`/`then` の先のフィールドで、正しい出力を拒否する
 - **`if`/`then` の先で形を決めるオブジェクトには `"type": "object"` を書かない**：書くと、その位置に足した `unevaluatedProperties: false` が `then` の先のフィールドを見ず、正しい出力を拒否する
@@ -277,7 +278,7 @@ JSON の形は、次の順に決めます。後の段階で前の段階の誤り
 ## 17. References
 
 - [JSON 表示仕様](../spec/json-output.md)：JSON の構造、フィールド、列挙の正本
-- [JSON 出力の JSON Schema](../spec/json-output.schema.json)：JSON 表示仕様の構造を機械が検証できる形にしたもの
+- [JSON 出力の JSON Schema](../../schema/json-output.schema.json)：JSON 表示仕様の構造を機械が検証できる形にしたもの
 - [要求定義](../spec/requirements.md)：FR-014、QR-001、QR-002
 - [ドメインモデル](../design/domain.md)：利用者の操作の結果と出力形式
 - [表示仕様](../spec/output.md)：`default` の表示の外部契約

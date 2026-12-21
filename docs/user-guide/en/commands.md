@@ -153,5 +153,5 @@ The specification documents below are written in Japanese.
 
 - [CLI specification](../../spec/cli.md): Commands and options, the values of `--format`, approval, and exit codes
 - [Output specification](../../spec/output.md): The lines `show`, `plan`, and `apply` print, and what each line tells you
-- [JSON Output Schema](../../spec/json-output.schema.json): The shape of the JSON that `--format json` writes, with a description of each field
+- [JSON Output Schema](../../../schema/json-output.schema.json): The shape of the JSON that `--format json` writes, with a description of each field
 - [JSON Output specification](../../spec/json-output.md): The meaning of the JSON fields and enumeration values, enumerations that may gain values, and `format_version` and compatibility

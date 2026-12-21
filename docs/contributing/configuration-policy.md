@@ -173,7 +173,7 @@ API の名前を確かめるときは [GitHub API 仕様](../research/README.md)
 
 ## 9. 設定ファイルの JSON Schema
 
-[設定ファイルの JSON Schema](../spec/configuration.schema.json) は、YAML 設定仕様のキー、型、許容値を、エディターが補完、説明の表示、誤りの指摘に使える形にしたものです。正本は YAML 設定仕様で、Schema はそこから手で導きます。入力検証は YAML のノードを手続きで読み、キーの集合と許容値が Go の型から決まらないため、Schema を生成しません。
+[設定ファイルの JSON Schema](../../schema/configuration.schema.json) は、YAML 設定仕様のキー、型、許容値を、エディターが補完、説明の表示、誤りの指摘に使える形にしたものです。正本は YAML 設定仕様で、Schema はそこから手で導きます。入力検証は YAML のノードを手続きで読み、キーの集合と許容値が Go の型から決まらないため、Schema を生成しません。
 
 Schema が約束するのは一つで、 **reco が受け付ける設定ファイルを、Schema は拒否しません** 。逆は約束しません。Schema に通る設定ファイルを reco が拒否することはあり、最終の検証は `reco plan` が行います。この約束のもとで、規則ごとの扱いを次のとおりにします。
 
@@ -194,14 +194,14 @@ Schema が約束するのは一つで、 **reco が受け付ける設定ファ�
 Schema は、リポジトリのファイルの URL で配布します。リリースのタグを指す URL が、そのバージョンの reco に合う Schema です。
 
 ```text
-https://raw.githubusercontent.com/tmknom/reco/<タグ>/docs/spec/configuration.schema.json
+https://raw.githubusercontent.com/tmknom/reco/<タグ>/schema/configuration.schema.json
 ```
 
 利用者は、設定ファイルの先頭のコメント（`# yaml-language-server: $schema=<URL>`。JetBrains の IDE では `# $schema: <URL>`）でこの URL を指定します。バージョンを固定しない URL を案内しないのは、Schema が未知のキーを拒否し、バージョンがずれると誤った指摘が出るためです。Schema が古いと新しいキーを誤りと示し、新しいと reco が受け付けないキーを補完に出します。
 
 Schema は次の規則で書きます。
 
-- **draft-07 で書く**：読み手はエディターで、SchemaStore の規約は IDE の対応を理由に draft-07 を勧めている。[JSON 出力の JSON Schema](../spec/json-output.schema.json)（draft 2020-12）とは読み手が違うため、draft が分かれる
+- **draft-07 で書く**：読み手はエディターで、SchemaStore の規約は IDE の対応を理由に draft-07 を勧めている。[JSON 出力の JSON Schema](../../schema/json-output.schema.json)（draft 2020-12）とは読み手が違うため、draft が分かれる
 - **`$id` を書かない**：配布の URL はバージョンごとに違い、コミットの時点のファイルに、その URL を書けない
 - **すべてのマッピングに `additionalProperties: false` を付ける**：SchemaStore の規約は機械的に付けないよう求めるが、その理由は Schema がツールの版に遅れることにある。reco は未知のキーを拒否し、Schema はバージョンを合わせて使うため、綴りの誤りを指摘できるほうを選ぶ
 - **`description` を英語で書く**：内容は、そのキーが決めること、GitHub の設定画面の項目名、GitHub REST API のドキュメントの URL である。項目名と URL は GitHub API 仕様に書かれたものだけを使う（[ユーザーガイドの執筆規約](user-guide-policy.md) の「出力例と設定画面の項目名」と同じ規則である）。英語にするのは、reco のメッセージと JSON 出力の Schema の説明が英語のためである。エディター固有のキーワード（`markdownDescription` など）は使わない
@@ -215,7 +215,7 @@ Schema とキーの集合、許容値が食い違えば、`internal/configuratio
 ## 10. References
 
 - [YAML 設定仕様](../spec/configuration.md)：キー、型、許容値の正本
-- [設定ファイルの JSON Schema](../spec/configuration.schema.json)：YAML 設定仕様のキー、型、許容値をエディター向けにしたもの
+- [設定ファイルの JSON Schema](../../schema/configuration.schema.json)：YAML 設定仕様のキー、型、許容値をエディター向けにしたもの
 - [Constitution](../CONSTITUTION.md)：現在の状態と変更内容の理解を優先する原則
 - [ドキュメント規約](docs-policy.md)：情報の置き場所を決める原則と、GitHub API の事実を参照する向き
 - [GitHub リポジトリ API 仕様](../research/repositories.md)：`general` と `security` の API の名前

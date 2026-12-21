@@ -20,7 +20,7 @@ import (
 )
 
 // schemaPath は、公開する JSON Schema。テストは package のディレクトリで動くため、そこからの相対パスで読む。
-const schemaPath = "../../../docs/spec/json-output.schema.json"
+const schemaPath = "../../../schema/json-output.schema.json"
 
 // metaSchemaPrefix は、draft 2020-12 のメタスキーマと、それが参照する語彙のメタスキーマの URI に共通する接頭辞。
 const metaSchemaPrefix = "https://json-schema.org/draft/2020-12/"
