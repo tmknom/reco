@@ -197,7 +197,7 @@ Schema は、リポジトリのファイルの URL で配布します。リリ�
 https://raw.githubusercontent.com/tmknom/reco/<タグ>/schema/configuration.schema.json
 ```
 
-利用者は、設定ファイルの先頭のコメント（`# yaml-language-server: $schema=<URL>`。JetBrains の IDE では `# $schema: <URL>`）でこの URL を指定します。バージョンを固定しない URL を案内しないのは、Schema が未知のキーを拒否し、バージョンがずれると誤った指摘が出るためです。Schema が古いと新しいキーを誤りと示し、新しいと reco が受け付けないキーを補完に出します。
+利用者は、設定ファイルの先頭のコメント（`# yaml-language-server: $schema=<URL>`）でこの URL を指定します。バージョンを固定しない URL を案内しないのは、Schema が未知のキーを拒否し、バージョンがずれると誤った指摘が出るためです。Schema が古いと新しいキーを誤りと示し、新しいと reco が受け付けないキーを補完に出します。
 
 Schema は次の規則で書きます。
 

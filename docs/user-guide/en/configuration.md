@@ -48,7 +48,7 @@ If the file is written incorrectly, reco shows where the mistake is and why, and
 
 ## Use completion and validation in your editor
 
-When you write the following comment at the top of the configuration file, editors that use YAML Language Server (such as the YAML extension for Visual Studio Code) complete keys, show key descriptions, and point out misspelled keys and values of the wrong type. reco skips this line.
+When you write the following comment at the top of the configuration file, editors that use YAML Language Server (such as Zed and the YAML extension for Visual Studio Code) complete keys, show key descriptions, and point out misspelled keys and values of the wrong type. reco skips this line.
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/tmknom/reco/vX.Y.Z/schema/configuration.schema.json
@@ -59,8 +59,6 @@ repositories:
 ```
 
 Replace `vX.Y.Z` with the version of reco you use. If `reco --version` shows `1.2.3`, write `v1.2.3`. When the version is older than reco, the editor marks new keys as mistakes, and when it is newer, the editor completes keys that reco does not accept, so update this line whenever you update reco.
-
-In JetBrains IDEs, write the same URL in the form `# $schema: <URL>`.
 
 reco rejects some files even when the editor points out nothing. For mistakes such as writing other keys in an element with `state: absent`, or writing two rules of the same `type` in one ruleset, `reco plan` shows where the mistake is and why.
 
