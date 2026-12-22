@@ -89,7 +89,7 @@ func (p Plan) HasNotApplicableChanges() bool {
 }
 
 // notApplicableError は、変更計画の適用不能な変更予定を、変更計画の並びで対象と設定を挙げた error を返す。なければ nil を返す。
-// 理由の文言は変更計画の表示が持ち、利用者は表示の Applicability: の行で読むため、error には含めない。
+// 理由の文言は変更計画の表示が持つため、error には含めない。
 func (p Plan) notApplicableError() error {
 	var found []string
 	for _, r := range p.Repositories {

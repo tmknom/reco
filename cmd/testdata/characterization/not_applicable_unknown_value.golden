@@ -5,11 +5,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
-    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+    Cannot apply: GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
   security.dependabot_security_updates: (unknown value) -> true
-    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+    Cannot apply: GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
@@ -110,11 +110,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
-    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+    Cannot apply: GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
   security.dependabot_security_updates: (unknown value) -> true
-    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+    Cannot apply: GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
@@ -207,11 +207,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.workflow_permissions.default_workflow_permissions: (unknown value) -> read
-    Applicability: not applicable (GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration)
+    Cannot apply: GitHub returned a value that reco does not know; remove default_workflow_permissions from the configuration
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
   security.dependabot_security_updates: (unknown value) -> true
-    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)
+    Cannot apply: GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1

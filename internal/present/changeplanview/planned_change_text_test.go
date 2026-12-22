@@ -196,7 +196,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unresolvedConditionOf(setting.SHAPinningRequired)),
 			},
 			want: "  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true\n" +
-				"    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)\n",
+				"    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it\n",
 		},
 		{
 			name: "access_level of a public repository names the whole access mapping to remove because it is its only key",
@@ -205,7 +205,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.ActionsAccessLevel)),
 			},
 			want: "  actions.access.access_level: (public repository) -> none\n" +
-				"    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)\n",
+				"    Cannot apply: the repository is public; remove access, which applies only to private repositories\n",
 		},
 		{
 			name: "an unknown access_level names the whole access mapping to remove because it is its only key",
@@ -214,7 +214,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 			},
 			want: "  actions.access.access_level: (unknown value) -> none\n" +
-				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove access from the configuration)\n",
+				"    Cannot apply: GitHub returned a value that reco does not know; remove access from the configuration\n",
 		},
 		{
 			name: "an unknown approval_policy names the whole fork_pr_contributor_approval mapping to remove because it is its only key",
@@ -224,7 +224,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 			},
 			want: "  actions.fork_pr_contributor_approval.approval_policy: (unknown value) -> all_external_contributors\n" +
-				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove fork_pr_contributor_approval from the configuration)\n",
+				"    Cannot apply: GitHub returned a value that reco does not know; remove fork_pr_contributor_approval from the configuration\n",
 		},
 		{
 			name: "approval_policy of a private repository names the whole fork_pr_contributor_approval mapping to remove because it is its only key",
@@ -234,7 +234,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.ForkPullRequestApproval)),
 			},
 			want: "  actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors\n" +
-				"    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)\n",
+				"    Cannot apply: the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories\n",
 		},
 		{
 			name: "shortening retention days shows one line without a side effect or a note",
@@ -251,7 +251,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableAboveMaximum(90)),
 			},
 			want: "  actions.artifact_and_log_retention.days: 90 -> 120\n" +
-				"    Applicability: not applicable (120 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less)\n",
+				"    Cannot apply: 120 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less\n",
 		},
 		{
 			name: "prevent_self_review without reviewers shows the reason and how to fix it",
@@ -260,7 +260,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(noReviewers),
 			},
 			want: "  environments.production.prevent_self_review: false -> true\n" +
-				"    Applicability: not applicable (the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review)\n",
+				"    Cannot apply: the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review\n",
 		},
 		{
 			name: "wait_timer mismatch shows the minutes on one line",
@@ -320,7 +320,7 @@ func TestPlannedChangeText(t *testing.T) {
 			want: "  actions.fork_pr_workflows_private_repos:\n" +
 				"    (public repository)\n" +
 				"    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false\n" +
-				"    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)\n",
+				"    Cannot apply: the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories\n",
 		},
 		{
 			name: "applicable not-comparable sha_pinning_required shows no applicability",
@@ -363,7 +363,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(alertsDisabled),
 			},
 			want: "  security.dependabot_security_updates: false -> true\n" +
-				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it)\n",
+				"    Cannot apply: Dependabot alerts is disabled; declare dependabot_alerts: true to enable it\n",
 		},
 		{
 			name: "disabling security updates with disabled alerts shows both declaring alerts and removing its own key",
@@ -374,7 +374,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(alertsDisabled),
 			},
 			want: "  security.dependabot_security_updates: true -> false\n" +
-				"    Applicability: not applicable (Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove dependabot_security_updates)\n",
+				"    Cannot apply: Dependabot alerts is disabled; declare dependabot_alerts: true to enable it, or remove dependabot_security_updates\n",
 		},
 		{
 			name: "secret scanning of a private repository shows the repository state and the reason to remove its own key",
@@ -383,7 +383,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.SecretScanningEnabled)),
 			},
 			want: "  security.secret_scanning: (private repository) -> true\n" +
-				"    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)\n",
+				"    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories\n",
 		},
 		{
 			name: "private vulnerability reporting of a private repository names its own key to remove",
@@ -392,7 +392,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.PrivateVulnerabilityReportingEnabled)),
 			},
 			want: "  security.private_vulnerability_reporting: (private repository) -> true\n" +
-				"    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)\n",
+				"    Cannot apply: the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories\n",
 		},
 		{
 			name: "default setup state mismatch is shown as current -> desired on one line",
@@ -412,7 +412,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.DefaultSetupState)),
 			},
 			want: "  security.code_scanning_default_setup.state: (private repository) -> configured\n" +
-				"    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)\n",
+				"    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories\n",
 		},
 		{
 			name: "default setup state of an unknown value names the mapping to remove",
@@ -422,7 +422,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 			},
 			want: "  security.code_scanning_default_setup.state: (unknown value) -> configured\n" +
-				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove code_scanning_default_setup from the configuration)\n",
+				"    Cannot apply: GitHub returned a value that reco does not know; remove code_scanning_default_setup from the configuration\n",
 		},
 		{
 			name: "default setup languages mismatch is shown with the quoted languages",
@@ -451,7 +451,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unresolvedConditionOf(setting.DefaultSetupLanguages)),
 			},
 			want: "  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local\n" +
-				"    Applicability: not applicable (the default setup is not configured; declare state: configured to configure it, or remove threat_model (or code_scanning_default_setup if no other key remains))\n",
+				"    Cannot apply: the default setup is not configured; declare state: configured to configure it, or remove threat_model (or code_scanning_default_setup if no other key remains)\n",
 		},
 		{
 			name: "enabling actions with the default setup declared not configured shows how to enable actions first",
@@ -460,8 +460,8 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(resumableDefaultSetup()),
 			},
 			want: "  actions.permissions.enabled: false -> true\n" +
-				"    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; " +
-				"remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)\n",
+				"    Cannot apply: enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; " +
+				"remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again\n",
 		},
 		{
 			name: "default setup languages of a private repository name the mapping to remove",
@@ -471,7 +471,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unchangeableConditionOf(setting.DefaultSetupLanguages)),
 			},
 			want: "  security.code_scanning_default_setup.languages: (private repository) -> [\"go\"]\n" +
-				"    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)\n",
+				"    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories\n",
 		},
 		{
 			name: "default setup query suite of an unknown value names its own key and the mapping when no other key remains",
@@ -481,7 +481,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 			},
 			want: "  security.code_scanning_default_setup.query_suite: (unknown value) -> default\n" +
-				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove query_suite (or code_scanning_default_setup if no other key remains) from the configuration)\n",
+				"    Cannot apply: GitHub returned a value that reco does not know; remove query_suite (or code_scanning_default_setup if no other key remains) from the configuration\n",
 		},
 		{
 			name: "not configuring the default setup shows the discarded settings with their current values or that the value is unknown",
@@ -527,7 +527,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableNotReturned)),
 			},
 			want: "  security.code_scanning_default_setup.state: (not returned) -> not-configured\n" +
-				"    Applicability: not applicable (GitHub did not return the value; remove code_scanning_default_setup from the configuration)\n",
+				"    Cannot apply: GitHub did not return the value; remove code_scanning_default_setup from the configuration\n",
 		},
 		{
 			name: "default setup languages not returned name their own key and the mapping when no other key remains",
@@ -537,7 +537,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableNotReturned)),
 			},
 			want: "  security.code_scanning_default_setup.languages: (not returned) -> [\"go\"]\n" +
-				"    Applicability: not applicable (GitHub did not return the value; remove languages (or code_scanning_default_setup if no other key remains) from the configuration)\n",
+				"    Cannot apply: GitHub did not return the value; remove languages (or code_scanning_default_setup if no other key remains) from the configuration\n",
 		},
 		{
 			name: "push protection with disabled secret scanning shows the reason to declare secret scanning",
@@ -546,7 +546,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnsatisfiedPrerequisite(secretScanning)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
-				"    Applicability: not applicable (Secret scanning is disabled; declare secret_scanning: true to enable it)\n",
+				"    Cannot apply: Secret scanning is disabled; declare secret_scanning: true to enable it\n",
 		},
 		{
 			name: "disabling secret scanning shows the push protection as a side effect with its current value",
@@ -565,7 +565,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableUnknownValue)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
-				"    Applicability: not applicable (GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration)\n",
+				"    Cannot apply: GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration\n",
 		},
 		{
 			name: "disabling secret scanning shows that push protection of an unknown value may be disabled without its current value",
@@ -584,7 +584,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableUnverifiablePrerequisite(secretScanning, observation.UnverifiableNotReturned)),
 			},
 			want: "  security.secret_scanning_push_protection: false -> true\n" +
-				"    Applicability: not applicable (GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration)\n",
+				"    Cannot apply: GitHub did not return the value of secret_scanning; remove secret_scanning_push_protection from the configuration\n",
 		},
 		{
 			name: "disabling secret scanning shows that push protection not returned may be disabled without its current value",
@@ -614,8 +614,8 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableUnknownValue)),
 			},
 			want: "  security.dependabot_security_updates: (unknown value) -> false\n" +
-				"    Applicability: not applicable (GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; " +
-				"check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration)\n",
+				"    Cannot apply: GitHub returned enabled: false with paused: true for dependabot_security_updates, which reco does not know; " +
+				"check it in the repository settings on GitHub, or remove dependabot_security_updates from the configuration\n",
 		},
 		{
 			name: "disabling a merge method with one merge method left disabled names it and the declaration to enable it",
@@ -624,7 +624,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowRebaseMerge})),
 			},
 			want: "  general.allow_squash_merge: true -> false\n" +
-				"    Applicability: not applicable (allow_rebase_merge is disabled, so no merge method would remain enabled; declare allow_rebase_merge: true to enable it)\n",
+				"    Cannot apply: allow_rebase_merge is disabled, so no merge method would remain enabled; declare allow_rebase_merge: true to enable it\n",
 		},
 		{
 			name: "disabling a merge method with two merge methods left disabled names both and either declaration",
@@ -633,8 +633,8 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.MismatchJudgment(changeplan.NotApplicableCombination(mergeMethods, []setting.Key{setting.AllowMergeCommit, setting.AllowRebaseMerge})),
 			},
 			want: "  general.allow_squash_merge: true -> false\n" +
-				"    Applicability: not applicable (allow_merge_commit and allow_rebase_merge are disabled, so no merge method would remain enabled; " +
-				"declare allow_merge_commit: true or allow_rebase_merge: true to enable one of them)\n",
+				"    Cannot apply: allow_merge_commit and allow_rebase_merge are disabled, so no merge method would remain enabled; " +
+				"declare allow_merge_commit: true or allow_rebase_merge: true to enable one of them\n",
 		},
 		{
 			name: "squash merge commit mismatch shows the title and message pairs on separate lines",
@@ -659,7 +659,7 @@ func TestPlannedChangeText(t *testing.T) {
 			want: "  general.merge_commit:\n" +
 				"    title: MERGE_MESSAGE, message: PR_TITLE\n" +
 				"    -> title: PR_TITLE, message: BLANK\n" +
-				"    Applicability: not applicable (allow_merge_commit is disabled, and GitHub does not accept changes to merge_commit while it is disabled; declare allow_merge_commit: true or remove merge_commit)\n",
+				"    Cannot apply: allow_merge_commit is disabled, and GitHub does not accept changes to merge_commit while it is disabled; declare allow_merge_commit: true or remove merge_commit\n",
 		},
 		{
 			name: "squash merge commit mismatch with squash merge disabled names allow_squash_merge and squash_merge_commit in the reason",
@@ -672,7 +672,7 @@ func TestPlannedChangeText(t *testing.T) {
 			want: "  general.squash_merge_commit:\n" +
 				"    title: COMMIT_OR_PR_TITLE, message: COMMIT_MESSAGES\n" +
 				"    -> title: PR_TITLE, message: PR_BODY\n" +
-				"    Applicability: not applicable (allow_squash_merge is disabled, and GitHub does not accept changes to squash_merge_commit while it is disabled; declare allow_squash_merge: true or remove squash_merge_commit)\n",
+				"    Cannot apply: allow_squash_merge is disabled, and GitHub does not accept changes to squash_merge_commit while it is disabled; declare allow_squash_merge: true or remove squash_merge_commit\n",
 		},
 		{
 			name: "merge commit with an unknown value shows the unknown value state and the reason to remove merge_commit",
@@ -684,7 +684,7 @@ func TestPlannedChangeText(t *testing.T) {
 			want: "  general.merge_commit:\n" +
 				"    (unknown value)\n" +
 				"    -> title: PR_TITLE, message: PR_BODY\n" +
-				"    Applicability: not applicable (GitHub returned a value that reco does not know; remove merge_commit from the configuration)\n",
+				"    Cannot apply: GitHub returned a value that reco does not know; remove merge_commit from the configuration\n",
 		},
 		{
 			name: "web_commit_signoff_required not returned shows the not returned state and the reason to remove it",
@@ -693,7 +693,7 @@ func TestPlannedChangeText(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableNotReturned)),
 			},
 			want: "  general.web_commit_signoff_required: (not returned) -> true\n" +
-				"    Applicability: not applicable (GitHub did not return the value; remove web_commit_signoff_required from the configuration)\n",
+				"    Cannot apply: GitHub did not return the value; remove web_commit_signoff_required from the configuration\n",
 		},
 		{
 			name: "match is empty",
@@ -1209,7 +1209,7 @@ func TestPlannedChangeText_DefaultBranch(t *testing.T) {
 			name: "default branch change to an absent branch shows the reason with both fixes",
 			s:    plan(changeplan.NotApplicableAbsentReference(settingdef.ReferenceBranch, []string{"release/v1"})),
 			want: "  general.default_branch: \"main\" -> \"release/v1\"\n" +
-				"    Applicability: not applicable (the branch \"release/v1\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)\n" +
+				"    Cannot apply: the branch \"release/v1\" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch\n" +
 				note,
 		},
 	}
@@ -1261,7 +1261,7 @@ func TestPlannedChangeText_Topics(t *testing.T) {
 			s: topics(observation.Unavailable[setting.Value](observation.UnverifiableNotReturned), []string{"go"},
 				changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableNotReturned))),
 			want: "  general.topics:\n    (not returned)\n    -> [\"go\"]\n" +
-				"    Applicability: not applicable (GitHub did not return the value; remove topics from the configuration)\n",
+				"    Cannot apply: GitHub did not return the value; remove topics from the configuration\n",
 		},
 	}
 	for _, tc := range cases {
@@ -1343,7 +1343,7 @@ func TestPlannedChangeText_EnvironmentVariables(t *testing.T) {
 			name: "variable of an environment whose existence is unknown shows the state and why it is not applicable",
 			s:    existenceUnknown,
 			want: "  environments.production.variables.REGION: (existence unknown) -> \"ap-northeast-1\"\n" +
-				"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n",
+				"    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration\n",
 		},
 		{
 			name: "declared absence of a variable in an environment whose existence is unknown keeps the text without the deletion of the environment",
@@ -1352,7 +1352,7 @@ func TestPlannedChangeText_EnvironmentVariables(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 			},
 			want: "  environments.production.variables.REGION: (existence unknown) -> absent\n" +
-				"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n",
+				"    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration\n",
 		},
 	}
 	for _, tc := range cases {
@@ -1476,7 +1476,7 @@ func TestPlannedChangeText_Environments(t *testing.T) {
 	tag := func(name string) setting.DeploymentPattern {
 		return setting.DeploymentPattern{Type: setting.DeploymentPatternTag, Name: name}
 	}
-	const notApplicable = "    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)\n"
+	const notApplicable = "    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration\n"
 	cases := []struct {
 		name string
 		s    changeplan.SettingPlan

@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production.prevent_self_review: false -> true
-    Applicability: not applicable (the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review)
+    Cannot apply: the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -68,7 +68,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production.prevent_self_review: false -> true
-    Applicability: not applicable (the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review)
+    Cannot apply: the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -128,7 +128,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production.prevent_self_review: false -> true
-    Applicability: not applicable (the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review)
+    Cannot apply: the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1

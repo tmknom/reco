@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.permissions.enabled: false -> true
-    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Cannot apply: enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again
     Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
   security.code_scanning_default_setup.state: configured -> not-configured
     Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
@@ -132,7 +132,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.permissions.enabled: false -> true
-    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Cannot apply: enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again
     Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
   security.code_scanning_default_setup.state: configured -> not-configured
     Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
@@ -255,7 +255,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.permissions.enabled: false -> true
-    Applicability: not applicable (enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again)
+    Cannot apply: enabling GitHub Actions may resume the default setup that GitHub kept while it was disabled, so reco cannot confirm state: not-configured; remove code_scanning_default_setup to enable GitHub Actions in this run, then declare it again and run again
     Resumed settings: GitHub Actions resumes with allowed_actions, selected_actions, and sha_pinning_required kept from before it was disabled (reco cannot read them while GitHub Actions is disabled)
   security.code_scanning_default_setup.state: configured -> not-configured
     Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])

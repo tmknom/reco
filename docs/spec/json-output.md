@@ -440,7 +440,7 @@ jq '.repository.settings[] | select(.key == "environments.wait_timer" and .envir
 | `state` | 常に | `applicable` か `not_applicable` |
 | `reason` | `state` が `not_applicable` のとき | 適用不能の理由（下の表） |
 | `related_settings` | `reason` が関わる設定を伴う語のとき（下の表） | 関わる設定の識別（3.1節）の配列。値は持たない。変更予定と同じ Environment の中の設定は、その Environment の名前を持つ |
-| `message` | `state` が `not_applicable` のとき | `default` の表示の `Applicability:` の行の理由と同じ文。外部契約にしない |
+| `message` | `state` が `not_applicable` のとき | `default` の表示の `Cannot apply:` の行の理由と同じ文。外部契約にしない |
 
 `reason` の値は次のとおりです。開いた列挙で、値が足されることがあります（6章）。観測不能の理由と同じ事実は、同じ語と同じ `related_settings` にしています。
 

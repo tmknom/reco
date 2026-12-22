@@ -38,12 +38,12 @@ An error that contains `HTTP 404`, `HTTP 403`, or `missing fields` usually appea
 
 ## `Plan cannot be applied.` is shown
 
-When the plan has a change with an `Applicability: not applicable` line, `plan` and `apply` show `Plan cannot be applied.` at the end of the plan and end with an error. `apply` does not ask for approval and changes nothing, including in the other repositories.
+When the plan has a change with a `Cannot apply:` line, `plan` and `apply` show `Plan cannot be applied.` at the end of the plan and end with an error. `apply` does not ask for approval and changes nothing, including in the other repositories.
 
 ```text
 Repository: example/project-a
   actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)
+    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -51,7 +51,7 @@ Repositories checked: 1
 Plan cannot be applied.
 ```
 
-The reason is in the parentheses on the `Applicability:` line. The part before the semicolon is the condition that does not hold, and the part after it is how to fix the configuration file. In this example, add `enabled: true` or `allowed_actions` to the same repository.
+The reason follows `Cannot apply:`. The part before the semicolon is the condition that does not hold, and the part after it is how to fix the configuration file. In this example, add `enabled: true` or `allowed_actions` to the same repository.
 
 After you fix the configuration file, check with `plan` that `Plan cannot be applied.` is gone, and run `apply` again.
 

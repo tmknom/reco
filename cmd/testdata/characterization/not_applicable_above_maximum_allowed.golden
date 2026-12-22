@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.artifact_and_log_retention.days: 90 -> 400
-    Applicability: not applicable (400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less)
+    Cannot apply: 400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -61,7 +61,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.artifact_and_log_retention.days: 90 -> 400
-    Applicability: not applicable (400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less)
+    Cannot apply: 400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -114,7 +114,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.artifact_and_log_retention.days: 90 -> 400
-    Applicability: not applicable (400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less)
+    Cannot apply: 400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
