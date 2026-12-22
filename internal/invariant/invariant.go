@@ -14,8 +14,22 @@ import (
 // BugReportURL は、reco の不具合を報告する先の URL。
 const BugReportURL = "https://github.com/tmknom/reco/issues"
 
-// bugReportRequest は、スタックより前に置く。利用者はエラーの1行目だけを読むことが多いため。
+// bugReportRequest は、エラーの文に入れる。利用者は、あとに続くスタックを読まないことが多いため。
 const bugReportRequest = "this is a bug in reco; report it at " + BugReportURL + " with this whole error"
+
+// internalError は、Catch が拾った停止。止まった場所のスタックを、エラーの文と別に持つ。
+type internalError struct {
+	err   error
+	stack string
+}
+
+func (e *internalError) Error() string {
+	return e.err.Error()
+}
+
+func (e *internalError) Unwrap() error {
+	return e.err
+}
 
 // UnhandledCase は、定数を列挙する switch のどの case にも当たらない値 value で止まる。
 // Go は列挙の値の集合を閉じられないため、lint の exhaustive が case の足し忘れを検出し、この関数が定義にない値を検出する。
@@ -34,20 +48,39 @@ func Violated[R any](format string, args ...any) R {
 // 取り消せない副作用を始めたあとで、不具合のために止まっても、それまでの結果を示し切るための境界と、
 // 止まった処理を終了コードが約束する値で終えるための、CLI のコマンドの実行の境界でだけ使う。
 // この package の関数による停止に限らず、実行時エラー (nil map への代入など) も拾う。どちらも不具合で、境界の外へ出すと結果を失うため。
-// 拾わずに終われば Go のランタイムが出したスタックを、不具合の報告に使えるよう error に添える。拾った値が error なら、errors.As で辿れるよう包む。
+// スタックは、拾わずに終われば Go のランタイムが出したもので、不具合の報告に使う。
+// 拾った値が error なら、errors.As で辿れるよう包む。
 func Catch(f func()) (err error) {
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
-		stack := debug.Stack()
+		stack := string(debug.Stack())
 		if cause, ok := r.(error); ok {
-			err = fmt.Errorf("internal error: %w; %s\n%s", cause, bugReportRequest, stack)
+			err = &internalError{err: fmt.Errorf("internal error: %w; %s", cause, bugReportRequest), stack: stack}
 			return
 		}
-		err = fmt.Errorf("internal error: %v; %s\n%s", r, bugReportRequest, stack)
+		err = &internalError{err: fmt.Errorf("internal error: %v; %s", r, bugReportRequest), stack: stack}
 	}()
 	f()
 	return nil
+}
+
+// Stacks は、Catch が返した error のスタックを、err が包むすべての error から、包む順に集めて返す。なければ nil を返す。
+// 一つの失敗が、境界ごとに拾った複数の不具合を errors.Join で持つことがあるため、最初の一つだけを返す errors.As は使えない。
+func Stacks(err error) []string {
+	var stacks []string
+	if caught, ok := err.(*internalError); ok { //nolint:errorlint // 上のとおり、包む error を自分で辿る
+		stacks = append(stacks, caught.stack)
+	}
+	switch wrapper := err.(type) { //nolint:errorlint // 上のとおり、包む error を自分で辿る
+	case interface{ Unwrap() error }:
+		stacks = append(stacks, Stacks(wrapper.Unwrap())...)
+	case interface{ Unwrap() []error }:
+		for _, wrapped := range wrapper.Unwrap() {
+			stacks = append(stacks, Stacks(wrapped)...)
+		}
+	}
+	return stacks
 }

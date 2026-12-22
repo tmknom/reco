@@ -67,7 +67,7 @@ Applying changes...
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.description...
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.description not attempted: Precondition: general.description changed since approval"}
+Error: owner/repo: change general.description not attempted: Precondition: general.description changed since approval
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -130,7 +130,7 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.description...
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.description not attempted: Precondition: general.description changed since approval"}
+Error: owner/repo: change general.description not attempted: Precondition: general.description changed since approval
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

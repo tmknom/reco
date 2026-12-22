@@ -97,7 +97,7 @@ Reading owner/repo (1 of 2)...
 Reading owner/second (2 of 2)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
+Error: change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -197,7 +197,7 @@ Repositories checked: 2
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)"}
+Error: change general.allow_auto_merge failed: update repository owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second

@@ -63,7 +63,7 @@ Applying changes...
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.allow_auto_merge not attempted: Precondition: repository ID differs from the approved repository; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again"}
+Error: owner/repo: change general.allow_auto_merge not attempted: Precondition: repository ID differs from the approved repository; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -124,7 +124,7 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.allow_auto_merge not attempted: Precondition: repository ID differs from the approved repository; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again"}
+Error: owner/repo: change general.allow_auto_merge not attempted: Precondition: repository ID differs from the approved repository; the repository may have been replaced by another repository with the same name; check the repository on GitHub, then run reco again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

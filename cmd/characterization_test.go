@@ -458,12 +458,8 @@ func requestLine(t *testing.T, r *http.Request) string {
 	return line + " " + string(canonical)
 }
 
-// timeAttribute は、ログのレコードの時刻。実行のたびに変わるため golden から除く。
-var timeAttribute = regexp.MustCompile(`"time":"[^"]*",`)
-
-// normalizeCharacterizationOutput は、実行のたびに変わる値 (ログの時刻、stub の接続先 host) を固定の表記に置き換える。
+// normalizeCharacterizationOutput は、実行のたびに変わる値 (stub の接続先 host) を固定の表記に置き換える。
 func normalizeCharacterizationOutput(output, host string) string {
-	output = timeAttribute.ReplaceAllString(output, "")
 	return strings.ReplaceAll(output, host, normalizedStubHost)
 }
 

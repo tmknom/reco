@@ -732,7 +732,7 @@
         "format_version": {"$ref": "#/$defs/format_version"},
         "status": {"const": "errored"},
         "error": {
-          "description": "cause and repository appear only when code is observation_failed. message is the same sentence as the error of the line on stderr, and is not part of the contract.",
+          "description": "cause and repository appear only when code is observation_failed. message is the text that the error line on stderr shows after escaping, and is not part of the contract.",
           "type": "object",
           "properties": {
             "code": {"$ref": "#/$defs/error_code"},

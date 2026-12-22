@@ -67,7 +67,7 @@ Applying changes...
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying security.code_scanning_default_setup.query_suite...
-{"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)"}
+Error: change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -132,7 +132,7 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying security.code_scanning_default_setup.query_suite...
-{"level":"ERROR","msg":"command failed","error":"change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)"}
+Error: change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

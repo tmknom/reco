@@ -98,7 +98,7 @@ owner/repo: environments.production: desired state not confirmed yet; reading ag
 owner/repo: environments.production: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: environments.production: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: environments.production: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
+Error: owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -199,7 +199,7 @@ owner/repo: environments.production: desired state not confirmed yet; reading ag
 owner/repo: environments.production: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: environments.production: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: environments.production: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again"}
+Error: owner/repo: change environments.production failed: Update request: succeeded | Desired state: does not match | Possible cause: a workflow that references the environment may have run after the deletion, where GitHub creates an environment of the same name; remove the references to the environment from the workflows, then run reco plan and apply again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

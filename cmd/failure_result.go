@@ -15,7 +15,7 @@ import (
 // writeFailureResultOnError は、JSON モードの利用者の操作 run を、ctx と結果を書く先 stdout を渡して実行する。
 // run が stdout に何も書かずに失敗したら、失敗結果を書く。
 // 書き込みを試みたあとに書かないのは、stdout を一つの JSON オブジェクトか空に保ち、不完全な結果のあとに別のオブジェクトを続けないため。
-// 返すエラーは run のエラーのままにし、stderr のエラーの1行と失敗結果の message を同じ文にする。
+// 返すエラーは run のエラーのままにし、stderr のエラーの1行と失敗結果の message が同じエラーの文を示すようにする。
 // run に ctx を渡すのは、中断の判定に使う ctx と run が実行に使う ctx を同じものにするため。
 func writeFailureResultOnError(ctx context.Context, stdout io.Writer, run func(ctx context.Context, out io.Writer) error) error {
 	out := &resultWriter{w: stdout}

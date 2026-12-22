@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -132,11 +131,11 @@ func TestPlan_NotApplicable(t *testing.T) {
 		t.Errorf("got stdout %q, want the change plan", stdout)
 	}
 	_, rest := cutProgressLog(t, stderr, "owner/repo")
-	if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Errorf("got ERROR records %v, want one command failed", records)
+	if texts := errorTexts(t, rest); len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
 	}
-	if strings.Contains(stdout, `"level"`) {
-		t.Errorf("got stdout %q, want no log records", stdout)
+	if strings.Contains(stdout, "Error: ") {
+		t.Errorf("got stdout %q, want no error line", stdout)
 	}
 	for _, r := range server.Requests() {
 		if r.Method != http.MethodGet {
@@ -171,9 +170,9 @@ func TestPlan_InvalidInput(t *testing.T) {
 			if stdout != "" {
 				t.Errorf("got stdout %q, want empty", stdout)
 			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got ERROR records %v, want one command failed record", records)
+			texts := errorTexts(t, stderr)
+			if len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Requests(); len(got) != 0 {
 				t.Errorf("got %d requests, want none", len(got))
@@ -195,9 +194,9 @@ func TestPlan_TokenMissing(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Errorf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
 	}
 	if got := server.Requests(); len(got) != 0 {
 		t.Errorf("got %d requests, want none", len(got))
@@ -215,12 +214,12 @@ func TestPlan_ConfigNotFound(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Fatalf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
-	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "./reco.yaml") {
-		t.Errorf("got error %q, want it to contain the configuration path", msg)
+	if !strings.Contains(texts[0], "./reco.yaml") {
+		t.Errorf("got error %q, want it to contain the configuration path", texts[0])
 	}
 	if got := server.Requests(); len(got) != 0 {
 		t.Errorf("got %d requests, want none", len(got))
@@ -244,12 +243,12 @@ func TestPlan_ObservationFailure(t *testing.T) {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
 	_, rest := cutProgressLog(t, stderr, "owner/repo")
-	records := errorRecords(t, rest)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Fatalf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, rest)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
-	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "owner/repo") || !strings.Contains(msg, observation.ErrUnauthorized.Error()) {
-		t.Errorf("got error %q, want it to contain the target and the authentication failure", msg)
+	if !strings.Contains(texts[0], "owner/repo") || !strings.Contains(texts[0], observation.ErrUnauthorized.Error()) {
+		t.Errorf("got error %q, want it to contain the target and the authentication failure", texts[0])
 	}
 	if got := server.Requests(); len(got) != 1 || !strings.Contains(got[0].Authorization, ghEnvValue) {
 		t.Errorf("got requests %+v, want one request with GH_TOKEN and no retry with GITHUB_TOKEN", got)
@@ -275,11 +274,7 @@ func TestPlan_FormatDefaultIsUnchanged(t *testing.T) {
 			if code != omittedCode || stdout != omittedStdout {
 				t.Errorf("--format default got (%d, %q), want the same as the omitted option (%d, %q)", code, stdout, omittedCode, omittedStdout)
 			}
-			progress, rest := cutProgressLog(t, stderr, tc.observed...)
-			omittedProgress, omittedRest := cutProgressLog(t, omittedStderr, tc.observed...)
-			// stderr のエラーの記録は時刻を持つため、時刻を除いて比べる
-			if got, want := withoutTime(errorRecords(t, rest)), withoutTime(errorRecords(t, omittedRest)); !reflect.DeepEqual(got, want) ||
-				!slices.Equal(progress, omittedProgress) || strings.Count(rest, "\n") != strings.Count(omittedRest, "\n") {
+			if stderr != omittedStderr {
 				t.Errorf("--format default got stderr %q, want the same as the omitted option %q", stderr, omittedStderr)
 			}
 		})
@@ -379,9 +374,9 @@ func TestPlan_JSON_NotApplicable(t *testing.T) {
 	}
 	_, rest := cutProgressLog(t, stderr, notApplicable.observed...)
 	_, defaultRest := cutProgressLog(t, defaultStderr, notApplicable.observed...)
-	records, defaultRecords := errorRecords(t, rest), errorRecords(t, defaultRest)
-	if len(records) != 1 || len(defaultRecords) != 1 || records[0]["error"] != defaultRecords[0]["error"] {
-		t.Errorf("got ERROR records %v, want the one record of the default format %v", records, defaultRecords)
+	texts, defaultTexts := errorTexts(t, rest), errorTexts(t, defaultRest)
+	if len(texts) != 1 || !slices.Equal(texts, defaultTexts) {
+		t.Errorf("got error lines %q, want the one line of the default format %q", texts, defaultTexts)
 	}
 }
 
@@ -408,12 +403,12 @@ func TestPlan_JSON_ObservationFailure(t *testing.T) {
 		t.Errorf("got %v, want no change plan of the repository observed before the failure", result)
 	}
 	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
-	records := errorRecords(t, rest)
-	if len(records) != 1 {
-		t.Fatalf("got ERROR records %v, want one", records)
+	texts := errorTexts(t, rest)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
 	errorDetail, _ := result["error"].(map[string]any)
-	want := map[string]any{"code": "observation_failed", "cause": "unauthorized", "repository": "owner/second", "message": records[0]["error"]}
+	want := map[string]any{"code": "observation_failed", "cause": "unauthorized", "repository": "owner/second", "message": texts[0]}
 	if !maps.Equal(errorDetail, want) {
 		t.Errorf("got error %v, want %v", errorDetail, want)
 	}
@@ -452,12 +447,12 @@ func TestPlan_JSON_InvalidInput(t *testing.T) {
 			if err := jsonoutputtest.Strict(t, schemaPath, nil).Validate(result); err != nil {
 				t.Errorf("stdout does not conform to the schema: %v", err)
 			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 {
-				t.Fatalf("got ERROR records %v, want one", records)
+			texts := errorTexts(t, stderr)
+			if len(texts) != 1 {
+				t.Fatalf("got error lines %q, want one", texts)
 			}
 			errorDetail, _ := result["error"].(map[string]any)
-			if want := map[string]any{"code": "invalid_input", "message": records[0]["error"]}; !maps.Equal(errorDetail, want) {
+			if want := map[string]any{"code": "invalid_input", "message": texts[0]}; !maps.Equal(errorDetail, want) {
 				t.Errorf("got error %v, want %v", errorDetail, want)
 			}
 			if got := server.Requests(); len(got) != 0 {
@@ -504,14 +499,14 @@ func TestPlan_SecondObservationFailure(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	// 進行ログの行も、観測を始めた2件ぶんだけ出る。3件目の行が出れば、エラーの記録として読めずに失敗する
+	// 進行ログの行も、観測を始めた2件ぶんだけ出る。3件目の行が出れば、エラーの1行として読めずに失敗する
 	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
-	records := errorRecords(t, rest)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Fatalf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, rest)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
-	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "owner/second") {
-		t.Errorf("got error %q, want it to contain the failed repository", msg)
+	if !strings.Contains(texts[0], "owner/second") {
+		t.Errorf("got error %q, want it to contain the failed repository", texts[0])
 	}
 	if got := server.Requests(); len(got) != 2 {
 		t.Errorf("got requests %+v, want the first two GETs only", got)
@@ -547,11 +542,4 @@ func planCases() []planCase {
 			observed: []string{"owner/repo"},
 		},
 	}
-}
-
-func withoutTime(records []map[string]any) []map[string]any {
-	for _, r := range records {
-		delete(r, "time")
-	}
-	return records
 }

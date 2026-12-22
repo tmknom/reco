@@ -99,7 +99,7 @@ Applying changes...
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying rulesets.protect-main...
-{"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: create ruleset \"protect-main\" owner/repo: request not processable (HTTP 422)"}
+Error: change rulesets.protect-main failed: create ruleset "protect-main" owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -190,7 +190,7 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying rulesets.protect-main...
-{"level":"ERROR","msg":"command failed","error":"change rulesets.protect-main failed: create ruleset \"protect-main\" owner/repo: request not processable (HTTP 422)"}
+Error: change rulesets.protect-main failed: create ruleset "protect-main" owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

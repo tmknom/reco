@@ -13,7 +13,7 @@ type ErrorDetail struct {
 	Cause Cause     `json:"cause,omitempty"`
 	// Repository は、観測に失敗したリポジトリのリポジトリ指定。
 	Repository string `json:"repository,omitempty"`
-	// Message は、stderr のエラーの1行と同じ文。外部契約にしない。
+	// Message は、エスケープする前のエラーの文。外部契約にしない。
 	Message string `json:"message"`
 }
 

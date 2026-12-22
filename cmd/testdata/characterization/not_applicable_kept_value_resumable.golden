@@ -18,7 +18,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable"}
+Error: plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -120,7 +120,7 @@ exit code: 1
 }
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable"}
+Error: plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -145,7 +145,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made"}
+Error: plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -266,7 +266,7 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made"}
+Error: plan cannot be applied: owner/repo: actions.permissions.enabled is not applicable; no changes made
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions

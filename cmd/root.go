@@ -70,7 +70,6 @@ func productionDependencies() dependencies {
 func execute(ctx context.Context, args []string, env Environment, deps dependencies) int {
 	level := new(slog.LevelVar)
 	level.Set(slog.LevelError)
-	// ロガーは Catch の境界の外で組み立て、境界が拾った不具合もエラーの1行で出せるようにする
 	log := logger.New(env.Stderr, level)
 
 	var err error
@@ -83,9 +82,7 @@ func execute(ctx context.Context, args []string, env Environment, deps dependenc
 	case errors.Is(err, plan.ErrPlannedChanges):
 		return exitPlannedChanges
 	}
-	// slog は error+4 のように ERROR より高いレベルも受理する。そのレベルでもエラー理由を省略しない
-	level.Set(min(level.Level(), slog.LevelError))
-	log.Error("command failed", "error", err)
+	writeErrorLine(env.Stderr, err)
 	return ExitFailure
 }
 

@@ -22,6 +22,22 @@ func cutProgressLog(t *testing.T, stderr string, marks ...string) (lines []strin
 	return lines, rest
 }
 
+// errorTexts は、エラーの1行だけが並ぶ stderr から、それぞれの "Error: " に続く部分を並びのまま返す。
+// "Error: " で始まらない行 (進行ログ、診断ログ、cobra の使い方など) か、改行で終わらない行があればテストを止める。
+func errorTexts(t *testing.T, stderr string) []string {
+	t.Helper()
+	var texts []string
+	for line := range strings.Lines(stderr) {
+		text, prefixed := strings.CutPrefix(line, "Error: ")
+		text, terminated := strings.CutSuffix(text, "\n")
+		if !prefixed || !terminated {
+			t.Fatalf("got line %q in stderr %q, want only error lines", line, stderr)
+		}
+		texts = append(texts, text)
+	}
+	return texts
+}
+
 // splitDebugRecords は、stderr を、DEBUG のレコードと、それ以外の行に分ける。それ以外の行は、並びと改行を変えずにつなぐ。
 // JSON でない行 (人が読む変更計画、承認の通知) もそれ以外の行に残す。
 func splitDebugRecords(stderr string) (debug []map[string]any, rest string) {
