@@ -79,7 +79,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable; no changes made
+Error: no changes made: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -140,7 +140,7 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
-Error: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable; no changes made
+Error: no changes made: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions

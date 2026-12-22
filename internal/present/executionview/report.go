@@ -36,6 +36,14 @@ const (
 // detailSeparator は、changeError が理由の行をつなぐ区切り。理由は CLI 仕様の出力先とエラーにある。
 const detailSeparator = " | "
 
+// changeInternalErrorLine と reportInternalErrorLine は、reco の不具合で論理的な設定変更の実行が止まったことと、
+// 対象リポジトリの変更結果を組み立てられなかったことを示す理由の行。不具合の内容は error が示し、利用者にはその全体を添えた報告を求める。
+const (
+	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details" + bugReportRequest
+	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details" + bugReportRequest
+	bugReportRequest        = "; report this bug at " + invariant.BugReportURL + " with the whole error output"
+)
+
 // WriteReport は、選択したすべての対象リポジトリの変更結果を、宣言順に表示仕様の apply の形式で書く。
 // 注記は、先に完了した対象リポジトリの変更も GitHub に残るため、すべての対象リポジトリの記録から判定する。
 // 対象リポジトリの変更結果の組み立てが reco の不具合で止まったら、その対象リポジトリだけを内部エラーの行にし、
@@ -68,13 +76,31 @@ func WriteReport(w io.Writer, records []execution.RepositoryRecord) error {
 	return errors.Join(reportErr, err)
 }
 
-// changeInternalErrorLine と reportInternalErrorLine は、reco の不具合で論理的な設定変更の実行が止まったことと、
-// 対象リポジトリの変更結果を組み立てられなかったことを示す理由の行。不具合の内容は error が示し、利用者にはその全体を添えた報告を求める。
-const (
-	changeInternalErrorLine = "Internal error: reco stopped this change because of a bug in reco; the error output shows the details" + bugReportRequest
-	reportInternalErrorLine = "Internal error: reco could not show this result because of a bug in reco; the error output shows the details" + bugReportRequest
-	bugReportRequest        = "; report this bug at " + invariant.BugReportURL + " with the whole error output"
-)
+// RepositoriesError は、宣言順で最初の完了以外の変更結果を error にする。すべて完了なら nil を返す。
+// error を返すかは実行の記録の事実 (execution.AllCompleted) で決め、文言の組み立て (changeError) は必ず error を返す。
+// Apply complete. を示す条件と同じ判定にし、示し方の変更で失敗が成功に変わらないようにするため。
+// 停止した対象リポジトリは、その原因が先行する対象リポジトリの記録にあるため error を足さない。
+// 停止した対象リポジトリより前には必ず完了以外を含む対象リポジトリがあり、最初の error で返せば停止の記録に届かない。
+// error の文言の組み立てが reco の不具合で止まったら、その内部エラーを返す。更新のあとで止まらず、失敗の終了コードで終えるため。
+func RepositoriesError(records []execution.RepositoryRecord) error {
+	var all []execution.ChangeRecord
+	var targets []repository.Reference
+	for _, r := range records {
+		for _, record := range r.Changes() {
+			all = append(all, record)
+			targets = append(targets, r.Target())
+		}
+	}
+	if execution.AllCompleted(all) {
+		return nil
+	}
+	i := slices.IndexFunc(all, func(record execution.ChangeRecord) bool { return record.Result() != execution.ChangeCompleted })
+	var err error
+	if caught := invariant.Catch(func() { err = changeError(all[i], targets[i]) }); caught != nil {
+		return caught
+	}
+	return err
+}
 
 // writeRepositoryReport は、一つの対象リポジトリの変更結果を書く。
 // 先行する対象リポジトリの異常で開始しなかった対象リポジトリは、どの論理的な設定変更も同じ理由の未実行で、
@@ -103,32 +129,6 @@ func writeRepositoryReport(b *strings.Builder, r execution.RepositoryRecord) {
 			}
 		}
 	}
-}
-
-// RepositoriesError は、宣言順で最初の完了以外の変更結果を error にする。すべて完了なら nil を返す。
-// error を返すかは実行の記録の事実 (execution.AllCompleted) で決め、文言の組み立て (changeError) は必ず error を返す。
-// Apply complete. を示す条件と同じ判定にし、示し方の変更で失敗が成功に変わらないようにするため。
-// 停止した対象リポジトリは、その原因が先行する対象リポジトリの記録にあるため error を足さない。
-// 停止した対象リポジトリより前には必ず完了以外を含む対象リポジトリがあり、最初の error で返せば停止の記録に届かない。
-// error の文言の組み立てが reco の不具合で止まったら、その内部エラーを返す。更新のあとで止まらず、失敗の終了コードで終えるため。
-func RepositoriesError(records []execution.RepositoryRecord) error {
-	var all []execution.ChangeRecord
-	var targets []repository.Reference
-	for _, r := range records {
-		for _, record := range r.Changes() {
-			all = append(all, record)
-			targets = append(targets, r.Target())
-		}
-	}
-	if execution.AllCompleted(all) {
-		return nil
-	}
-	i := slices.IndexFunc(all, func(record execution.ChangeRecord) bool { return record.Result() != execution.ChangeCompleted })
-	var err error
-	if caught := invariant.Catch(func() { err = changeError(all[i], targets[i]) }); caught != nil {
-		return caught
-	}
-	return err
 }
 
 // changeError は、対象リポジトリ target の完了以外の変更結果 record を error にする。

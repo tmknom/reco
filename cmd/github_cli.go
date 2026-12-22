@@ -12,6 +12,11 @@ import (
 	"github.com/tmknom/reco/internal/invariant"
 )
 
+// githubCLI は、テストが時間切れを待たずに確かめられるよう、上限の時間をフィールドで持つ。
+type githubCLI struct {
+	timeout time.Duration
+}
+
 // gh の起動の上限は CLI 仕様の約束。
 const (
 	githubCLITimeout = 10 * time.Second
@@ -43,27 +48,22 @@ type githubCLIError struct {
 	err error
 }
 
-// newGitHubCLIError は、分類 failure の error を、分類の文に補足 detail と次にすることを続けた文言で作る。detail に gh の出力を含めない。
-// 文言を Error ではなくここで作るのは、定義にない分類で止まる処理を、fmt が Error の中の停止として拾って文言に埋めないため。
-func newGitHubCLIError(failure githubCLIFailure, detail string, err error) *githubCLIError {
-	statement, nextStep := githubCLIText(failure)
-	if detail != "" {
-		statement += " (" + detail + ")"
+// cappedBuffer は、limit を 1 バイト超えるまでを保持し、残りを捨てる。
+// 捨てても書き込みを成功として返すのは、gh を書き込みで止めずに終わらせ、上限を超えたことを長さで判定するため。
+type cappedBuffer struct {
+	limit int
+	buf   bytes.Buffer
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if room := b.limit + 1 - b.buf.Len(); room > 0 {
+		b.buf.Write(p[:min(len(p), room)])
 	}
-	return &githubCLIError{failure: failure, message: statement + "; " + nextStep, err: err}
+	return len(p), nil
 }
 
-func (e *githubCLIError) Error() string {
-	return e.message
-}
-
-func (e *githubCLIError) Unwrap() error {
-	return e.err
-}
-
-// githubCLI は、テストが時間切れを待たずに確かめられるよう、上限の時間をフィールドで持つ。
-type githubCLI struct {
-	timeout time.Duration
+func (b *cappedBuffer) Bytes() []byte {
+	return b.buf.Bytes()
 }
 
 // token は、gh の出力をエラーにも含めない。出力はトークンを含み得るため。
@@ -109,6 +109,24 @@ func (g githubCLI) token(ctx context.Context) (string, error) {
 	return "", newGitHubCLIError(githubCLIFailed, runErr.Error(), runErr)
 }
 
+// newGitHubCLIError は、分類 failure の error を、分類の文に補足 detail と次にすることを続けた文言で作る。detail に gh の出力を含めない。
+// 文言を Error ではなくここで作るのは、定義にない分類で止まる処理を、fmt が Error の中の停止として拾って文言に埋めないため。
+func newGitHubCLIError(failure githubCLIFailure, detail string, err error) *githubCLIError {
+	statement, nextStep := githubCLIText(failure)
+	if detail != "" {
+		statement += " (" + detail + ")"
+	}
+	return &githubCLIError{failure: failure, message: statement + "; " + nextStep, err: err}
+}
+
+func (e *githubCLIError) Error() string {
+	return e.message
+}
+
+func (e *githubCLIError) Unwrap() error {
+	return e.err
+}
+
 // parseGitHubCLIToken は、gh auth token の stdout を CLI 仕様の形と照らし、トークンを返す。
 // 空白と制御文字を拒むのは、トークンを認証ヘッダーへ入れる前に、gh 以外の出力が混ざった値を使わないため。
 func parseGitHubCLIToken(output []byte) (string, error) {
@@ -146,22 +164,4 @@ func githubCLIText(failure githubCLIFailure) (statement, nextStep string) {
 		return "gh output is not a token", "another command named gh may come first in PATH; check which gh runs, or set GH_TOKEN"
 	}
 	return invariant.UnhandledCase[string](failure), ""
-}
-
-// cappedBuffer は、limit を 1 バイト超えるまでを保持し、残りを捨てる。
-// 捨てても書き込みを成功として返すのは、gh を書き込みで止めずに終わらせ、上限を超えたことを長さで判定するため。
-type cappedBuffer struct {
-	limit int
-	buf   bytes.Buffer
-}
-
-func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if room := b.limit + 1 - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (b *cappedBuffer) Bytes() []byte {
-	return b.buf.Bytes()
 }

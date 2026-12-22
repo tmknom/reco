@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/tmknom/reco/internal/approval"
@@ -77,19 +76,23 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 
 	t.Run("change plan write failure of a not-applicable change also returns the not-applicable error", func(t *testing.T) {
 		cfg := Config{PresentationOut: failingWriter{}, Approve: countApprovals(new(int))}
+		p := newPlan(t, shaPinningRequiredNotApplicable())
 
-		_, _, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
+		_, _, err := obtainApproval(context.Background(), cfg, p)
 
-		if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || !errors.Is(err, changeplan.ErrNotApplicable) {
-			t.Errorf("obtainApproval() error = %v, want a *PresentationError wrapping both %v and %v", err, errWrite, changeplan.ErrNotApplicable)
+		_, notApplicable := p.ChangesToApprove()
+		want := "apply cancelled, no changes made: write change plan: " + errWrite.Error() + "\nno changes made: " + notApplicable.Error()
+		if _, ok := errors.AsType[*PresentationError](err); !ok || !errors.Is(err, errWrite) || !errors.Is(err, changeplan.ErrNotApplicable) || err.Error() != want {
+			t.Errorf("obtainApproval() error = %v, want a *PresentationError %q wrapping both %v and %v", err, want, errWrite, changeplan.ErrNotApplicable)
 		}
 	})
 
 	t.Run("not-applicable change is not requested with the not-applicable error", func(t *testing.T) {
 		calls := 0
 		cfg := Config{PresentationOut: &bytes.Buffer{}, Approve: countApprovals(&calls)}
+		p := newPlan(t, shaPinningRequiredNotApplicable())
 
-		got, approved, err := obtainApproval(context.Background(), cfg, newPlan(t, shaPinningRequiredNotApplicable()))
+		got, approved, err := obtainApproval(context.Background(), cfg, p)
 
 		if err != nil {
 			t.Fatalf("obtainApproval() error = %v, want nil", err)
@@ -100,8 +103,9 @@ func TestObtainApproval_NotAsked(t *testing.T) {
 		if got.result != approval.NotRequested {
 			t.Errorf("got result %v, want approval.NotRequested", got.result)
 		}
-		if !errors.Is(got.err, changeplan.ErrNotApplicable) || !strings.HasSuffix(got.err.Error(), "; no changes made") {
-			t.Errorf("got approval error %v, want %v ending with %q", got.err, changeplan.ErrNotApplicable, "; no changes made")
+		_, notApplicable := p.ChangesToApprove()
+		if want := "no changes made: " + notApplicable.Error(); !errors.Is(got.err, changeplan.ErrNotApplicable) || got.err.Error() != want {
+			t.Errorf("got approval error %v, want %q wrapping %v", got.err, want, changeplan.ErrNotApplicable)
 		}
 		if calls != 0 {
 			t.Errorf("approve calls = %d, want none", calls)

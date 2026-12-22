@@ -168,9 +168,9 @@ func TestApplyPlan(t *testing.T) {
 
 		err := applyPlan(context.Background(), cfg, newClient(baseURL), p)
 
-		// 報告の文言と全件の列挙は changeplan と changeplanview が持つため、apply は表示を書くことと no changes made を足すことだけを確かめる
+		// 報告の文言と全件の列挙は changeplan と changeplanview が持つため、期待値をそれらから得る
 		_, notApplicable := p.ChangesToApprove()
-		if wantErr := notApplicable.Error() + "; no changes made"; err == nil || err.Error() != wantErr {
+		if wantErr := "no changes made: " + notApplicable.Error(); err == nil || err.Error() != wantErr {
 			t.Errorf("applyPlan() error = %v, want %q", err, wantErr)
 		}
 		if wantOut := changeplanview.Text("./reco.yaml", p); out.String() != wantOut {
@@ -193,7 +193,7 @@ func TestApplyPlan(t *testing.T) {
 		err := applyPlan(context.Background(), Config{Out: &out, PresentationOut: &out, Approve: approve(&calls), After: elapsedAtOnce}, newClient(baseURL), p)
 
 		_, notApplicable := p.ChangesToApprove()
-		if wantErr := notApplicable.Error() + "; no changes made"; err == nil || err.Error() != wantErr {
+		if wantErr := "no changes made: " + notApplicable.Error(); err == nil || err.Error() != wantErr {
 			t.Errorf("applyPlan() error = %v, want %q", err, wantErr)
 		}
 		if calls != 0 || len(server.Methods()) != 0 {
