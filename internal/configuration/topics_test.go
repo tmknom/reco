@@ -29,6 +29,8 @@ func TestDocumentTopicsValue(t *testing.T) {
 		{name: "a null element is rejected", src: "[null]\n", wantPath: "v[0]", wantErr: "must not be null"},
 		{name: "an unquoted number is rejected with the quoted form as the fix", src: "[2026]\n", wantPath: "v[0]", wantErr: `must be a string; got 2026; write "2026" in quotes`},
 		{name: "an unquoted date is rejected with the quoted form as the fix", src: "[2026-01-01]\n", wantPath: "v[0]", wantErr: `write "2026-01-01" in quotes`},
+		{name: "unquoted yes, no, on, and off are read as names", src: "[yes, no, on, off]\n", want: []string{"yes", "no", "on", "off"}},
+		{name: "an unquoted Yes is rejected for the lowercase rule, not as a non-string", src: "[Yes]\n", wantPath: "v[0]", wantErr: `must be lowercase because GitHub saves topics in lowercase; write "yes"`},
 		{name: "an invalid name is rejected", src: "[go, \"-go\"]\n", wantPath: "v[1]", wantErr: `got "-go"`},
 		{name: "a duplicate name is rejected pointing at the first one", src: "[go, cli, go]\n", wantPath: "v[2]", wantErr: `duplicate topic "go"; same as v[0]`},
 		{name: "an element error is reported before too many topics", src: "[" + strings.Join(twenty, ", ") + ", T]\n", wantPath: "v[20]", wantErr: `write "t"`},
