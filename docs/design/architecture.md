@@ -364,7 +364,7 @@ Change Execution は、各更新操作の応答と、更新後の期待状態の
 | `alignment` | `QR-002` | Quality Requirement |
 | `grounding` | [GitHub リポジトリ API 仕様](../research/repositories.md) | Repository File |
 
-### 6.2 停止・再観測・リトライ
+### 6.2 停止と再観測
 
 次のどれかを検出したら、Change Execution は後続の更新を開始しません。
 
@@ -377,7 +377,7 @@ Change Execution は、各更新操作の応答と、更新後の期待状態の
 
 GitHub は、更新要求に正常応答を返したあと、すぐには取得の結果に更新を反映しないことがあります（[GitHub Actions 権限 API 仕様](../research/actions-permissions.md) 5.2）。どの設定で遅れるかは公式ドキュメントに記載がないため、Change Execution は、すべての更新操作の更新後の観測と、同じ論理的な設定変更の後続の更新操作の直前の観測で、上限のある回数だけ間隔を空けて観測し直します。観測し直すのは読み取りだけで、停止する条件を減らさず、更新操作の結果も変えません。また、GitHub がセカンダリのレート制限を避けるために推奨する間隔（[GitHub REST API 共通仕様](../research/rest-api.md) 5章）に従い、更新操作のあいだを空けます。観測し直す条件、待つ時間と回数、更新要求の間隔は [変更の実行の設計](execution.md) が定めます。
 
-読み取りの再試行は、再試行可能な一時的失敗に限り、更新要求の再送を認める根拠になりません。再試行とレート制限の扱いは [GitHub API 通信の設計](github-access.md) が定めます。
+観測し直すのは、読み取りに成功した観測が更新をまだ反映していないと考えられるときで、読み取り要求の失敗は再試行しません。再試行しない理由とレート制限の扱いは [GitHub API 通信の設計](github-access.md) が定めます。
 
 | Relationship | Target | Target Type |
 |---|---|---|
