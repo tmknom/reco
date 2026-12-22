@@ -5,11 +5,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.access.access_level: (public repository) -> user
-    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+    Cannot apply: the repository is public; remove access, which applies only to private repositories
   actions.fork_pr_workflows_private_repos:
     (public repository)
     -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
-    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+    Cannot apply: the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -85,11 +85,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.access.access_level: (public repository) -> user
-    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+    Cannot apply: the repository is public; remove access, which applies only to private repositories
   actions.fork_pr_workflows_private_repos:
     (public repository)
     -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
-    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+    Cannot apply: the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -163,11 +163,11 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.access.access_level: (public repository) -> user
-    Applicability: not applicable (the repository is public; remove access, which applies only to private repositories)
+    Cannot apply: the repository is public; remove access, which applies only to private repositories
   actions.fork_pr_workflows_private_repos:
     (public repository)
     -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
-    Applicability: not applicable (the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories)
+    Cannot apply: the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1

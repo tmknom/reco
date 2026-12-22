@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration)
+    Cannot apply: GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -64,7 +64,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration)
+    Cannot apply: GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -121,7 +121,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   security.secret_scanning_push_protection: false -> true
-    Applicability: not applicable (GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration)
+    Cannot apply: GitHub returned a value of secret_scanning that reco does not know; remove secret_scanning_push_protection from the configuration
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1

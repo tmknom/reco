@@ -20,7 +20,7 @@ Before asking for approval, `apply` reads the whole configuration file and reads
 
 - A mistake in the configuration file
 - A repository that cannot be read
-- A change that cannot be made in the repository's current state (a change with an `Applicability: not applicable` line in the plan)
+- A change that cannot be made in the repository's current state (a change with a `Cannot apply:` line in the plan)
 
 ## reco stops if a setting changed after approval
 

@@ -14,8 +14,7 @@ import (
 )
 
 // TestCharacterization_JSONAgreesWithDefault は、同じ場面を default と json で実行した記録が、同じ終了コードと要求を持ち、同じ結論を示すことを確かめる。
-// 結論は default の表示のうち表示仕様の固定の語で書かれた行から読む。理由文などの文言は、JSON の人向けの文 (message) が表示に同じ文として現れることだけを確かめ、
-// 文言そのものは比べない。
+// 結論は default の表示のうち表示仕様の固定の語で書かれた行から読む。確かめる性質はテスト戦略の特性テストの検査が定める。
 //
 //trace:checks FR-007 FR-013 FR-014
 func TestCharacterization_JSONAgreesWithDefault(t *testing.T) {
@@ -233,21 +232,21 @@ func declaredRepositories(config string) []string {
 
 // planConclusion は、変更計画の結論。表示仕様の固定の語で書かれた行から読めるものに限る。
 type planConclusion struct {
-	checked        int
-	repositories   []string
-	toUpdate       int
-	changes        int
-	notApplicable  int
-	resumedChanges int
-	noChanges      bool
-	cannotApply    bool
+	checked              int
+	repositories         []string
+	toUpdate             int
+	changes              int
+	notApplicableReasons []string
+	resumedChanges       int
+	noChanges            bool
+	cannotApply          bool
 }
 
 var (
 	checkedLine       = regexp.MustCompile(`(?m)^Repositories checked: (\d+)$`)
 	repositoryLine    = regexp.MustCompile(`(?m)^Repository: (\S+)$`)
 	summaryLine       = regexp.MustCompile(`(?m)^Plan: (\d+) repositor(?:y|ies) to update, (\d+) changes?$`)
-	notApplicableLine = regexp.MustCompile(`(?m)^    Applicability: not applicable`)
+	notApplicableLine = regexp.MustCompile(`(?m)^    Cannot apply: (.+)$`)
 	plannedChangeLine = regexp.MustCompile(`^  \S`)
 )
 
@@ -260,13 +259,15 @@ func shownPlanConclusion(t *testing.T, shown string) planConclusion {
 	}
 	c := planConclusion{
 		checked:        atoi(t, checked[1]),
-		notApplicable:  len(notApplicableLine.FindAllString(shown, -1)),
 		resumedChanges: shownResumedChanges(shown),
 		noChanges:      strings.Contains(shown, "\nNo changes.\n") || strings.HasPrefix(shown, "No changes.\n"),
 		cannotApply:    strings.Contains(shown, "\nPlan cannot be applied.\n"),
 	}
 	for _, m := range repositoryLine.FindAllStringSubmatch(shown, -1) {
 		c.repositories = append(c.repositories, m[1])
+	}
+	for _, m := range notApplicableLine.FindAllStringSubmatch(shown, -1) {
+		c.notApplicableReasons = append(c.notApplicableReasons, m[1])
 	}
 	if summary := summaryLine.FindStringSubmatch(shown); summary != nil {
 		c.toUpdate, c.changes = atoi(t, summary[1]), atoi(t, summary[2])
@@ -301,7 +302,7 @@ func jsonPlanConclusion(result map[string]any) planConclusion {
 		c.changes += len(changes)
 		for _, change := range changes {
 			if applicability, _ := change["applicability"].(map[string]any); applicability["state"] == "not_applicable" {
-				c.notApplicable++
+				c.notApplicableReasons = append(c.notApplicableReasons, applicability["message"].(string))
 			}
 			if len(objects(change["resumed_settings"])) > 0 {
 				c.resumedChanges++

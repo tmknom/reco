@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
@@ -14,7 +14,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration
       rule type: "merge_queue"
 
 Plan: 1 repository to update, 2 changes
@@ -117,7 +117,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
@@ -126,7 +126,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration
       rule type: "merge_queue"
 
 Plan: 1 repository to update, 2 changes
@@ -222,7 +222,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: present -> absent
-    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)
+    Cannot apply: the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
       protection rule type: "custom_deployment_protection_rule"
   rulesets.protect-main: (uninterpreted parts) -> present
     target: branch
@@ -231,7 +231,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)
+    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration
       rule type: "merge_queue"
 
 Plan: 1 repository to update, 2 changes

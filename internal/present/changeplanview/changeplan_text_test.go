@@ -228,7 +228,7 @@ func TestText_Repositories(t *testing.T) {
 		Desired: setting.PermissionLevelValue(setting.PermissionRead), Judgment: changeplan.MismatchJudgment(changeplan.Applicable()),
 	}
 	const notApplicableText = "  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true\n" +
-		"    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)\n"
+		"    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it\n"
 	cases := []struct {
 		name         string
 		repositories []changeplan.RepositoryPlan

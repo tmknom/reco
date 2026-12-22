@@ -11,7 +11,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [required_deployments (required_deployment_environments: ["staging"])]
-    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+    Cannot apply: required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -99,7 +99,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [required_deployments (required_deployment_environments: ["staging"])]
-    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+    Cannot apply: required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -183,7 +183,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [required_deployments (required_deployment_environments: ["staging"])]
-    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments)
+    Cannot apply: required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1

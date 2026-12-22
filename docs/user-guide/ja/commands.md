@@ -70,7 +70,7 @@ Repositories checked: 1
 
 ### 適用できない変更
 
-今のリポジトリの状態では変えられない変更には、`Applicability: not applicable` の行が付きます。
+今のリポジトリの状態では変えられない変更には、`Cannot apply:` の行が付きます。
 
 ```bash
 $ reco plan
@@ -80,7 +80,7 @@ Configuration: ./reco.yaml
 Repository: example/project-a
   general.delete_branch_on_merge: true -> false
   security.secret_scanning: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -88,7 +88,7 @@ Repositories checked: 1
 Plan cannot be applied.
 ```
 
-この行が一つでもあると、`plan` はエラーで終わり、`apply` は承認を求めず、ほかの変更も含めて何も変えません。括弧の中の直し方に従って設定ファイルを直し、実行し直します（[Troubleshooting](troubleshooting.md#plan-cannot-be-applied-と表示された)）。
+この行が一つでもあると、`plan` はエラーで終わり、`apply` は承認を求めず、ほかの変更も含めて何も変えません。行が示す直し方に従って設定ファイルを直し、実行し直します（[Troubleshooting](troubleshooting.md#plan-cannot-be-applied-と表示された)）。
 
 ## `apply`
 

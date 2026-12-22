@@ -5,7 +5,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   general.default_branch: "main" -> "develop"
-    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Cannot apply: the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch
     Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
 
 Plan: 1 repository to update, 1 change
@@ -66,7 +66,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   general.default_branch: "main" -> "develop"
-    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Cannot apply: the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch
     Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
 
 Plan: 1 repository to update, 1 change
@@ -124,7 +124,7 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   general.default_branch: "main" -> "develop"
-    Applicability: not applicable (the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch)
+    Cannot apply: the branch "develop" does not exist on GitHub, and reco does not create branches; create the branch and run again, or declare default_branch with an existing branch
     Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
 
 Plan: 1 repository to update, 1 change

@@ -38,12 +38,12 @@ Error: fetch repository example/project-a: not found or not accessible (HTTP 404
 
 ## `Plan cannot be applied.` と表示された
 
-変更計画に `Applicability: not applicable` の行が付いた変更があると、`plan` と `apply` は変更計画の最後に `Plan cannot be applied.` を表示し、エラーで終わります。`apply` は承認を求めず、ほかのリポジトリも含めて何も変えません。
+変更計画に `Cannot apply:` の行が付いた変更があると、`plan` と `apply` は変更計画の最後に `Plan cannot be applied.` を表示し、エラーで終わります。`apply` は承認を求めず、ほかのリポジトリも含めて何も変えません。
 
 ```text
 Repository: example/project-a
   actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)
+    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
@@ -51,7 +51,7 @@ Repositories checked: 1
 Plan cannot be applied.
 ```
 
-理由は、`Applicability:` の行の括弧の中にあります。セミコロンの前が成り立っていないこと、後ろが設定ファイルの直し方です。この例では、同じリポジトリに `enabled: true` か `allowed_actions` を書き足します。
+`Cannot apply:` のあとが理由です。セミコロンの前が成り立っていないこと、後ろが設定ファイルの直し方です。この例では、同じリポジトリに `enabled: true` か `allowed_actions` を書き足します。
 
 設定ファイルを直したら、`plan` で `Plan cannot be applied.` が消えたことを確かめ、`apply` を実行し直します。
 

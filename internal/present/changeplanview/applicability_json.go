@@ -14,7 +14,7 @@ type applicability struct {
 	State           string                       `json:"state"`
 	Reason          string                       `json:"reason,omitempty"`
 	RelatedSettings []observationview.Identifier `json:"related_settings,omitempty"`
-	// Message は、default の表示の Applicability: の行の理由と同じ文。文言は表示が決めるため、表示の関数で作り、ここで組み立てない。
+	// Message は、適用不能の理由の文。文言は表示が決めるため、表示の関数で作り、ここで組み立てない。
 	Message string `json:"message,omitempty"`
 }
 

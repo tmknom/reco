@@ -125,7 +125,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	t.Run("not applicable deletion shows no value lines, the reason, then the uninterpreted parts", func(t *testing.T) {
 		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUninterpretedParts, parts))
 		want := "  environments.legacy: present -> absent\n" +
-			"    Applicability: not applicable (the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)\n" +
+			"    Cannot apply: the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration\n" +
 			"      protection rule type: \"custom\"\n      protection rule type: \"a\\\"b\"\n"
 		if got := plannedChangeText(s); got != want {
 			t.Errorf("plannedChangeText() = %q, want %q", got, want)
@@ -134,7 +134,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	t.Run("not applicable deletion for an unknown value shows the reason without parts", func(t *testing.T) {
 		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableUnknownValue, nil))
 		want := "  environments.legacy: present -> absent\n" +
-			"    Applicability: not applicable (the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)\n"
+			"    Cannot apply: the environment on GitHub has a value that reco does not know; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration\n"
 		if got := plannedChangeText(s); got != want {
 			t.Errorf("plannedChangeText() = %q, want %q", got, want)
 		}
@@ -142,7 +142,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 	t.Run("not applicable deletion for a value not returned shows the reason to remove the environment", func(t *testing.T) {
 		s := environmentDeletionPlan(t, nil, changeplan.NotApplicableUnshowableDeletedValue(observation.UnverifiableNotReturned, nil))
 		want := "  environments.legacy: present -> absent\n" +
-			"    Applicability: not applicable (GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration)\n"
+			"    Cannot apply: GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration\n"
 		if got := plannedChangeText(s); got != want {
 			t.Errorf("plannedChangeText() = %q, want %q", got, want)
 		}
@@ -154,7 +154,7 @@ func TestPlannedChangeText_EnvironmentDeletion(t *testing.T) {
 			Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 		}
 		want := "  environments.legacy: (existence unknown) -> absent\n" +
-			"    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; if it exists, delete it in the repository settings on GitHub, then remove this environment from the configuration)\n"
+			"    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; if it exists, delete it in the repository settings on GitHub, then remove this environment from the configuration\n"
 		if got := plannedChangeText(s); got != want {
 			t.Errorf("plannedChangeText() = %q, want %q", got, want)
 		}

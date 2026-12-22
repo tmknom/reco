@@ -5,9 +5,9 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: (existence unknown) -> present
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   environments.production.can_admins_bypass: (existence unknown) -> false
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   rulesets.protect-main: (existence unknown) -> present
     target: branch
     enforcement: active
@@ -15,7 +15,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+    Cannot apply: a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
@@ -128,9 +128,9 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: (existence unknown) -> present
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   environments.production.can_admins_bypass: (existence unknown) -> false
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   rulesets.protect-main: (existence unknown) -> present
     target: branch
     enforcement: active
@@ -138,7 +138,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+    Cannot apply: a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
@@ -247,9 +247,9 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   environments.production: (existence unknown) -> present
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   environments.production.can_admins_bypass: (existence unknown) -> false
-    Applicability: not applicable (an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration)
+    Cannot apply: an environment on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this environment from the configuration
   rulesets.protect-main: (existence unknown) -> present
     target: branch
     enforcement: active
@@ -257,7 +257,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)
+    Cannot apply: a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1

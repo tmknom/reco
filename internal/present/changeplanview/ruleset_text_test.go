@@ -429,8 +429,8 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 			want: "  rulesets.protect: absent -> present\n" +
 				"    target: branch\n    enforcement: active\n    include: [\"~DEFAULT_BRANCH\"]\n    exclude: []\n    bypass_actors: [RepositoryRole 5 always]\n" +
 				"    rules: [required_deployments (required_deployment_environments: [\"production\", \"qa\"])]\n" +
-				"    Applicability: not applicable (required_deployment_environments has environments that would not exist on GitHub at the update: [\"production\", \"qa\"]; " +
-				"declare them in environments without state: absent, or remove them from required_deployment_environments)\n",
+				"    Cannot apply: required_deployment_environments has environments that would not exist on GitHub at the update: [\"production\", \"qa\"]; " +
+				"declare them in environments without state: absent, or remove them from required_deployment_environments\n",
 		},
 		{
 			name: "removed required_status_checks rule is shown with its observed do_not_enforce_on_create",
@@ -506,7 +506,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    exclude: []\n" +
 				"    bypass_actors: []\n" +
 				"    rules: [deletion]\n" +
-				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration)\n" +
+				"    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration\n" +
 				"      pull_request parameter: \"required_reviewers\"\n" +
 				"      rule type: \"workflows\"\n",
 		},
@@ -527,7 +527,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    exclude: []\n" +
 				"    bypass_actors: []\n" +
 				"    rules: []\n" +
-				"    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration)\n",
+				"    Cannot apply: a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; remove this ruleset from the configuration\n",
 		},
 		{
 			name: "ruleset of a private repository shows the state, the whole declared value, and the rulesets key to remove",
@@ -546,7 +546,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				"    exclude: []\n" +
 				"    bypass_actors: []\n" +
 				"    rules: [deletion]\n" +
-				"    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)\n",
+				"    Cannot apply: the repository is private; remove rulesets, which reco manages only on public repositories\n",
 		},
 		{
 			name: "deletion shows present -> absent and the whole observed value in the returned order with duplicates, conditions {} and defaults",
@@ -573,7 +573,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(changeplan.NotApplicableUnverifiableValue(observation.UnverifiableUninterpretedParts, []observation.UninterpretedPart{{Kind: observation.UninterpretedRuleType, Name: "workflows"}})),
 			},
 			want: "  rulesets.legacy: (uninterpreted parts) -> absent\n" +
-				"    Applicability: not applicable (the ruleset on GitHub contains parts that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this ruleset from the configuration)\n" +
+				"    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this ruleset from the configuration\n" +
 				"      rule type: \"workflows\"\n",
 		},
 		{
@@ -584,7 +584,7 @@ func TestPlannedChangeText_Rulesets(t *testing.T) {
 				Judgment: changeplan.NotComparableJudgment(unverifiableValue(observation.UnverifiableExistenceUnknown)),
 			},
 			want: "  rulesets.legacy: (existence unknown) -> absent\n" +
-				"    Applicability: not applicable (a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; if it exists, delete it in the repository settings on GitHub, then remove this ruleset from the configuration)\n",
+				"    Cannot apply: a ruleset on GitHub has a name reco cannot compare, such as one with non-ASCII characters; if it exists, delete it in the repository settings on GitHub, then remove this ruleset from the configuration\n",
 		},
 	}
 	for _, tc := range cases {

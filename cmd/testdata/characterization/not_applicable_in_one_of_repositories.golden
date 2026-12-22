@@ -8,7 +8,7 @@ Repository: owner/repo
 
 Repository: owner/second
   actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)
+    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
 
 Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
@@ -101,7 +101,7 @@ Repository: owner/repo
 
 Repository: owner/second
   actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)
+    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
 
 Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
@@ -190,7 +190,7 @@ Repository: owner/repo
 
 Repository: owner/second
   actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Applicability: not applicable (GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it)
+    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
 
 Plan: 2 repositories to update, 2 changes
 Repositories checked: 2

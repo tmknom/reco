@@ -14,7 +14,7 @@ import (
 )
 
 // TestApplicabilityOf は、適用可能性を照合結果から導かず、計画の判断のとおりに出すことを確かめる。
-// 適用不能だけが理由と、default の表示の Applicability: の行と同じ文を持つ。
+// 適用不能だけが理由と、default の表示と同じ理由の文を持つ。
 //
 //trace:checks FR-007 FR-014 QR-002
 func TestApplicabilityOf(t *testing.T) {

@@ -70,7 +70,7 @@ Lines indented under a change, such as `Side effect:`, show what happens on GitH
 
 ### Changes that are not applicable
 
-A change that cannot be made in the repository's current state gets an `Applicability: not applicable` line.
+A change that cannot be made in the repository's current state gets a `Cannot apply:` line.
 
 ```bash
 $ reco plan
@@ -80,7 +80,7 @@ Configuration: ./reco.yaml
 Repository: example/project-a
   general.delete_branch_on_merge: true -> false
   security.secret_scanning: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
@@ -88,7 +88,7 @@ Repositories checked: 1
 Plan cannot be applied.
 ```
 
-If the plan has even one such line, `plan` ends with an error, and `apply` does not ask for approval and changes nothing, including the other changes. Fix the configuration file as the text in parentheses says, and run the command again ([Troubleshooting](troubleshooting.md#plan-cannot-be-applied-is-shown)).
+If the plan has even one such line, `plan` ends with an error, and `apply` does not ask for approval and changes nothing, including the other changes. Fix the configuration file as the line says, and run the command again ([Troubleshooting](troubleshooting.md#plan-cannot-be-applied-is-shown)).
 
 ## `apply`
 

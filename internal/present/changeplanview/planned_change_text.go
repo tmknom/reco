@@ -114,7 +114,7 @@ func resumedIfKeptText(r changeplan.ResumedSetting) string {
 	return invariant.Violated[string]("changeplanview: %s resumed by %s if kept has no text", r.Setting, r.By)
 }
 
-// applicabilityLines は、適用不能な変更予定の Applicability: の行と、理由に伴う解釈しなかったものを1行に一つずつ、その行の下の字下げで返す。
+// applicabilityLines は、適用不能な変更予定の Cannot apply: の行と、理由に伴う解釈しなかったものを1行に一つずつ、その行の下の字下げで返す。
 // 適用可能な変更予定と一致は空文字列を返す。
 func applicabilityLines(s changeplan.SettingPlan) string {
 	a, ok := s.Judgment.Applicability()
@@ -122,7 +122,7 @@ func applicabilityLines(s changeplan.SettingPlan) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "    Applicability: not applicable (%s)\n", notApplicableReasonText(s, a))
+	fmt.Fprintf(&b, "    Cannot apply: %s\n", notApplicableReasonText(s, a))
 	for _, part := range a.UninterpretedParts() {
 		fmt.Fprintf(&b, "      %s\n", observationview.UninterpretedPartText(part))
 	}
@@ -288,7 +288,7 @@ func unverifiableValueText(key setting.Key, reason observation.UnverifiableReaso
 }
 
 // unverifiableAbsenceText は、存在しないことを宣言した Environment か Ruleset そのもの (管理の単位の形 key) の、失われる値か存在を、値を確かめられない理由 reason で確かめられない理由を返す。
-// GitHub 上で消す操作と設定ファイルの直しの両方を示す理由は、表示仕様の Applicability にある。
+// GitHub 上で消す操作と設定ファイルの直しの両方を示す理由は、表示仕様の Cannot apply: の行の定めにある。
 // 文を持たない組 (Ruleset の観測が作らない、知らない値と返らなかった値) は止まる。
 func unverifiableAbsenceText(key setting.Key, reason observation.UnverifiableReason) string {
 	clause, ok := resourceUnverifiableClause(key, reason)

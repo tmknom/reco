@@ -5,13 +5,13 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
-    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+    Cannot apply: the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories
   security.secret_scanning: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
   security.private_vulnerability_reporting: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories
   security.code_scanning_default_setup.state: (private repository) -> configured
-    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories
   rulesets.protect-main: (private repository) -> present
     target: branch
     enforcement: active
@@ -19,7 +19,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove rulesets, which reco manages only on public repositories
 
 Plan: 1 repository to update, 5 changes
 Repositories checked: 1
@@ -160,13 +160,13 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
-    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+    Cannot apply: the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories
   security.secret_scanning: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
   security.private_vulnerability_reporting: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories
   security.code_scanning_default_setup.state: (private repository) -> configured
-    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories
   rulesets.protect-main: (private repository) -> present
     target: branch
     enforcement: active
@@ -174,7 +174,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove rulesets, which reco manages only on public repositories
 
 Plan: 1 repository to update, 5 changes
 Repositories checked: 1
@@ -313,13 +313,13 @@ Configuration: ./reco.yaml
 
 Repository: owner/repo
   actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
-    Applicability: not applicable (the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories)
+    Cannot apply: the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories
   security.secret_scanning: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove secret_scanning, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
   security.private_vulnerability_reporting: (private repository) -> true
-    Applicability: not applicable (the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories
   security.code_scanning_default_setup.state: (private repository) -> configured
-    Applicability: not applicable (the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories
   rulesets.protect-main: (private repository) -> present
     target: branch
     enforcement: active
@@ -327,7 +327,7 @@ Repository: owner/repo
     exclude: []
     bypass_actors: []
     rules: [deletion]
-    Applicability: not applicable (the repository is private; remove rulesets, which reco manages only on public repositories)
+    Cannot apply: the repository is private; remove rulesets, which reco manages only on public repositories
 
 Plan: 1 repository to update, 5 changes
 Repositories checked: 1
