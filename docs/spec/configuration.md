@@ -1071,7 +1071,7 @@ rulesets:
 | 真偽値 | タグを明示しない、引用符のない小文字の `true` / `false` だけを受理。引用符付き、`True` / `FALSE`、`yes` / `no`、数値などは拒否 |
 | 整数 | タグを明示しない、引用符のない10進の表記（`0`、または `0` 以外の数字で始まる数字の列）だけを受理。引用符付き、小数、16進・8進、先頭の `0`、符号付き、`_` を含む表記は拒否 |
 | 文字列の列挙値 | 定義された文字列に完全一致する場合だけ受理。引用符の有無は意味を変えない |
-| 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。変数の `value`、`general.description`、`general.homepage` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える。`general.topics` の要素では、引用符で囲めば名前の規則に合うときに限り添える |
+| 文字列 | 型が文字列と定められた場所では文字列を要求。数値・真偽値・`null` から暗黙に変換しない。引用符のない `yes`、`no`、`on`、`off` は、`Yes` や `ON` のように大文字を含む綴りも、その綴りの文字列として扱う。変数の `value`、`general.description`、`general.homepage`、`general.default_branch` では、引用符のない数値・真偽値・日付に、引用符で囲んだ表記を直し方として添える。`general.topics` の要素では、引用符で囲めば名前の規則に合うときに限り添える |
 | `null` と値なし | どの位置でも拒否 |
 | 同一マッピング内の重複キー | 拒否。`name` と `"name"` のように表記が違っても同じキーとみなし、後勝ちで上書きしない |
 | 空のシーケンス・マッピング | `repositories: []`、`environments: []`、`variables: []`、空のリポジトリごとの宣言、空の `general` などを拒否。`rulesets: []` と `code_scanning_default_setup.languages: []` も拒否する。`general.topics: []`、`patterns_allowed: []`、`deployment_branch_policy.patterns: []`、`reviewers: []`、Ruleset の `include: []`、`exclude: []`、`bypass_actors: []`、`rules: []`、`required_status_checks: []`、`required_deployment_environments: []` は例外として有効 |
@@ -1083,6 +1083,8 @@ rulesets:
 | 文字コード | UTF-8 だけを受理。UTF-16 などほかの符号化を拒否 |
 
 真偽値の受理可否は、YAML パーサーが最終的に真偽値へ変換したかどうかだけでは判断しません。たとえば YAML 1.1 の解釈により `yes` が真偽値となるパーサーであっても、reco は受け付けません。
+
+型が文字列と定められた場所で `yes`、`no`、`on`、`off` を引用符なしでも文字列として扱うのは、YAML 1.2 のコアスキーマ（Core Schema）が、これらを真偽値ではなく文字列と解釈するためです。引用符のない数値や `true` の拒否は、文字列でない値を暗黙に文字列へ変換しないための規則で、初めから文字列と解釈されるこれらの値には当たりません。
 
 真偽値を書くつもりだったと読める表記は、拒否の理由に直し方を添えます。引用符で囲んだ `true` / `false`（大文字小文字を問わない）には引用符を外した小文字の値を、引用符のない `True` / `TRUE` / `False` / `FALSE` には小文字の値を示します。`yes` や数値などには直し方を添えません。どの真偽値を意図したかが表記から決まらないためです。
 
@@ -1099,6 +1101,7 @@ rulesets:
 | `squash_merge_commit: {title: COMMIT_OR_PR_TITLE, message: PR_BODY}` | エラー（GitHub が受け付けない組み合わせ） |
 | `squash_merge_commit: {title: pr_title, message: PR_BODY}` | エラー（定義された文字列に完全一致しない） |
 | `description: ""` | 有効（説明を持たないことの宣言） |
+| `description: yes` | 有効（`"yes"` と同じ値） |
 | `description: ~` | エラー（`null`。`""` を直し方として示す） |
 | `description: " "` | エラー（空白類だけ） |
 | `description: "a\nb"` | エラー（制御文字） |

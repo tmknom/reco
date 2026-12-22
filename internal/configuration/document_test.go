@@ -347,6 +347,7 @@ func TestDocumentStringValue(t *testing.T) {
 		wantErr string
 	}{
 		{name: "plain string is accepted", src: "owner/repo\n", want: "owner/repo"},
+		{name: "unquoted yes is accepted as the string yes", src: "yes\n", want: "yes"},
 		{name: "explicit tag is rejected", src: "!!str owner/repo\n", wantErr: "explicit tags are not allowed"},
 		{name: "number is rejected as not a string", src: "42\n", wantErr: "must be a string"},
 	}
@@ -400,6 +401,20 @@ func TestDocumentQuotableStringValue(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("quotableStringValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	// YAML 1.1 が真偽値とする綴りのため、一部の綴りだけを真偽値として扱う誤りも見つけられるよう、綴りを一つずつ確かめる
+	for _, word := range []string{"yes", "Yes", "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF"} {
+		t.Run("unquoted "+word+" is accepted as the string it spells", func(t *testing.T) {
+			doc := decodeSnippet(t, word+"\n")
+			got, err := doc.quotableStringValue(doc.root, "v")
+			if err != nil {
+				t.Fatalf("quotableStringValue() error = %v", err)
+			}
+			if got != word {
+				t.Errorf("quotableStringValue() = %q, want %q", got, word)
 			}
 		})
 	}

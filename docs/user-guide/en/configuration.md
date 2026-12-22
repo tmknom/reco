@@ -230,7 +230,7 @@ List, by name, the repository variables that workflows read as `vars.<name>`.
           state: absent
 ```
 
-Write names with uppercase letters, digits, and `_`. Quote values that look like a number, a boolean, or a date, such as `1.27` or `true`.
+Write names with uppercase letters, digits, and `_`. Quote a value that looks like a number (such as `1.27`), `true`, `false`, or a date.
 
 To delete a variable, write `state: absent` instead of `value` rather than removing the line. If you only remove the line, the variable stays on GitHub.
 
@@ -468,7 +468,7 @@ When the configuration file has a mistake, reco shows where it is (line and colu
 | Mistake | Example | Fix |
 |---|---|---|
 | Quoting a boolean | `allow_auto_merge: "true"` | Write `true` without quotes |
-| A string value looks like a number or a boolean | `value: 1.27`, `topics: [2026]` | Quote it, as in `"1.27"` or `"2026"` |
+| A string value looks like a number, `true`, or `false` | `value: 1.27`, `topics: [2026]` | Quote it, as in `"1.27"` or `"2026"` |
 | Not quoting a value that contains `:` or `#` | `description: reco: a CLI` | Quote it, as in `"reco: a CLI"` |
 | Not quoting a value that starts with `*` | `name: *-release` | Quote it, as in `"*-release"` |
 | Leaving a key empty to mean an empty list | `topics:`, `description:` | Write `topics: []` or `description: ""` |
