@@ -33,7 +33,8 @@ func obtainApproval(ctx context.Context, cfg Config, p changeplan.Plan) (approva
 	text := changeplanview.Text(cfg.Configuration.Path, p)
 	repositories, err := p.ChangesToApprove()
 	if err != nil {
-		err = fmt.Errorf("%w; no changes made", err)
+		// 適用不能の設定が ; で区切って並ぶため、末尾に置くと設定の一つに読める。利用者が取り消したのではないため、cancelledError を使わない
+		err = fmt.Errorf("no changes made: %w", err)
 		if _, writeErr := io.WriteString(cfg.PresentationOut, text); writeErr != nil {
 			return approvalRecord{}, execution.ApprovedChangePlan{}, errors.Join(changePlanWriteError(writeErr), err)
 		}

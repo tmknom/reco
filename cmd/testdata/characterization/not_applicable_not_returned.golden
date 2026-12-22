@@ -101,7 +101,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable; no changes made
+Error: no changes made: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -178,7 +178,7 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
-Error: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable; no changes made
+Error: no changes made: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
