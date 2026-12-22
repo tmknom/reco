@@ -66,7 +66,7 @@ Note: No automatic retry was performed. Run reco plan to see the remaining chang
 Reading owner/repo (1 of 1)...
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)"}
+Error: change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -130,7 +130,7 @@ Repositories checked: 1
 
 Changes automatically approved (--auto-approve).
 owner/repo: applying general.allow_auto_merge...
-{"level":"ERROR","msg":"command failed","error":"change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)"}
+Error: change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: unexpected response (HTTP 502)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

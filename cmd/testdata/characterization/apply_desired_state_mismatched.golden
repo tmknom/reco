@@ -71,7 +71,7 @@ owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; rea
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.delete_branch_on_merge failed: Update request: succeeded | Desired state: does not match"}
+Error: owner/repo: change general.delete_branch_on_merge failed: Update request: succeeded | Desired state: does not match
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -144,7 +144,7 @@ owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; rea
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: general.delete_branch_on_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.delete_branch_on_merge failed: Update request: succeeded | Desired state: does not match"}
+Error: owner/repo: change general.delete_branch_on_merge failed: Update request: succeeded | Desired state: does not match
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

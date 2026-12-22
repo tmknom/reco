@@ -198,13 +198,12 @@ func TestApply_NotApproved(t *testing.T) {
 				t.Errorf("got stdout %q, want the change plan", stdout)
 			}
 			_, rest := cutProgressLog(t, stderr, "owner/repo")
-			log, ok := strings.CutPrefix(rest, tc.wantPrompt)
+			errorLine, ok := strings.CutPrefix(rest, tc.wantPrompt)
 			if !ok {
 				t.Errorf("got stderr %q, want %q after the progress log", stderr, tc.wantPrompt)
 			}
-			records := errorRecords(t, log)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got error records %v, want one command failed", records)
+			if texts := errorTexts(t, errorLine); len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
 				t.Errorf("got requests %v, want no PATCH", got)
@@ -412,8 +411,8 @@ func TestApply_SecondObservationFailureFailsBeforeApproval(t *testing.T) {
 		t.Errorf("got stderr with the approval prompt, want none")
 	}
 	_, rest := cutProgressLog(t, stderr, "owner/repo", "owner/second")
-	if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Errorf("got ERROR records %v, want one command failed record", records)
+	if texts := errorTexts(t, rest); len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
 	}
 	if got := server.Methods(); !slices.Equal(got, []string{http.MethodGet, http.MethodGet}) {
 		t.Errorf("got requests %v, want the two observation GETs only", got)
@@ -475,8 +474,8 @@ func TestApply_FailsBeforeApproval(t *testing.T) {
 				t.Errorf("got output with the approval prompt, want none")
 			}
 			_, rest := cutProgressLog(t, stderr, tc.observed...)
-			if records := errorRecords(t, rest); len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got error records %v, want one command failed", records)
+			if texts := errorTexts(t, rest); len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
 				t.Errorf("got requests %v, want no PATCH", got)
@@ -723,12 +722,13 @@ func TestApply_JSON_NotApproved(t *testing.T) {
 			if result["status"] != "not_approved" || !reflect.DeepEqual(result["approval"], want) {
 				t.Errorf("got status %v approval %v, want not_approved %v", result["status"], result["approval"], want)
 			}
-			i := strings.Index(stderr, `{"time"`)
+			// 承認プロンプトは改行で終わらず、エラーの1行がその行に続くため、行頭に限らずに探す
+			i := strings.Index(stderr, "Error: ")
 			if i < 0 || !strings.Contains(stderr[:i], "general.allow_auto_merge: false -> true") {
-				t.Fatalf("got stderr %q, want the change plan followed by the error record", stderr)
+				t.Fatalf("got stderr %q, want the change plan followed by the error line", stderr)
 			}
-			if records := errorRecords(t, stderr[i:]); len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got error records %v, want one command failed", records)
+			if texts := errorTexts(t, stderr[i:]); len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Methods(); slices.Contains(got, http.MethodPatch) {
 				t.Errorf("got requests %v, want no PATCH", got)

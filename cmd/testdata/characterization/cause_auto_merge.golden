@@ -72,7 +72,7 @@ owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading a
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.allow_auto_merge failed: Update request: succeeded | Desired state: does not match | Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set allow_auto_merge to false or remove it from the configuration file"}
+Error: owner/repo: change general.allow_auto_merge failed: Update request: succeeded | Desired state: does not match | Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set allow_auto_merge to false or remove it from the configuration file
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -145,7 +145,7 @@ owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading a
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: general.allow_auto_merge: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change general.allow_auto_merge failed: Update request: succeeded | Desired state: does not match | Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set allow_auto_merge to false or remove it from the configuration file"}
+Error: owner/repo: change general.allow_auto_merge failed: Update request: succeeded | Desired state: does not match | Possible cause: auto-merge is not available for private repositories on GitHub Free, where GitHub may accept the update without applying it; if so, set allow_auto_merge to false or remove it from the configuration file
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

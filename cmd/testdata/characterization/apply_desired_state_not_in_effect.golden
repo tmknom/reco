@@ -74,7 +74,7 @@ owner/repo: actions.permissions.sha_pinning_required: desired state not confirme
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded | Desired state: not in effect (GitHub Actions is disabled) | Other settings: actions.permissions.enabled changed true -> false (cause not determined)"}
+Error: owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded | Desired state: not in effect (GitHub Actions is disabled) | Other settings: actions.permissions.enabled changed true -> false (cause not determined)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -155,7 +155,7 @@ owner/repo: actions.permissions.sha_pinning_required: desired state not confirme
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: actions.permissions.sha_pinning_required: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded | Desired state: not in effect (GitHub Actions is disabled) | Other settings: actions.permissions.enabled changed true -> false (cause not determined)"}
+Error: owner/repo: change actions.permissions.sha_pinning_required failed: Update request: succeeded | Desired state: not in effect (GitHub Actions is disabled) | Other settings: actions.permissions.enabled changed true -> false (cause not determined)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions

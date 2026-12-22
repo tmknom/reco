@@ -13,7 +13,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable"}
+Error: plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -54,7 +54,7 @@ exit code: 1
 }
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable"}
+Error: plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -72,7 +72,7 @@ Repositories checked: 1
 Plan cannot be applied.
 --- stderr ---
 Reading owner/repo (1 of 1)...
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable; no changes made"}
+Error: plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable; no changes made
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve --format json ===
@@ -127,6 +127,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
-{"level":"ERROR","msg":"command failed","error":"plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable; no changes made"}
+Error: plan cannot be applied: owner/repo: security.secret_scanning_push_protection is not applicable; no changes made
 --- requests ---
 GET /repos/owner/repo

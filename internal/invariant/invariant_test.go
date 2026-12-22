@@ -2,6 +2,7 @@ package invariant
 
 import (
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -29,19 +30,16 @@ func TestCatch(t *testing.T) {
 		}
 	})
 
-	// どこで止まったかを不具合の報告で示せるよう、止まった関数を含むスタックを添える
-	// 利用者がエラーの1行目だけを読んでも、不具合であることと報告先が分かるよう、スタックより前に示す
-	t.Run("violation returns an error with its message, how to report it, and the stack where it stopped", func(t *testing.T) {
+	t.Run("violation returns an error with its message and how to report it, without the stack", func(t *testing.T) {
 		err := Catch(func() { _ = Violated[string]("apply: %s is broken", "x") })
 		if err == nil || !strings.HasPrefix(err.Error(), "internal error: apply: x is broken; ") {
 			t.Fatalf("Catch() = %v, want an internal error starting with the message", err)
 		}
-		firstLine, stack, _ := strings.Cut(err.Error(), "\n")
-		if !strings.Contains(firstLine, BugReportURL) || !strings.Contains(firstLine, "whole error") {
-			t.Errorf("Catch() first line = %q, want it to tell to report the whole error at %s", firstLine, BugReportURL)
+		if !strings.Contains(err.Error(), BugReportURL) || !strings.Contains(err.Error(), "whole error") {
+			t.Errorf("Catch() = %q, want it to tell to report the whole error at %s", err, BugReportURL)
 		}
-		if !strings.Contains(stack, "TestCatch") {
-			t.Errorf("Catch() = %q, want the stack to name the test function", err)
+		if strings.Contains(err.Error(), "\n") {
+			t.Errorf("Catch() = %q, want no stack in the message", err)
 		}
 	})
 
@@ -52,11 +50,43 @@ func TestCatch(t *testing.T) {
 		if !errors.As(err, &runtimeErr) || !strings.HasPrefix(err.Error(), "internal error: ") {
 			t.Fatalf("Catch() = %v, want an internal error that wraps a runtime.Error", err)
 		}
-		firstLine, _, _ := strings.Cut(err.Error(), "\n")
-		if !strings.Contains(firstLine, BugReportURL) {
-			t.Errorf("Catch() first line = %q, want it to tell to report at %s", firstLine, BugReportURL)
+		if !strings.Contains(err.Error(), BugReportURL) {
+			t.Errorf("Catch() = %q, want it to tell to report at %s", err, BugReportURL)
 		}
 	})
+}
+
+func stopInFirst()  { _ = Violated[string]("first") }
+func stopInSecond() { _ = Violated[string]("second") }
+
+func TestStacks(t *testing.T) {
+	first, second := Catch(stopInFirst), Catch(stopInSecond)
+	cases := []struct {
+		name string
+		err  error
+		// want は、返すスタックが並びのとおりに含む、止まった関数の名前。
+		want []string
+	}{
+		{name: "error without an internal error has no stack", err: errors.New("failed"), want: nil},
+		{
+			name: "every internal error in joined and wrapped errors has the stack where it stopped, in order",
+			err:  errors.Join(first, errors.New("failed"), fmt.Errorf("change owner/repo: %w", second)),
+			want: []string{"stopInFirst", "stopInSecond"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Stacks(tc.err)
+			if len(got) != len(tc.want) {
+				t.Fatalf("Stacks() = %q, want %d stacks", got, len(tc.want))
+			}
+			for i, function := range tc.want {
+				if !strings.Contains(got[i], function) {
+					t.Errorf("Stacks()[%d] = %q, want it to name %s", i, got[i], function)
+				}
+			}
+		})
+	}
 }
 
 func TestViolated_PanicsWithTheFormattedMessage(t *testing.T) {

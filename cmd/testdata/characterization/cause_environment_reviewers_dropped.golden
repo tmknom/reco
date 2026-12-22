@@ -90,7 +90,7 @@ owner/repo: environments.production.reviewers: desired state not confirmed yet; 
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production.reviewers failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again"}
+Error: owner/repo: change environments.production.reviewers failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -185,7 +185,7 @@ owner/repo: environments.production.reviewers: desired state not confirmed yet; 
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 4s (attempt 4 of 6)
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 8s (attempt 5 of 6)
 owner/repo: environments.production.reviewers: desired state not confirmed yet; reading again in 16s (attempt 6 of 6)
-{"level":"ERROR","msg":"command failed","error":"owner/repo: change environments.production.reviewers failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again"}
+Error: owner/repo: change environments.production.reviewers failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may have dropped declared reviewers who cannot review deployments, such as IDs of users that do not exist or users without access to the repository; run reco plan to see the current reviewers, check those IDs and the access of those users to the repository, then apply again
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

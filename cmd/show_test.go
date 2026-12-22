@@ -146,9 +146,9 @@ func TestShow_InvalidInput(t *testing.T) {
 			if stdout != "" {
 				t.Errorf("got stdout %q, want empty", stdout)
 			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got ERROR records %v, want one command failed record", records)
+			texts := errorTexts(t, stderr)
+			if len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Requests(); len(got) != 0 {
 				t.Errorf("got %d requests, want none", len(got))
@@ -168,9 +168,9 @@ func TestShow_TokenMissing(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Errorf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
 	}
 	if got := server.Requests(); len(got) != 0 {
 		t.Errorf("got %d requests, want none", len(got))
@@ -191,12 +191,12 @@ func TestShow_ObservationFailure(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("got stdout %q, want empty", stdout)
 	}
-	records := errorRecords(t, stderr)
-	if len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Fatalf("got ERROR records %v, want one command failed record", records)
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
-	if msg, _ := records[0]["error"].(string); !strings.Contains(msg, "owner/repo") || !strings.Contains(msg, observation.ErrUnauthorized.Error()) {
-		t.Errorf("got error %q, want it to contain the target and the authentication failure", msg)
+	if !strings.Contains(texts[0], "owner/repo") || !strings.Contains(texts[0], observation.ErrUnauthorized.Error()) {
+		t.Errorf("got error %q, want it to contain the target and the authentication failure", texts[0])
 	}
 	if got := server.Requests(); len(got) != 1 || !strings.Contains(got[0].Authorization, ghEnvValue) {
 		t.Errorf("got requests %+v, want one request with GH_TOKEN and no retry with GITHUB_TOKEN", got)
@@ -329,8 +329,8 @@ func TestShow_JSON_InvalidFormat(t *testing.T) {
 			if stdout != "" {
 				t.Errorf("got stdout %q, want empty", stdout)
 			}
-			if records := errorRecords(t, stderr); len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Errorf("got ERROR records %v, want one command failed record", records)
+			if texts := errorTexts(t, stderr); len(texts) != 1 {
+				t.Errorf("got error lines %q, want one", texts)
 			}
 			if got := server.Requests(); len(got) != 0 {
 				t.Errorf("got %d requests, want none", len(got))
@@ -385,11 +385,11 @@ func TestShow_JSON_ObservationFailure(t *testing.T) {
 			if _, ok := result["repository"]; ok {
 				t.Errorf("got stdout %q, want no observation result", stdout)
 			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Fatalf("got ERROR records %v, want one command failed record", records)
+			texts := errorTexts(t, stderr)
+			if len(texts) != 1 {
+				t.Fatalf("got error lines %q, want one", texts)
 			}
-			want := map[string]any{"code": "observation_failed", "cause": tc.wantCause, "repository": "owner/repo", "message": records[0]["error"]}
+			want := map[string]any{"code": "observation_failed", "cause": tc.wantCause, "repository": "owner/repo", "message": texts[0]}
 			if got := result["error"]; !reflect.DeepEqual(got, want) {
 				t.Errorf("got error %v, want %v", got, want)
 			}
@@ -411,11 +411,11 @@ func TestShow_JSON_CredentialsUnavailable(t *testing.T) {
 		t.Errorf("got exit code %d, want 1", code)
 	}
 	result := decodeSingleJSONObject(t, stdout)
-	records := errorRecords(t, stderr)
-	if len(records) != 1 {
-		t.Fatalf("got ERROR records %v, want one", records)
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 {
+		t.Fatalf("got error lines %q, want one", texts)
 	}
-	want := map[string]any{"code": "credentials_unavailable", "message": records[0]["error"]}
+	want := map[string]any{"code": "credentials_unavailable", "message": texts[0]}
 	if got := result["error"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("got error %v, want %v", got, want)
 	}
@@ -468,8 +468,8 @@ func TestShow_JSON_StdoutWriteFailure(t *testing.T) {
 	if code != 1 {
 		t.Errorf("got exit code %d, want 1", code)
 	}
-	if records := errorRecords(t, stderr.String()); len(records) != 1 || records[0]["msg"] != "command failed" {
-		t.Errorf("got ERROR records %v, want one command failed record", records)
+	if texts := errorTexts(t, stderr.String()); len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
 	}
 	// 書けなかった結果のあとに失敗結果を重ねて書かない
 	if stdout.writes != 1 {

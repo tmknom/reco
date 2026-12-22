@@ -173,7 +173,7 @@ JSON モードを選べている実行が結果を作れずに終わると、`st
 | `code` | 常に | 失敗の分類（5.2節） |
 | `cause` | `code` が `observation_failed` のとき | GitHub への要求の失敗の種類（5.3節） |
 | `repository` | `code` が `observation_failed` のとき | 観測に失敗したリポジトリのリポジトリ指定。`show` では `--repo` に渡した綴り、`plan` と `apply` では設定宣言の綴り |
-| `message` | 常に | stderr のエラーの1行の `error` と同じ文。外部契約にしない |
+| `message` | 常に | エラーの文。stderr のエラーの1行は、同じ文を1行に直して示す（[CLI 仕様](cli.md) 5章）。外部契約にしない |
 
 ### 5.2 失敗の分類
 

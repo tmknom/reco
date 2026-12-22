@@ -4,15 +4,15 @@
 
 ## エラーの見方
 
-reco のエラーは、標準エラー出力に JSON の1行で出ます。`error` の値が、多くの場合、reco が何をしようとして、どのリポジトリで、なぜ止まったかを示し、末尾に次にすることを示します。
+reco のエラーは、標準エラー出力に `Error:` で始まる1行で出ます。多くの場合、reco が何をしようとして、どのリポジトリで、なぜ止まったかを示し、末尾に次にすることを示します。
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: authentication failed (HTTP 401): the token may be invalid or expired; set a new token in GH_TOKEN or GITHUB_TOKEN, or log in again with gh auth login if the token comes from gh"}
+Error: fetch repository example/project-a: authentication failed (HTTP 401): the token may be invalid or expired; set a new token in GH_TOKEN or GITHUB_TOKEN, or log in again with gh auth login if the token comes from gh
 ```
 
 この例では、`example/project-a` の設定を読み取ろうとして、認証に失敗しています。エラーで止まったときは、`apply` が更新を始めたあとでなければ、GitHub の設定は何も変わっていません。
 
-エラーだけでは原因が分からないときは、`--log-level debug` を付けて実行し直します。標準エラー出力に、使ったトークンの取得元と、GitHub への要求ごとの記録（HTTP メソッド、URL、応答のステータスなど）が、エラーと同じ JSON の1行ずつで出ます。トークンと、要求と応答の本文（Variable の値など）は出ません。
+エラーだけでは原因が分からないときは、`--log-level debug` を付けて実行し直します。標準エラー出力に、使ったトークンの取得元と、GitHub への要求ごとの記録（HTTP メソッド、URL、応答のステータスなど）が、JSON の1行ずつで出ます。エラーは、このときも `Error:` で始まる行で出ます。トークンと、要求と応答の本文（Variable の値など）は出ません。
 
 ```bash
 reco --log-level debug plan 2> reco-debug.log
@@ -23,7 +23,7 @@ reco --log-level debug plan 2> reco-debug.log
 ## トークンがない、認証に失敗する
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN"}
+Error: no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN
 ```
 
 reco がトークンを選ぶ順と `gh` を使う条件は [Authentication](authentication.md) にあります。
@@ -31,7 +31,7 @@ reco がトークンを選ぶ順と `gh` を使う条件は [Authentication](aut
 ## 権限が足りない
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh"}
+Error: fetch repository example/project-a: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh
 ```
 
 `HTTP 404`、`HTTP 403`、`missing fields` のどれかを含むエラーは、多くの場合、トークンの持ち主（`gh` にログインしたアカウント）がそのリポジトリで Admin ロールを持っていないときに出ます。reco が動作を確かめたのは、Admin ロールを持つアカウントのトークンを使う場合です。
@@ -105,7 +105,7 @@ Note: Some changes may already have been applied. No automatic rollback was perf
 
 ## reco の不具合で止まった
 
-エラーの行の `error` が `internal error:` で始まるか、`apply` の結果に `Internal error:` の行があるときは、reco の不具合です。報告先と報告の仕方は、エラーの行と `Internal error:` の行が示します。
+エラーの行に `internal error:` があるか、`apply` の結果に `Internal error:` の行があるときは、reco の不具合です。報告先と報告の仕方は、エラーの行と `Internal error:` の行が示します。エラーの行のあとに続く複数の行は、止まった場所の記録です。報告には、この行も含めて貼り付けます。
 
 `show`、`plan`、承認する前の `apply` では、GitHub の設定を変えていません。`apply` で承認したあと（`--auto-approve` を含む）に出たときは、変更を始めていることがあるため、`plan` でどこまで反映されたかを確かめます。
 

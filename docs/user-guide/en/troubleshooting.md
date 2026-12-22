@@ -4,15 +4,15 @@ This document explains where to look and what to do when an error appears or `ap
 
 ## How to read errors
 
-reco writes errors to standard error as one line of JSON. In most cases the value of `error` tells you what reco was trying to do, on which repository, and why it stopped, and ends with what to do next.
+reco writes an error to standard error as one line that starts with `Error:`. In most cases the line tells you what reco was trying to do, on which repository, and why it stopped, and ends with what to do next.
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: authentication failed (HTTP 401): the token may be invalid or expired; set a new token in GH_TOKEN or GITHUB_TOKEN, or log in again with gh auth login if the token comes from gh"}
+Error: fetch repository example/project-a: authentication failed (HTTP 401): the token may be invalid or expired; set a new token in GH_TOKEN or GITHUB_TOKEN, or log in again with gh auth login if the token comes from gh
 ```
 
 In this example, reco tried to read the settings of `example/project-a` and authentication failed. When reco stops with an error, no setting on GitHub has changed unless `apply` had already started updating.
 
-If the error alone does not tell you the cause, run the command again with `--log-level debug`. Standard error then shows where the token came from and a record of each request to GitHub (HTTP method, URL, response status, and so on), each as one line of JSON like the error. The token and the request and response bodies (such as variable values) are not written.
+If the error alone does not tell you the cause, run the command again with `--log-level debug`. Standard error then shows where the token came from and a record of each request to GitHub (HTTP method, URL, response status, and so on), each as one line of JSON. The error is still a line that starts with `Error:`. The token and the request and response bodies (such as variable values) are not written.
 
 ```bash
 reco --log-level debug plan 2> reco-debug.log
@@ -23,7 +23,7 @@ How to read the token source line is in "Pass a token in an environment variable
 ## No token, or authentication fails
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN"}
+Error: no token: GH_TOKEN and GITHUB_TOKEN are empty, and gh not found in PATH; install gh and log in with gh auth login, or set GH_TOKEN
 ```
 
 The order in which reco chooses a token and the conditions for using `gh` are in [Authentication](authentication.md).
@@ -31,7 +31,7 @@ The order in which reco chooses a token and the conditions for using `gh` are in
 ## Insufficient permissions
 
 ```text
-{"time":"...","level":"ERROR","msg":"command failed","error":"fetch repository example/project-a: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh"}
+Error: fetch repository example/project-a: not found or not accessible (HTTP 404): the repository name may be misspelled, or the account that owns the token may not have the Admin role on the repository; check the name, and the active account with gh auth status if the token comes from gh
 ```
 
 An error that contains `HTTP 404`, `HTTP 403`, or `missing fields` usually appears when the token owner (the account logged in to `gh`) does not have the Admin role on the repository. reco is tested with the token of an account that has the Admin role.
@@ -105,7 +105,7 @@ With `--log-level debug` on `apply`, standard error also shows a record of each 
 
 ## reco stopped because of a bug in reco
 
-When `error` in the error line starts with `internal error:`, or the result of `apply` has an `Internal error:` line, it is a bug in reco. The error line and the `Internal error:` line tell you where and how to report it.
+When the error line contains `internal error:`, or the result of `apply` has an `Internal error:` line, it is a bug in reco. The error line and the `Internal error:` line tell you where and how to report it. The lines that follow the error line record where reco stopped. Paste them into your report as well.
 
 In `show`, `plan`, and `apply` before approval, no setting on GitHub has been changed. When it appears after you approved in `apply` (including with `--auto-approve`), reco may have started making changes, so check with `plan` how far they were applied.
 

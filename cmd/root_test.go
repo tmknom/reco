@@ -3,14 +3,15 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tmknom/reco/internal/github"
+	"github.com/tmknom/reco/internal/githubtest"
 	"github.com/tmknom/reco/internal/invariant"
 )
 
@@ -113,19 +114,54 @@ func TestExecute_InvalidInput(t *testing.T) {
 			if stdout != "" {
 				t.Errorf("got stdout %q, want empty", stdout)
 			}
-			// errorRecords は JSON でない行で失敗するため、cobra が自分でエラーや使い方を書けばここで検出する
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Fatalf("got ERROR records %v, want one command failed record", records)
+			// cobra が自分でエラーや使い方を書けば、errorTexts がエラーの1行でない行か2件目として検出する
+			texts := errorTexts(t, stderr)
+			if len(texts) != 1 {
+				t.Fatalf("got error lines %q, want one", texts)
 			}
-			if msg, _ := records[0]["error"].(string); !strings.Contains(msg, tc.token) {
-				t.Errorf("got error %q, want it to contain %q", msg, tc.token)
+			if !strings.Contains(texts[0], tc.token) {
+				t.Errorf("got error %q, want it to contain %q", texts[0], tc.token)
 			}
 		})
 	}
 }
 
-// reco の不具合で止まった処理は、Go のランタイムの終了コード 2 で終わらせず、内部エラーを示すエラーの1行と終了コード 1 で終える。
+// reco が決めない文字列 (設定ファイルのパス) の改行と制御文字は、stderr のエラーの1行ではエスケープし、失敗結果の message ではそのまま示す。
+//
+//trace:checks FR-014 QR-002
+func TestExecute_ErrorLineEscapesUntrustedText(t *testing.T) {
+	const path, escapedPath = "missing\nError: \x1b[2Jfake.yaml", `missing\nError: \x1b[2Jfake.yaml`
+	env := Environment{WorkDir: t.TempDir(), Getenv: fakeGetenv(nil)}
+
+	_, stdout, stderr := runExecute(t, env, nil, "plan", "--config", path, "--format", "json")
+
+	texts := errorTexts(t, stderr)
+	if len(texts) != 1 || !strings.Contains(texts[0], escapedPath) {
+		t.Errorf("got error lines %q, want one with the escaped path %q", texts, escapedPath)
+	}
+	detail, _ := decodeSingleJSONObject(t, stdout)["error"].(map[string]any)
+	if message, _ := detail["message"].(string); !strings.Contains(message, path) {
+		t.Errorf("got message %q, want it to contain the path as it is %q", message, path)
+	}
+}
+
+//trace:checks QR-002
+func TestExecute_ErrorLineWithDebugLogLevel(t *testing.T) {
+	_, opts := newGitHubServer(t, githubtest.Response{Status: http.StatusUnauthorized})
+	env := Environment{Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue})}
+
+	_, _, stderr := runExecute(t, env, opts, "--log-level", "debug", "show", "--repo", "owner/repo")
+
+	debug, rest := splitDebugRecords(stderr)
+	if len(debug) == 0 {
+		t.Errorf("got stderr %q, want the diagnostic log", stderr)
+	}
+	if texts := errorTexts(t, rest); len(texts) != 1 {
+		t.Errorf("got error lines %q, want one", texts)
+	}
+}
+
+// reco の不具合で止まった処理は、Go のランタイムの終了コード 2 で終わらせず、内部エラーを示すエラーの1行と、止まった場所のスタックを出し、終了コード 1 で終える。
 // JSON モードでも失敗結果を書かない。止まる箇所は、どのコマンドもトークンを選ぶときに読む環境変数で作る。
 //
 //trace:checks FR-014 QR-002
@@ -151,12 +187,12 @@ func TestExecute_InternalError(t *testing.T) {
 			if stdout != "" {
 				t.Errorf("got stdout %q, want empty", stdout)
 			}
-			records := errorRecords(t, stderr)
-			if len(records) != 1 || records[0]["msg"] != "command failed" {
-				t.Fatalf("got ERROR records %v, want one command failed record", records)
+			errorLine, stack, _ := strings.Cut(stderr, "\n")
+			if !strings.HasPrefix(errorLine, "Error: internal error: broken environment") {
+				t.Errorf("got first stderr line %q, want the internal error", errorLine)
 			}
-			if msg, _ := records[0]["error"].(string); !strings.HasPrefix(msg, "internal error: broken environment") {
-				t.Errorf("got error %q, want the internal error", msg)
+			if !strings.Contains(stack, "TestExecute_InternalError") || strings.Contains(stack, "Error: ") {
+				t.Errorf("got stderr after the error line %q, want only the stack that names the test function", stack)
 			}
 		})
 	}
@@ -224,23 +260,4 @@ func fakeGetenv(vars map[string]string) func(string) string {
 	return func(key string) string {
 		return vars[key]
 	}
-}
-
-// errorRecords は、stderr の JSON 行のうち ERROR レベルのレコードを返す。
-func errorRecords(t *testing.T, stderr string) []map[string]any {
-	t.Helper()
-	var got []map[string]any
-	for line := range strings.SplitSeq(stderr, "\n") {
-		if line == "" {
-			continue
-		}
-		var m map[string]any
-		if err := json.Unmarshal([]byte(line), &m); err != nil {
-			t.Fatalf("got invalid JSON line %q: %v", line, err)
-		}
-		if m["level"] == "ERROR" {
-			got = append(got, m)
-		}
-	}
-	return got
 }
