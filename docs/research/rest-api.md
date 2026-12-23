@@ -1,6 +1,6 @@
 # GitHub REST API 共通仕様
 
-本ドキュメントは、reco が利用するすべての GitHub REST API エンドポイントに共通する外部契約を整理します。対象は、リクエストの形式、API バージョン、リダイレクト、失敗応答、レート制限、条件付きリクエスト、認証とトークンです。エンドポイントごとの権限・応答・フィールドは、エンドポイントの文書が扱います。記述の前提（根拠とする API バージョン、注釈の意味）は [Research](README.md) に従います。
+本ドキュメントは、reco が利用するすべての GitHub REST API エンドポイントに共通する外部契約を整理します。対象は、リクエストの形式、API バージョン、リダイレクト、失敗応答、レート制限、条件付きリクエスト、認証とトークンです。エンドポイントごとの権限・応答・フィールドは、エンドポイントの文書が扱います。記述の前提（根拠とする API バージョン、実際の動作の確認の示し方）は [Research](README.md) に従います。
 
 ## 1. リクエストの URL・ヘッダー・パスパラメータ
 
@@ -16,9 +16,6 @@
 
 応答には、応答の詳細を示すヘッダーが付き、`X-` または `x-` で始まるヘッダーは GitHub に固有です。応答ヘッダー `x-github-request-id` は、REST API の始め方のドキュメントの応答例に、`1C73:26D4:E2E500:1EF78F4:62EC2479` のような値で現れ、同じ応答例の `Access-Control-Expose-Headers` にも挙がっています。値が何を識別するか、GitHub のサポートへの問い合わせに使えるかは、記載がありません。
 
-> [!NOTE]
-> `X-GitHub-Api-Version: 2026-03-10` を指定した取得・作成・削除の要求への応答（`200`、`201`、`204`、`404`）に、要求ごとに異なる値の `x-github-request-id` が付いていたことを、reco の開発者が実際の動作で確認しています。
-
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [Getting started with the REST API: Make a curl request](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#4-make-a-curl-request) | External Document |
@@ -26,6 +23,10 @@
 | `grounding` | [Getting started with the REST API: About the response code and headers](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#about-the-response-code-and-headers) | External Document |
 | `grounding` | [API Versions: Specifying an API version](https://docs.github.com/en/rest/about-the-rest-api/api-versions#specifying-an-api-version) | External Document |
 | `grounding` | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#get-a-repository) | External Document |
+
+### 実際の動作の確認
+
+`X-GitHub-Api-Version: 2026-03-10` を指定した取得・作成・削除の要求への応答（`200`、`201`、`204`、`404`）に、要求ごとに異なる値の `x-github-request-id` が付いていたことを、reco の開発者が実際の動作で確認しています。
 
 ## 2. API バージョン
 
@@ -35,14 +36,15 @@
 
 応答ヘッダー `X-GitHub-Api-Version-Selected` は、REST API の始め方のドキュメントの応答例に現れますが、その意味は記載がありません。
 
-> [!NOTE]
-> `X-GitHub-Api-Version: 2026-03-10` を指定したリクエストでは、成功・リダイレクトのどちらの応答でも `X-GitHub-Api-Version-Selected` が `2026-03-10` だったことを、reco の開発者が実際の動作で確認しています。
-
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [API Versions](https://docs.github.com/en/rest/about-the-rest-api/api-versions) | External Document |
 | `grounding` | [Getting started with the REST API: About the response code and headers](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#about-the-response-code-and-headers) | External Document |
 | `grounding` | [Breaking changes](https://docs.github.com/en/rest/about-the-rest-api/breaking-changes) | External Document |
+
+### 実際の動作の確認
+
+`X-GitHub-Api-Version: 2026-03-10` を指定したリクエストでは、成功・リダイレクトのどちらの応答でも `X-GitHub-Api-Version-Selected` が `2026-03-10` だったことを、reco の開発者が実際の動作で確認しています。
 
 ## 3. リダイレクト
 
@@ -121,14 +123,15 @@ GitHub CLI が求めるトークンの最小の scope は `repo`、`read:org`、
 
 トークンが持つ scope は、そのトークンで送ったリクエストの応答ヘッダー `X-OAuth-Scopes` で確認できます。エンドポイントが確認する scope は `X-Accepted-OAuth-Scopes` ヘッダーに示されます。
 
-> [!NOTE]
-> `X-Accepted-OAuth-Scopes` が空の値で返る更新エンドポイントがあることを、reco の開発者が実際の動作で確認しています。空の値が scope を必要としないことを意味するかは確認しておらず、このヘッダーだけでは必要な scope を特定できません。
-
 | Relationship | Target | Target Type |
 |---|---|---|
 | `grounding` | [gh auth login](https://cli.github.com/manual/gh_auth_login) | External Document |
 | `grounding` | [gh auth token](https://cli.github.com/manual/gh_auth_token) | External Document |
 | `grounding` | [Scopes for OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) | External Document |
+
+#### 実際の動作の確認
+
+`X-Accepted-OAuth-Scopes` が空の値で返る更新エンドポイントがあることを、reco の開発者が実際の動作で確認しています。空の値が scope を必要としないことを意味するかは確認しておらず、このヘッダーだけでは必要な scope を特定できません。
 
 ### 7.2 OAuth app のトークンと personal access token (classic) の scope
 
