@@ -1,9 +1,10 @@
-// Package githubtest は、テストが GitHub REST API の代わりに立てるテストダブル (テストスパイとテストスタブ) と、応答本文を組み立てるテストデータビルダーを提供する。
+// Package githubtest は、テストが GitHub REST API の代わりに立てるテストダブル (テストスパイ、テストスタブ、フェイク) と、応答本文を組み立てるテストデータビルダーを提供する。
 // エンドポイントや応答の項目を足すときに直す場所を一か所にするため、各 package のテストはここの部品を使う。
 // 本番のコードからは使わない。
 package githubtest
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -100,6 +101,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Authorization: r.Header.Get("Authorization"), Body: body})
 	s.mu.Unlock()
+	// 記録のために読み切った本文を、要求の本文から応答を決めるフェイクが読めるように戻す
+	r.Body = io.NopCloser(bytes.NewReader(raw))
 	s.handler.ServeHTTP(w, r)
 }
 

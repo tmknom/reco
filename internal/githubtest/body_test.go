@@ -136,6 +136,11 @@ func TestBodies(t *testing.T) {
 			want: map[string]any{"use_default": true, "use_immutable_subject": false, "sub_claim_prefix": "repo:owner/repo"},
 		},
 		{
+			name: "branch body has the name",
+			body: BranchBody{Name: `release/"v1"`}.JSON(),
+			want: map[string]any{"name": `release/"v1"`},
+		},
+		{
 			name: "actions permissions body is enabled with the policy and SHA pinning",
 			body: ActionsPermissionsBody{AllowedActions: "selected", SHAPinningRequired: true}.JSON(),
 			want: map[string]any{"enabled": true, "allowed_actions": "selected", "sha_pinning_required": true},
