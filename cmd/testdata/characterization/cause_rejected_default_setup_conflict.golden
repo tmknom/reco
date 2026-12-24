@@ -8,8 +8,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -42,8 +40,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -63,11 +59,6 @@ Applying changes...
     Update request: rejected
     Desired state: not checked
     Possible cause: another default setup configuration may still be running, during which GitHub rejects a different configuration; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan and apply again
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.query_suite...
-Error: change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -120,19 +111,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.code_scanning_default_setup.query_suite: default -> extended
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.query_suite...
-Error: change security.code_scanning_default_setup.query_suite failed: update code scanning default setup owner/repo: request conflicts with the current state (HTTP 409)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

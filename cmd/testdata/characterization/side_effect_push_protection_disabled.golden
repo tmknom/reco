@@ -9,8 +9,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -52,8 +50,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -73,10 +69,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.secret_scanning...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -136,19 +128,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.secret_scanning: true -> false
-    Side effect: GitHub also disables secret_scanning_push_protection, which is currently true
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.secret_scanning...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

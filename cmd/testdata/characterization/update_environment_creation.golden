@@ -20,8 +20,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 9 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -204,8 +202,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -237,17 +233,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying environments.staging + environments.staging.deployment_branch_policy...
-owner/repo: applying environments.staging.reviewers...
-owner/repo: applying environments.staging.prevent_self_review...
-owner/repo: applying environments.staging.wait_timer...
-owner/repo: applying environments.staging.can_admins_bypass...
-owner/repo: applying environments.staging.variables.REGION...
-owner/repo: applying environments.dev...
-owner/repo: applying environments.dev.variables.TIER...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -578,37 +563,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  environments.staging: absent -> present
-  environments.staging.deployment_branch_policy:
-    (environment absent)
-    -> selected [branch "main", tag "v*"]
-  environments.staging.reviewers:
-    (environment absent)
-    -> [User 583231]
-  environments.staging.prevent_self_review: (environment absent) -> true
-  environments.staging.wait_timer: (environment absent) -> 30 minutes
-  environments.staging.can_admins_bypass: (environment absent) -> false
-  environments.staging.variables.REGION: (environment absent) -> "us-west-2"
-  environments.dev: absent -> present
-  environments.dev.variables.TIER: (environment absent) -> "dev"
-
-Plan: 1 repository to update, 9 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying environments.staging + environments.staging.deployment_branch_policy...
-owner/repo: applying environments.staging.reviewers...
-owner/repo: applying environments.staging.prevent_self_review...
-owner/repo: applying environments.staging.wait_timer...
-owner/repo: applying environments.staging.can_admins_bypass...
-owner/repo: applying environments.staging.variables.REGION...
-owner/repo: applying environments.dev...
-owner/repo: applying environments.dev.variables.TIER...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

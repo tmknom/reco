@@ -11,9 +11,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: environments.production.prevent_self_review is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -55,9 +52,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: environments.production.prevent_self_review is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -74,9 +68,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: environments.production.prevent_self_review is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -122,19 +113,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  environments.production.prevent_self_review: false -> true
-    Cannot apply: the environment would have no required reviewers, which GitHub requires to set prevent_self_review; declare reviewers with at least one reviewer or remove prevent_self_review
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: environments.production.prevent_self_review is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

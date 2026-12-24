@@ -25,7 +25,8 @@ import (
 	"github.com/tmknom/reco/internal/jsonoutputtest"
 )
 
-// 特性テストは、内部の型や package の分け方によらず、GitHub の stub に対する plan と apply の出力と、stub が受けた要求を golden に固定する。
+// 特性テストは、内部の型や package の分け方によらず、GitHub の stub に対する plan と apply の終了コードと stdout と、stub が受けた要求を golden に固定する。
+// stderr は固定しない。固定する範囲とその理由はテスト戦略が定める。
 // 期待値は現行の出力で、仕様から導いていないため、golden と実行から仕様で決まる性質 (表示と JSON の一致、更新を始めない条件と止まる条件) も確かめる。
 // 役割、場面を置く条件、golden を書き直す手順はテスト戦略が定める。
 // 要求の記録は、メソッド、エスケープしたパスとクエリ、本文で、ヘッダーは含めない。ヘッダーは GitHub のクライアントの一か所で決まり、その単体テストが確かめるため。
@@ -101,7 +102,8 @@ func TestCharacterization(t *testing.T) {
 			used := make([]bool, len(scenario.sections))
 			var got strings.Builder
 			for _, args := range characterizationRuns {
-				got.WriteString(runCharacterization(t, scenario, used, args))
+				run, _ := runCharacterization(t, scenario, used, args)
+				got.WriteString(run)
 			}
 			for i, s := range scenario.sections {
 				if !used[i] {
@@ -378,13 +380,14 @@ func goldenNames(t *testing.T) []string {
 	return names
 }
 
-// runCharacterization は、場面を args で一度実行し、終了コード、stdout、stderr、stub が受けた要求を golden の1節にして返す。
+// runCharacterization は、場面を args で一度実行し、終了コード、stdout、stub が受けた要求を golden の1節にして run に返す。
+// stderr は golden の節に含めず、stub の接続先 host を固定の表記に置き換えて別に返す。
 // 実行ごとに stub を立て直し、応答の並びを最初から使う。
-func runCharacterization(t *testing.T, scenario characterizationScenario, used []bool, args []string) string {
+func runCharacterization(t *testing.T, scenario characterizationScenario, used []bool, args []string) (run, stderr string) {
 	t.Helper()
-	var stderr bytes.Buffer
-	code, stdout, requests, host := executeCharacterization(t, scenario, used, args, &stderr)
-	return formatCharacterizationRun(args, code, stdout, stderr.String(), requests, host)
+	var written bytes.Buffer
+	code, stdout, requests, host := executeCharacterization(t, scenario, used, args, &written)
+	return formatCharacterizationRun(args, code, stdout, requests, host), normalizeCharacterizationOutput(written.String(), host)
 }
 
 // executeCharacterization は、場面を args で一度実行し、stderr を stderr に書かせて、終了コード、stdout、stub が受けた要求、stub の接続先 host を返す。
@@ -417,12 +420,17 @@ func executeCharacterization(t *testing.T, scenario characterizationScenario, us
 	return code, out.String(), slices.Clone(requests), host
 }
 
-// formatCharacterizationRun は、args の実行の終了コード、stdout、stderr、stub が受けた要求を golden の1節にする。
-func formatCharacterizationRun(args []string, code int, stdout, stderr string, requests []string, host string) string {
+// formatCharacterizationRun は、args の実行の終了コード、stdout、stub が受けた要求を golden の1節にする。
+func formatCharacterizationRun(args []string, code int, stdout string, requests []string, host string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "=== reco %s ===\nexit code: %d\n", strings.Join(args, " "), code)
-	writeCharacterizationOutput(&b, "stdout", normalizeCharacterizationOutput(stdout, host))
-	writeCharacterizationOutput(&b, "stderr", normalizeCharacterizationOutput(stderr, host))
+	b.WriteString("--- stdout ---\n")
+	output := normalizeCharacterizationOutput(stdout, host)
+	b.WriteString(output)
+	// 末尾の改行の有無も出力の一部として残す
+	if output != "" && !strings.HasSuffix(output, "\n") {
+		b.WriteString("\n[no newline at end]\n")
+	}
 	b.WriteString("--- requests ---\n")
 	for _, line := range requests {
 		b.WriteString(line + "\n")
@@ -461,15 +469,6 @@ func requestLine(t *testing.T, r *http.Request) string {
 // normalizeCharacterizationOutput は、実行のたびに変わる値 (stub の接続先 host) を固定の表記に置き換える。
 func normalizeCharacterizationOutput(output, host string) string {
 	return strings.ReplaceAll(output, host, normalizedStubHost)
-}
-
-// writeCharacterizationOutput は、出力 output を名前 name の節として書く。末尾の改行の有無も出力の一部として残す。
-func writeCharacterizationOutput(b *strings.Builder, name, output string) {
-	b.WriteString("--- " + name + " ---\n")
-	b.WriteString(output)
-	if output != "" && !strings.HasSuffix(output, "\n") {
-		b.WriteString("\n[no newline at end]\n")
-	}
 }
 
 // readCharacterizationBodies は、場面が「@名前」で参照する応答本文を読む。
@@ -604,7 +603,6 @@ type goldenRun struct {
 	args     []string
 	exitCode string
 	stdout   string
-	stderr   string
 	// requests は、stub が受けた要求の行を届いた順に持つ。
 	requests []string
 }
@@ -642,10 +640,9 @@ func goldenRuns(t *testing.T, name string) []goldenRun {
 // readGoldenRun は、args で実行した golden の1節の、見出しの行より後ろの body を読む。
 func readGoldenRun(args []string, body string) goldenRun {
 	exitLine, rest, _ := strings.Cut(body, "\n--- stdout ---\n")
-	stdout, rest, _ := strings.Cut(rest, "--- stderr ---\n")
-	stderr, requests, _ := strings.Cut(rest, "--- requests ---\n")
+	stdout, requests, _ := strings.Cut(rest, "--- requests ---\n")
 	return goldenRun{
-		args: args, exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout, stderr: stderr,
+		args: args, exitCode: strings.TrimPrefix(exitLine, "exit code: "), stdout: stdout,
 		requests: strings.Split(strings.TrimSuffix(requests, "\n"), "\n"),
 	}
 }

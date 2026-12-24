@@ -11,8 +11,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/oidc/customization/sub
@@ -57,8 +55,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/oidc/customization/sub
@@ -81,11 +77,6 @@ Applying changes...
     Update request: rejected
     Desired state: not checked
     Possible cause: include_claim_keys may contain a key that GitHub does not accept, such as a key with uppercase letters or one that GitHub does not define; correct the keys and apply again
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying actions.oidc_subject...
-Error: change actions.oidc_subject failed: update oidc subject owner/repo: unexpected response (HTTP 400)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/oidc/customization/sub
@@ -150,22 +141,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.oidc_subject:
-    use_default: true
-    -> use_default: false, include_claim_keys: ["repo", "undefined_key"]
-    Note: This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying actions.oidc_subject...
-Error: change actions.oidc_subject failed: update oidc subject owner/repo: unexpected response (HTTP 400)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/oidc/customization/sub

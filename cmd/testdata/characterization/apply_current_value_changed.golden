@@ -10,8 +10,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -43,8 +41,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -63,11 +59,6 @@ Repositories checked: 1
 Applying changes...
   owner/repo: not attempted
     Precondition: general.description changed since approval
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.description...
-Error: owner/repo: change general.description not attempted: Precondition: general.description changed since approval
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -116,21 +107,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.description:
-    "approved"
-    -> "declared"
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.description...
-Error: owner/repo: change general.description not attempted: Precondition: general.description changed since approval
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

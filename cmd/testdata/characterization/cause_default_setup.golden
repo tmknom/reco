@@ -8,8 +8,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -42,8 +40,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -65,19 +61,6 @@ Applying changes...
     Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check
 
 Note: Some changes may already have been applied. No automatic rollback was performed. Run reco plan to see the remaining changes.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.query_suite...
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 1s (attempt 2 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 2s (attempt 3 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 4s (attempt 4 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 16s (attempt 6 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 32s (attempt 7 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 64s (attempt 8 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 128s (attempt 9 of 9)
-Error: owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -147,27 +130,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.code_scanning_default_setup.query_suite: default -> extended
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.query_suite...
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 1s (attempt 2 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 2s (attempt 3 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 4s (attempt 4 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 8s (attempt 5 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 16s (attempt 6 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 32s (attempt 7 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 64s (attempt 8 of 9)
-owner/repo: security.code_scanning_default_setup.query_suite: desired state not confirmed yet; reading again in 128s (attempt 9 of 9)
-Error: owner/repo: change security.code_scanning_default_setup.query_suite failed: Update request: succeeded | Desired state: does not match | Possible cause: GitHub may not have finished the code scanning default setup run, after which it applies the change; wait for the CodeQL Setup run in GitHub Actions to finish, then run reco plan to check
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

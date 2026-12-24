@@ -83,7 +83,7 @@ func TestCharacterization_DetailedExitCode(t *testing.T) {
 				want = "2"
 			}
 			for i, args := range [][]string{{"plan", "--detailed-exitcode"}, {"plan", "--detailed-exitcode", "--format", "json"}} {
-				output := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), args)
+				output, _ := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), args)
 				got := readGoldenRun(args, output[goldenRunHeader.FindStringIndex(output)[1]:])
 				if got.exitCode != want {
 					t.Errorf("reco %s: got exit code %s, want %s", strings.Join(args, " "), got.exitCode, want)
@@ -109,17 +109,19 @@ func TestCharacterization_DebugLogLevel(t *testing.T) {
 			for i, args := range characterizationRuns {
 				debugArgs := append([]string{"--log-level", "debug"}, args...)
 				command := strings.Join(debugArgs, " ")
-				output := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), debugArgs)
-				if strings.Contains(output, ghEnvValue) {
+				output, stderr := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), debugArgs)
+				if strings.Contains(output+stderr, ghEnvValue) {
 					t.Errorf("reco %s: got output containing the token", command)
 				}
 				got := readGoldenRun(debugArgs, output[goldenRunHeader.FindStringIndex(output)[1]:])
 				if got.exitCode != golden[i].exitCode || got.stdout != golden[i].stdout || !slices.Equal(got.requests, golden[i].requests) {
 					t.Errorf("reco %s: got exit code %s, stdout\n%s\nrequests %v\nwant the same as reco %s", command, got.exitCode, got.stdout, got.requests, strings.Join(args, " "))
 				}
-				debug, rest := splitDebugRecords(got.stderr)
-				if rest != golden[i].stderr {
-					t.Errorf("reco %s: got stderr without DEBUG records\n%s\nwant\n%s", command, rest, golden[i].stderr)
+				// stderr は golden に固定しないため、同じ場面をオプションなしで実行した stderr と比べる
+				_, plain := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), args)
+				debug, rest := splitDebugRecords(stderr)
+				if rest != plain {
+					t.Errorf("reco %s: got stderr without DEBUG records\n%s\nwant the same as reco %s\n%s", command, rest, strings.Join(args, " "), plain)
 				}
 
 				var logged []string
@@ -196,10 +198,16 @@ func TestCharacterization_NoProgress(t *testing.T) {
 					}
 					withoutProgressLog.WriteString(write.text)
 				}
-				output := formatCharacterizationRun(shownArgs, code, stdout, all.String(), requests, host)
+				output := formatCharacterizationRun(shownArgs, code, stdout, requests, host)
 				shown := readGoldenRun(shownArgs, output[goldenRunHeader.FindStringIndex(output)[1]:])
-				if shown.exitCode != golden[i].exitCode || shown.stdout != golden[i].stdout || shown.stderr != golden[i].stderr || !slices.Equal(shown.requests, golden[i].requests) {
+				if shown.exitCode != golden[i].exitCode || shown.stdout != golden[i].stdout || !slices.Equal(shown.requests, golden[i].requests) {
 					t.Errorf("reco %s: got\n%s\nwant the same as reco %s", strings.Join(shownArgs, " "), output, strings.Join(args, " "))
+					continue
+				}
+				// stderr は golden に固定しないため、同じ場面をオプションなしで実行した stderr と比べる
+				_, plain := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), args)
+				if shownStderr := normalizeCharacterizationOutput(all.String(), host); shownStderr != plain {
+					t.Errorf("reco %s: got stderr\n%s\nwant the same as reco %s\n%s", strings.Join(shownArgs, " "), shownStderr, strings.Join(args, " "), plain)
 					continue
 				}
 				// CLI 仕様のとおり、観測の最初の読み取り要求の前に進行ログが出る。見分けが外れたまま、何も除かない比較で通ることを防ぐ
@@ -209,9 +217,11 @@ func TestCharacterization_NoProgress(t *testing.T) {
 				}
 
 				suppressedArgs := append(slices.Clone(args), "--no-progress")
-				got := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), suppressedArgs)
-				if want := formatCharacterizationRun(suppressedArgs, code, stdout, withoutProgressLog.String(), requests, host); got != want {
-					t.Errorf("reco %s: got\n%s\nwant the run without the option less the progress log\n%s", strings.Join(suppressedArgs, " "), got, want)
+				got, gotStderr := runCharacterization(t, scenario, make([]bool, len(scenario.sections)), suppressedArgs)
+				want := formatCharacterizationRun(suppressedArgs, code, stdout, requests, host)
+				wantStderr := normalizeCharacterizationOutput(withoutProgressLog.String(), host)
+				if got != want || gotStderr != wantStderr {
+					t.Errorf("reco %s: got\n%sstderr\n%s\nwant the run without the option less the progress log\n%sstderr\n%s", strings.Join(suppressedArgs, " "), got, gotStderr, want, wantStderr)
 				}
 			}
 		})

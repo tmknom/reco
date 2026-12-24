@@ -11,8 +11,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 4 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -108,8 +106,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -132,10 +128,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.state + security.code_scanning_default_setup.languages + security.code_scanning_default_setup.query_suite + security.code_scanning_default_setup.threat_model...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -260,21 +252,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.code_scanning_default_setup.state: not-configured -> configured
-  security.code_scanning_default_setup.languages: (default setup not configured) -> ["actions", "go"]
-  security.code_scanning_default_setup.query_suite: (default setup not configured) -> extended
-  security.code_scanning_default_setup.threat_model: (default setup not configured) -> remote_and_local
-
-Plan: 1 repository to update, 4 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.state + security.code_scanning_default_setup.languages + security.code_scanning_default_setup.query_suite + security.code_scanning_default_setup.threat_model...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

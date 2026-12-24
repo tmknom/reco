@@ -14,8 +14,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -67,8 +65,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -95,11 +91,6 @@ Applying changes...
     Desired state: not checked
     Possible cause: a ruleset of the same name, ignoring case, may have been created after reco read the rulesets just before the update; run reco plan, which then no longer shows this ruleset as a creation
     Possible cause: GitHub may not accept a declared value, such as a bypass actor, the integration_id of an app not installed on the repository, or a required deployment environment that no longer exists; correct the value and apply again
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying rulesets.protect-main...
-Error: change rulesets.protect-main failed: create ruleset "protect-main" owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -172,25 +163,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  rulesets.protect-main: absent -> present
-    target: branch
-    enforcement: active
-    include: ["~DEFAULT_BRANCH"]
-    exclude: []
-    bypass_actors: []
-    rules: [deletion]
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying rulesets.protect-main...
-Error: change rulesets.protect-main failed: create ruleset "protect-main" owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
