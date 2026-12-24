@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -55,9 +56,34 @@ type dependencies struct {
 	githubCLIToken func(context.Context) (string, error)
 }
 
+// Dependencies は、ExecuteWith が受け取る、処理が使う依存。どのフィールドも省略できない。
+// GitHub の接続先を github.Option ではなく URL で受けるのは、受け入れテストが internal/github に依存せずに渡せるようにするため。
+type Dependencies struct {
+	After          func(time.Duration) <-chan time.Time
+	GitHubBaseURL  *url.URL
+	GitHubCLIToken func(context.Context) (string, error)
+}
+
 // Execute は args を実行し、終了コードを返す。
 func Execute(ctx context.Context, args []string, env Environment) int {
 	return execute(ctx, args, env, productionDependencies())
+}
+
+// ExecuteWith は、Execute と同じ実行を、本番の依存の代わりに deps で行う。
+func ExecuteWith(ctx context.Context, args []string, env Environment, deps Dependencies) int {
+	return execute(ctx, args, env, deps.internal())
+}
+
+// internal は、省いたフィールドがあれば止まる。省いたまま進めると、そのフィールドを使う実行でだけ、原因の分からない形で止まるため。
+func (d Dependencies) internal() dependencies {
+	if d.After == nil || d.GitHubBaseURL == nil || d.GitHubCLIToken == nil {
+		return invariant.Violated[dependencies]("cmd.Dependencies has a nil field: every field is required")
+	}
+	return dependencies{
+		after:          d.After,
+		githubOptions:  []github.Option{github.WithBaseURL(d.GitHubBaseURL)},
+		githubCLIToken: d.GitHubCLIToken,
+	}
 }
 
 // productionDependencies は、Execute が渡す本番の依存を返す。

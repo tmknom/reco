@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,81 @@ func TestProductionDependencies(t *testing.T) {
 	case <-productionDependencies().after(time.Hour):
 		t.Error("after(time.Hour) was received at once, want it to wait for the duration")
 	default:
+	}
+}
+
+func TestExecuteWith(t *testing.T) {
+	workDir := t.TempDir()
+	writeConfig(t, workDir, "reco.yaml", declaredRepository)
+	server := githubtest.NewServer(t, githubtest.OK(repositoryBody))
+	var stdout, stderr bytes.Buffer
+	env := Environment{Stdout: &stdout, Stderr: &stderr, WorkDir: workDir, Getenv: fakeGetenv(nil)}
+	deps := Dependencies{
+		After:          elapsedAtOnce,
+		GitHubBaseURL:  server.URL(),
+		GitHubCLIToken: func(context.Context) (string, error) { return ghCLIValue, nil },
+	}
+
+	if code := ExecuteWith(context.Background(), []string{"plan"}, env, deps); code != 0 {
+		t.Errorf("got exit code %d, want 0 (stderr %q)", code, stderr.String())
+	}
+	got := server.Requests()
+	if len(got) == 0 {
+		t.Error("got no request, want the requests sent to GitHubBaseURL")
+	}
+	for _, r := range got {
+		if !strings.Contains(r.Authorization, ghCLIValue) {
+			t.Errorf("got request %+v, want the token of GitHubCLIToken in Authorization", r)
+		}
+	}
+}
+
+// 待機は二つ以上の更新要求を送る実行でしか呼ばれないため、入口からではなく詰め替えた依存から確かめる。
+func TestDependencies_After(t *testing.T) {
+	elapsed := make(chan time.Time)
+	var got time.Duration
+	deps := Dependencies{
+		After: func(d time.Duration) <-chan time.Time {
+			got = d
+			return elapsed
+		},
+		GitHubBaseURL:  &url.URL{},
+		GitHubCLIToken: func(context.Context) (string, error) { return "", nil },
+	}
+
+	if waited := deps.internal().after(time.Minute); waited != (<-chan time.Time)(elapsed) {
+		t.Error("got another channel, want the channel After returned")
+	}
+	if got != time.Minute {
+		t.Errorf("got duration %v, want %v", got, time.Minute)
+	}
+}
+
+func TestDependencies_NilFieldPanics(t *testing.T) {
+	complete := Dependencies{
+		After:          elapsedAtOnce,
+		GitHubBaseURL:  &url.URL{},
+		GitHubCLIToken: func(context.Context) (string, error) { return "", nil },
+	}
+	cases := []struct {
+		name string
+		omit func(*Dependencies)
+	}{
+		{name: "nil After panics", omit: func(d *Dependencies) { d.After = nil }},
+		{name: "nil GitHubBaseURL panics", omit: func(d *Dependencies) { d.GitHubBaseURL = nil }},
+		{name: "nil GitHubCLIToken panics", omit: func(d *Dependencies) { d.GitHubCLIToken = nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := complete
+			tc.omit(&deps)
+			defer func() {
+				if recover() == nil {
+					t.Error("internal() did not panic for a nil field")
+				}
+			}()
+			_ = deps.internal()
+		})
 	}
 }
 
