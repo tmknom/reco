@@ -15,9 +15,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -74,9 +71,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -99,9 +93,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -162,23 +153,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.topics:
-    (not returned)
-    -> ["cli"]
-    Cannot apply: GitHub did not return the value; remove topics from the configuration
-  environments.production: present -> absent
-    Cannot apply: GitHub did not return a value of the environment; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
-
-Plan: 1 repository to update, 2 changes
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: general.topics is not applicable; owner/repo: environments.production is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

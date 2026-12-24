@@ -8,8 +8,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -41,8 +39,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -59,11 +55,6 @@ Repositories checked: 1
 Applying changes...
   owner/repo: not attempted
     Precondition: not confirmed (read failed)
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.allow_auto_merge...
-Error: change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403): the role of the token owner or the permissions of the token may be insufficient; use a token of an account with the Admin role on the repository
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -113,19 +104,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.allow_auto_merge: false -> true
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.allow_auto_merge...
-Error: change general.allow_auto_merge not attempted: fetch repository owner/repo: permission denied (HTTP 403): the role of the token owner or the permissions of the token may be insufficient; use a token of an account with the Admin role on the repository
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

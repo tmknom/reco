@@ -15,9 +15,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -73,9 +70,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -95,9 +89,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve --format json ===
@@ -157,22 +148,5 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.access.access_level: (public repository) -> user
-    Cannot apply: the repository is public; remove access, which applies only to private repositories
-  actions.fork_pr_workflows_private_repos:
-    (public repository)
-    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: true
-    Cannot apply: the repository is public; remove fork_pr_workflows_private_repos, which applies only to private repositories
-
-Plan: 1 repository to update, 2 changes
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: actions.access.access_level is not applicable; owner/repo: actions.fork_pr_workflows_private_repos is not applicable
 --- requests ---
 GET /repos/owner/repo

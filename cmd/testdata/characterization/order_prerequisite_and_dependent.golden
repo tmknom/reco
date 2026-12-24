@@ -14,9 +14,6 @@ Repository: owner/second
 
 Plan: 2 repositories to update, 4 changes
 Repositories checked: 2
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -105,9 +102,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -136,14 +130,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 2
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.secret_scanning...
-owner/repo: applying security.secret_scanning_push_protection...
-owner/second: applying security.dependabot_security_updates...
-owner/second: applying security.dependabot_alerts...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -294,28 +280,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.secret_scanning: false -> true
-  security.secret_scanning_push_protection: false -> true
-
-Repository: owner/second
-  security.dependabot_alerts: true -> false
-    Side effect: GitHub also disables the dependency graph
-  security.dependabot_security_updates: true -> false
-
-Plan: 2 repositories to update, 4 changes
-Repositories checked: 2
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.secret_scanning...
-owner/repo: applying security.secret_scanning_push_protection...
-owner/second: applying security.dependabot_security_updates...
-owner/second: applying security.dependabot_alerts...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second

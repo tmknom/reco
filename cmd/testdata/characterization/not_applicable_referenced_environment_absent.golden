@@ -17,9 +17,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -79,9 +76,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -105,9 +99,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -171,25 +162,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  rulesets.protect-main: absent -> present
-    target: branch
-    enforcement: active
-    include: ["~DEFAULT_BRANCH"]
-    exclude: []
-    bypass_actors: []
-    rules: [required_deployments (required_deployment_environments: ["staging"])]
-    Cannot apply: required_deployment_environments has environments that would not exist on GitHub at the update: ["staging"]; declare them in environments without state: absent, or remove them from required_deployment_environments
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

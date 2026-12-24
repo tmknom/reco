@@ -12,8 +12,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -93,8 +91,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -119,11 +115,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.state...
-owner/repo: applying actions.permissions.enabled...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -236,23 +227,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.permissions.enabled: true -> false
-  security.code_scanning_default_setup.state: configured -> not-configured
-    Side effect: GitHub discards the current languages of the default setup (["actions", "javascript-typescript"])
-    Side effect: GitHub discards the current query_suite of the default setup (default)
-    Side effect: GitHub discards the current threat_model of the default setup (remote)
-
-Plan: 1 repository to update, 2 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.state...
-owner/repo: applying actions.permissions.enabled...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions

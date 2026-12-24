@@ -11,9 +11,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -58,9 +55,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -77,9 +71,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions
@@ -128,19 +119,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions

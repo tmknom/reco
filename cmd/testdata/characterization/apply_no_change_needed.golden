@@ -8,9 +8,6 @@ Repository: owner/second
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 2
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -47,9 +44,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -70,11 +64,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Changes automatically approved (--auto-approve).
-owner/second: applying general.allow_auto_merge...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -131,19 +120,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Configuration: ./reco.yaml
-
-Repository: owner/second
-  general.allow_auto_merge: false -> true
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 2
-
-Changes automatically approved (--auto-approve).
-owner/second: applying general.allow_auto_merge...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second

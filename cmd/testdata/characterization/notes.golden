@@ -18,8 +18,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/branches/develop
@@ -119,8 +117,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/branches/develop
@@ -152,12 +148,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.default_branch...
-owner/repo: applying actions.fork_pr_workflows_private_repos...
-owner/repo: applying actions.oidc_subject...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/branches/develop
@@ -302,30 +292,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.default_branch: "main" -> "develop"
-    Note: New pull requests target the new default branch unless another branch is specified, rulesets that include ~DEFAULT_BRANCH apply to it instead of the current default branch, and scheduled workflows run on it
-  actions.fork_pr_workflows_private_repos:
-    run_workflows_from_fork_pull_requests: false, send_write_tokens_to_workflows: false, send_secrets_and_variables: false, require_approval_for_fork_pr_workflows: false
-    -> run_workflows_from_fork_pull_requests: true, send_write_tokens_to_workflows: true, send_secrets_and_variables: true, require_approval_for_fork_pr_workflows: true
-    Note: Workflows triggered by pull requests from forks get a GITHUB_TOKEN with write permissions
-    Note: Workflows triggered by pull requests from forks can use secrets and variables
-  actions.oidc_subject:
-    use_default: true, use_immutable_subject: false
-    -> use_default: false, include_claim_keys: ["repo", "context"], use_immutable_subject: true
-    Note: This changes how the subject claim of OIDC tokens is composed; trust conditions in external cloud providers that match the current subject claim may stop matching
-
-Plan: 1 repository to update, 3 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.default_branch...
-owner/repo: applying actions.fork_pr_workflows_private_repos...
-owner/repo: applying actions.oidc_subject...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/branches/develop

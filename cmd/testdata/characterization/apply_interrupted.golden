@@ -9,8 +9,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 2 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow
@@ -58,8 +56,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow
@@ -84,11 +80,6 @@ Applying changes...
       Stopped: a preceding change did not complete
 
 Note: No automatic retry was performed. Run reco plan to see the remaining changes.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.allow_auto_merge...
-Error: change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: communication failed: Patch "http://github.test/repos/owner/repo": context canceled | fetch repository owner/repo: communication failed: Get "http://github.test/repos/owner/repo": context canceled
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow
@@ -163,20 +154,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.allow_auto_merge: false -> true
-  actions.workflow_permissions.default_workflow_permissions: read -> write
-
-Plan: 1 repository to update, 2 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.allow_auto_merge...
-Error: change general.allow_auto_merge failed: update repository owner/repo: update outcome unknown: communication failed: Patch "http://github.test/repos/owner/repo": context canceled | fetch repository owner/repo: communication failed: Get "http://github.test/repos/owner/repo": context canceled
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/workflow

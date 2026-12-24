@@ -12,8 +12,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 3 changes
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -81,8 +79,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -105,11 +101,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.merge_commit...
-owner/repo: applying general.allow_squash_merge + general.allow_merge_commit...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo
@@ -209,23 +200,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.allow_squash_merge: true -> false
-  general.allow_merge_commit: true -> false
-  general.merge_commit:
-    title: MERGE_MESSAGE, message: PR_TITLE
-    -> title: PR_TITLE, message: PR_BODY
-
-Plan: 1 repository to update, 3 changes
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying general.merge_commit...
-owner/repo: applying general.allow_squash_merge + general.allow_merge_commit...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo

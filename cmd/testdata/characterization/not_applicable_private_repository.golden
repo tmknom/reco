@@ -25,9 +25,6 @@ Plan: 1 repository to update, 5 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -148,9 +145,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -180,9 +174,6 @@ Plan: 1 repository to update, 5 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve --format json ===
@@ -307,32 +298,5 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.fork_pr_contributor_approval.approval_policy: (private repository) -> all_external_contributors
-    Cannot apply: the repository is private; remove fork_pr_contributor_approval, which applies only to public repositories
-  security.secret_scanning: (private repository) -> true
-    Cannot apply: the repository is private; remove secret_scanning, which reco manages only on public repositories
-  security.private_vulnerability_reporting: (private repository) -> true
-    Cannot apply: the repository is private; remove private_vulnerability_reporting, which reco manages only on public repositories
-  security.code_scanning_default_setup.state: (private repository) -> configured
-    Cannot apply: the repository is private; remove code_scanning_default_setup, which reco manages only on public repositories
-  rulesets.protect-main: (private repository) -> present
-    target: branch
-    enforcement: active
-    include: ["~DEFAULT_BRANCH"]
-    exclude: []
-    bypass_actors: []
-    rules: [deletion]
-    Cannot apply: the repository is private; remove rulesets, which reco manages only on public repositories
-
-Plan: 1 repository to update, 5 changes
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: actions.fork_pr_contributor_approval.approval_policy is not applicable; owner/repo: security.secret_scanning is not applicable; owner/repo: security.private_vulnerability_reporting is not applicable; owner/repo: security.code_scanning_default_setup.state is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo

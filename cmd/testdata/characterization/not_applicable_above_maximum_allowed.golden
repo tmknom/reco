@@ -11,9 +11,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.artifact_and_log_retention.days is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/artifact-and-log-retention
@@ -48,9 +45,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: actions.artifact_and_log_retention.days is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/artifact-and-log-retention
@@ -67,9 +61,6 @@ Plan: 1 repository to update, 1 change
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: actions.artifact_and_log_retention.days is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/artifact-and-log-retention
@@ -108,19 +99,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.artifact_and_log_retention.days: 90 -> 400
-    Cannot apply: 400 days exceeds the maximum of 90 days that GitHub allows for this repository; declare days: 90 or less
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: actions.artifact_and_log_retention.days is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/permissions/artifact-and-log-retention

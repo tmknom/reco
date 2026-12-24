@@ -14,8 +14,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -92,8 +90,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -120,10 +116,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying rulesets.protect-main...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100
@@ -222,24 +214,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  rulesets.protect-main: present -> absent
-    target: branch
-    enforcement: active
-    include: ["~DEFAULT_BRANCH"]
-    exclude: []
-    bypass_actors: [RepositoryRole 5 always]
-    rules: [deletion, non_fast_forward, pull_request (required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: true, allowed_merge_methods: [squash, rebase], require_extra_approval_for_unattributed_changes: true)]
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying rulesets.protect-main...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/rulesets?includes_parents=false&per_page=100

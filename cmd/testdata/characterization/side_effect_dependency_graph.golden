@@ -14,9 +14,6 @@ Repository: owner/second
 
 Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/vulnerability-alerts
@@ -90,9 +87,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/vulnerability-alerts
@@ -123,12 +117,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 2
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.dependabot_alerts...
-owner/second: applying security.dependabot_alerts...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/vulnerability-alerts
@@ -242,26 +230,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.dependabot_alerts: false -> true
-    Side effect: GitHub also enables the dependency graph
-
-Repository: owner/second
-  security.dependabot_alerts: true -> false
-    Side effect: GitHub also disables the dependency graph
-    Side effect: GitHub also disables dependabot_security_updates, which is currently true
-
-Plan: 2 repositories to update, 2 changes
-Repositories checked: 2
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.dependabot_alerts...
-owner/second: applying security.dependabot_alerts...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/vulnerability-alerts

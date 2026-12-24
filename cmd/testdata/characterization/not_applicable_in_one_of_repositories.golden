@@ -14,10 +14,6 @@ Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Error: plan cannot be applied: owner/second: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -83,10 +79,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Error: plan cannot be applied: owner/second: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -107,10 +99,6 @@ Plan: 2 repositories to update, 2 changes
 Repositories checked: 2
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Error: no changes made: plan cannot be applied: owner/second: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second
@@ -180,23 +168,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 2)...
-Reading owner/second (2 of 2)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  general.allow_auto_merge: false -> true
-
-Repository: owner/second
-  actions.permissions.sha_pinning_required: (GitHub Actions disabled) -> true
-    Cannot apply: GitHub Actions is disabled; declare enabled: true or allowed_actions to enable it
-
-Plan: 2 repositories to update, 2 changes
-Repositories checked: 2
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/second: actions.permissions.sha_pinning_required is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/second

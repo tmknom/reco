@@ -847,3 +847,99 @@ func TestApply_JSON_DoesNotShowSecrets(t *testing.T) {
 		t.Errorf("got stderr containing the token")
 	}
 }
+
+// TestApply_NotCompletedWritesOneErrorLine は、承認のあとに更新要求が拒否された apply が、default でも JSON モードでも、終了コード 1 で終わり、
+// 完了しなかった論理的な設定変更のエラーの1行を、承認の通知と進行ログのあとの stderr に一度だけ書くことを確かめる。
+// エラーの文の組み立ては変更結果を示す package のテストが確かめる。
+//
+//trace:checks FR-013
+func TestApply_NotCompletedWritesOneErrorLine(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "default", args: []string{"apply", "--auto-approve"}},
+		{name: "JSON mode", args: []string{"apply", "--auto-approve", "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" writes one error line after the progress log", func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", declaredRepository)
+			_, opts := newGitHubServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+				"GET /repos/owner/repo":   githubtest.OK(mismatchedRepositoryBody),
+				"PATCH /repos/owner/repo": {Status: http.StatusUnprocessableEntity, Body: `{"message": "Validation Failed"}`},
+			}))
+
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}}
+			code, stdout, stderr := runExecute(t, env, opts, tc.args...)
+			if code != 1 {
+				t.Errorf("got exit code %d, want 1", code)
+			}
+			_, executed, notified := strings.Cut(stderr, autoApprovalNotice)
+			if !notified {
+				t.Fatalf("got stderr %q, want the auto-approval notice", stderr)
+			}
+			_, rest := cutProgressLog(t, executed, "general.allow_auto_merge")
+			texts := errorTexts(t, rest)
+			if len(texts) != 1 || !strings.Contains(texts[0], "general.allow_auto_merge") {
+				t.Errorf("got error lines %q, want one that names general.allow_auto_merge", texts)
+			}
+			if strings.Contains(stdout, "Error: ") {
+				t.Errorf("got stdout %q, want no error line", stdout)
+			}
+		})
+	}
+}
+
+// TestApply_NotApplicableWritesOneErrorLine は、適用不能な変更予定を持つ apply が、default でも JSON モードでも、承認へ進まず、更新要求を送らず、
+// 変更計画を提示したあとの stderr にエラーの1行を一度だけ書くことを確かめる。変更計画の提示先は、default が stdout、JSON モードが stderr である。
+//
+//trace:checks FR-006 INV-002
+func TestApply_NotApplicableWritesOneErrorLine(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		// planned は、stdout と stderr から、人が読む変更計画の提示先の内容を選ぶ。
+		planned func(stdout, stderr string) string
+	}{
+		{name: "default", args: []string{"apply", "--auto-approve"}, planned: func(stdout, _ string) string { return stdout }},
+		{name: "JSON mode", args: []string{"apply", "--auto-approve", "--format", "json"}, planned: func(_, stderr string) string { return stderr }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" writes one error line without approval", func(t *testing.T) {
+			workDir := t.TempDir()
+			writeConfig(t, workDir, "reco.yaml", "repositories:\n  - name: owner/repo\n    actions:\n      permissions:\n        sha_pinning_required: true\n")
+			server, opts := newGitHubServer(t, githubtest.Routes(t, map[string]githubtest.Response{
+				"GET /repos/owner/repo":                     githubtest.OK(repositoryBody),
+				"GET /repos/owner/repo/actions/permissions": githubtest.OK(githubtest.ActionsDisabledBody),
+			}))
+
+			env := Environment{WorkDir: workDir, Getenv: fakeGetenv(map[string]string{"GH_TOKEN": ghEnvValue}), Stdin: unreadableReader{t}}
+			code, stdout, stderr := runExecute(t, env, opts, tc.args...)
+			if code != 1 {
+				t.Errorf("got exit code %d, want 1", code)
+			}
+			if !strings.Contains(tc.planned(stdout, stderr), "Repository: owner/repo\n") {
+				t.Errorf("got stdout %q stderr %q, want the change plan", stdout, stderr)
+			}
+			if strings.Contains(stderr, autoApprovalNotice) {
+				t.Errorf("got stderr %q, want no auto-approval notice", stderr)
+			}
+			i := strings.Index(stderr, "Error: ")
+			if i < 0 {
+				t.Fatalf("got stderr %q, want an error line", stderr)
+			}
+			if texts := errorTexts(t, stderr[i:]); len(texts) != 1 {
+				t.Errorf("got error lines %q, want one at the end of stderr", texts)
+			}
+			if strings.Contains(stdout, "Error: ") {
+				t.Errorf("got stdout %q, want no error line", stdout)
+			}
+			for _, r := range server.Requests() {
+				if r.Method != http.MethodGet {
+					t.Errorf("got request %+v, want only GET", r)
+				}
+			}
+		})
+	}
+}

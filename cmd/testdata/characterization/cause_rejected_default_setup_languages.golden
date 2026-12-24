@@ -8,8 +8,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -48,8 +46,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -71,11 +67,6 @@ Applying changes...
     Possible cause: languages may contain a name that GitHub does not use or a language that the repository does not contain; correct languages and apply again
     Possible cause: GitHub Actions may be disabled for the repository, where GitHub rejects configuring default setup; enable GitHub Actions, then run reco plan and apply again
     Possible cause: a setting that this update requires may have changed after approval, and GitHub rejects the update until that setting is restored; run reco plan to see whether the change can still be applied
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.languages...
-Error: change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup
@@ -134,19 +125,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  security.code_scanning_default_setup.languages: ["actions", "javascript-typescript"] -> ["actions", "python"]
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying security.code_scanning_default_setup.languages...
-Error: change security.code_scanning_default_setup.languages failed: update code scanning default setup owner/repo: request not processable (HTTP 422)
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/code-scanning/default-setup

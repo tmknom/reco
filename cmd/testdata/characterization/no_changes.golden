@@ -3,8 +3,6 @@ exit code: 0
 --- stdout ---
 No changes.
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco plan --format json ===
@@ -20,8 +18,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve ===
@@ -29,8 +25,6 @@ exit code: 0
 --- stdout ---
 No changes.
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 === reco apply --auto-approve --format json ===
@@ -50,9 +44,5 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-No changes.
-Repositories checked: 1
 --- requests ---
 GET /repos/owner/repo

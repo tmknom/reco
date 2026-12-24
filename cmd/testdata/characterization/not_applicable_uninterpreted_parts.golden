@@ -21,9 +21,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -100,9 +97,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -133,9 +127,6 @@ Plan: 1 repository to update, 2 changes
 Repositories checked: 1
 
 Plan cannot be applied.
---- stderr ---
-Reading owner/repo (1 of 1)...
-Error: no changes made: plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1
@@ -216,29 +207,6 @@ exit code: 1
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  environments.production: present -> absent
-    Cannot apply: the environment on GitHub has protection rules that reco does not interpret; to delete it, delete it in the repository settings on GitHub, then remove this environment from the configuration
-      protection rule type: "custom_deployment_protection_rule"
-  rulesets.protect-main: (uninterpreted parts) -> present
-    target: branch
-    enforcement: active
-    include: ["~DEFAULT_BRANCH"]
-    exclude: []
-    bypass_actors: []
-    rules: [deletion]
-    Cannot apply: the ruleset on GitHub contains parts that reco does not interpret; remove this ruleset from the configuration
-      rule type: "merge_queue"
-
-Plan: 1 repository to update, 2 changes
-Repositories checked: 1
-
-Plan cannot be applied.
-Error: no changes made: plan cannot be applied: owner/repo: environments.production is not applicable; owner/repo: rulesets.protect-main is not applicable
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/environments?per_page=100&page=1

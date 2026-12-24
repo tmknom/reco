@@ -8,8 +8,6 @@ Repository: owner/repo
 
 Plan: 1 repository to update, 1 change
 Repositories checked: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
@@ -44,8 +42,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
@@ -65,10 +61,6 @@ Applying changes...
 
 Apply complete.
 Repositories completed: 1
---- stderr ---
-Reading owner/repo (1 of 1)...
-Changes automatically approved (--auto-approve).
-owner/repo: applying actions.variables.LEGACY_FLAG...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
@@ -124,18 +116,6 @@ exit code: 0
     }
   ]
 }
---- stderr ---
-Reading owner/repo (1 of 1)...
-Configuration: ./reco.yaml
-
-Repository: owner/repo
-  actions.variables.LEGACY_FLAG: "enabled" -> absent
-
-Plan: 1 repository to update, 1 change
-Repositories checked: 1
-
-Changes automatically approved (--auto-approve).
-owner/repo: applying actions.variables.LEGACY_FLAG...
 --- requests ---
 GET /repos/owner/repo
 GET /repos/owner/repo/actions/variables?per_page=30&page=1
