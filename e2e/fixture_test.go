@@ -13,6 +13,8 @@ import (
 	"github.com/tmknom/reco/internal/githubtest"
 )
 
+const token = "token-of-acceptance-test"
+
 // writeDeclaration は、設定宣言を既定のパスに置いた作業ディレクトリを返す。
 func writeDeclaration(t *testing.T, declaration string) string {
 	t.Helper()
@@ -34,7 +36,7 @@ func environment(t *testing.T, workDir string, stdin io.Reader) cmd.Environment 
 		WorkDir:         workDir,
 		Getenv: func(name string) string {
 			if name == "GH_TOKEN" {
-				return "token-of-acceptance-test"
+				return token
 			}
 			return ""
 		},
