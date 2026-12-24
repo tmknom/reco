@@ -60,6 +60,10 @@ vuln: ## check known vulnerabilities by govulncheck
 test: ## run test
 	go test -count=1 ./...
 
+.PHONY: test/short
+test/short: ## run test skipping tests that start processes
+	go test -count=1 -short ./...
+
 .PHONY: cover
 cover: ## measure test coverage excluding main.go and require 100% under internal/ and cmd/
 	mkdir -p $(DIST_DIR)

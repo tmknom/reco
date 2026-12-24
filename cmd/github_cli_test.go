@@ -366,8 +366,12 @@ func TestExecute_DoesNotShowGitHubCLIOutput(t *testing.T) {
 
 // installFakeGitHubCLI は、script を本体とする gh を一時ディレクトリに置き、そのディレクトリだけを PATH にする。
 // スクリプトは PATH のコマンドを使えないため、sh の組み込みのコマンドか絶対パスで書く。
+// 置いた gh は呼び出したテストが起動するため、-short では呼び出したテストを飛ばす。
 func installFakeGitHubCLI(t *testing.T, script string) string {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping in short mode: starts the fake gh")
+	}
 	dir := t.TempDir()
 	writeFakeGitHubCLI(t, dir, script)
 	t.Setenv("PATH", dir)
