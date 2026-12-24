@@ -13,13 +13,21 @@ import (
 	"testing"
 )
 
+// 実行ファイルのビルドに数秒かかるため、一回のビルドを、実行ファイルを起動する検証のすべてで使う。
+func TestRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping in short mode: builds and starts the executable")
+	}
+	bin := buildReco(t)
+	t.Run("ReadsTokenFromProcessEnvironment", func(t *testing.T) { testReadsTokenFromProcessEnvironment(t, bin) })
+	t.Run("WriteToClosedPipeEndsWithError", func(t *testing.T) { testWriteToClosedPipeEndsWithError(t, bin) })
+}
+
 // cmd のテストは Environment.Getenv を差し替えるため、main が実際の環境変数を渡す配線は実行ファイルでしか確かめられない。
 // plan は設定ファイルを検証してからトークンを選ぶため、正しい設定ファイルを渡し、トークンの選択で止まるか、その後の観測に進むかで、
 // 環境変数が読まれたかを見分ける。観測の要求は、テストが立てたプロキシ（Go の HTTP クライアントが読む HTTPS_PROXY）に向け、
 // そこに届いたことを確かめる。届かなければ、要求が外部 API へ出た可能性があるため失敗にする。
-func TestRun_ReadsTokenFromProcessEnvironment(t *testing.T) {
-	bin := buildReco(t)
-
+func testReadsTokenFromProcessEnvironment(t *testing.T, bin string) {
 	// 環境変数が空のときは gh を PATH から探すため、PATH のない環境では gh が見つからずにトークンの選択が失敗する
 	const selectionFailure = "gh not found in PATH"
 	configPath := filepath.Join(t.TempDir(), "reco.yaml")
@@ -88,8 +96,7 @@ func startClosingProxy(t *testing.T) (string, func() int32) {
 
 // 書き込みの失敗の扱いは cmd が決めるため、ここではシグナルで止まらずに cmd のエラー終了まで届くことだけを、終了コードで見る。
 // シグナルで止まると、終了コードは 1 にならない。存在しない設定ファイルを指定すれば、外部 API に接続せずに stdout へ JSON の失敗結果を書く。
-func TestRun_WriteToClosedPipeEndsWithError(t *testing.T) {
-	bin := buildReco(t)
+func testWriteToClosedPipeEndsWithError(t *testing.T, bin string) {
 	configPath := filepath.Join(t.TempDir(), "reco.yaml")
 	var stderr bytes.Buffer
 	run := exec.CommandContext(t.Context(), bin, "plan", "--config", configPath, "--format", "json") //nolint:gosec // bin はこのテストがビルドした実行ファイルで、外部入力を含まない
