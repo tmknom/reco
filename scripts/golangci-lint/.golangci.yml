@@ -197,7 +197,7 @@ linters:
           files:
             - "${base-path}/internal/changeplan/**"
           deny:
-            # 前方一致で internal/githubtest も禁じ、計画のテストは GitHub のスタブなしで観測結果を渡す
+            # 前方一致で internal/githubtest も禁じ、計画のテストは GitHub のテストダブルなしで観測結果を渡す
             - pkg: github.com/tmknom/reco/internal/github
               desc: the plan takes observation results and does not know GitHub access
             - pkg: net/http
@@ -348,14 +348,14 @@ linters:
             - "!$test"
           deny:
             - pkg: github.com/tmknom/reco/internal/githubtest
-              desc: only tests use the GitHub stub
+              desc: only tests use the GitHub test doubles
         githubtest-standalone:
           list-mode: lax
           files:
             - "${base-path}/internal/githubtest/**"
           deny:
             - pkg: github.com/tmknom/reco
-              desc: the GitHub stub does not depend on reco packages
+              desc: the GitHub test doubles do not depend on reco packages
         observationtest-outside-tests:
           list-mode: lax
           files:

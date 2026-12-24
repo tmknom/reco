@@ -559,7 +559,7 @@ func showReadBackCases() []showReadBackCase {
 			name: "public repository with disabled actions and no environments reads back without the commented lines",
 			routes: map[string]githubtest.Response{
 				"GET /repos/owner/repo":                                                  githubtest.OK(githubtest.RepositoryBody{ID: 1, AllowMergeCommit: true, AllowRebaseMerge: true, Admin: true}.JSON()),
-				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(`{"enabled": false}`),
+				"GET /repos/owner/repo/actions/permissions":                              githubtest.OK(githubtest.ActionsDisabledBody),
 				"GET /repos/owner/repo/actions/permissions/workflow":                     githubtest.OK(githubtest.WorkflowPermissionsBody{DefaultWorkflowPermissions: "read"}.JSON()),
 				"GET /repos/owner/repo/actions/permissions/fork-pr-contributor-approval": githubtest.OK(githubtest.ForkPullRequestApprovalBody{ApprovalPolicy: "first_time_contributors"}.JSON()),
 				"GET /repos/owner/repo/actions/permissions/artifact-and-log-retention":   githubtest.OK(githubtest.RetentionBody{Days: 90, MaximumAllowedDays: 400}.JSON()),

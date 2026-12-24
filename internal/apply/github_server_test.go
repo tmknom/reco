@@ -96,7 +96,7 @@ func okVariables(variables ...githubtest.VariableBody) response {
 
 // okNoEnvironmentSecrets は、Secret が一つもない Environment Secret の一覧の取得の正常応答。
 func okNoEnvironmentSecrets() response {
-	return response{status: http.StatusOK, body: `{"total_count": 0, "secrets": []}`}
+	return response{status: http.StatusOK, body: githubtest.EnvironmentSecretsBody{}.JSON()}
 }
 
 // createdVariable は、Repository Variable と Environment Variable の作成の正常応答。GitHub は 201 で、変数を含まない空のオブジェクトを返す。

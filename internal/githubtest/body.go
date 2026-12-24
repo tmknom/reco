@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// 応答本文は、各取得エンドポイントの応答のうち reco が読む項目だけを持つ。
+// 応答本文は、各取得エンドポイントの応答のうち reco が読む項目を持つ。reco が読まない項目を含める型は、その型のコメントに書く。
 // 値の組み合わせはテストごとに違うため、項目名だけをここに閉じ、値は各テストが構造体で書く。
 
 // RepositoryBody は、リポジトリの取得の応答本文である。
@@ -184,6 +184,18 @@ type VariablesBody struct {
 type VariableBody struct {
 	Name  string
 	Value string
+}
+
+// EnvironmentSecretsBody は、Environment Secret の一覧の1ページの応答本文である。
+// TotalCount は GitHub が返す全件数で、このページの要素数とは限らない。
+type EnvironmentSecretsBody struct {
+	TotalCount int
+	Secrets    []EnvironmentSecretBody
+}
+
+// EnvironmentSecretBody は、Environment Secret の一覧の要素である。reco が読まない created_at を常に含め、created_at と updated_at は固定の日時を書く。
+type EnvironmentSecretBody struct {
+	Name string
 }
 
 // RulesetsBody は、Ruleset の一覧の応答本文である。GitHub と同じく total_count を持たない配列で返す。
@@ -373,6 +385,15 @@ func (b VariablesBody) JSON() string {
 // JSON は変数の1件の応答本文を返す。
 func (b VariableBody) JSON() string {
 	return fmt.Sprintf(`{"name": %s, "value": %s}`, jsonString(b.Name), jsonString(b.Value))
+}
+
+// JSON は応答本文を返す。
+func (b EnvironmentSecretsBody) JSON() string {
+	secrets := make([]string, len(b.Secrets))
+	for i, s := range b.Secrets {
+		secrets[i] = fmt.Sprintf(`{"name": %s, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}`, jsonString(s.Name))
+	}
+	return fmt.Sprintf(`{"total_count": %d, "secrets": [%s]}`, b.TotalCount, strings.Join(secrets, ", "))
 }
 
 // JSON は応答本文を返す。

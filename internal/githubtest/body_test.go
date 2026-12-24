@@ -225,6 +225,18 @@ func TestBodies(t *testing.T) {
 			}},
 		},
 		{
+			name: "environment secrets body has the names with created_at and updated_at, without values",
+			body: EnvironmentSecretsBody{TotalCount: 3, Secrets: []EnvironmentSecretBody{{Name: "DEPLOY_KEY"}}}.JSON(),
+			want: map[string]any{"total_count": float64(3), "secrets": []any{
+				map[string]any{"name": "DEPLOY_KEY", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+			}},
+		},
+		{
+			name: "environment secrets body without secrets has an empty array",
+			body: EnvironmentSecretsBody{}.JSON(),
+			want: map[string]any{"total_count": float64(0), "secrets": []any{}},
+		},
+		{
 			name: "single deployment pattern body is the element object itself",
 			body: DeploymentPatternBody{ID: 5, Name: "release/*", Type: "branch"}.JSON(),
 			want: map[string]any{"id": float64(5), "name": "release/*", "type": "branch"},

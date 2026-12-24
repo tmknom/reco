@@ -495,9 +495,9 @@ func notApplicableRoutes() map[string]githubtest.Response {
 		"GET /repos/example/project/environments/old/variables": githubtest.OK(githubtest.VariablesBody{
 			TotalCount: 1, Variables: []githubtest.VariableBody{{Name: "REGION", Value: "ap-northeast-1"}},
 		}.JSON()),
-		"GET /repos/example/project/environments/old/secrets": githubtest.OK(
-			`{"total_count": 1, "secrets": [{"name": "DEPLOY_KEY", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}]}`,
-		),
+		"GET /repos/example/project/environments/old/secrets": githubtest.OK(githubtest.EnvironmentSecretsBody{
+			TotalCount: 1, Secrets: []githubtest.EnvironmentSecretBody{{Name: "DEPLOY_KEY"}},
+		}.JSON()),
 	}
 }
 
