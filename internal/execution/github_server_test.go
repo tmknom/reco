@@ -141,7 +141,7 @@ func okVariables(variables ...githubtest.VariableBody) response {
 
 // okNoEnvironmentSecrets は、Secret が一つもない Environment Secret の一覧の取得の正常応答。
 func okNoEnvironmentSecrets() response {
-	return response{status: http.StatusOK, body: `{"total_count": 0, "secrets": []}`}
+	return response{status: http.StatusOK, body: githubtest.EnvironmentSecretsBody{}.JSON()}
 }
 
 // okDefaultSetup は、body を返す CodeQL Default setup の取得の正常応答。

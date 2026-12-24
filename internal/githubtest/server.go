@@ -1,5 +1,5 @@
-// Package githubtest は、テストが GitHub REST API の代わりに立てる stub と、その応答本文を提供する。
-// エンドポイントや応答の項目を足すときに直す場所を一か所にするため、各 package のテストはここの stub を使う。
+// Package githubtest は、テストが GitHub REST API の代わりに立てるテストダブル (テストスパイとテストスタブ) と、応答本文を組み立てるテストデータビルダーを提供する。
+// エンドポイントや応答の項目を足すときに直す場所を一か所にするため、各 package のテストはここの部品を使う。
 // 本番のコードからは使わない。
 package githubtest
 
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// Server は、受け取った要求を届いた順に記録する GitHub の stub である。
+// Server は、受け取った要求を届いた順に記録する GitHub のテストスパイである。
 type Server struct {
 	t       testing.TB
 	handler http.Handler
@@ -23,7 +23,7 @@ type Server struct {
 	requests []Request
 }
 
-// Request は、stub が受け取った要求のうちテストが確かめる値である。
+// Request は、テストスパイが記録した要求のうちテストが確かめる値である。
 type Request struct {
 	Method        string
 	Path          string
@@ -32,13 +32,13 @@ type Request struct {
 	Body map[string]any
 }
 
-// Response は、stub が一つの要求に返す応答である。
+// Response は、テストスタブが一つの要求に返す応答である。
 type Response struct {
 	Status int
 	Body   string
 }
 
-// NewServer は、要求を記録してから handler に応答させる stub を立てる。stub はテストの終わりに閉じる。
+// NewServer は、要求を記録してから handler に応答させるテストスパイを立てる。テストスパイはテストの終わりに閉じる。
 func NewServer(t testing.TB, handler http.Handler) *Server {
 	t.Helper()
 	s := &Server{t: t, handler: handler}
@@ -103,7 +103,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-// URL は stub の接続先を返す。
+// URL はテストスパイの接続先を返す。
 func (s *Server) URL() *url.URL {
 	u := *s.url
 	return &u
