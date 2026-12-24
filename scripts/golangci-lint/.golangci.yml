@@ -50,9 +50,16 @@ linters:
         linters:
           - unparam
         text: always receives
+      # main.go に許すのは os の参照だけにし、依存を受け取る入口の規則は main.go にも当てる
       - path: ^main\.go$
         linters:
           - forbidigo
+        text: "use of `os\\."
+      # e2e/ はテストファイルに限り、main.go から届く本体のファイルを e2e/ に置いても規則が当たるようにする
+      - path: (^cmd/|^e2e/.*_test\.go$)
+        linters:
+          - forbidigo
+        text: "only cmd and e2e use the entry that receives dependencies"
       # cmd/ では os.Getenv などを除外せずに報告し、環境変数は Environment.Getenv から読ませる。cmd のテストがプロセスの環境変数を変えずに値を渡せるようにするため
       - path: ^cmd/
         linters:
@@ -390,6 +397,17 @@ linters:
           deny:
             - pkg: github.com/tmknom/reco/internal/jsonoutputtest
               desc: only tests validate JSON output against the schema
+        # 受け入れテストは利用者の入口から確かめるため、reco の package のうち cmd と GitHub のテストダブルだけを使う
+        e2e-through-cmd:
+          list-mode: lax
+          files:
+            - "${base-path}/e2e/**"
+          allow:
+            - github.com/tmknom/reco/cmd
+            - github.com/tmknom/reco/internal/githubtest
+          deny:
+            - pkg: github.com/tmknom/reco
+              desc: acceptance tests use only the public entry of cmd and the GitHub test doubles
         internal-from-main:
           list-mode: lax
           files:
@@ -426,6 +444,9 @@ linters:
         # show の YAML と JSON が Environment の中の設定に同じ値を示すよう、結果の提示は保護設定をフィールドから読まず、Key で引く操作から読む
         - pattern: ^observation\.Environment\.(Protection|DeploymentBranchPolicyMode)$
           msg: the presentation reads environment settings through Environment.Setting
+        # トークンの送り先を変えられる入口を実行ファイルの経路に置かないため、依存を受け取る入口は cmd と受け入れテストだけが使う
+        - pattern: ^cmd\.(ExecuteWith|Dependencies)$
+          msg: only cmd and e2e use the entry that receives dependencies
         # 不変条件の破れで止まる意図を名前で示すため、panic は internal/invariant の関数を通して呼ぶ
         - pattern: ^panic$
           msg: only internal/invariant calls panic

@@ -181,7 +181,7 @@ sdlc validate --config sdlc.yaml
 
 `sdlc.yaml` の `allowed_dependencies` は、1.2節の依存の向きを、`docs/spec/`、`docs/design/`、`docs/research/`、`docs/user-guide/` の Relationship について検査します。本文中のリンクと References は Relationship ではないため、この検査の対象外です。
 
-`sdlc.yaml` の `scan.go` は、Go ファイルを探す範囲をリポジトリ直下、`cmd/`、`internal/` に絞っています。Go のテストを別のディレクトリに足すときは、`scan.go` にも足します。足さないと、そのテストの `//trace:checks` は検査されず、`trace` の候補にも現れません。
+`sdlc.yaml` の `scan.go` は、Go ファイルを探す範囲を絞っています。Go のテストを別のディレクトリに足すときは、`scan.go` にも足します。足さないと、そのテストの `//trace:checks` は検査されず、`trace` の候補にも現れません。
 
 ## 5. この規約を変える基準
 

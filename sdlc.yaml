@@ -21,6 +21,7 @@ scan:
     - "*.go"
     - "cmd/**/*.go"
     - "internal/**/*.go"
+    - "e2e/**/*.go"
 allowed_dependencies:
   - from: "docs/spec/**"
     to:
