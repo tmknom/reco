@@ -16,7 +16,10 @@ type result struct {
 	} `json:"approval"`
 	Repositories []struct {
 		Changes []struct {
-			Key           string `json:"key"`
+			Key     string `json:"key"`
+			Current struct {
+				UnavailableReason string `json:"unavailable_reason"`
+			} `json:"current"`
 			Applicability struct {
 				State string `json:"state"`
 			} `json:"applicability"`
