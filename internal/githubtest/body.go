@@ -47,6 +47,11 @@ type RepositoryBody struct {
 	SecretScanningPushProtection bool
 }
 
+// BranchBody は、ブランチの取得の応答本文である。
+type BranchBody struct {
+	Name string
+}
+
 // ActionsPermissionsBody は、Actions が有効なリポジトリの Actions permissions の取得の応答本文である。
 type ActionsPermissionsBody struct {
 	AllowedActions     string
@@ -259,6 +264,11 @@ func (b RepositoryBody) JSON() string {
 		nullableJSONString(b.Description), nullableJSONString(b.Homepage), jsonStrings(b.Topics), b.IsTemplate, b.HasPullRequests,
 		jsonString(orDefault(b.PullRequestCreationPolicy, "all")), jsonString(orDefault(b.DefaultBranch, "main")), b.Archived,
 		b.Private, b.Admin, securityAndAnalysis)
+}
+
+// JSON は応答本文を返す。
+func (b BranchBody) JSON() string {
+	return fmt.Sprintf(`{"name": %s}`, jsonString(b.Name))
 }
 
 // JSON は応答本文を返す。
